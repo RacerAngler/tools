@@ -1,1 +1,3189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PokéTrade Board — Multilingual Pokémon GO Trade Assistant</title>
 
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+JP:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '"Noto Sans JP"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-200 text-slate-900 font-sans antialiased min-h-screen flex justify-center selection:bg-indigo-200">
+
+  <!-- ==================== MAIN MOBILE-FIRST SHELL ==================== -->
+  <div id="app-shell" class="w-full max-w-[540px] min-h-screen bg-slate-50 shadow-2xl flex flex-col relative pb-40">
+
+    <!-- ==================== HOST GUEST-PREVIEW BANNER (ONLY WHEN HOST MANUALLY PREVIEWS GUEST) ==================== -->
+    <div id="guest-preview-banner" class="hidden bg-emerald-700 text-white px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-bold sticky top-0 z-40 shadow-md">
+      <div class="flex items-center gap-2 min-w-0">
+        <i class="fa-solid fa-eye shrink-0"></i>
+        <span data-i18n="guestPreviewBanner" class="truncate">Previewing Guest View</span>
+      </div>
+      <button id="exit-guest-preview-btn" type="button"
+        class="shrink-0 bg-white text-emerald-800 hover:bg-emerald-50 px-3 py-1 rounded-lg text-xs font-extrabold transition active:scale-95">
+        <i class="fa-solid fa-arrow-left mr-1"></i><span data-i18n="exitGuestPreview">Back to Host</span>
+      </button>
+    </div>
+
+    <!-- ==================== 1. STICKY HEADER & INDEPENDENT 2-LANGUAGE SWITCHER ==================== -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3.5 py-2.5 space-y-2.5 shadow-2xs">
+      <!-- Top Row: Brand & Action Buttons -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 flex items-center justify-center text-white shadow-sm shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="9" />
+              <line x1="3" y1="12" x2="9" y2="12" />
+              <line x1="15" y1="12" x2="21" y2="12" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 id="app-brand-title" class="text-sm sm:text-base font-black tracking-tight text-slate-900 truncate">PokéTrade Board</h1>
+              <span id="header-sync-dot" title="Data status" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+            </div>
+            <p id="header-trainer-sub" class="text-[11px] font-bold text-slate-500 truncate">Trainer</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="header-friend-btn" type="button" title="Friend Card"
+            class="min-h-[38px] bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 transition active:scale-95">
+            <i class="fa-solid fa-user-plus text-emerald-600"></i>
+            <span data-i18n="friendBtn" class="hidden sm:inline">Friend</span>
+          </button>
+          <button id="header-qr-btn" type="button" title="QR Share"
+            class="min-h-[38px] bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-2.5 py-1.5 rounded-xl shadow-xs flex items-center gap-1.5 transition active:scale-95">
+            <i class="fa-solid fa-qrcode"></i>
+            <span data-i18n="qrShareBtn">QR</span>
+          </button>
+          <button id="header-guide-btn" type="button" title="Help Guide"
+            class="min-h-[38px] w-9 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl flex items-center justify-center transition active:scale-95">
+            <i class="fa-solid fa-circle-question text-indigo-600 text-sm"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Second Row: Independent 2-Language Switcher ([My UI] ⇄ [Partner]) -->
+      <div class="bg-slate-100 border border-slate-200 rounded-2xl p-1.5 flex items-center gap-1.5">
+        <div class="flex-1 min-w-0">
+          <label for="my-lang-select" class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 px-1.5 mb-0.5" data-i18n="myLangLabel">My UI</label>
+          <select id="my-lang-select" class="w-full bg-white text-slate-900 text-base sm:text-sm font-extrabold rounded-xl px-2.5 py-1.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+            <option value="ja">🇯🇵 日本語</option>
+            <option value="en">🇺🇸 English</option>
+            <option value="zh-TW">🇹🇼 繁體中文</option>
+            <option value="zh-CN">🇨🇳 简体中文</option>
+            <option value="ko">🇰🇷 한국어</option>
+            <option value="th">🇹🇭 ไทย</option>
+            <option value="de">🇩🇪 Deutsch</option>
+          </select>
+        </div>
+
+        <button id="swap-lang-btn" type="button" title="Swap Languages"
+          class="mt-4 w-10 h-10 rounded-xl bg-white hover:bg-indigo-50 text-indigo-600 border border-slate-200 shadow-2xs flex items-center justify-center shrink-0 transition active:scale-90">
+          <i class="fa-solid fa-right-left text-sm"></i>
+        </button>
+
+        <div class="flex-1 min-w-0">
+          <label for="partner-lang-select" class="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 px-1.5 mb-0.5" data-i18n="partnerLangLabel">Partner</label>
+          <select id="partner-lang-select" class="w-full bg-white text-emerald-900 text-base sm:text-sm font-extrabold rounded-xl px-2.5 py-1.5 border border-emerald-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer">
+            <option value="en">🇺🇸 English</option>
+            <option value="ja">🇯🇵 日本語</option>
+            <option value="zh-TW">🇹🇼 繁體中文</option>
+            <option value="zh-CN">🇨🇳 简体中文</option>
+            <option value="ko">🇰🇷 한국어</option>
+            <option value="th">🇹🇭 ไทย</option>
+            <option value="de">🇩🇪 Deutsch</option>
+          </select>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== 2. COMPACT 3-STEP FLOW BAR ==================== -->
+    <section class="px-3.5 pt-2.5 space-y-2">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs p-1.5 grid grid-cols-3 gap-1.5">
+        <button id="step-btn-1" type="button" class="rounded-xl px-2 py-2 text-left transition active:scale-95 border flex items-center gap-1.5">
+          <span class="step-num w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0">1</span>
+          <div class="min-w-0">
+            <p class="text-[11px] font-extrabold leading-tight truncate" data-i18n="step1Title">Add Friend</p>
+            <p class="text-[10px] opacity-80 truncate" data-i18n="step1Sub">QR / Copy</p>
+          </div>
+        </button>
+        <button id="step-btn-2" type="button" class="rounded-xl px-2 py-2 text-left transition active:scale-95 border flex items-center gap-1.5">
+          <span class="step-num w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0">2</span>
+          <div class="min-w-0">
+            <p class="text-[11px] font-extrabold leading-tight truncate" data-i18n="step2Title">Pick Pokémon</p>
+            <p class="text-[10px] opacity-80 truncate" data-i18n="step2Sub">FT / LF / Other</p>
+          </div>
+        </button>
+        <button id="step-btn-3" type="button" class="rounded-xl px-2 py-2 text-left transition active:scale-95 border flex items-center gap-1.5">
+          <span class="step-num w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0">3</span>
+          <div class="min-w-0">
+            <p class="text-[11px] font-extrabold leading-tight truncate" data-i18n="step3Title">Show Screen</p>
+            <p class="text-[10px] opacity-80 truncate" data-i18n="step3Sub">2-Lang Card</p>
+          </div>
+        </button>
+      </div>
+
+      <!-- Optional Greeting Note Banner + Quick Sync Strip -->
+      <div class="flex items-center justify-between gap-2 px-1 text-[11px]">
+        <p id="greeting-note-strip" class="font-bold text-indigo-800 truncate flex items-center gap-1.5">
+          <i class="fa-solid fa-hand-sparkles text-amber-500"></i>
+          <span id="greeting-note-text">30-day trade OK!</span>
+        </p>
+        <button id="quick-sync-btn" type="button" class="shrink-0 text-slate-500 hover:text-indigo-700 font-bold flex items-center gap-1 py-0.5 px-1.5 rounded-lg hover:bg-slate-200/70 transition">
+          <i id="quick-sync-icon" class="fa-solid fa-arrows-rotate text-[10px]"></i>
+          <span id="last-updated-label" class="text-[10px]">Sample</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 3. MAIN NAVIGATION TABS ==================== -->
+    <nav class="px-3.5 pt-2 pb-2">
+      <div id="main-tab-grid" class="grid grid-cols-5 gap-1 bg-slate-200/90 p-1 rounded-2xl">
+        <button data-tab="ft" type="button" class="tab-btn min-h-[48px] py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-extrabold transition flex flex-col items-center justify-center gap-0.5">
+          <i class="fa-solid fa-arrow-up-from-bracket text-xs"></i>
+          <span data-i18n="tabFT" class="truncate max-w-full">For Trade</span>
+        </button>
+        <button data-tab="lf" type="button" class="tab-btn min-h-[48px] py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-extrabold transition flex flex-col items-center justify-center gap-0.5">
+          <i class="fa-solid fa-heart text-xs"></i>
+          <span data-i18n="tabLF" class="truncate max-w-full">Looking For</span>
+        </button>
+        <button data-tab="other" type="button" class="tab-btn min-h-[48px] py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-extrabold transition flex flex-col items-center justify-center gap-0.5">
+          <i class="fa-solid fa-magnifying-glass-plus text-xs"></i>
+          <span data-i18n="tabOther" class="truncate max-w-full">Other</span>
+        </button>
+        <button data-tab="talk" type="button" class="tab-btn min-h-[48px] py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-extrabold transition flex flex-col items-center justify-center gap-0.5">
+          <i class="fa-solid fa-microphone-lines text-xs"></i>
+          <span data-i18n="tabTalk" class="truncate max-w-full">Talk</span>
+        </button>
+        <button id="tab-btn-settings" data-tab="settings" type="button" class="tab-btn min-h-[48px] py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-extrabold transition flex flex-col items-center justify-center gap-0.5">
+          <i class="fa-solid fa-gear text-xs"></i>
+          <span data-i18n="tabSettings" class="truncate max-w-full">Host</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ==================== 4. MAIN CONTENT VIEWS ==================== -->
+    <main class="px-3.5 flex-1">
+
+      <!-- ===== VIEW 1 & 2: FOR TRADE (FT) & LOOKING FOR (LF) ===== -->
+      <section id="view-list" class="space-y-2.5">
+        <div id="list-hint-banner" class="flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs border">
+          <span id="list-hint-text" class="font-bold">Tap Pokémon to add to your Trade Tray.</span>
+          <span id="list-count-badge" class="shrink-0 text-white text-[11px] font-black px-2.5 py-0.5 rounded-full">0</span>
+        </div>
+
+        <!-- Search Input + Voice Search (16px text-base prevents iOS zoom) -->
+        <div class="flex items-center gap-1.5">
+          <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+            <input id="search-input" type="text" autocomplete="off"
+              placeholder="Search name (7 langs), Unown, #..."
+              class="w-full min-h-[44px] bg-white border border-slate-300 rounded-2xl pl-9 pr-9 py-2 text-base font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs" />
+            <button id="clear-search-btn" type="button" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-2">
+              <i class="fa-solid fa-circle-xmark text-base"></i>
+            </button>
+          </div>
+          <button id="list-voice-search-btn" type="button" title="Voice Search"
+            class="min-h-[44px] w-12 bg-white hover:bg-indigo-50 text-indigo-600 border border-slate-300 rounded-2xl shadow-2xs flex items-center justify-center shrink-0 transition active:scale-95">
+            <i class="fa-solid fa-microphone text-base"></i>
+          </button>
+        </div>
+
+        <!-- Filter Chips -->
+        <div id="filter-chips" class="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]"></div>
+
+        <!-- Pokémon Card Grid -->
+        <div id="pokemon-grid" class="grid grid-cols-2 gap-2.5"></div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden bg-white rounded-2xl border-2 border-dashed border-slate-300 p-6 text-center space-y-3">
+          <p class="text-sm font-bold text-slate-500" data-i18n="noResults">No Pokémon match your filter.</p>
+          <button id="jump-to-other-btn" type="button"
+            class="min-h-[44px] bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-sm transition active:scale-95">
+            <i class="fa-solid fa-magnifying-glass-plus mr-1.5"></i><span data-i18n="searchUnlistedBtn">Search All 1025+ Pokémon</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ===== VIEW 3: OTHER (NOT ON LIST — 1025+ POKÉMON + VISUAL PICKERS) ===== -->
+      <section id="view-other" class="hidden space-y-3">
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-2xs space-y-3.5">
+          <div>
+            <h2 class="text-sm font-black text-slate-900 flex items-center gap-2">
+              <i class="fa-solid fa-magnifying-glass-plus text-indigo-600"></i>
+              <span data-i18n="otherTitle">Other Pokémon & Special Forms</span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5 font-medium" data-i18n="otherDesc">Search across all 1025+ Pokémon in 7 languages, use voice, or enter Dex #.</p>
+          </div>
+
+          <!-- Direction: Want (FT) vs Offer (LF) -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="other-dir-want" type="button" class="min-h-[44px] py-2 px-2 rounded-2xl text-xs font-extrabold border-2 transition">
+              <i class="fa-solid fa-hand-holding-heart mr-1"></i><span data-i18n="dirWant">I Want</span>
+            </button>
+            <button id="other-dir-offer" type="button" class="min-h-[44px] py-2 px-2 rounded-2xl text-xs font-extrabold border-2 transition">
+              <i class="fa-solid fa-gift mr-1"></i><span data-i18n="dirOffer">I Offer</span>
+            </button>
+          </div>
+
+          <!-- Visual Quick Form Pickers -->
+          <div>
+            <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5" data-i18n="quickVariantLabel">Visual Form Pickers</p>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" data-quick-dex="201" class="quick-dex-btn min-h-[42px] bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 px-3 py-1.5 rounded-xl text-xs font-extrabold text-left flex items-center gap-1.5 transition active:scale-95">
+                <span>🔤</span><span class="truncate">Unown (A–Z, !, ?)</span>
+              </button>
+              <button type="button" data-quick-dex="666" class="quick-dex-btn min-h-[42px] bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 px-3 py-1.5 rounded-xl text-xs font-extrabold text-left flex items-center gap-1.5 transition active:scale-95">
+                <span>🦋</span><span class="truncate">Vivillon (18)</span>
+              </button>
+              <button type="button" data-quick-dex="676" class="quick-dex-btn min-h-[42px] bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 px-3 py-1.5 rounded-xl text-xs font-extrabold text-left flex items-center gap-1.5 transition active:scale-95">
+                <span>🐩</span><span class="truncate">Furfrou (10)</span>
+              </button>
+              <button type="button" data-quick-dex="327" class="quick-dex-btn min-h-[42px] bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 px-3 py-1.5 rounded-xl text-xs font-extrabold text-left flex items-center gap-1.5 transition active:scale-95">
+                <span>🐼</span><span class="truncate">Spinda (#1–9+❤️)</span>
+              </button>
+              <button type="button" data-quick-dex="741" class="quick-dex-btn col-span-2 min-h-[42px] bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 px-3 py-1.5 rounded-xl text-xs font-extrabold text-left flex items-center gap-1.5 transition active:scale-95">
+                <span>🐦</span><span class="truncate">Oricorio (4 Styles)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 7-Language Search Input + Voice Button -->
+          <div>
+            <label for="other-poke-input" class="block text-xs font-bold text-slate-700 mb-1" data-i18n="customNameLabel">Pokémon Name (7 Langs) or Dex #1–1025</label>
+            <div class="flex items-center gap-1.5">
+              <input id="other-poke-input" type="text" autocomplete="off"
+                placeholder="Rayquaza / レックウザ / Glurak / 레쿠쟈 / 384"
+                class="flex-1 min-h-[44px] bg-slate-50 border border-slate-300 rounded-2xl px-3.5 py-2 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button id="other-voice-btn" type="button" title="Voice Search"
+                class="min-h-[44px] w-12 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-2xl flex items-center justify-center shrink-0 transition active:scale-95">
+                <i class="fa-solid fa-microphone text-base"></i>
+              </button>
+            </div>
+            <div id="other-suggestions" class="mt-2 flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <!-- Selected Species Preview -->
+          <div id="other-selected-preview" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-2.5 flex items-center gap-3">
+            <img id="other-preview-img" src="https://placehold.co/96x96/f1f5f9/64748b?text=%3F" alt="Selected Pokémon" class="w-14 h-14 object-contain bg-white rounded-xl p-1 border border-slate-200 shrink-0" />
+            <div class="min-w-0 flex-1">
+              <p id="other-preview-my" class="text-sm font-black text-slate-900 truncate"></p>
+              <p id="other-preview-partner" class="text-xs font-bold text-emerald-700 truncate"></p>
+            </div>
+            <button id="other-clear-picked" type="button" class="text-slate-400 hover:text-rose-600 p-2">
+              <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+          </div>
+
+          <!-- Dynamic Visual Variant Picker Grid -->
+          <div id="other-variant-box" class="hidden bg-indigo-50/80 border border-indigo-200 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p id="other-variant-title" class="text-xs font-extrabold text-indigo-950">Select Form</p>
+              <span id="other-variant-count" class="text-[11px] font-black bg-indigo-600 text-white px-2.5 py-0.5 rounded-full">0</span>
+            </div>
+            <div id="other-variant-grid" class="grid gap-1.5"></div>
+          </div>
+
+          <!-- Attribute Toggles -->
+          <div class="grid grid-cols-2 gap-2">
+            <label class="min-h-[42px] flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-extrabold cursor-pointer">
+              <input id="other-shiny" type="checkbox" class="w-4 h-4 rounded accent-amber-500" />
+              <span data-i18n="badgeShiny">✨ Shiny</span>
+            </label>
+            <label class="min-h-[42px] flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-extrabold cursor-pointer">
+              <input id="other-gmax" type="checkbox" class="w-4 h-4 rounded accent-rose-500" />
+              <span data-i18n="badgeGmax">👑 Gigantamax</span>
+            </label>
+            <label class="min-h-[42px] flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-extrabold cursor-pointer">
+              <input id="other-legacy" type="checkbox" class="w-4 h-4 rounded accent-indigo-600" />
+              <span data-i18n="badgeLegacy">⚔️ Legacy Move</span>
+            </label>
+            <label class="min-h-[42px] flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-extrabold cursor-pointer">
+              <input id="other-lucky" type="checkbox" class="w-4 h-4 rounded accent-emerald-600" />
+              <span data-i18n="badgeLucky">🍀 Lucky</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <select id="other-form" class="min-h-[44px] bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-base sm:text-xs font-bold text-slate-900">
+              <option value="normal">Normal Form</option>
+              <option value="alola">🌋 Alola</option>
+              <option value="galar">🌋 Galar</option>
+              <option value="hisui">🌋 Hisui</option>
+              <option value="paldea">🌋 Paldea</option>
+              <option value="origin">✨ Origin</option>
+              <option value="other">🔹 Other Form</option>
+            </select>
+            <select id="other-bg" class="min-h-[44px] bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-base sm:text-xs font-bold text-slate-900">
+              <option value="none">No Background</option>
+              <option value="location">🗺️ Location BG</option>
+              <option value="special">🎆 Special BG</option>
+            </select>
+          </div>
+
+          <input id="other-note" type="text" placeholder="Note: City BG, Costume, Move, CP..."
+            class="w-full min-h-[44px] bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-base font-medium text-slate-900" />
+
+          <button id="other-add-tray-btn" type="button"
+            class="w-full min-h-[48px] bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] transition text-white text-sm font-black py-3 rounded-2xl shadow-md flex items-center justify-center gap-2">
+            <i class="fa-solid fa-plus"></i>
+            <span data-i18n="addToTrayBtn">Add to Trade Tray</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ===== VIEW 4: TALK & TRANSLATE (LIVE VOICE INTERPRETER + 14 NEGOTIATION CARDS) ===== -->
+      <section id="view-talk" class="hidden space-y-4">
+
+        <!-- A. Live Voice & Text Interpreter -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-2xs space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-black text-slate-900 flex items-center gap-2">
+              <i class="fa-solid fa-language text-indigo-600 text-base"></i>
+              <span data-i18n="translatorTitle">Voice & Text Interpreter</span>
+            </h2>
+            <span id="translator-engine-pill" class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 shrink-0">
+              Fallback: MyMemory
+            </span>
+          </div>
+
+          <!-- Direction Toggle -->
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl">
+            <button id="trans-dir-my" type="button" class="min-h-[40px] py-1.5 px-2 rounded-xl text-xs font-extrabold transition truncate"></button>
+            <button id="trans-dir-partner" type="button" class="min-h-[40px] py-1.5 px-2 rounded-xl text-xs font-extrabold transition truncate"></button>
+          </div>
+
+          <!-- Voice Input Button -->
+          <button id="trans-mic-btn" type="button"
+            class="w-full min-h-[54px] bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] transition text-white rounded-2xl shadow-md px-4 py-3 flex items-center justify-center gap-2.5 font-extrabold text-sm">
+            <i id="trans-mic-icon" class="fa-solid fa-microphone text-base"></i>
+            <span id="trans-mic-label">Tap to Speak</span>
+          </button>
+
+          <p id="speech-unsupported-tip" class="hidden text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            <i class="fa-solid fa-circle-info mr-1"></i><span data-i18n="micFallbackTip">Voice API is unavailable in this browser. You can use your phone keyboard's microphone button below.</span>
+          </p>
+
+          <!-- Text Input & Translate Button -->
+          <div class="flex gap-2">
+            <textarea id="trans-input" rows="2" placeholder="Type or speak any special request..."
+              class="flex-1 bg-slate-50 border border-slate-300 rounded-2xl px-3.5 py-2.5 text-base font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"></textarea>
+            <button id="trans-go-btn" type="button"
+              class="shrink-0 w-24 bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-extrabold rounded-2xl shadow-xs flex flex-col items-center justify-center gap-1">
+              <i id="trans-go-icon" class="fa-solid fa-wand-magic-sparkles text-base"></i>
+              <span data-i18n="translateBtn">Translate</span>
+            </button>
+          </div>
+
+          <!-- Output Display Card -->
+          <div id="trans-output-card" class="hidden bg-slate-900 text-white rounded-2xl p-4 space-y-3 border border-slate-700">
+            <div class="flex items-start justify-between gap-2.5">
+              <p id="trans-output-text" class="text-xl font-black text-emerald-300 leading-snug break-words flex-1"></p>
+              <button id="trans-speak-out-btn" type="button" title="Speak Translation"
+                class="w-11 h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0 transition active:scale-90">
+                <i class="fa-solid fa-volume-high text-base"></i>
+              </button>
+            </div>
+            <div class="flex items-center justify-between gap-2 border-t border-slate-800 pt-2.5">
+              <p id="trans-orig-text" class="text-xs font-semibold text-slate-300 break-words flex-1"></p>
+              <button id="trans-speak-orig-btn" type="button" title="Speak Original"
+                class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0 transition">
+                <i class="fa-solid fa-volume-low text-xs"></i>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-0.5">
+              <button id="trans-fullscreen-btn" type="button"
+                class="min-h-[42px] bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold rounded-xl flex items-center justify-center gap-1.5 transition active:scale-95">
+                <i class="fa-solid fa-expand"></i>
+                <span data-i18n="fullScreenShowBtn">Full Screen (180°)</span>
+              </button>
+              <a id="trans-gtranslate-link" href="#" target="_blank" rel="noopener noreferrer"
+                class="min-h-[42px] bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                <span>Google Translate</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Recent History -->
+          <div id="trans-history-wrap" class="hidden space-y-1.5 pt-1">
+            <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500" data-i18n="recentHistoryLabel">Recent</p>
+            <div id="trans-history-list" class="space-y-1.5"></div>
+          </div>
+        </div>
+
+        <!-- B. 14 Pokémon GO Negotiation Phrase Cards -->
+        <div class="space-y-2.5">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 text-xs text-emerald-950 font-bold flex items-center gap-2">
+            <i class="fa-solid fa-hand-pointer text-emerald-600 shrink-0"></i>
+            <span data-i18n="talkHint">Tap any card for a large bilingual screen with 🔊 Speak & 180° rotate.</span>
+          </div>
+          <div id="talk-container" class="space-y-4"></div>
+        </div>
+      </section>
+
+      <!-- ===== VIEW 5: SETTINGS / HOST (AUTOMATICALLY HIDDEN IN ?mode=guest) ===== -->
+      <section id="view-settings" class="hidden space-y-4">
+
+        <!-- Sample Data Subtle Notice -->
+        <div id="sample-mode-notice" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-950 flex items-start gap-2.5">
+          <i class="fa-solid fa-circle-info text-amber-600 mt-0.5 shrink-0"></i>
+          <div>
+            <p class="font-extrabold" data-i18n="sampleNoticeTitle">Currently showing sample data</p>
+            <p class="mt-0.5 text-amber-900 font-medium" data-i18n="sampleNoticeDesc">Paste your deployed GAS Web App URL below (or in APP_CONFIG.DEFAULT_GAS_URL) to sync your own Google Sheet.</p>
+          </div>
+        </div>
+
+        <!-- 1. GAS Backend Connection Card -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-2xs space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-black uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
+              <i class="fa-solid fa-bolt text-amber-500"></i>
+              <span data-i18n="gasSectionTitle">Google Sheets & GAS Backend</span>
+            </h2>
+            <span id="settings-gas-badge" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">Not Set</span>
+          </div>
+
+          <div class="space-y-2">
+            <label for="settings-gas-url" class="block text-xs font-bold text-slate-600">GAS Web App URL</label>
+            <input id="settings-gas-url" type="url" placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+              class="w-full min-h-[44px] bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-slate-900" />
+            <p id="settings-last-sync" class="text-[11px] font-semibold text-slate-500"></p>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button id="settings-save-gas-btn" type="button"
+              class="min-h-[42px] bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-xs transition active:scale-95">
+              <i class="fa-solid fa-floppy-disk mr-1"></i><span data-i18n="saveBtn">Save</span>
+            </button>
+            <button id="settings-ping-btn" type="button"
+              class="min-h-[42px] bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-extrabold rounded-xl transition active:scale-95">
+              <i class="fa-solid fa-signal mr-1"></i><span data-i18n="testBtn">Test</span>
+            </button>
+            <button id="settings-sync-btn" type="button"
+              class="min-h-[42px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-xs transition active:scale-95">
+              <i class="fa-solid fa-arrows-rotate mr-1"></i><span data-i18n="syncBtn">Sync</span>
+            </button>
+          </div>
+
+          <p id="settings-gas-feedback" class="hidden text-xs font-bold rounded-xl px-3 py-2"></p>
+        </div>
+
+        <!-- 2. Guest QR Share & Preview Card -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-2xs space-y-3">
+          <h2 class="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+            <i class="fa-solid fa-qrcode text-indigo-600"></i>
+            <span data-i18n="shareSectionTitle">Guest QR Share & Preview</span>
+          </h2>
+
+          <div class="space-y-2">
+            <label for="settings-share-base" class="block text-xs font-bold text-slate-600" data-i18n="shareBaseLabel">Share URL Base (Auto-detected)</label>
+            <input id="settings-share-base" type="url" placeholder="https://username.github.io/tools/trade/"
+              class="w-full min-h-[44px] bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-slate-900" />
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer pt-1">
+              <input id="settings-gas-in-qr" type="checkbox" class="w-4 h-4 rounded accent-indigo-600" />
+              <span data-i18n="gasInQrLabel">Include GAS URL in QR (if not hardcoded in index.html)</span>
+            </label>
+          </div>
+
+          <!-- Live Guest QR Code Preview -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col items-center space-y-2.5">
+            <p id="settings-qr-summary" class="text-xs font-bold text-indigo-900 text-center"></p>
+            <div id="settings-qr-box" class="bg-white p-2.5 rounded-2xl shadow-xs border border-slate-200 flex items-center justify-center min-h-[200px] min-w-[200px]"></div>
+            <p id="settings-qr-url-text" class="text-[10px] font-mono text-slate-500 break-all text-center max-w-full"></p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button id="settings-copy-qr-url-btn" type="button"
+              class="min-h-[44px] bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-extrabold rounded-xl transition active:scale-95">
+              <i class="fa-regular fa-copy mr-1"></i><span data-i18n="copyUrlBtn">Copy Guest URL</span>
+            </button>
+            <button id="settings-preview-guest-btn" type="button"
+              class="min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-xs transition active:scale-95">
+              <i class="fa-solid fa-eye mr-1"></i><span data-i18n="previewGuestBtn">Preview as Guest</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Multilingual Pokédex Status (1025+ Species) -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-2xs space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <i class="fa-solid fa-database text-emerald-600"></i>
+              <span data-i18n="pokedexSectionTitle">Multilingual Pokédex</span>
+            </h2>
+            <span id="pokedex-status-badge" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">Loading...</span>
+          </div>
+          <p id="pokedex-status-detail" class="text-xs font-medium text-slate-600"></p>
+          <button id="refresh-pokedex-btn" type="button"
+            class="w-full min-h-[42px] bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-extrabold rounded-xl transition active:scale-95">
+            <i class="fa-solid fa-cloud-arrow-down mr-1.5"></i><span data-i18n="refreshPokedexBtn">Refresh Pokédex Cache</span>
+          </button>
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- ==================== 5. STICKY BOTTOM TRADE TRAY BAR ==================== -->
+    <div id="tray-bar" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[540px] z-30 px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-gradient-to-t from-slate-200 via-slate-100/95 to-transparent">
+      <div class="bg-slate-900 text-white rounded-3xl shadow-2xl p-3 border border-slate-700 space-y-2.5">
+        <!-- Quick Condition Chips -->
+        <div id="tray-quick-conds" class="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]"></div>
+
+        <!-- Selected Counts + Show Screen CTA -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3 pl-1">
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-400 font-bold uppercase" data-i18n="trayWant">Want</span>
+              <span id="tray-want-count" class="text-base font-black text-emerald-400 leading-tight">0</span>
+            </div>
+            <div class="h-7 w-px bg-slate-700"></div>
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-400 font-bold uppercase" data-i18n="trayOffer">Offer</span>
+              <span id="tray-offer-count" class="text-base font-black text-indigo-400 leading-tight">0</span>
+            </div>
+            <button id="clear-tray-btn" type="button" title="Clear Tray" class="hidden ml-1 text-slate-400 hover:text-rose-400 p-2 text-sm transition">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+          <button id="open-show-screen-btn" type="button"
+            class="min-h-[46px] bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 active:scale-95 transition text-slate-950 text-sm font-black px-5 py-2.5 rounded-2xl shadow-lg flex items-center gap-2 shrink-0">
+            <i class="fa-solid fa-mobile-screen-button"></i>
+            <span data-i18n="showScreenBtn">Show Screen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ==================== MODAL 1: FRIEND CARD MODAL ==================== -->
+  <div id="friend-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
+      <button data-close="friend-modal" type="button" class="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <div class="text-center pr-6 space-y-1">
+        <span class="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+          <i class="fa-solid fa-user-plus"></i><span data-i18n="friendCardTitle">Trainer Friend Card</span>
+        </span>
+        <h3 id="fc-modal-trainer" class="text-xl font-black text-slate-900">Trainer</h3>
+        <p id="fc-modal-greeting" class="text-xs font-bold text-indigo-700"></p>
+      </div>
+
+      <!-- Large Friend Code Box -->
+      <div class="bg-slate-50 border-2 border-emerald-200 rounded-2xl p-3.5 text-center space-y-2">
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500" data-i18n="friendCodeLabel">Friend Code</p>
+        <p id="fc-modal-code" class="font-mono text-2xl font-black text-slate-900 tracking-wider">1234 5678 9012</p>
+        <button id="fc-modal-copy-btn" type="button"
+          class="w-full min-h-[44px] bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition text-white text-xs font-black py-2.5 rounded-xl shadow-xs flex items-center justify-center gap-1.5">
+          <i class="fa-regular fa-copy"></i><span data-i18n="copyFriendCodeBtn">Copy Friend Code</span>
+        </button>
+      </div>
+
+      <!-- Friend Code QR -->
+      <div class="flex flex-col items-center bg-slate-50 border border-slate-200 rounded-2xl p-4">
+        <div id="fc-qr-box" class="bg-white p-2 rounded-xl shadow-xs flex items-center justify-center min-h-[196px] min-w-[196px]"></div>
+        <div id="fc-modal-campfire-wrap" class="hidden mt-3 inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-full">
+          <i class="fa-solid fa-fire text-emerald-600"></i>
+          <span>Campfire:</span>
+          <span id="fc-modal-campfire"></span>
+        </div>
+      </div>
+
+      <button data-close="friend-modal" type="button" class="w-full min-h-[42px] bg-slate-900 text-white text-xs font-extrabold py-2.5 rounded-xl" data-i18n="closeBtn">Close</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: QR SHARE MODAL ==================== -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4 relative max-h-[92vh] overflow-y-auto">
+      <button data-close="qr-modal" type="button" class="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <div class="text-center pr-6">
+        <h3 class="text-base font-black text-slate-900" data-i18n="qrModalTitle">Share Board via QR</h3>
+        <p class="text-xs font-medium text-slate-500 mt-0.5" data-i18n="qrModalSub">Opens directly in your partner's language</p>
+      </div>
+
+      <div id="qr-modal-lang-summary" class="bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 text-xs font-bold text-indigo-950 text-center"></div>
+
+      <div class="flex flex-col items-center bg-slate-50 border border-slate-200 rounded-2xl p-4">
+        <div id="qr-modal-box" class="bg-white p-2.5 rounded-xl shadow-xs flex items-center justify-center min-h-[210px] min-w-[210px]"></div>
+        <p id="qr-modal-url-text" class="mt-2.5 text-[10px] font-mono text-slate-500 break-all text-center"></p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="qr-modal-copy-btn" type="button" class="min-h-[44px] bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-extrabold rounded-xl">
+          <i class="fa-regular fa-copy mr-1"></i><span data-i18n="copyUrlBtn">Copy Guest URL</span>
+        </button>
+        <button id="qr-modal-friend-switch" type="button" class="min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl">
+          <i class="fa-solid fa-user-plus mr-1"></i><span data-i18n="friendBtn">Friend Card</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: HELP GUIDE MODAL (GUEST & HOST TABS) ==================== -->
+  <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4 relative max-h-[88vh] overflow-y-auto">
+      <button data-close="guide-modal" type="button" class="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <h3 class="text-base font-black text-slate-900 flex items-center gap-2 pr-8">
+        <i class="fa-solid fa-book-open text-indigo-600"></i>
+        <span data-i18n="guideModalTitle">How to Use</span>
+      </h3>
+
+      <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
+        <button id="guide-tab-guest" type="button" class="min-h-[38px] py-1.5 rounded-lg text-xs font-extrabold transition" data-i18n="guideForGuest">Guest Guide</button>
+        <button id="guide-tab-host" type="button" class="min-h-[38px] py-1.5 rounded-lg text-xs font-extrabold transition" data-i18n="guideForHost">Host Guide</button>
+      </div>
+
+      <div id="guide-body" class="space-y-2.5 text-xs text-slate-700 leading-relaxed"></div>
+
+      <button data-close="guide-modal" type="button" class="w-full min-h-[44px] bg-slate-900 text-white text-xs font-extrabold py-2.5 rounded-xl" data-i18n="closeBtn">Close</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: FULLSCREEN BILINGUAL SHOW SCREEN ==================== -->
+  <div id="show-screen-modal" class="hidden fixed inset-0 z-50 bg-slate-950 text-white flex flex-col">
+    <!-- Top Bar -->
+    <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div class="min-w-0">
+        <p id="show-screen-sub" class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 truncate">Bilingual Trade Proposal</p>
+        <p id="show-screen-title" class="text-sm font-black text-white truncate">Trade Proposal</p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="speak-summary-btn" type="button" title="Speak Summary"
+          class="min-h-[40px] bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition active:scale-95">
+          <i class="fa-solid fa-volume-high"></i>
+        </button>
+        <button id="flip-show-screen-btn" type="button" title="Rotate 180°"
+          class="min-h-[40px] bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 transition active:scale-95">
+          <i class="fa-solid fa-rotate"></i>
+          <span>180°</span>
+        </button>
+        <button data-close="show-screen-modal" type="button"
+          class="min-h-[40px] bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-xl text-xs font-extrabold">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Rotatable Dual-Language Content -->
+    <div id="show-screen-rotatable" class="flex-1 overflow-y-auto p-4 max-w-[540px] w-full mx-auto transition-transform duration-300">
+      <div id="show-screen-content" class="space-y-4"></div>
+    </div>
+
+    <!-- Quick Reply Bar at Bottom -->
+    <div class="bg-slate-900 border-t border-slate-800 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shrink-0">
+      <div class="max-w-[540px] mx-auto space-y-2">
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+          <i class="fa-solid fa-reply text-emerald-400"></i>
+          <span data-i18n="quickReplyTitle">Quick Reply</span>
+        </p>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button type="button" data-quick-reply="ok" class="quick-reply-btn min-h-[44px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black py-2 px-1 rounded-xl transition active:scale-95">👍 OK!</button>
+          <button type="button" data-quick-reply="30day" class="quick-reply-btn min-h-[44px] bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black py-2 px-1 rounded-xl transition active:scale-95">📅 30-Day?</button>
+          <button type="button" data-quick-reply="other" class="quick-reply-btn min-h-[44px] bg-amber-600 hover:bg-amber-500 text-white text-xs font-black py-2 px-1 rounded-xl transition active:scale-95">🔄 Other?</button>
+          <button type="button" data-quick-reply="pass" class="quick-reply-btn min-h-[44px] bg-slate-700 hover:bg-slate-600 text-white text-xs font-black py-2 px-1 rounded-xl transition active:scale-95">🙏 Pass</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: FULLSCREEN TALK / QUICK-REPLY SHOW CARD ==================== -->
+  <div id="talk-fullscreen-modal" class="hidden fixed inset-0 z-[60] bg-slate-950 text-white flex flex-col">
+    <div class="p-4 flex items-center justify-between gap-2 shrink-0 bg-slate-900 border-b border-slate-800">
+      <div class="flex items-center gap-2">
+        <button id="fs-speak-btn" type="button"
+          class="min-h-[42px] bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition active:scale-95">
+          <i class="fa-solid fa-volume-high"></i>
+          <span data-i18n="speakBtn">Speak</span>
+        </button>
+        <button id="flip-talk-card-btn" type="button"
+          class="min-h-[42px] bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition active:scale-95">
+          <i class="fa-solid fa-rotate"></i>
+          <span>180°</span>
+        </button>
+      </div>
+      <button data-close="talk-fullscreen-modal" type="button"
+        class="min-h-[42px] bg-white/15 hover:bg-white/25 text-white px-4 py-2 rounded-xl text-xs font-extrabold">
+        <i class="fa-solid fa-xmark mr-1"></i><span data-i18n="closeBtn">Close</span>
+      </button>
+    </div>
+    <div id="talk-fullscreen-rotatable" class="flex-1 flex flex-col items-center justify-center p-6 text-center transition-transform duration-300">
+      <div class="max-w-md w-full space-y-6">
+        <p id="fs-partner-text" class="text-3xl sm:text-4xl font-black text-emerald-300 leading-tight tracking-tight break-words"></p>
+        <div class="w-16 h-1 bg-white/25 mx-auto rounded-full"></div>
+        <p id="fs-my-text" class="text-lg font-bold text-slate-300 leading-snug break-words"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white text-xs font-extrabold px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 border border-slate-700">
+    <i class="fa-solid fa-circle-check text-emerald-400"></i>
+    <span id="toast-msg">Done!</span>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    /* =========================================================================
+     * 1. DEPLOYMENT CONFIGURATION (EDIT DEFAULT_GAS_URL BEFORE GITHUB PAGES)
+     * ========================================================================= */
+    const APP_CONFIG = {
+      DEFAULT_GAS_URL: 'https://script.google.com/macros/s/AKfycbygYDVRfWRiJ6JdYA8FT0W5XU0RlNOcNKHtCNeVKl0SYij0qpsr2m0bxYcdu9RJc08r/exec', // Paste deployed GAS Web App URL here before publishing
+      APP_TITLE: 'PokéTrade Board',
+      POKEDEX_CSV_URL: 'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv'
+    };
+
+    (function () {
+      'use strict';
+
+      /* =========================================================================
+       * 2. 7-LANGUAGE METADATA & SPEECH LOCALES
+       * ========================================================================= */
+      const LANG_META = {
+        ja:      { name: '日本語',   flag: '🇯🇵', bcp47: 'ja-JP', gas: 'ja',    mm: 'ja' },
+        en:      { name: 'English',  flag: '🇺🇸', bcp47: 'en-US', gas: 'en',    mm: 'en' },
+        'zh-TW': { name: '繁體中文', flag: '🇹🇼', bcp47: 'zh-TW', gas: 'zh-TW', mm: 'zh-TW' },
+        'zh-CN': { name: '简体中文', flag: '🇨🇳', bcp47: 'zh-CN', gas: 'zh-CN', mm: 'zh-CN' },
+        ko:      { name: '한국어',   flag: '🇰🇷', bcp47: 'ko-KR', gas: 'ko',    mm: 'ko' },
+        th:      { name: 'ไทย',      flag: '🇹🇭', bcp47: 'th-TH', gas: 'th',    mm: 'th' },
+        de:      { name: 'Deutsch',  flag: '🇩🇪', bcp47: 'de-DE', gas: 'de',    mm: 'de' }
+      };
+      const VALID_LANGS = Object.keys(LANG_META);
+
+      /* =========================================================================
+       * 3. FULL 7-LANGUAGE UI DICTIONARY (INCLUDING GERMAN)
+       * ========================================================================= */
+      const I18N = {
+        ja: {
+          guestPreviewBanner: 'ゲスト画面プレビュー中',
+          exitGuestPreview: 'ホストに戻る',
+          friendBtn: 'フレンド',
+          qrShareBtn: 'QR共有',
+          myLangLabel: '自分の操作言語',
+          partnerLangLabel: '相手の言語（表示）',
+          step1Title: 'フレンド申請', step1Sub: 'QR / コピー',
+          step2Title: 'ポケモン選択', step2Sub: '出せる・欲しい',
+          step3Title: '画面を見せる', step3Sub: '2言語カード',
+          tabFT: '出せる', tabLF: '欲しい', tabOther: 'リスト外', tabTalk: '交渉・通訳', tabSettings: 'ホスト設定',
+          hintFT: '出せる（FT）リスト。タップで交換トレイへ追加できます。',
+          hintLF: '欲しい（LF）リスト。タップで交換トレイへ追加できます。',
+          searchPlaceholder: '7言語で名前・アンノーン・図鑑番号を検索...',
+          noResults: '条件に一致するポケモンがありません。',
+          searchUnlistedBtn: '全1,025種以上から検索する',
+          otherTitle: 'リスト外ポケモン ＆ 特殊フォルム',
+          otherDesc: '全1,025種以上を7言語・音声・図鑑番号で検索して交換トレイに追加できます。',
+          dirWant: 'これが欲しい (FT)', dirOffer: 'これを出せる (LF)',
+          quickVariantLabel: '文字・模様を視覚的に選ぶ',
+          customNameLabel: 'ポケモン名（7言語対応）または図鑑番号 #1–1025',
+          addToTrayBtn: '交換トレイに追加',
+          badgeShiny: '✨ 色違い', badgeGmax: '👑 キョダイマックス', badgeLegacy: '⚔️ 特別技', badgeLucky: '🍀 キラ確定',
+          bgNone: '背景なし', bgLocation: '🗺️ 場所背景', bgSpecial: '🎆 特別背景',
+          translatorTitle: '音声・テキスト通訳',
+          tapToSpeak: 'タップして話す', listening: '聞き取り中…（タップで停止）',
+          translateBtn: '翻訳する',
+          micFallbackTip: 'このブラウザでは音声認識が未対応です。下の入力欄でスマホキーボードのマイクボタンをお使いください。',
+          fullScreenShowBtn: '全画面で見せる (180°)',
+          recentHistoryLabel: '最近の翻訳',
+          talkHint: 'カードをタップすると相手の言語が大きく表示され、🔊読み上げや180°回転ができます。',
+          sampleNoticeTitle: '現在はサンプルデータを表示しています',
+          sampleNoticeDesc: '下の欄（またはindex.html内のAPP_CONFIG.DEFAULT_GAS_URL）にGASのURLを設定すると、自分のスプレッドシートと自動同期されます。',
+          gasSectionTitle: 'スプレッドシート ＆ GAS連携',
+          saveBtn: '保存', testBtn: '接続テスト', syncBtn: '今すぐ同期',
+          shareSectionTitle: 'ゲスト共有QR ＆ プレビュー',
+          shareBaseLabel: '共有URLベース（自動検出）',
+          gasInQrLabel: 'QRコードにGASのURLを含める（コード埋め込み前のテスト用）',
+          copyUrlBtn: 'ゲストURLをコピー', previewGuestBtn: 'ゲスト画面で試す',
+          pokedexSectionTitle: '全ポケモン多言語辞書',
+          refreshPokedexBtn: '図鑑キャッシュを更新',
+          trayWant: '欲しい', trayOffer: '出せる',
+          showScreenBtn: '画面を見せる',
+          friendCardTitle: 'トレーナーフレンドカード',
+          friendCodeLabel: 'フレンドコード',
+          copyFriendCodeBtn: 'フレンドコードをコピー',
+          qrModalTitle: 'QRコードでボードを共有',
+          qrModalSub: '読み取ると相手の言語でスムーズに開きます',
+          guideModalTitle: '使い方ガイド',
+          guideForGuest: 'ゲスト向け', guideForHost: 'ホスト向け',
+          guideGuestHtml: [
+            '<b>① フレンド申請：</b>上の<b>① フレンド申請</b>からフレンドコードをコピーするか、QRを読み取ってフレンドになりましょう。',
+            '<b>② ポケモン選択：</b><b>出せる(FT)</b>や<b>欲しい(LF)</b>のカードをタップ。アンノーンやリスト外のポケモンは<b>リスト外</b>タブから全種検索できます。',
+            '<b>③ 画面を見せる：</b>下の<b>画面を見せる</b>を押すと2言語の大きなカードが開きます。<b>180°回転</b>や<b>🔊読み上げ</b>も使えます。'
+          ],
+          guideHostHtml: [
+            '<b>① 2言語をセット：</b>左を<b>日本語</b>、右を<b>相手の言語</b>（英語・ドイツ語など）にします。自分の操作は日本語のまま使えます。',
+            '<b>② QRを共有：</b>右上の<b>QR共有</b>を見せると、相手側は自動で相手の言語のゲスト画面が開きます。',
+            '<b>③ 交渉・音声通訳：</b><b>交渉・通訳</b>タブで音声入力やポケGO専用フレーズカードを使い、スムーズに条件を詰められます。'
+          ],
+          quickReplyTitle: 'クイック返答（タップで大きく表示）',
+          speakBtn: '読み上げ', closeBtn: '閉じる',
+          copiedToast: 'コピーしました！',
+          filters: { all: 'すべて', shiny: '✨ 色違い', bg: '🗺️ 背景', regional: '🌋 地方の姿', gmax: '👑 キョダイ', legacy: '⚔️ 特別技', lucky: '🍀 キラ確定' },
+          forms: { normal: '', alola: 'アローラ', galar: 'ガラル', hisui: 'ヒスイ', paldea: 'パルデア', origin: 'オリジン', other: '特殊' }
+        },
+        en: {
+          guestPreviewBanner: 'Previewing Guest View',
+          exitGuestPreview: 'Back to Host',
+          friendBtn: 'Friend',
+          qrShareBtn: 'QR Share',
+          myLangLabel: 'My UI',
+          partnerLangLabel: 'Partner',
+          step1Title: 'Add Friend', step1Sub: 'QR / Copy',
+          step2Title: 'Pick Pokémon', step2Sub: 'FT / LF / Other',
+          step3Title: 'Show Screen', step3Sub: '2-Lang Card',
+          tabFT: 'For Trade', tabLF: 'Looking For', tabOther: 'Other', tabTalk: 'Talk', tabSettings: 'Host',
+          hintFT: 'For Trade (FT) list. Tap any Pokémon to add to your Trade Tray.',
+          hintLF: 'Looking For (LF) list. Tap any Pokémon to add to your Trade Tray.',
+          searchPlaceholder: 'Search 7 languages, Unown letter, or #...',
+          noResults: 'No Pokémon match your filter.',
+          searchUnlistedBtn: 'Search All 1025+ Pokémon',
+          otherTitle: 'Other Pokémon & Special Forms',
+          otherDesc: 'Search all 1025+ Pokémon in 7 languages, use voice, or enter Dex #.',
+          dirWant: 'I Want (FT)', dirOffer: 'I Offer (LF)',
+          quickVariantLabel: 'Visual Form Pickers',
+          customNameLabel: 'Pokémon Name (7 Langs) or Dex #1–1025',
+          addToTrayBtn: 'Add to Trade Tray',
+          badgeShiny: '✨ Shiny', badgeGmax: '👑 Gigantamax', badgeLegacy: '⚔️ Legacy Move', badgeLucky: '🍀 Lucky',
+          bgNone: 'No Background', bgLocation: '🗺️ Location BG', bgSpecial: '🎆 Special BG',
+          translatorTitle: 'Voice & Text Interpreter',
+          tapToSpeak: 'Tap to Speak', listening: 'Listening... (Tap to stop)',
+          translateBtn: 'Translate',
+          micFallbackTip: 'Voice API is unavailable in this browser. You can still use your phone keyboard mic below.',
+          fullScreenShowBtn: 'Full Screen (180°)',
+          recentHistoryLabel: 'Recent',
+          talkHint: 'Tap any card for a large bilingual screen with 🔊 Speak & 180° rotate.',
+          sampleNoticeTitle: 'Showing sample data',
+          sampleNoticeDesc: 'Paste your deployed GAS Web App URL below (or in APP_CONFIG.DEFAULT_GAS_URL) to sync your Google Sheet.',
+          gasSectionTitle: 'Google Sheets & GAS Backend',
+          saveBtn: 'Save', testBtn: 'Test', syncBtn: 'Sync Now',
+          shareSectionTitle: 'Guest QR Share & Preview',
+          shareBaseLabel: 'Share URL Base (Auto-detected)',
+          gasInQrLabel: 'Include GAS URL in QR (if not hardcoded in index.html)',
+          copyUrlBtn: 'Copy Guest URL', previewGuestBtn: 'Preview as Guest',
+          pokedexSectionTitle: 'Multilingual Pokédex',
+          refreshPokedexBtn: 'Refresh Pokédex Cache',
+          trayWant: 'Want', trayOffer: 'Offer',
+          showScreenBtn: 'Show Screen',
+          friendCardTitle: 'Trainer Friend Card',
+          friendCodeLabel: 'Friend Code',
+          copyFriendCodeBtn: 'Copy Friend Code',
+          qrModalTitle: 'Share Board via QR',
+          qrModalSub: "Opens smoothly in your partner's language",
+          guideModalTitle: 'How to Use',
+          guideForGuest: 'Guest Guide', guideForHost: 'Host Guide',
+          guideGuestHtml: [
+            '<b>1. Add Friend:</b> Tap <b>① Add Friend</b> to copy the Friend Code or scan the QR code.',
+            '<b>2. Pick Pokémon:</b> Tap cards in <b>For Trade</b> or <b>Looking For</b>, or search all 1025+ Pokémon & Unown in <b>Other</b>.',
+            '<b>3. Show Screen:</b> Tap <b>Show Screen</b> at the bottom for a clear bilingual proposal with <b>180° rotate</b> and <b>🔊 audio</b>.'
+          ],
+          guideHostHtml: [
+            '<b>1. Pick 2 Languages:</b> Keep <b>My UI</b> in your language and set <b>Partner</b> to theirs.',
+            '<b>2. Share QR:</b> Show <b>QR Share</b> so your partner opens Guest Mode directly in their language.',
+            '<b>3. Talk & Translate:</b> Use <b>Talk</b> for live voice translation and one-tap Pokémon GO negotiation cards.'
+          ],
+          quickReplyTitle: 'Quick Reply',
+          speakBtn: 'Speak', closeBtn: 'Close',
+          copiedToast: 'Copied!',
+          filters: { all: 'All', shiny: '✨ Shiny', bg: '🗺️ BG', regional: '🌋 Regional', gmax: '👑 G-Max', legacy: '⚔️ Legacy', lucky: '🍀 Lucky' },
+          forms: { normal: '', alola: 'Alola', galar: 'Galar', hisui: 'Hisui', paldea: 'Paldea', origin: 'Origin', other: 'Special' }
+        },
+        de: {
+          guestPreviewBanner: 'Gast-Ansicht (Vorschau)',
+          exitGuestPreview: 'Zurück zum Host',
+          friendBtn: 'Freund',
+          qrShareBtn: 'QR-Code',
+          myLangLabel: 'Meine Sprache',
+          partnerLangLabel: 'Partner (Anzeige)',
+          step1Title: 'Freund hinzufügen', step1Sub: 'QR / Kopieren',
+          step2Title: 'Pokémon wählen', step2Sub: 'Biete / Suche',
+          step3Title: 'Zeigen', step3Sub: '2-Sprachen-Karte',
+          tabFT: 'Biete (FT)', tabLF: 'Suche (LF)', tabOther: 'Andere', tabTalk: 'Übersetzer', tabSettings: 'Host',
+          hintFT: 'Zum Tauschen (FT). Tippe auf ein Pokémon für das Tauschfach.',
+          hintLF: 'Gesucht (LF). Tippe auf ein Pokémon für das Tauschfach.',
+          searchPlaceholder: 'Name (7 Sprachen), Icognito, Nr. suchen...',
+          noResults: 'Keine passenden Pokémon gefunden.',
+          searchUnlistedBtn: 'Alle 1025+ Pokémon durchsuchen',
+          otherTitle: 'Andere Pokémon & Spezialformen',
+          otherDesc: 'Alle 1025+ Pokémon in 7 Sprachen, per Spracheingabe oder Pokédex-Nr. suchen.',
+          dirWant: 'Ich möchte (FT)', dirOffer: 'Ich biete (LF)',
+          quickVariantLabel: 'Spezialformen schnell wählen',
+          customNameLabel: 'Pokémon-Name (7 Sprachen) oder Nr. 1–1025',
+          addToTrayBtn: 'Ins Tauschfach legen',
+          badgeShiny: '✨ Schillernd', badgeGmax: '👑 Gigadynamax', badgeLegacy: '⚔️ Spezial-Attacke', badgeLucky: '🍀 Glücks-Tausch',
+          bgNone: 'Kein Hintergrund', bgLocation: '🗺️ Orts-Hintergrund', bgSpecial: '🎆 Spezial-Hintergrund',
+          translatorTitle: 'Sprach- & Textübersetzer',
+          tapToSpeak: 'Tippen & sprechen', listening: 'Höre zu… (Tippen zum Stoppen)',
+          translateBtn: 'Übersetzen',
+          micFallbackTip: 'Spracherkennung in diesem Browser nicht verfügbar. Nutze gerne das Mikrofon deiner Tastatur.',
+          fullScreenShowBtn: 'Vollbild zeigen (180°)',
+          recentHistoryLabel: 'Zuletzt übersetzt',
+          talkHint: 'Tippe auf eine Karte für Vollbild in der Partnersprache inkl. 🔊 Vorlesen & 180°.',
+          sampleNoticeTitle: 'Aktuell werden Beispieldaten angezeigt',
+          sampleNoticeDesc: 'Trage unten (oder in APP_CONFIG.DEFAULT_GAS_URL) deine GAS-URL ein, um deine Google Tabelle zu synchronisieren.',
+          gasSectionTitle: 'Google Sheets & GAS-Backend',
+          saveBtn: 'Speichern', testBtn: 'Testen', syncBtn: 'Synchronisieren',
+          shareSectionTitle: 'Gast-QR teilen & Vorschau',
+          shareBaseLabel: 'Basis-URL (automatisch erkannt)',
+          gasInQrLabel: 'GAS-URL im QR-Code mitsenden (falls nicht fest eingetragen)',
+          copyUrlBtn: 'Gast-URL kopieren', previewGuestBtn: 'Als Gast ansehen',
+          pokedexSectionTitle: 'Mehrsprachiger Pokédex',
+          refreshPokedexBtn: 'Pokédex-Cache aktualisieren',
+          trayWant: 'Möchte', trayOffer: 'Biete',
+          showScreenBtn: 'Anzeigen',
+          friendCardTitle: 'Trainer-Freundeskarte',
+          friendCodeLabel: 'Trainercode',
+          copyFriendCodeBtn: 'Trainercode kopieren',
+          qrModalTitle: 'Board per QR-Code teilen',
+          qrModalSub: 'Öffnet sich direkt in der Sprache deines Tauschpartners',
+          guideModalTitle: 'Anleitung',
+          guideForGuest: 'Für Gäste', guideForHost: 'Für Hosts',
+          guideGuestHtml: [
+            '<b>1. Freund hinzufügen:</b> Tippe oben auf <b>① Freund hinzufügen</b>, um den Trainercode zu kopieren oder den QR-Code zu scannen.',
+            '<b>2. Pokémon wählen:</b> Tippe auf Karten bei <b>Biete (FT)</b> oder <b>Suche (LF)</b> – oder wähle Icognito & alle 1025+ Pokémon unter <b>Andere</b>.',
+            '<b>3. Zeigen:</b> Tippe unten auf <b>Anzeigen</b> für die große zweisprachige Übersicht mit <b>180°-Drehung</b> und <b>🔊 Sprachausgabe</b>.'
+          ],
+          guideHostHtml: [
+            '<b>1. 2 Sprachen wählen:</b> Wähle links deine Sprache und rechts die Sprache deines Partners.',
+            '<b>2. QR teilen:</b> Lass deinen Partner den <b>QR-Code</b> scannen – der Gast-Modus startet automatisch in seiner Sprache.',
+            '<b>3. Übersetzer & Karten:</b> Nutze den Tab <b>Übersetzer</b> für Spracheingabe und fertige Pokémon-GO-Verhandlungskarten.'
+          ],
+          quickReplyTitle: 'Schnellantwort',
+          speakBtn: 'Vorlesen', closeBtn: 'Schließen',
+          copiedToast: 'Kopiert!',
+          filters: { all: 'Alle', shiny: '✨ Shiny', bg: '🗺️ Hintergrund', regional: '🌋 Regional', gmax: '👑 G-Max', legacy: '⚔️ Spezial', lucky: '🍀 Glück' },
+          forms: { normal: '', alola: 'Alola', galar: 'Galar', hisui: 'Hisui', paldea: 'Paldea', origin: 'Urform', other: 'Spezial' }
+        },
+        'zh-TW': {
+          guestPreviewBanner: '正在預覽訪客畫面',
+          exitGuestPreview: '返回主辦畫面',
+          friendBtn: '加好友',
+          qrShareBtn: 'QR分享',
+          myLangLabel: '我的介面語言',
+          partnerLangLabel: '對方語言（顯示）',
+          step1Title: '加好友', step1Sub: 'QR / 複製',
+          step2Title: '選寶可夢', step2Sub: '可換 / 徵求',
+          step3Title: '顯示畫面', step3Sub: '雙語卡片',
+          tabFT: '可交換', tabLF: '徵求中', tabOther: '其他', tabTalk: '翻譯・談判', tabSettings: '主辦設定',
+          hintFT: '可交換 (FT) 清單，點擊加入交換托盤。',
+          hintLF: '徵求中 (LF) 清單，點擊加入交換托盤。',
+          searchPlaceholder: '搜尋7國語言名稱、未知圖騰或編號...',
+          noResults: '找不到符合條件的寶可夢。',
+          searchUnlistedBtn: '搜尋全部 1025+ 隻寶可夢',
+          otherTitle: '清單外寶可夢 ＆ 特殊形態',
+          otherDesc: '支援全部 1025+ 隻寶可夢 7國語言搜尋、語音輸入或編號搜尋。',
+          dirWant: '我想要 (FT)', dirOffer: '我可提供 (LF)',
+          quickVariantLabel: '特殊形態快速選擇',
+          customNameLabel: '寶可夢名稱（7國語言）或圖鑑編號',
+          addToTrayBtn: '加入交換托盤',
+          badgeShiny: '✨ 異色', badgeGmax: '👑 超極巨化', badgeLegacy: '⚔️ 特別招式', badgeLucky: '🍀 亮晶晶',
+          bgNone: '無背景', bgLocation: '🗺️ 地點背景', bgSpecial: '🎆 特別背景',
+          translatorTitle: '語音・文字翻譯',
+          tapToSpeak: '點擊說話', listening: '聆聽中…（點擊停止）',
+          translateBtn: '翻譯',
+          micFallbackTip: '此瀏覽器不支援語音辨識，可使用手機鍵盤的麥克風輸入。',
+          fullScreenShowBtn: '全螢幕顯示 (180°)',
+          recentHistoryLabel: '最近翻譯',
+          talkHint: '點擊卡片即可全螢幕大字顯示雙語內容，支援 🔊 朗讀與 180° 旋轉。',
+          sampleNoticeTitle: '目前顯示範例資料',
+          sampleNoticeDesc: '在下方（或 index.html 的 APP_CONFIG.DEFAULT_GAS_URL）填入 GAS 網址即可同步您的 Google 試算表。',
+          gasSectionTitle: 'Google 試算表 ＆ GAS 連線',
+          saveBtn: '儲存', testBtn: '測試', syncBtn: '立即同步',
+          shareSectionTitle: '訪客 QR 分享與預覽',
+          shareBaseLabel: '分享網址（自動偵測）',
+          gasInQrLabel: '在 QR 中附帶 GAS 網址',
+          copyUrlBtn: '複製訪客網址', previewGuestBtn: '預覽訪客畫面',
+          pokedexSectionTitle: '多語言圖鑑資料庫',
+          refreshPokedexBtn: '更新圖鑑快取',
+          trayWant: '想要', trayOffer: '提供',
+          showScreenBtn: '顯示畫面',
+          friendCardTitle: '訓練家好友卡',
+          friendCodeLabel: '好友代碼',
+          copyFriendCodeBtn: '複製好友代碼',
+          qrModalTitle: '透過 QR 分享交換板',
+          qrModalSub: '掃描後會自動以對方的語言開啟',
+          guideModalTitle: '使用指南',
+          guideForGuest: '訪客指南', guideForHost: '主辦指南',
+          guideGuestHtml: [
+            '<b>1. 加好友：</b>點擊上方<b>① 加好友</b>複製代碼或掃描 QR 碼。',
+            '<b>2. 選寶可夢：</b>在<b>可交換</b>或<b>徵求中</b>點擊卡片，或在<b>其他</b>搜尋全部 1025+ 隻與未知圖騰。',
+            '<b>3. 顯示畫面：</b>點擊下方<b>顯示畫面</b>即可秀出雙語提案卡，支援 <b>180° 旋轉</b>與 <b>🔊 朗讀</b>。'
+          ],
+          guideHostHtml: [
+            '<b>1. 設定雙語：</b>左側選自己的語言，右側選對方語言。',
+            '<b>2. 分享 QR：</b>出示<b>QR分享</b>，對方將自動以訪客模式與自己的語言開啟。',
+            '<b>3. 翻譯與談判：</b>在<b>翻譯・談判</b>使用語音翻譯與寶可夢 GO 專用談判卡。'
+          ],
+          quickReplyTitle: '快速回覆',
+          speakBtn: '朗讀', closeBtn: '關閉',
+          copiedToast: '已複製！',
+          filters: { all: '全部', shiny: '✨ 異色', bg: '🗺️ 背景', regional: '🌋 地區形態', gmax: '👑 超極巨', legacy: '⚔️ 特別技', lucky: '🍀 亮晶晶' },
+          forms: { normal: '', alola: '阿羅拉', galar: '伽勒爾', hisui: '洗翠', paldea: '帕底亞', origin: '起源', other: '特殊' }
+        },
+        'zh-CN': {
+          guestPreviewBanner: '正在预览访客画面',
+          exitGuestPreview: '返回主办画面',
+          friendBtn: '加好友',
+          qrShareBtn: 'QR分享',
+          myLangLabel: '我的界面语言',
+          partnerLangLabel: '对方语言（显示）',
+          step1Title: '加好友', step1Sub: 'QR / 复制',
+          step2Title: '选宝可梦', step2Sub: '可换 / 求购',
+          step3Title: '显示画面', step3Sub: '双语卡片',
+          tabFT: '可交换', tabLF: '求购中', tabOther: '其他', tabTalk: '翻译・谈判', tabSettings: '主办设置',
+          hintFT: '可交换 (FT) 清单，点击加入交换托盘。',
+          hintLF: '求购中 (LF) 清单，点击加入交换托盘。',
+          searchPlaceholder: '搜索7国语言名称、未知图腾或编号...',
+          noResults: '没有符合条件的宝可梦。',
+          searchUnlistedBtn: '搜索全部 1025+ 只宝可梦',
+          otherTitle: '清单外宝可梦 ＆ 特殊形态',
+          otherDesc: '支持全部 1025+ 只宝可梦 7国语言搜索、语音输入或编号搜索。',
+          dirWant: '我想要 (FT)', dirOffer: '我可提供 (LF)',
+          quickVariantLabel: '特殊形态快速选择',
+          customNameLabel: '宝可梦名称（7国语言）或图鉴编号',
+          addToTrayBtn: '加入交换托盘',
+          badgeShiny: '✨ 异色', badgeGmax: '👑 超极巨化', badgeLegacy: '⚔️ 特别招式', badgeLucky: '🍀 亮晶晶',
+          bgNone: '无背景', bgLocation: '🗺️ 地点背景', bgSpecial: '🎆 特别背景',
+          translatorTitle: '语音・文字翻译',
+          tapToSpeak: '点击说话', listening: '聆听中…（点击停止）',
+          translateBtn: '翻译',
+          micFallbackTip: '此浏览器不支持语音识别，可使用手机键盘的麦克风输入。',
+          fullScreenShowBtn: '全屏显示 (180°)',
+          recentHistoryLabel: '最近翻译',
+          talkHint: '点击卡片即可全屏大字显示双语内容，支持 🔊 朗读与 180° 旋转。',
+          sampleNoticeTitle: '当前显示示例数据',
+          sampleNoticeDesc: '在下方（或 index.html 的 APP_CONFIG.DEFAULT_GAS_URL）填入 GAS 网址即可同步您的表格。',
+          gasSectionTitle: 'Google 表格 ＆ GAS 连接',
+          saveBtn: '保存', testBtn: '测试', syncBtn: '立即同步',
+          shareSectionTitle: '访客 QR 分享与预览',
+          shareBaseLabel: '分享网址（自动检测）',
+          gasInQrLabel: '在 QR 中附带 GAS 网址',
+          copyUrlBtn: '复制访客网址', previewGuestBtn: '预览访客画面',
+          pokedexSectionTitle: '多语言图鉴数据库',
+          refreshPokedexBtn: '更新图鉴缓存',
+          trayWant: '想要', trayOffer: '提供',
+          showScreenBtn: '显示画面',
+          friendCardTitle: '训练家好友卡',
+          friendCodeLabel: '好友代码',
+          copyFriendCodeBtn: '复制好友代码',
+          qrModalTitle: '通过 QR 分享交换板',
+          qrModalSub: '扫描后会自动以对方的语言打开',
+          guideModalTitle: '使用指南',
+          guideForGuest: '访客指南', guideForHost: '主办指南',
+          guideGuestHtml: [
+            '<b>1. 加好友：</b>点击上方<b>① 加好友</b>复制代码或扫描二维码。',
+            '<b>2. 选宝可梦：</b>在<b>可交换</b>或<b>求购中</b>点击卡片，或在<b>其他</b>搜索全部 1025+ 只与未知图腾。',
+            '<b>3. 显示画面：</b>点击下方<b>显示画面</b>即可展示双语提案卡，支持 <b>180° 旋转</b>与 <b>🔊 朗读</b>。'
+          ],
+          guideHostHtml: [
+            '<b>1. 设置双语：</b>左侧选自己的语言，右侧选对方语言。',
+            '<b>2. 分享 QR：</b>出示<b>QR分享</b>，对方将自动以访客模式与自己的语言打开。',
+            '<b>3. 翻译与谈判：</b>在<b>翻译・谈判</b>使用语音翻译与宝可梦 GO 专用谈判卡。'
+          ],
+          quickReplyTitle: '快速回复',
+          speakBtn: '朗读', closeBtn: '关闭',
+          copiedToast: '已复制！',
+          filters: { all: '全部', shiny: '✨ 异色', bg: '🗺️ 背景', regional: '🌋 地区形态', gmax: '👑 超极巨', legacy: '⚔️ 特别技', lucky: '🍀 亮晶晶' },
+          forms: { normal: '', alola: '阿罗拉', galar: '伽勒尔', hisui: '洗翠', paldea: '帕底亚', origin: '起源', other: '特殊' }
+        },
+        ko: {
+          guestPreviewBanner: '게스트 화면 미리보기 중',
+          exitGuestPreview: '호스트로 돌아가기',
+          friendBtn: '친구',
+          qrShareBtn: 'QR공유',
+          myLangLabel: '내 UI 언어',
+          partnerLangLabel: '상대방 언어',
+          step1Title: '친구 추가', step1Sub: 'QR / 복사',
+          step2Title: '포켓몬 선택', step2Sub: '교환 / 구함',
+          step3Title: '화면 보기', step3Sub: '2개국어 카드',
+          tabFT: '교환가능', tabLF: '구하는것', tabOther: '기타', tabTalk: '번역・회화', tabSettings: '호스트',
+          hintFT: '교환가능(FT) 목록. 탭하여 트레이에 추가하세요.',
+          hintLF: '구하는것(LF) 목록. 탭하여 트레이에 추가하세요.',
+          searchPlaceholder: '7개국어 이름, 안농, 도감번호 검색...',
+          noResults: '조건에 맞는 포켓몬이 없습니다.',
+          searchUnlistedBtn: '전체 1025+ 포켓몬 검색',
+          otherTitle: '목록 외 포켓몬 ＆ 특수 폼',
+          otherDesc: '전체 1025+ 포켓몬을 7개국어, 음성 또는 도감번호로 검색할 수 있습니다.',
+          dirWant: '원해요 (FT)', dirOffer: '줄 수 있어요 (LF)',
+          quickVariantLabel: '특수 폼 빠른 선택',
+          customNameLabel: '포켓몬 이름(7개국어) 또는 도감번호',
+          addToTrayBtn: '교환 트레이에 추가',
+          badgeShiny: '✨ 이로치', badgeGmax: '👑 거다이맥스', badgeLegacy: '⚔️ 특별기술', badgeLucky: '🍀 반짝확정',
+          bgNone: '배경 없음', bgLocation: '🗺️ 장소 배경', bgSpecial: '🎆 스페셜 배경',
+          translatorTitle: '음성・텍스트 통역기',
+          tapToSpeak: '탭해서 말하기', listening: '듣는 중… (탭해서 중지)',
+          translateBtn: '번역',
+          micFallbackTip: '이 브라우저에서는 음성 인식이 지원되지 않습니다. 키보드 마이크 버튼을 사용해 주세요.',
+          fullScreenShowBtn: '전체 화면 (180°)',
+          recentHistoryLabel: '최근 번역',
+          talkHint: '카드를 탭하면 상대방 언어가 크게 표시되며 🔊 읽기 및 180° 회전이 가능합니다.',
+          sampleNoticeTitle: '현재 샘플 데이터를 표시 중입니다',
+          sampleNoticeDesc: '아래(또는 index.html의 APP_CONFIG.DEFAULT_GAS_URL)에 GAS URL을 설정하면 구글 시트와 자동 동기화됩니다.',
+          gasSectionTitle: 'Google 시트 ＆ GAS 연동',
+          saveBtn: '저장', testBtn: '테스트', syncBtn: '지금 동기화',
+          shareSectionTitle: '게스트 QR 공유 ＆ 미리보기',
+          shareBaseLabel: '공유 URL 기본값 (자동 감지)',
+          gasInQrLabel: 'QR 코드에 GAS URL 포함',
+          copyUrlBtn: '게스트 URL 복사', previewGuestBtn: '게스트로 보기',
+          pokedexSectionTitle: '다국어 포켓몬 도감',
+          refreshPokedexBtn: '도감 캐시 새로고침',
+          trayWant: '원함', trayOffer: '제공',
+          showScreenBtn: '화면 보기',
+          friendCardTitle: '트레이너 친구 카드',
+          friendCodeLabel: '친구 코드',
+          copyFriendCodeBtn: '친구 코드 복사',
+          qrModalTitle: 'QR로 보드 공유',
+          qrModalSub: '스캔하면 상대방 언어로 바로 열립니다',
+          guideModalTitle: '사용 방법',
+          guideForGuest: '게스트용', guideForHost: '호스트용',
+          guideGuestHtml: [
+            '<b>1. 친구 추가:</b> 상단의 <b>① 친구 추가</b>에서 코드를 복사하거나 QR을 스캔하세요.',
+            '<b>2. 포켓몬 선택:</b> <b>교환가능</b>/<b>구하는것</b> 또는 <b>기타</b>에서 1025종 이상을 선택하세요.',
+            '<b>3. 화면 보기:</b> 하단의 <b>화면 보기</b>를 누르면 <b>180° 회전</b> 및 <b>🔊 음성</b>이 지원되는 2개국어 카드가 열립니다.'
+          ],
+          guideHostHtml: [
+            '<b>1. 2개국어 설정:</b> 왼쪽은 내 언어, 오른쪽은 상대방 언어로 설정하세요.',
+            '<b>2. QR 공유:</b> <b>QR공유</b>를 스캔하면 상대방 언어로 게스트 모드가 열립니다.',
+            '<b>3. 번역 & 회화:</b> <b>번역・회화</b> 탭에서 실시간 음성 번역과 포켓몬 GO 회화 카드를 사용하세요.'
+          ],
+          quickReplyTitle: '빠른 답변',
+          speakBtn: '읽어주기', closeBtn: '닫기',
+          copiedToast: '복사되었습니다!',
+          filters: { all: '전체', shiny: '✨ 이로치', bg: '🗺️ 배경', regional: '🌋 리전폼', gmax: '👑 거다이', legacy: '⚔️ 특별기술', lucky: '🍀 반짝확정' },
+          forms: { normal: '', alola: '알로라', galar: '가라르', hisui: '히스이', paldea: '팔데아', origin: '오리진', other: '특수' }
+        },
+        th: {
+          guestPreviewBanner: 'กำลังดูตัวอย่างโหมดแขก',
+          exitGuestPreview: 'กลับสู่โหมดเจ้าของ',
+          friendBtn: 'แอดเพื่อน',
+          qrShareBtn: 'แชร์ QR',
+          myLangLabel: 'ภาษาของฉัน',
+          partnerLangLabel: 'ภาษาคู่แลก',
+          step1Title: 'แอดเพื่อน', step1Sub: 'QR / คัดลอก',
+          step2Title: 'เลือกตัว', step2Sub: 'มี / หา / อื่นๆ',
+          step3Title: 'แสดงหน้าจอ', step3Sub: 'การ์ด 2 ภาษา',
+          tabFT: 'มีให้แลก', tabLF: 'กำลังหา', tabOther: 'อื่นๆ', tabTalk: 'แปล・คุย', tabSettings: 'ตั้งค่า',
+          hintFT: 'รายการที่มีให้แลก (FT) แตะเพื่อเพิ่มลงถาดแลกเปลี่ยน',
+          hintLF: 'รายการที่กำลังหา (LF) แตะเพื่อเพิ่มลงถาดแลกเปลี่ยน',
+          searchPlaceholder: 'ค้นหาชื่อ 7 ภาษา, อันโนน หรือหมายเลข...',
+          noResults: 'ไม่พบโปเกมอนที่ตรงกับตัวกรอง',
+          searchUnlistedBtn: 'ค้นหาโปเกมอนทั้งหมด 1025+ ตัว',
+          otherTitle: 'โปเกมอนอื่นๆ ＆ ร่างพิเศษ',
+          otherDesc: 'ค้นหาโปเกมอนทั้งหมด 1025+ ตัวได้ 7 ภาษา ใช้เสียงพูด หรือหมายเลขสมุดภาพ',
+          dirWant: 'ฉันอยากได้ (FT)', dirOffer: 'ฉันเสนอให้ (LF)',
+          quickVariantLabel: 'เลือกร่างพิเศษด่วน',
+          customNameLabel: 'ชื่อโปเกมอน (7 ภาษา) หรือหมายเลข #1–1025',
+          addToTrayBtn: 'เพิ่มลงถาดแลกเปลี่ยน',
+          badgeShiny: '✨ ไชนี', badgeGmax: '👑 กิกะแมกซ์', badgeLegacy: '⚔️ ท่าพิเศษ', badgeLucky: '🍀 ลัคกี้',
+          bgNone: 'ไม่มีพื้นหลัง', bgLocation: '🗺️ พื้นหลังเมือง', bgSpecial: '🎆 พื้นหลังพิเศษ',
+          translatorTitle: 'ล่ามแปลเสียงและข้อความ',
+          tapToSpeak: 'แตะเพื่อพูด', listening: 'กำลังฟัง… (แตะเพื่อหยุด)',
+          translateBtn: 'แปลภาษา',
+          micFallbackTip: 'เบราว์เซอร์นี้ไม่รองรับการรับเสียง สามารถใช้ปุ่มไมค์บนคีย์บอร์ดมือถือได้ครับ',
+          fullScreenShowBtn: 'แสดงเต็มจอ (180°)',
+          recentHistoryLabel: 'แปลล่าสุด',
+          talkHint: 'แตะการ์ดเพื่อแสดง 2 ภาษาเต็มจอ พร้อม 🔊 อ่านออกเสียงและหมุน 180°',
+          sampleNoticeTitle: 'กำลังแสดงข้อมูลตัวอย่าง',
+          sampleNoticeDesc: 'วาง URL ของ GAS ด้านล่าง (หรือใน APP_CONFIG.DEFAULT_GAS_URL) เพื่อซิงค์กับ Google Sheets ของคุณ',
+          gasSectionTitle: 'เชื่อมต่อ Google Sheets & GAS',
+          saveBtn: 'บันทึก', testBtn: 'ทดสอบ', syncBtn: 'ซิงค์เลย',
+          shareSectionTitle: 'แชร์ QR แขก ＆ ดูตัวอย่าง',
+          shareBaseLabel: 'URL พื้นฐาน (ตรวจจับอัตโนมัติ)',
+          gasInQrLabel: 'แนบ URL ของ GAS ใน QR ด้วย',
+          copyUrlBtn: 'คัดลอก URL แขก', previewGuestBtn: 'ดูแบบแขก',
+          pokedexSectionTitle: 'สมุดภาพหลายภาษา',
+          refreshPokedexBtn: 'รีเฟรชแคชสมุดภาพ',
+          trayWant: 'อยากได้', trayOffer: 'เสนอให้',
+          showScreenBtn: 'แสดงหน้าจอ',
+          friendCardTitle: 'การ์ดรหัสเพื่อนเทรนเนอร์',
+          friendCodeLabel: 'รหัสเพื่อน',
+          copyFriendCodeBtn: 'คัดลอกรหัสเพื่อน',
+          qrModalTitle: 'แชร์บอร์ดด้วย QR',
+          qrModalSub: 'สแกนเพื่อเปิดในภาษาของคู่แลกได้ทันที',
+          guideModalTitle: 'วิธีใช้งาน',
+          guideForGuest: 'สำหรับแขก', guideForHost: 'สำหรับเจ้าของ',
+          guideGuestHtml: [
+            '<b>1. แอดเพื่อน:</b> แตะ <b>① แอดเพื่อน</b> เพื่อคัดลอกรหัสหรือสแกน QR',
+            '<b>2. เลือกตัว:</b> แตะการ์ดใน <b>มีให้แลก</b> หรือ <b>กำลังหา</b> หรือค้นหาทั้งหมด 1025+ ตัวในแท็บ <b>อื่นๆ</b>',
+            '<b>3. แสดงหน้าจอ:</b> แตะ <b>แสดงหน้าจอ</b> ด้านล่าง เพื่อเปิดการ์ด 2 ภาษา หมุน <b>180°</b> และ <b>🔊 อ่านออกเสียง</b>'
+          ],
+          guideHostHtml: [
+            '<b>1. ตั้ง 2 ภาษา:</b> ซ้ายเป็นภาษาเรา ขวาเป็นภาษาคู่แลก',
+            '<b>2. แชร์ QR:</b> เปิด <b>แชร์ QR</b> คู่แลกจะเข้าสู่โหมดแขกในภาษาของเขาทันที',
+            '<b>3. แปลและคุย:</b> ใช้แท็บ <b>แปล・คุย</b> สำหรับแปลเสียงสดและการ์ดคุยด่วน'
+          ],
+          quickReplyTitle: 'ตอบกลับด่วน',
+          speakBtn: 'อ่านออกเสียง', closeBtn: 'ปิด',
+          copiedToast: 'คัดลอกแล้ว!',
+          filters: { all: 'ทั้งหมด', shiny: '✨ ไชนี', bg: '🗺️ พื้นหลัง', regional: '🌋 ร่างภูมิภาค', gmax: '👑 กิกะแมกซ์', legacy: '⚔️ ท่าพิเศษ', lucky: '🍀 ลัคกี้' },
+          forms: { normal: '', alola: 'อโลลา', galar: 'กาลาร์', hisui: 'ฮิซุย', paldea: 'พัลเดีย', origin: 'ออริจิน', other: 'พิเศษ' }
+        }
+      };
+
+      /* =========================================================================
+       * 4. BUILT-IN 7-LANGUAGE POKÉMON DICTIONARY (~65 POPULAR SPECIES, ZERO LATENCY)
+       *    Includes German (de) and Thai (th) names; merged with PokeAPI 1025+ CSV!
+       * ========================================================================= */
+      const BUILT_IN_POKEDEX = {
+        3:   { ja: 'フシギバナ', en: 'Venusaur', de: 'Bisaflor', 'zh-TW': '妙蛙花', 'zh-CN': '妙蛙花', ko: '이상해꽃', th: 'ฟุชิกิบานะ' },
+        6:   { ja: 'リザードン', en: 'Charizard', de: 'Glurak', 'zh-TW': '噴火龍', 'zh-CN': '喷火龙', ko: '리자몽', th: 'ลิซาร์ดอน' },
+        9:   { ja: 'カメックス', en: 'Blastoise', de: 'Turtok', 'zh-TW': '水箭龜', 'zh-CN': '水箭龟', ko: '거북왕', th: 'คาเมกซ์' },
+        25:  { ja: 'ピカチュウ', en: 'Pikachu', de: 'Pikachu', 'zh-TW': '皮卡丘', 'zh-CN': '皮卡丘', ko: '피카츄', th: 'พิคาชู' },
+        26:  { ja: 'ライチュウ', en: 'Raichu', de: 'Raichu', 'zh-TW': '雷丘', 'zh-CN': '雷丘', ko: '라이츄', th: 'ไรชู' },
+        83:  { ja: 'カモネギ', en: "Farfetch'd", de: 'Porenta', 'zh-TW': '大蔥鴨', 'zh-CN': '大葱鸭', ko: '파오리', th: 'คาโมเนกิ' },
+        94:  { ja: 'ゲンガー', en: 'Gengar', de: 'Gengar', 'zh-TW': '耿鬼', 'zh-CN': '耿鬼', ko: '팬텀', th: 'เก็งกา' },
+        99:  { ja: 'キングラー', en: 'Kingler', de: 'Kingler', 'zh-TW': '巨鉗蟹', 'zh-CN': '巨钳蟹', ko: '킹크랩', th: 'คิงเกลอร์' },
+        115: { ja: 'ガルーラ', en: 'Kangaskhan', de: 'Kangama', 'zh-TW': '袋獸', 'zh-CN': '袋兽', ko: '캥카', th: 'การูรา' },
+        122: { ja: 'バリヤード', en: 'Mr. Mime', de: 'Pantimos', 'zh-TW': '魔牆人偶', 'zh-CN': '魔墙人偶', ko: '마임맨', th: 'บาร์เรียด' },
+        128: { ja: 'ケンタロス', en: 'Tauros', de: 'Tauros', 'zh-TW': '肯泰羅', 'zh-CN': '肯泰罗', ko: '켄타로스', th: 'เคนทารอส' },
+        131: { ja: 'ラプラス', en: 'Lapras', de: 'Lapras', 'zh-TW': '拉普拉斯', 'zh-CN': '拉普拉斯', ko: '라프라스', th: 'ลาพลาส' },
+        133: { ja: 'イーブイ', en: 'Eevee', de: 'Evoli', 'zh-TW': '伊布', 'zh-CN': '伊布', ko: '이브이', th: 'อีวุย' },
+        143: { ja: 'カビゴン', en: 'Snorlax', de: 'Relaxo', 'zh-TW': '卡比獸', 'zh-CN': '卡比兽', ko: '잠만보', th: 'คาบิกอน' },
+        144: { ja: 'フリーザー', en: 'Articuno', de: 'Arktos', 'zh-TW': '急凍鳥', 'zh-CN': '急冻鸟', ko: '프리져', th: 'ฟรีเซอร์' },
+        145: { ja: 'サンダー', en: 'Zapdos', de: 'Zapdos', 'zh-TW': '閃電鳥', 'zh-CN': '闪电鸟', ko: '썬더', th: 'ธันเดอร์' },
+        146: { ja: 'ファイヤー', en: 'Moltres', de: 'Lavados', 'zh-TW': '火焰鳥', 'zh-CN': '火焰鸟', ko: '파이어', th: 'ไฟเยอร์' },
+        149: { ja: 'カイリュー', en: 'Dragonite', de: 'Dragoran', 'zh-TW': '快龍', 'zh-CN': '快龙', ko: '망나뇽', th: 'ไคริว' },
+        150: { ja: 'ミュウツー', en: 'Mewtwo', de: 'Mewtu', 'zh-TW': '超夢', 'zh-CN': '超梦', ko: '뮤츠', th: 'มิวทู' },
+        201: { ja: 'アンノーン', en: 'Unown', de: 'Icognito', 'zh-TW': '未知圖騰', 'zh-CN': '未知图腾', ko: '안농', th: 'อันโนน' },
+        214: { ja: 'ヘラクロス', en: 'Heracross', de: 'Skaraborn', 'zh-TW': '赫拉克羅斯', 'zh-CN': '赫拉克罗斯', ko: '헤라크로스', th: 'เฮราครอส' },
+        222: { ja: 'サニーゴ', en: 'Corsola', de: 'Corasonn', 'zh-TW': '太陽珊瑚', 'zh-CN': '太阳珊瑚', ko: '코산호', th: 'ซานีโก' },
+        243: { ja: 'ライコウ', en: 'Raikou', de: 'Raikou', 'zh-TW': '雷公', 'zh-CN': '雷公', ko: '라이코', th: 'ไรโค' },
+        244: { ja: 'エンテイ', en: 'Entei', de: 'Entei', 'zh-TW': '炎帝', 'zh-CN': '炎帝', ko: '앤테이', th: 'เอ็นเต' },
+        245: { ja: 'スイクン', en: 'Suicune', de: 'Suicune', 'zh-TW': '水君', 'zh-CN': '水君', ko: '스이쿤', th: 'ซุยคุน' },
+        249: { ja: 'ルギア', en: 'Lugia', de: 'Lugia', 'zh-TW': '洛奇亞', 'zh-CN': '洛奇亚', ko: '루기아', th: 'ลูเกีย' },
+        250: { ja: 'ホウオウ', en: 'Ho-Oh', de: 'Ho-Oh', 'zh-TW': '鳳王', 'zh-CN': '凤王', ko: '칠색조', th: 'โฮโอ' },
+        324: { ja: 'コータス', en: 'Torkoal', de: 'Qurtel', 'zh-TW': '煤炭龜', 'zh-CN': '煤炭龟', ko: '코터스', th: 'โคตัส' },
+        327: { ja: 'パッチール', en: 'Spinda', de: 'Pandir', 'zh-TW': '晃晃斑', 'zh-CN': '晃晃斑', ko: '얼루기', th: 'พัชชีล' },
+        357: { ja: 'トロピウス', en: 'Tropius', de: 'Tropius', 'zh-TW': '熱帶龍', 'zh-CN': '热带龙', ko: '트로피우스', th: 'โทรพิอุส' },
+        369: { ja: 'ジーランス', en: 'Relicanth', de: 'Relicanth', 'zh-TW': '古空棘魚', 'zh-CN': '古空棘鱼', ko: '시라칸', th: 'จีแลนซ์' },
+        376: { ja: 'メタグロス', en: 'Metagross', de: 'Metagross', 'zh-TW': '巨金怪', 'zh-CN': '巨金怪', ko: '메타그로스', th: 'เมทากรอส' },
+        380: { ja: 'ラティアス', en: 'Latias', de: 'Latias', 'zh-TW': '拉帝亞斯', 'zh-CN': '拉帝亚斯', ko: '라티아스', th: 'ลาติอาส' },
+        381: { ja: 'ラティオス', en: 'Latios', de: 'Latios', 'zh-TW': '拉帝歐斯', 'zh-CN': '拉帝欧斯', ko: '라티오스', th: 'ลาติโอส' },
+        382: { ja: 'カイオーガ', en: 'Kyogre', de: 'Kyogre', 'zh-TW': '蓋歐卡', 'zh-CN': '盖欧卡', ko: '가이오가', th: 'ไคออกา' },
+        383: { ja: 'グラードン', en: 'Groudon', de: 'Groudon', 'zh-TW': '固拉多', 'zh-CN': '固拉多', ko: '그란돈', th: 'กราดอน' },
+        384: { ja: 'レックウザ', en: 'Rayquaza', de: 'Rayquaza', 'zh-TW': '烈空坐', 'zh-CN': '烈空坐', ko: '레쿠쟈', th: 'เรควอซา' },
+        417: { ja: 'パチリス', en: 'Pachirisu', de: 'Pachirisu', 'zh-TW': '帕奇利茲', 'zh-CN': '帕奇利兹', ko: '파치리스', th: 'พาจิริสุ' },
+        441: { ja: 'ペラップ', en: 'Chatot', de: 'Plaudagei', 'zh-TW': '聒噪鳥', 'zh-CN': '聒噪鸟', ko: '페라페', th: 'เพรัป' },
+        448: { ja: 'ルカリオ', en: 'Lucario', de: 'Lucario', 'zh-TW': '路卡利歐', 'zh-CN': '路卡利欧', ko: '루카리오', th: 'ลูคาริโอ' },
+        455: { ja: 'マスキッパ', en: 'Carnivine', de: 'Venuflibis', 'zh-TW': '尖牙籠', 'zh-CN': '尖牙笼', ko: '무스틈니', th: 'มัสคิปปา' },
+        480: { ja: 'ユクシー', en: 'Uxie', de: 'Selfe', 'zh-TW': '由克希', 'zh-CN': '由克希', ko: '유크시', th: 'ยุกซี' },
+        481: { ja: 'エムリット', en: 'Mesprit', de: 'Vesprit', 'zh-TW': '艾姆利多', 'zh-CN': '艾姆利多', ko: '엠라이트', th: 'เอ็มริต' },
+        482: { ja: 'アグノム', en: 'Azelf', de: 'Tobutz', 'zh-TW': '亞克諾姆', 'zh-CN': '亚克诺姆', ko: '아그놈', th: 'อักนอม' },
+        483: { ja: 'ディアルガ', en: 'Dialga', de: 'Dialga', 'zh-TW': '帝牙盧卡', 'zh-CN': '帝牙卢卡', ko: '디아루가', th: 'ดีอัลกา' },
+        484: { ja: 'パルキア', en: 'Palkia', de: 'Palkia', 'zh-TW': '帕路奇亞', 'zh-CN': '帕路奇亚', ko: '펄기아', th: 'พัลเกีย' },
+        487: { ja: 'ギラティナ', en: 'Giratina', de: 'Giratina', 'zh-TW': '騎拉帝納', 'zh-CN': '骑拉帝纳', ko: '기라티나', th: 'กิราตินา' },
+        561: { ja: 'シンボラー', en: 'Sigilyph', de: 'Symvolara', 'zh-TW': '象徵鳥', 'zh-CN': '象征鸟', ko: '심보러', th: 'ซิมโบลา' },
+        643: { ja: 'レシラム', en: 'Reshiram', de: 'Reshiram', 'zh-TW': '萊希拉姆', 'zh-CN': '莱希拉姆', ko: '레시라무', th: 'เรชิรัม' },
+        644: { ja: 'ゼクロム', en: 'Zekrom', de: 'Zekrom', 'zh-TW': '捷克羅姆', 'zh-CN': '捷克罗姆', ko: '제크로무', th: 'เซครอม' },
+        646: { ja: 'キュレム', en: 'Kyurem', de: 'Kyurem', 'zh-TW': '酋雷姆', 'zh-CN': '酋雷姆', ko: '큐레무', th: 'คิวเรม' },
+        666: { ja: 'ビビヨン', en: 'Vivillon', de: 'Vivillon', 'zh-TW': '彩粉蝶', 'zh-CN': '彩粉蝶', ko: '비비용', th: 'บิบิยอน' },
+        676: { ja: 'トリミアン', en: 'Furfrou', de: 'Coiffwaff', 'zh-TW': '多麗米亞', 'zh-CN': '多丽米亚', ko: '트리미앙', th: 'ทริเมียน' },
+        701: { ja: 'ルチャブル', en: 'Hawlucha', de: 'Resladero', 'zh-TW': '摔角鷹人', 'zh-CN': '摔角鹰人', ko: '루차불', th: 'ลุจาบูล' },
+        707: { ja: 'クレッフィ', en: 'Klefki', de: 'Clavion', 'zh-TW': '鑰圈兒', 'zh-CN': '钥圈儿', ko: '클레피', th: 'เคลฟฟี' },
+        716: { ja: 'ゼルネアス', en: 'Xerneas', de: 'Xerneas', 'zh-TW': '哲爾尼亞斯', 'zh-CN': '哲尔尼亚斯', ko: '제르네아스', th: 'เซอร์เนียส' },
+        717: { ja: 'イベルタル', en: 'Yveltal', de: 'Yveltal', 'zh-TW': '伊裴爾塔爾', 'zh-CN': '伊裴尔塔尔', ko: '이벨타르', th: 'อีเวลทอล' },
+        741: { ja: 'オドリドリ', en: 'Oricorio', de: 'Choreogel', 'zh-TW': '花舞鳥', 'zh-CN': '花舞鸟', ko: '춤추새', th: 'โอโดริโดริ' },
+        764: { ja: 'キュワワー', en: 'Comfey', de: 'Curelei', 'zh-TW': '花療環環', 'zh-CN': '花疗环环', ko: '큐아링', th: 'คิวาวา' },
+        800: { ja: 'ネクロズマ', en: 'Necrozma', de: 'Necrozma', 'zh-TW': '奈克洛茲瑪', 'zh-CN': '奈克洛兹玛', ko: '네크로즈마', th: 'เนครอสมา' },
+        812: { ja: 'ゴリランダー', en: 'Rillaboom', de: 'Gortrom', 'zh-TW': '轟擂金剛猩', 'zh-CN': '轰擂金刚猩', ko: '고릴타', th: 'กอริแลนเดอร์' },
+        815: { ja: 'エースバーン', en: 'Cinderace', de: 'Liberlo', 'zh-TW': '閃焰王牌', 'zh-CN': '闪焰王牌', ko: '에이스번', th: 'เอซเบิร์น' },
+        818: { ja: 'インテレオン', en: 'Inteleon', de: 'Intelleon', 'zh-TW': '千面避役', 'zh-CN': '千面避役', ko: '인텔리레온', th: 'อินเทเลออน' },
+        849: { ja: 'ストリンダー', en: 'Toxtricity', de: 'Riffex', 'zh-TW': '顫弦蠑螈', 'zh-CN': '颤弦蝾螈', ko: '스트린더', th: 'สตรินเดอร์' },
+        888: { ja: 'ザシアン', en: 'Zacian', de: 'Zacian', 'zh-TW': '蒼響', 'zh-CN': '苍响', ko: '자시안', th: 'ซาเชียน' },
+        889: { ja: 'ザマゼンタ', en: 'Zamazenta', de: 'Zamazenta', 'zh-TW': '藏瑪然特', 'zh-CN': '藏玛然特', ko: '자마젠타', th: 'ซามาเซนตา' }
+      };
+
+      /* =========================================================================
+       * 5. VISUAL SPECIAL FORM PICKERS (UNOWN, VIVILLON, FURFROU, SPINDA, ORICORIO)
+       * ========================================================================= */
+      const UNOWN_LETTERS = [
+        'A','B','C','D','E','F','G','H','I','J','K','L','M',
+        'N','O','P','Q','R','S','T','U','V','W','X','Y','Z','!','?'
+      ];
+
+      const SPECIAL_VARIANTS = {
+        201: {
+          type: 'unown',
+          cols: 'grid-cols-7',
+          title: { ja: 'アンノーンの文字を選択（複数可）', en: 'Select Unown Letter(s)', de: 'Icognito-Buchstaben wählen', 'zh-TW': '選擇未知圖騰字母', 'zh-CN': '选择未知图腾字母', ko: '안농 알파벳 선택', th: 'เลือกตัวอักษรอันโนน' },
+          options: UNOWN_LETTERS.map(l => ({ id: l, en: l, ja: l, de: l }))
+        },
+        666: {
+          type: 'vivillon',
+          cols: 'grid-cols-2',
+          title: { ja: 'ビビヨンの模様（18種）', en: 'Vivillon Pattern (18)', de: 'Vivillon-Muster (18)', 'zh-TW': '彩粉蝶花紋 (18種)', 'zh-CN': '彩粉蝶花纹 (18种)', ko: '비비용 모양 (18종)', th: 'ลายบิบิยอน (18 แบบ)' },
+          options: [
+            { id: 'Elegant', en: 'Elegant', ja: 'みやび', de: 'Prunk', color: '#7C3AED' },
+            { id: 'Ocean', en: 'Ocean', ja: 'オーシャン', de: 'Ozean', color: '#0EA5E9' },
+            { id: 'Sandstorm', en: 'Sandstorm', ja: 'すなあらし', de: 'Sand', color: '#D97706' },
+            { id: 'Sun', en: 'Sun', ja: 'たいよう', de: 'Sonne', color: '#F59E0B' },
+            { id: 'Tundra', en: 'Tundra', ja: 'ツンドラ', de: 'Tundra', color: '#38BDF8' },
+            { id: 'Savanna', en: 'Savanna', ja: 'サバンナ', de: 'Savanne', color: '#10B981' },
+            { id: 'Monsoon', en: 'Monsoon', ja: 'スコール', de: 'Monsun', color: '#64748B' },
+            { id: 'Icy Snow', en: 'Icy Snow', ja: 'ゆきぐに', de: 'Frost', color: '#CBD5E1' },
+            { id: 'Jungle', en: 'Jungle', ja: 'ジャングル', de: 'Dschungel', color: '#15803D' },
+            { id: 'Archipelago', en: 'Archipelago', ja: 'ぐんとう', de: 'Archipel', color: '#B45309' },
+            { id: 'Continental', en: 'Continental', ja: 'たいりく', de: 'Kontinental', color: '#EAB308' },
+            { id: 'Garden', en: 'Garden', ja: 'ていえん', de: 'Ziergarten', color: '#22C55E' },
+            { id: 'High Plains', en: 'High Plains', ja: 'こうや', de: 'Dürre', color: '#EA580C' },
+            { id: 'Marine', en: 'Marine', ja: 'マリン', de: 'Aquamarin', color: '#2563EB' },
+            { id: 'Meadow', en: 'Meadow', ja: 'はなぞの', de: 'Blumenmeer', color: '#EC4899' },
+            { id: 'Modern', en: 'Modern', ja: 'モダン', de: 'Innovations', color: '#EF4444' },
+            { id: 'Polar', en: 'Polar', ja: 'ゆきぐに(極)', de: 'Schneefeld', color: '#1E3A8A' },
+            { id: 'River', en: 'River', ja: 'たいが', de: 'Flussdelta', color: '#92400E' }
+          ]
+        },
+        676: {
+          type: 'furfrou',
+          cols: 'grid-cols-2',
+          title: { ja: 'トリミアンのカット（10種）', en: 'Furfrou Trim (10)', de: 'Coiffwaff-Schnitt (10)', 'zh-TW': '多麗米亞造型 (10種)', 'zh-CN': '多丽米亚造型 (10种)', ko: '트리미앙 컷 (10종)', th: 'ทรงผมทริเมียน (10 แบบ)' },
+          options: [
+            { id: 'Natural', en: 'Natural', ja: 'やせい', de: 'Zottelform' },
+            { id: 'Heart', en: 'Heart', ja: 'ハート', de: 'Herzchenschnitt' },
+            { id: 'Star', en: 'Star', ja: 'スター', de: 'Sternchenschnitt' },
+            { id: 'Diamond', en: 'Diamond', ja: 'ダイヤ', de: 'Diamantenschnitt' },
+            { id: 'Debutante', en: 'Debutante', ja: 'レディ', de: 'Fräuleinschnitt' },
+            { id: 'Matron', en: 'Matron', ja: 'マダム', de: 'Damenschnitt' },
+            { id: 'Dandy', en: 'Dandy', ja: 'ジェントル', de: 'Kavaliersschnitt' },
+            { id: 'La Reine', en: 'La Reine', ja: 'クイーン', de: 'Königinnenschnitt' },
+            { id: 'Kabuki', en: 'Kabuki', ja: 'カブキ', de: 'Kabukischnitt' },
+            { id: 'Pharaoh', en: 'Pharaoh', ja: 'キングダム', de: 'Herrscherschnitt' }
+          ]
+        },
+        327: {
+          type: 'spinda',
+          cols: 'grid-cols-5',
+          title: { ja: 'パッチールの模様（#1–9 + ❤️）', en: 'Spinda Pattern (#1–9 + ❤️)', de: 'Pandir-Muster (#1–9 + ❤️)', 'zh-TW': '晃晃斑花紋 (#1–9 + ❤️)', 'zh-CN': '晃晃斑花纹 (#1–9 + ❤️)', ko: '얼루기 무늬 (#1–9 + ❤️)', th: 'ลายพัชชีล (#1–9 + ❤️)' },
+          options: [
+            { id: '#1', en: '#1', ja: '1番', de: '#1' },
+            { id: '#2', en: '#2', ja: '2番', de: '#2' },
+            { id: '#3', en: '#3', ja: '3番', de: '#3' },
+            { id: '#4', en: '#4', ja: '4番', de: '#4' },
+            { id: '#5', en: '#5', ja: '5番', de: '#5' },
+            { id: '#6', en: '#6', ja: '6番', de: '#6' },
+            { id: '#7', en: '#7', ja: '7番', de: '#7' },
+            { id: '#8', en: '#8', ja: '8番', de: '#8' },
+            { id: '#9', en: '#9', ja: '9番', de: '#9' },
+            { id: 'Heart ❤️', en: 'Heart ❤️', ja: 'ハート❤️', de: 'Herz ❤️' }
+          ]
+        },
+        741: {
+          type: 'oricorio',
+          cols: 'grid-cols-2',
+          title: { ja: 'オドリドリのスタイル（4種）', en: 'Oricorio Style (4)', de: 'Choreogel-Stil (4)', 'zh-TW': '花舞鳥風格 (4種)', 'zh-CN': '花舞鸟风格 (4种)', ko: '춤추새 스타일 (4종)', th: 'สไตล์โอโดริโดริ (4 แบบ)' },
+          options: [
+            { id: 'Baile', en: 'Baile (Red)', ja: 'めらめら', de: 'Flamenco (Rot)', color: '#EF4444' },
+            { id: 'Pom-Pom', en: 'Pom-Pom (Yellow)', ja: 'ぱちぱち', de: 'Cheerleading (Gelb)', color: '#EAB308' },
+            { id: "Pa'u", en: "Pa'u (Pink)", ja: 'ふらふら', de: 'Hula (Rosa)', color: '#EC4899' },
+            { id: 'Sensu', en: 'Sensu (Purple)', ja: 'まいまい', de: 'Buyo (Lila)', color: '#8B5CF6' }
+          ]
+        }
+      };
+
+      /* =========================================================================
+       * 6. SAMPLE DATA (100% COMPATIBLE WITH Code.gs SCHEMA)
+       * ========================================================================= */
+      const SAMPLE_PROFILE = {
+        trainerName: 'TrainerSample',
+        friendCode: '1234 5678 9012',
+        campfireId: '@trainer_go',
+        defaultHostLang: 'ja',
+        defaultGuestLang: 'en',
+        greetingNote: '30-day trade OK! Happy trading!'
+      };
+
+      const SAMPLE_ITEMS = [
+        { id: 's1', type: 'FT', dex: 384, customName: 'レックウザ', form: 'normal', variant: '', shiny: true, bg: 'location', note: 'Osaka BG / Dragon Ascent', gmax: false, legacy: true, lucky: false, qty: 1 },
+        { id: 's2', type: 'FT', dex: 201, customName: 'アンノーン', form: 'normal', variant: 'G', shiny: true, bg: 'none', note: '', gmax: false, legacy: false, lucky: false, qty: 1 },
+        { id: 's3', type: 'FT', dex: 131, customName: 'ラプラス', form: 'normal', variant: '', shiny: true, bg: 'special', note: '', gmax: true, legacy: false, lucky: false, qty: 2 },
+        { id: 's4', type: 'FT', dex: 25,  customName: 'ピカチュウ', form: 'normal', variant: '', shiny: true, bg: 'location', note: 'Tokyo BG / Safari Hat', gmax: false, legacy: false, lucky: false, qty: 2 },
+        { id: 's5', type: 'FT', dex: 150, customName: 'ミュウツー', form: 'normal', variant: '', shiny: true, bg: 'none', note: 'Psystrike (2019)', gmax: false, legacy: true, lucky: true, qty: 1 },
+        { id: 's6', type: 'LF', dex: 201, customName: 'アンノーン', form: 'normal', variant: '?', shiny: true, bg: 'none', note: '', gmax: false, legacy: false, lucky: false, qty: 1 },
+        { id: 's7', type: 'LF', dex: 145, customName: 'サンダー', form: 'galar', variant: '', shiny: true, bg: 'none', note: '', gmax: false, legacy: false, lucky: false, qty: 1 }
+      ];
+
+      /* =========================================================================
+       * 7. CONDITIONS, QUICK REPLIES & 14 POKÉMON GO NEGOTIATION PHRASE CARDS
+       * ========================================================================= */
+      const TRADE_CONDS = [
+        { id: 'reg',   ja: '図鑑登録済み', en: 'Registered',   de: 'Registriert',  'zh-TW': '已開圖',   'zh-CN': '已开图',   ko: '도감등록됨', th: 'มีในสมุดภาพ' },
+        { id: 'unreg', ja: '図鑑未登録',   en: 'Unregistered', de: 'Unregistriert','zh-TW': '未開圖',   'zh-CN': '未开图',   ko: '미등록',     th: 'ยังไม่มี' },
+        { id: 'today', ja: '今日交換OK',   en: 'Today OK',     de: 'Heute OK',     'zh-TW': '今天可換', 'zh-CN': '今天可换', ko: '오늘 가능',  th: 'แลกวันนี้ได้' },
+        { id: '30day', ja: '親友(30日後)', en: '30-Day',       de: '30-Tage',      'zh-TW': '30天好友', 'zh-CN': '30天好友', ko: '30일 교환',  th: 'เพื่อน 30 วัน' },
+        { id: '2for1', ja: '2対1OK',       en: '2 for 1',      de: '2 gegen 1',    'zh-TW': '2換1',     'zh-CN': '2换1',     ko: '2대1',       th: '2 ต่อ 1' },
+        { id: 'lucky', ja: 'キラ確定枠',   en: 'Lucky',        de: 'Glücks-Tausch','zh-TW': '必亮晶晶', 'zh-CN': '必亮晶晶', ko: '반짝확정',   th: 'ลัคกี้ชัวร์' }
+      ];
+
+      const QUICK_REPLIES = {
+        ok: {
+          ja: 'OKです！ぜひ交換しましょう！',
+          en: "OK! Let's trade!",
+          de: 'OK! Lass uns tauschen!',
+          'zh-TW': '沒問題！我們來交換吧！',
+          'zh-CN': '没问题！我们来交换吧！',
+          ko: '좋아요! 교환해요!',
+          th: 'โอเค! มาแลกกันเลย!'
+        },
+        '30day': {
+          ja: '親友（30日）まで上げてから交換しませんか？',
+          en: "Let's build 30-day Ultra Friends first!",
+          de: 'Sollen wir erst 30 Tage Hyperfreunde werden?',
+          'zh-TW': '我們等30天好友再交換好嗎？',
+          'zh-CN': '我们等30天好友再交换好吗？',
+          ko: '30일 친구 후 교환할까요?',
+          th: 'รอเป็นเพื่อน 30 วันก่อนแลกดีไหม?'
+        },
+        other: {
+          ja: '別の組み合わせを探しましょうか？',
+          en: "Let's look for another match!",
+          de: 'Wollen wir nach einer anderen Kombination schauen?',
+          'zh-TW': '我們看看其他組合好嗎？',
+          'zh-CN': '我们看看其他组合好吗？',
+          ko: '다른 조합을 찾아볼까요?',
+          th: 'ลองดูคู่อื่นกันไหมครับ?'
+        },
+        pass: {
+          ja: '今回は見送らせてください。声をかけてくれてありがとう！',
+          en: "I'll pass this time — thanks for asking!",
+          de: 'Dieses Mal leider nicht – danke fürs Fragen!',
+          'zh-TW': '這次先跳過，謝謝你的詢問！',
+          'zh-CN': '这次先跳过，谢谢你的询问！',
+          ko: '이번엔 아쉽지만 패스할게요. 물어봐 주셔서 감사합니다!',
+          th: 'รอบนี้ขอผ่านก่อนนะครับ ขอบคุณที่ถามครับ!'
+        }
+      };
+
+      const TALK_GROUPS = [
+        {
+          title: { ja: 'コスト・条件確認', en: 'Costs & Rules', de: 'Kosten & Regeln', 'zh-TW': '星塵與次數確認', 'zh-CN': '星尘与次数确认', ko: '비용 및 규칙', th: 'ค่าใช้จ่ายและสิทธิ์' },
+          items: [
+            {
+              ja: '図鑑登録済みですか？',
+              en: 'Is it registered in your Pokédex?',
+              de: 'Ist es bereits in deinem Pokédex registriert?',
+              'zh-TW': '這隻已經開圖鑑了嗎？',
+              'zh-CN': '这只已经开图鉴了吗？',
+              ko: '도감에 등록되어 있나요?',
+              th: 'ลงทะเบียนในสมุดภาพแล้วหรือยัง?'
+            },
+            {
+              ja: '今日の特別な交換は残っていますか？',
+              en: 'Do you have a Special Trade left today?',
+              de: 'Hast du heute noch einen Spezialtausch übrig?',
+              'zh-TW': '今天還有特殊交換次數嗎？',
+              'zh-CN': '今天还有特殊交换次数吗？',
+              ko: '오늘 특별한 교환 횟수가 남았나요?',
+              th: 'วันนี้ยังเหลือสิทธิ์แลกพิเศษไหม?'
+            },
+            {
+              ja: '30日間フレンドレベルを上げてから交換しますか？',
+              en: 'Can we build 30-day Ultra/Best Friends first?',
+              de: 'Sollen wir erst 30 Tage Hyper-/Beste Freunde werden?',
+              'zh-TW': '可以等30天好友再交換嗎？',
+              'zh-CN': '可以等30天好友再交换吗？',
+              ko: '30일 친구 달성 후 교환할까요?',
+              th: 'รอเป็นเพื่อน 30 วันก่อนแลกไหม?'
+            },
+            {
+              ja: '2対1の交換でも大丈夫ですか？',
+              en: 'Would you be open to a 2-for-1 trade?',
+              de: 'Wärst du mit einem 2-gegen-1-Tausch einverstanden?',
+              'zh-TW': '可以接受 2 換 1 嗎？',
+              'zh-CN': '可以接受 2 换 1 吗？',
+              ko: '2대1 교환도 괜찮으신가요?',
+              th: 'แลกแบบ 2 ต่อ 1 ได้ไหม?'
+            },
+            {
+              ja: '2019年以前のポケモンでキラ確定にできますか？',
+              en: 'Guaranteed Lucky with a 2019 or older Pokémon?',
+              de: 'Garantierter Glücks-Tausch mit einem Pokémon von 2019 oder älter?',
+              'zh-TW': '可以用2019年以前的寶可夢觸發必亮晶晶嗎？',
+              'zh-CN': '可以用2019年以前的宝可梦触发必亮晶晶吗？',
+              ko: '2019년 이전 포켓몬으로 반짝확정 가능할까요?',
+              th: 'ใช้โปเกมอนปี 2019 หรือเก่ากว่าทำลัคกี้ชัวร์ได้ไหม?'
+            }
+          ]
+        },
+        {
+          title: { ja: '個体の詳細確認', en: 'Pokémon Details', de: 'Pokémon-Details', 'zh-TW': '寶可夢細節確認', 'zh-CN': '宝可梦细节确认', ko: '포켓몬 상세 조건', th: 'รายละเอียดโปเกมอน' },
+          items: [
+            {
+              ja: 'ロケーション背景は付いていますか？',
+              en: 'Does it have a Location Background?',
+              de: 'Hat es einen Orts-Hintergrund?',
+              'zh-TW': '這隻有地點背景嗎？',
+              'zh-CN': '这只有地点背景吗？',
+              ko: '장소 배경이 있나요?',
+              th: 'ตัวนี้มีพื้นหลังสถานที่ไหม?'
+            },
+            {
+              ja: 'キョダイマックス個体ですか？',
+              en: 'Is it a Gigantamax Pokémon?',
+              de: 'Ist es ein Gigadynamax-Pokémon?',
+              'zh-TW': '這隻是超極巨化嗎？',
+              'zh-CN': '这只是超极巨化吗？',
+              ko: '거다이맥스 개체인가요?',
+              th: 'ตัวนี้เป็นกิกะแมกซ์ใช่ไหม?'
+            },
+            {
+              ja: 'CP・性別・技の指定はありますか？',
+              en: 'Any preference for CP, Gender, or Move?',
+              de: 'Gibt es Wünsche zu WP, Geschlecht oder Attacke?',
+              'zh-TW': '有指定 CP、性別或招式嗎？',
+              'zh-CN': '有指定 CP、性别或招式吗？',
+              ko: '원하는 CP, 성별, 기술이 있나요?',
+              th: 'ระบุ CP, เพศ หรือท่าไม้ตายไหม?'
+            }
+          ]
+        },
+        {
+          title: { ja: '返答・合意・お礼', en: 'Replies & Thanks', de: 'Antworten & Dank', 'zh-TW': '回覆與感謝', 'zh-CN': '回复与感谢', ko: '답변 및 감사', th: 'ตอบกลับและขอบคุณ' },
+          items: [
+            {
+              ja: 'それはすでに持っています。',
+              en: 'I already have that one.',
+              de: 'Das habe ich schon.',
+              'zh-TW': '這隻我已經有了。',
+              'zh-CN': '这只我已经有了。',
+              ko: '그건 이미 가지고 있어요.',
+              th: 'ตัวนี้ฉันมีแล้วครับ'
+            },
+            {
+              ja: '別の組み合わせを探しましょう！',
+              en: "Let's look for another match!",
+              de: 'Lass uns nach einem anderen Tausch suchen!',
+              'zh-TW': '我們找其他組合看看吧！',
+              'zh-CN': '我们找其他组合看看吧！',
+              ko: '다른 교환 조합을 찾아봐요!',
+              th: 'ลองหาคู่อื่นแลกกันไหมครับ!'
+            },
+            {
+              ja: 'OKです！それで交換しましょう！',
+              en: "OK! Let's trade!",
+              de: 'OK! Lass uns tauschen!',
+              'zh-TW': '沒問題！我們交換吧！',
+              'zh-CN': '没问题！我们交换吧！',
+              ko: '좋아요! 교환해요!',
+              th: 'โอเค! แลกกันเลย!'
+            },
+            {
+              ja: '今すぐ交換画面を開きますね！',
+              en: "I'm opening the trade screen now!",
+              de: 'Ich öffne jetzt den Tauschbildschirm!',
+              'zh-TW': '我現在打開交換畫面！',
+              'zh-CN': '我现在打开交换画面！',
+              ko: '지금 바로 교환 화면 열게요!',
+              th: 'กำลังเปิดหน้าจอแลกเปลี่ยนตอนนี้เลย!'
+            },
+            {
+              ja: '交換ありがとうございました！',
+              en: 'Thank you for the trade!',
+              de: 'Vielen Dank für den Tausch!',
+              'zh-TW': '謝謝交換！',
+              'zh-CN': '谢谢交换！',
+              ko: '교환 감사합니다!',
+              th: 'ขอบคุณที่แลกกันนะครับ!'
+            },
+            {
+              ja: 'また次の機会によろしくお願いします！',
+              en: 'Maybe next time — thanks for asking!',
+              de: 'Vielleicht beim nächsten Mal – danke!',
+              'zh-TW': '下次有機會再交換，謝謝你！',
+              'zh-CN': '下次有机会再交换，谢谢你！',
+              ko: '다음 기회에 또 교환해요! 감사합니다!',
+              th: 'ไว้โอกาสหน้ามาแลกกันใหม่นะครับ ขอบคุณครับ!'
+            }
+          ]
+        }
+      ];
+
+      /* =========================================================================
+       * 8. STORAGE KEYS, URL PARAMS & INITIAL STATE
+       * ========================================================================= */
+      const LS_GAS_URL      = 'poketrade_prod_gas_url';
+      const LS_SHARE_BASE   = 'poketrade_prod_share_base';
+      const LS_GAS_IN_QR    = 'poketrade_prod_gas_in_qr';
+      const LS_DATA_CACHE   = 'poketrade_prod_sheet_cache_v1';
+      const LS_POKEDEX_MAP  = 'poketrade_prod_pokedex_v2';
+      const POKEDEX_TTL_MS  = 14 * 24 * 60 * 60 * 1000; // 14 days
+
+      function safeGetLS(key) {
+        try { return localStorage.getItem(key); } catch (e) { return null; }
+      }
+      function safeSetLS(key, val) {
+        try { localStorage.setItem(key, val); } catch (e) { /* ignore quota */ }
+      }
+
+      // Auto-detect browser language into our 7 supported codes
+      function detectBrowserLang() {
+        const raw = (navigator.language || 'en').toLowerCase();
+        if (raw.startsWith('ja')) return 'ja';
+        if (raw.startsWith('de')) return 'de';
+        if (raw.startsWith('ko')) return 'ko';
+        if (raw.startsWith('th')) return 'th';
+        if (raw.startsWith('zh')) {
+          return (raw.includes('tw') || raw.includes('hk') || raw.includes('hant')) ? 'zh-TW' : 'zh-CN';
+        }
+        return 'en';
+      }
+
+      const urlParams     = new URLSearchParams(window.location.search);
+      const isUrlGuest    = urlParams.get('mode') === 'guest';
+      const paramLang     = urlParams.get('lang');
+      const paramPartner  = urlParams.get('partner');
+      const paramGas      = urlParams.get('gas');
+
+      // Priority: URL param (?gas=) > localStorage > APP_CONFIG.DEFAULT_GAS_URL
+      function resolveInitialGasUrl() {
+        if (paramGas && paramGas.trim().startsWith('https://script.google.com/')) {
+          return paramGas.trim();
+        }
+        const saved = (safeGetLS(LS_GAS_URL) || '').trim();
+        if (saved) return saved;
+        return (APP_CONFIG.DEFAULT_GAS_URL || '').trim();
+      }
+
+      const initMyLang = VALID_LANGS.includes(paramLang) ? paramLang : detectBrowserLang();
+      let initPartnerLang = VALID_LANGS.includes(paramPartner)
+        ? paramPartner
+        : (initMyLang === 'ja' ? 'en' : 'ja');
+      if (initPartnerLang === initMyLang) {
+        initPartnerLang = initMyLang === 'en' ? 'ja' : 'en';
+      }
+
+      const state = {
+        myLang: initMyLang,
+        partnerLang: initPartnerLang,
+        isUrlGuest: isUrlGuest,
+        isGuestPreview: false, // Only true when Host manually toggles Guest Preview
+        activeTab: 'ft',
+        activeFilter: 'all',
+        searchQuery: '',
+        guideRole: isUrlGuest ? 'guest' : 'host',
+
+        gasUrl: resolveInitialGasUrl(),
+        shareBase: (safeGetLS(LS_SHARE_BASE) || '').trim(),
+        gasInQr: safeGetLS(LS_GAS_IN_QR) === '1',
+
+        isSampleData: true,
+        lastUpdatedAt: null,
+        profile: Object.assign({}, SAMPLE_PROFILE),
+        items: JSON.parse(JSON.stringify(SAMPLE_ITEMS)),
+
+        // Multilingual Pokédex map: { [dex]: { ja, en, de, ko, 'zh-TW', 'zh-CN', th } }
+        pokedex: JSON.parse(JSON.stringify(BUILT_IN_POKEDEX)),
+        pokedexCount: Object.keys(BUILT_IN_POKEDEX).length,
+        pokedexSource: 'built-in',
+
+        trayWant: [],
+        trayOffer: [],
+        selectedConditions: new Set(),
+
+        showFlipped: false,
+        cardFlipped: false,
+        fsSpeakLang: initPartnerLang,
+
+        // Other tab state
+        otherDir: 'want',
+        otherPickedDex: 0,
+        otherSelectedVariants: new Set(),
+
+        // Translator state
+        transDir: 'my-to-partner',
+        lastTranslation: null,
+        transHistory: []
+      };
+
+      /* =========================================================================
+       * 9. UTILITY FUNCTIONS (NORMALIZATION, SPRITES, CLIPBOARD, SPEECH)
+       * ========================================================================= */
+      function t(key, lang = state.myLang) {
+        return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Cross-language search normalizer: Katakana -> Hiragana, German umlauts/ß, diacritics
+      function normalizeSearch(str) {
+        return String(str || '')
+          .toLowerCase()
+          .replace(/[\u30a1-\u30f6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+          .replace(/ß/g, 'ss')
+          .replace(/ä/g, 'a')
+          .replace(/ö/g, 'o')
+          .replace(/ü/g, 'u')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim();
+      }
+
+      function getSpeciesName(dex, lang = state.myLang, fallbackName = '') {
+        const num = Number(dex);
+        const entry = state.pokedex[num];
+        if (entry) {
+          if (entry[lang]) return entry[lang];
+          if (entry.en) return entry.en;
+          if (entry.ja) return entry.ja;
+        }
+        return fallbackName || (num ? `#${num}` : '?');
+      }
+
+      function getVariantLabel(dex, variantId, lang = state.myLang) {
+        if (!variantId) return '';
+        const spec = SPECIAL_VARIANTS[Number(dex)];
+        if (!spec) return variantId;
+        const opt = spec.options.find(o => o.id.toLowerCase() === String(variantId).toLowerCase());
+        if (!opt) return variantId;
+        if (lang === 'ja' && opt.ja) return opt.ja;
+        if (lang === 'de' && opt.de) return opt.de;
+        return opt.en || variantId;
+      }
+
+      function getArtworkUrl(dex, shiny = false) {
+        const num = Number(dex);
+        if (!num || num < 1) return 'https://placehold.co/120x120/f1f5f9/64748b?text=%3F';
+        return shiny
+          ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${num}.png`
+          : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${num}.png`;
+      }
+
+      function getNormalArtworkUrl(dex) {
+        const num = Number(dex);
+        if (!num || num < 1) return 'https://placehold.co/120x120/f1f5f9/64748b?text=%3F';
+        return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${num}.png`;
+      }
+
+      function getStandardSpriteUrl(dex) {
+        const num = Number(dex);
+        if (!num || num < 1) return 'https://placehold.co/120x120/f1f5f9/64748b?text=%3F';
+        return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${num}.png`;
+      }
+
+      // Global safe image fallback helper (shiny artwork -> normal artwork -> standard sprite -> placeholder)
+      window.__pokeImgFallback = function (img, dex) {
+        const step = Number(img.dataset.fbStep || '0');
+        if (step === 0) {
+          img.dataset.fbStep = '1';
+          img.src = getNormalArtworkUrl(dex);
+        } else if (step === 1) {
+          img.dataset.fbStep = '2';
+          img.src = getStandardSpriteUrl(dex);
+        } else {
+          img.onerror = null;
+          img.src = `https://placehold.co/120x120/f1f5f9/64748b?text=%23${encodeURIComponent(dex || '?')}`;
+        }
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        document.getElementById('toast-msg').textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      // Safe clipboard copy compatible with iframes and mobile browsers
+      function copyToClipboard(text, successMsg) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast(successMsg || t('copiedToast'));
+        } catch (e) {
+          showToast('Copy failed');
+        }
+      }
+
+      function buildGuestShareUrl() {
+        let base = state.shareBase;
+        if (!base) {
+          base = window.location.href.startsWith('http')
+            ? window.location.origin + window.location.pathname
+            : 'https://example.github.io/poketrade-board/';
+        }
+        const sep = base.includes('?') ? '&' : '?';
+        let url = `${base}${sep}mode=guest&lang=${encodeURIComponent(state.partnerLang)}&partner=${encodeURIComponent(state.myLang)}`;
+        // Include GAS URL in QR if user checked it and it's not hardcoded (or differs)
+        if (state.gasInQr && state.gasUrl && state.gasUrl !== APP_CONFIG.DEFAULT_GAS_URL) {
+          url += `&gas=${encodeURIComponent(state.gasUrl)}`;
+        }
+        return url;
+      }
+
+      function renderQrInto(containerEl, dataStr, size = 210) {
+        const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=6&data=${encodeURIComponent(dataStr)}`;
+        containerEl.innerHTML = `
+          <img src="${qrSrc}" alt="QR Code" class="w-[196px] h-[196px] object-contain rounded-lg"
+            onerror="this.onerror=null;this.src='https://placehold.co/196x196/f8fafc/64748b?text=QR+Offline';" />
+        `;
+      }
+
+      // Speech Synthesis (TTS) across all 7 languages
+      function speakText(text, langKey) {
+        if (!text) return;
+        if (!('speechSynthesis' in window)) {
+          showToast('Speech playback not supported');
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          const targetLocale = (LANG_META[langKey] && LANG_META[langKey].bcp47) || 'en-US';
+          utter.lang = targetLocale;
+          utter.rate = 0.96;
+
+          const voices = window.speechSynthesis.getVoices() || [];
+          const match = voices.find(v => v.lang && v.lang.toLowerCase() === targetLocale.toLowerCase())
+            || voices.find(v => v.lang && v.lang.toLowerCase().startsWith(targetLocale.slice(0, 2).toLowerCase()));
+          if (match) utter.voice = match;
+
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          showToast('Audio playback error');
+        }
+      }
+
+      // Speech Recognition (STT) across all 7 languages
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+      let activeRecognition = null;
+
+      function startVoiceRecognition(langKey, onResult, onStateChange) {
+        if (!SpeechRec) {
+          document.getElementById('speech-unsupported-tip').classList.remove('hidden');
+          showToast('Use your keyboard mic button');
+          return;
+        }
+        if (activeRecognition) {
+          try { activeRecognition.stop(); } catch (e) {}
+          activeRecognition = null;
+          if (onStateChange) onStateChange(false);
+          return;
+        }
+        try {
+          const rec = new SpeechRec();
+          rec.lang = (LANG_META[langKey] && LANG_META[langKey].bcp47) || 'en-US';
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          activeRecognition = rec;
+          if (onStateChange) onStateChange(true);
+
+          rec.onresult = (event) => {
+            const transcript = event.results && event.results[0] && event.results[0][0]
+              ? event.results[0][0].transcript
+              : '';
+            if (transcript && onResult) onResult(transcript);
+          };
+          rec.onerror = () => {
+            showToast('Voice input stopped');
+          };
+          rec.onend = () => {
+            activeRecognition = null;
+            if (onStateChange) onStateChange(false);
+          };
+          rec.start();
+        } catch (e) {
+          activeRecognition = null;
+          if (onStateChange) onStateChange(false);
+          showToast('Microphone permission required');
+        }
+      }
+
+      /* =========================================================================
+       * 10. MULTILINGUAL POKÉDEX MASTER LOADER (1025+ SPECIES VIA POKEAPI CSV)
+       * ========================================================================= */
+      // Parse CSV lines safely even with quoted commas in genus column
+      function parseCsvLine(line) {
+        const res = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+            else inQuotes = !inQuotes;
+          } else if (ch === ',' && !inQuotes) {
+            res.push(cur);
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        res.push(cur);
+        return res;
+      }
+
+      function mergePokedexMap(remoteMap) {
+        const merged = {};
+        // Start with remote 1025+ map
+        Object.keys(remoteMap).forEach(k => {
+          merged[k] = Object.assign({}, remoteMap[k]);
+        });
+        // Merge built-in dictionary to preserve Thai (th) and instant fallback names
+        Object.keys(BUILT_IN_POKEDEX).forEach(k => {
+          merged[k] = Object.assign({}, merged[k] || {}, BUILT_IN_POKEDEX[k]);
+        });
+        state.pokedex = merged;
+        state.pokedexCount = Object.keys(merged).length;
+      }
+
+      function updatePokedexStatusUI() {
+        const badge = document.getElementById('pokedex-status-badge');
+        const detail = document.getElementById('pokedex-status-detail');
+        if (!badge || !detail) return;
+        badge.textContent = `${state.pokedexCount} species loaded`;
+        if (state.pokedexSource === 'pokeapi-live' || state.pokedexSource === 'pokeapi-cache') {
+          badge.className = 'text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+          detail.textContent = `Source: PokeAPI CSV + Built-in Thai/DE (${state.pokedexSource === 'pokeapi-cache' ? 'cached' : 'fresh'})`;
+        } else {
+          badge.className = 'text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+          detail.textContent = 'Using built-in dictionary (will auto-load 1025+ species when online).';
+        }
+      }
+
+      async function loadFullPokedex(forceRefresh = false) {
+        // 1. Try localStorage cache first
+        if (!forceRefresh) {
+          try {
+            const cachedRaw = safeGetLS(LS_POKEDEX_MAP);
+            if (cachedRaw) {
+              const parsed = JSON.parse(cachedRaw);
+              if (parsed && parsed.map && parsed.ts && (Date.now() - parsed.ts < POKEDEX_TTL_MS)) {
+                mergePokedexMap(parsed.map);
+                state.pokedexSource = 'pokeapi-cache';
+                updatePokedexStatusUI();
+                renderCurrentView();
+                return;
+              }
+            }
+          } catch (e) { /* ignore corrupt cache */ }
+        }
+
+        // 2. Fetch PokeAPI official pokemon_species_names.csv
+        try {
+          const badge = document.getElementById('pokedex-status-badge');
+          if (badge) badge.textContent = 'Syncing 1025+...';
+
+          const res = await fetch(APP_CONFIG.POKEDEX_CSV_URL);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const csvText = await res.text();
+          const lines = csvText.split(/\r?\n/);
+
+          // PokeAPI local_language_id mapping:
+          // 11 -> ja (preferred), 1 -> ja (fallback), 9 -> en, 6 -> de, 3 -> ko, 4 -> zh-TW, 12 -> zh-CN
+          const map = {};
+          for (let i = 1; i < lines.length; i++) {
+            const line = lines[i];
+            if (!line) continue;
+            const cols = parseCsvLine(line);
+            if (cols.length < 3) continue;
+            const dex = Number(cols[0]);
+            const langId = Number(cols[1]);
+            const name = cols[2];
+            if (!dex || !name) continue;
+
+            let key = null;
+            if (langId === 11) key = 'ja';
+            else if (langId === 1) key = 'ja_hrkt';
+            else if (langId === 9) key = 'en';
+            else if (langId === 6) key = 'de';
+            else if (langId === 3) key = 'ko';
+            else if (langId === 4) key = 'zh-TW';
+            else if (langId === 12) key = 'zh-CN';
+            if (!key) continue;
+
+            if (!map[dex]) map[dex] = {};
+            if (key === 'ja_hrkt') {
+              if (!map[dex].ja) map[dex].ja = name;
+            } else {
+              map[dex][key] = name;
+            }
+          }
+
+          if (Object.keys(map).length > 100) {
+            mergePokedexMap(map);
+            state.pokedexSource = 'pokeapi-live';
+            safeSetLS(LS_POKEDEX_MAP, JSON.stringify({ ts: Date.now(), map }));
+            updatePokedexStatusUI();
+            renderCurrentView();
+            if (forceRefresh) showToast(`Loaded ${state.pokedexCount} Pokémon!`);
+          }
+        } catch (err) {
+          updatePokedexStatusUI();
+          if (forceRefresh) showToast('Could not fetch PokeAPI CSV');
+        }
+      }
+
+      /* =========================================================================
+       * 11. GAS BACKEND DATA SYNC & TRANSLATION ENGINE
+       * ========================================================================= */
+      function applySheetPayload(payload, fromCache = false) {
+        if (!payload || !payload.profile || !Array.isArray(payload.items)) return;
+        state.profile = Object.assign({}, SAMPLE_PROFILE, payload.profile);
+        state.items = payload.items;
+        state.isSampleData = false;
+        state.lastUpdatedAt = payload.updatedAt || new Date().toISOString();
+
+        // If user opened without explicit ?lang=, apply sheet's defaultGuestLang in Guest mode
+        if (!VALID_LANGS.includes(paramLang) && state.isUrlGuest && VALID_LANGS.includes(state.profile.defaultGuestLang)) {
+          state.myLang = state.profile.defaultGuestLang;
+        }
+        if (!VALID_LANGS.includes(paramPartner) && state.isUrlGuest && VALID_LANGS.includes(state.profile.defaultHostLang)) {
+          state.partnerLang = state.profile.defaultHostLang;
+        }
+
+        renderHeaderAndProfile();
+        renderCurrentView();
+        updateGasUIStatus();
+      }
+
+      function loadCachedSheetData() {
+        if (!state.gasUrl) return;
+        try {
+          const raw = safeGetLS(LS_DATA_CACHE);
+          if (!raw) return;
+          const cached = JSON.parse(raw);
+          if (cached && cached.gasUrl === state.gasUrl && cached.payload) {
+            applySheetPayload(cached.payload, true);
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      async function fetchSheetData(showFeedback = false) {
+        const url = (state.gasUrl || '').trim();
+        if (!url) {
+          state.isSampleData = true;
+          updateGasUIStatus();
+          if (showFeedback) showToast('Set GAS URL in Host Settings first');
+          return false;
+        }
+
+        const icon = document.getElementById('quick-sync-icon');
+        if (icon) icon.classList.add('fa-spin');
+
+        try {
+          const sep = url.includes('?') ? '&' : '?';
+          const res = await fetch(`${url}${sep}action=data`);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          if (!data || !data.ok) throw new Error((data && data.error) || 'Invalid GAS response');
+
+          safeSetLS(LS_DATA_CACHE, JSON.stringify({ gasUrl: url, payload: data }));
+          applySheetPayload(data, false);
+          if (showFeedback) showToast(`Synced ${data.items.length} Pokémon!`);
+          return true;
+        } catch (err) {
+          if (showFeedback) showToast('Sync failed: ' + err.message);
+          return false;
+        } finally {
+          if (icon) icon.classList.remove('fa-spin');
+        }
+      }
+
+      async function pingGasBackend() {
+        const url = (state.gasUrl || '').trim();
+        const fb = document.getElementById('settings-gas-feedback');
+        fb.classList.remove('hidden');
+        if (!url) {
+          fb.className = 'text-xs font-bold rounded-xl px-3 py-2 bg-amber-50 text-amber-900 border border-amber-200';
+          fb.textContent = 'Enter a GAS Web App URL first.';
+          return;
+        }
+        fb.className = 'text-xs font-bold rounded-xl px-3 py-2 bg-slate-100 text-slate-700';
+        fb.textContent = 'Testing connection (?action=ping)...';
+        try {
+          const sep = url.includes('?') ? '&' : '?';
+          const res = await fetch(`${url}${sep}action=ping`);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          if (data && data.ok) {
+            fb.className = 'text-xs font-bold rounded-xl px-3 py-2 bg-emerald-50 text-emerald-900 border border-emerald-200';
+            fb.textContent = `✓ Connected! Supported: ${(data.supportedLangs || VALID_LANGS).join(', ')}`;
+          } else {
+            throw new Error((data && data.error) || 'Unexpected response');
+          }
+        } catch (err) {
+          fb.className = 'text-xs font-bold rounded-xl px-3 py-2 bg-rose-50 text-rose-900 border border-rose-200';
+          fb.textContent = `✕ Failed: ${err.message}. Verify deploy access is set to "Anyone".`;
+        }
+      }
+
+      // Translation: GAS first -> MyMemory fallback
+      async function translateText(text, sourceLang, targetLang) {
+        const clean = String(text || '').trim();
+        if (!clean) return null;
+        if (sourceLang === targetLang) return { translatedText: clean, engine: 'same' };
+
+        const gasUrl = (state.gasUrl || '').trim();
+        if (gasUrl) {
+          try {
+            const sep = gasUrl.includes('?') ? '&' : '?';
+            const reqUrl = `${gasUrl}${sep}action=translate&text=${encodeURIComponent(clean)}&source=${encodeURIComponent(LANG_META[sourceLang].gas)}&target=${encodeURIComponent(LANG_META[targetLang].gas)}`;
+            const res = await fetch(reqUrl);
+            if (res.ok) {
+              const data = await res.json();
+              if (data && data.ok && data.translatedText) {
+                return { translatedText: data.translatedText, engine: 'gas' };
+              }
+            }
+          } catch (e) {
+            // Silently fall through to MyMemory
+          }
+        }
+
+        // MyMemory free fallback
+        const pair = `${LANG_META[sourceLang].mm}|${LANG_META[targetLang].mm}`;
+        const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${encodeURIComponent(pair)}`;
+        const res = await fetch(mmUrl);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const translated = data && data.responseData && data.responseData.translatedText;
+        if (!translated) throw new Error('Empty translation');
+        return { translatedText: translated, engine: 'mymemory' };
+      }
+
+      /* =========================================================================
+       * 12. RENDERING: MODE, HEADER, I18N, STEPS, TABS
+       * ========================================================================= */
+      function isEffectiveGuest() {
+        return state.isUrlGuest || state.isGuestPreview;
+      }
+
+      function updateGasUIStatus() {
+        const hasGas = !!(state.gasUrl && state.gasUrl.trim());
+        const dot = document.getElementById('header-sync-dot');
+        const pill = document.getElementById('translator-engine-pill');
+        const sBadge = document.getElementById('settings-gas-badge');
+        const notice = document.getElementById('sample-mode-notice');
+        const lastLbl = document.getElementById('last-updated-label');
+        const settingsSyncLbl = document.getElementById('settings-last-sync');
+
+        if (hasGas && !state.isSampleData) {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+          const dt = state.lastUpdatedAt ? new Date(state.lastUpdatedAt) : new Date();
+          const hhmm = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          lastLbl.textContent = `Synced ${hhmm}`;
+          settingsSyncLbl.textContent = `Last synced: ${dt.toLocaleString()}`;
+        } else if (hasGas) {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+          lastLbl.textContent = 'Sync';
+          settingsSyncLbl.textContent = 'GAS URL saved — tap Sync to load sheet.';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+          lastLbl.textContent = 'Sample';
+          settingsSyncLbl.textContent = 'No GAS URL configured yet.';
+        }
+
+        if (hasGas) {
+          pill.textContent = 'GAS Translate ✓';
+          pill.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0';
+          sBadge.textContent = 'Configured';
+          sBadge.className = 'text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        } else {
+          pill.textContent = 'Fallback: MyMemory';
+          pill.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 shrink-0';
+          sBadge.textContent = 'Not Set';
+          sBadge.className = 'text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600';
+        }
+
+        notice.classList.toggle('hidden', !state.isSampleData);
+      }
+
+      function renderModeLayout() {
+        const guest = isEffectiveGuest();
+        // Host preview banner ONLY shown when Host manually toggles Guest Preview
+        document.getElementById('guest-preview-banner').classList.toggle('hidden', !state.isGuestPreview);
+
+        const settingsTabBtn = document.getElementById('tab-btn-settings');
+        const tabGrid = document.getElementById('main-tab-grid');
+        settingsTabBtn.classList.toggle('hidden', guest);
+        tabGrid.className = guest
+          ? 'grid grid-cols-4 gap-1 bg-slate-200/90 p-1 rounded-2xl'
+          : 'grid grid-cols-5 gap-1 bg-slate-200/90 p-1 rounded-2xl';
+
+        if (guest && state.activeTab === 'settings') {
+          state.activeTab = 'ft';
+        }
+      }
+
+      function renderHeaderAndProfile() {
+        document.getElementById('app-brand-title').textContent = APP_CONFIG.APP_TITLE;
+        document.getElementById('header-trainer-sub').textContent = state.profile.trainerName || 'Trainer';
+        const noteStrip = document.getElementById('greeting-note-strip');
+        if (state.profile.greetingNote) {
+          noteStrip.classList.remove('invisible');
+          document.getElementById('greeting-note-text').textContent = state.profile.greetingNote;
+        } else {
+          noteStrip.classList.add('invisible');
+        }
+      }
+
+      function applyI18n() {
+        document.getElementById('my-lang-select').value = state.myLang;
+        document.getElementById('partner-lang-select').value = state.partnerLang;
+        document.getElementById('search-input').placeholder = t('searchPlaceholder');
+
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const key = el.getAttribute('data-i18n');
+          if (I18N[state.myLang] && I18N[state.myLang][key]) {
+            el.textContent = I18N[state.myLang][key];
+          }
+        });
+
+        // Update Other tab background dropdown labels
+        const bgSel = document.getElementById('other-bg');
+        bgSel.options[0].textContent = t('bgNone');
+        bgSel.options[1].textContent = t('bgLocation');
+        bgSel.options[2].textContent = t('bgSpecial');
+
+        renderStepBar();
+        renderTrayBar();
+        renderGuideBody();
+        renderTranslatorControls();
+      }
+
+      function renderStepBar() {
+        const hasSelection = (state.trayWant.length + state.trayOffer.length) > 0;
+        const activeStep = hasSelection ? 3 : 2;
+        [1, 2, 3].forEach(num => {
+          const btn = document.getElementById(`step-btn-${num}`);
+          const badge = btn.querySelector('.step-num');
+          if (num === activeStep) {
+            btn.className = 'rounded-xl px-2 py-2 text-left transition active:scale-95 border flex items-center gap-1.5 bg-indigo-600 text-white border-indigo-600 shadow-xs';
+            badge.className = 'step-num w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 bg-white text-indigo-700';
+          } else {
+            btn.className = 'rounded-xl px-2 py-2 text-left transition active:scale-95 border flex items-center gap-1.5 bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100';
+            badge.className = 'step-num w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 bg-slate-200 text-slate-700';
+          }
+        });
+      }
+
+      function renderCurrentView() {
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          const active = btn.dataset.tab === state.activeTab;
+          btn.className = active
+            ? 'tab-btn min-h-[48px] py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-extrabold transition flex flex-col items-center justify-center gap-0.5 bg-white text-indigo-700 shadow-xs'
+            : 'tab-btn min-h-[48px] py-1.5 px-1 rounded-xl text-[10px] sm:text-[11px] font-extrabold transition flex flex-col items-center justify-center gap-0.5 text-slate-600 hover:text-slate-900';
+          if (btn.id === 'tab-btn-settings' && isEffectiveGuest()) {
+            btn.classList.add('hidden');
+          }
+        });
+
+        const isList = state.activeTab === 'ft' || state.activeTab === 'lf';
+        document.getElementById('view-list').classList.toggle('hidden', !isList);
+        document.getElementById('view-other').classList.toggle('hidden', state.activeTab !== 'other');
+        document.getElementById('view-talk').classList.toggle('hidden', state.activeTab !== 'talk');
+        document.getElementById('view-settings').classList.toggle('hidden', state.activeTab !== 'settings');
+
+        if (isList) {
+          const banner = document.getElementById('list-hint-banner');
+          const badge = document.getElementById('list-count-badge');
+          if (state.activeTab === 'ft') {
+            banner.className = 'flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs border bg-emerald-50 border-emerald-200 text-emerald-950';
+            badge.className = 'shrink-0 bg-emerald-600 text-white text-[11px] font-black px-2.5 py-0.5 rounded-full';
+            document.getElementById('list-hint-text').textContent = t('hintFT');
+          } else {
+            banner.className = 'flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs border bg-indigo-50 border-indigo-200 text-indigo-950';
+            badge.className = 'shrink-0 bg-indigo-600 text-white text-[11px] font-black px-2.5 py-0.5 rounded-full';
+            document.getElementById('list-hint-text').textContent = t('hintLF');
+          }
+          renderFilterChips();
+          renderPokemonGrid();
+        } else if (state.activeTab === 'other') {
+          renderOtherDirectionUI();
+          if (state.otherPickedDex) {
+            renderOtherSelectedPreview();
+            renderVariantPicker(state.otherPickedDex);
+          }
+        } else if (state.activeTab === 'talk') {
+          renderTranslatorControls();
+          renderTalkCards();
+        } else if (state.activeTab === 'settings') {
+          renderSettingsView();
+        }
+      }
+
+      /* =========================================================================
+       * 13. RENDERING: FILTERS, BADGES & POKÉMON GRID (FT / LF)
+       * ========================================================================= */
+      function renderFilterChips() {
+        const filters = I18N[state.myLang].filters;
+        const keys = ['all', 'shiny', 'bg', 'regional', 'gmax', 'legacy', 'lucky'];
+        document.getElementById('filter-chips').innerHTML = keys.map(k => {
+          const active = state.activeFilter === k;
+          const cls = active
+            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
+          return `<button data-filter="${k}" type="button" class="filter-chip shrink-0 min-h-[36px] px-3 py-1 rounded-full text-xs font-extrabold border transition ${cls}">${filters[k]}</button>`;
+        }).join('');
+      }
+
+      function buildBadgesHtml(item, lang = state.myLang) {
+        const badges = [];
+        const formsMap = (I18N[lang] || I18N.en).forms;
+        if (item.variant && Number(item.dex) !== 201) {
+          badges.push(`<span class="bg-indigo-100 text-indigo-900 border border-indigo-200 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold">${escapeHtml(getVariantLabel(item.dex, item.variant, lang))}</span>`);
+        }
+        if (item.form && item.form !== 'normal') {
+          badges.push(`<span class="bg-purple-100 text-purple-900 border border-purple-200 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold">🌋 ${escapeHtml(formsMap[item.form] || item.form)}</span>`);
+        }
+        if (item.gmax) {
+          badges.push(`<span class="bg-rose-100 text-rose-900 border border-rose-200 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold">👑 G-Max</span>`);
+        }
+        if (item.bg === 'location') {
+          badges.push(`<span class="bg-sky-100 text-sky-900 border border-sky-200 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold">🗺️ Loc BG</span>`);
+        } else if (item.bg === 'special') {
+          badges.push(`<span class="bg-indigo-100 text-indigo-900 border border-indigo-200 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold">🎆 Spec BG</span>`);
+        }
+        if (item.legacy) {
+          badges.push(`<span class="bg-slate-200 text-slate-800 border border-slate-300 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold">⚔️ Legacy</span>`);
+        }
+        if (item.lucky) {
+          badges.push(`<span class="bg-emerald-100 text-emerald-900 border border-emerald-200 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold">🍀 Lucky</span>`);
+        }
+        if (item.note) {
+          badges.push(`<span class="bg-amber-50 text-amber-950 border border-amber-200 px-1.5 py-0.5 rounded-md text-[10px] font-bold truncate max-w-full">📝 ${escapeHtml(item.note)}</span>`);
+        }
+        return badges.join('');
+      }
+
+      function renderPokemonGrid() {
+        const grid = document.getElementById('pokemon-grid');
+        const empty = document.getElementById('empty-state');
+        const listType = state.activeTab.toUpperCase(); // 'FT' or 'LF'
+        const qNorm = normalizeSearch(state.searchQuery);
+
+        const filtered = state.items.filter(item => {
+          if (item.type !== listType) return false;
+          if (state.activeFilter === 'shiny' && !item.shiny) return false;
+          if (state.activeFilter === 'bg' && (!item.bg || item.bg === 'none')) return false;
+          if (state.activeFilter === 'regional' && (!item.form || item.form === 'normal')) return false;
+          if (state.activeFilter === 'gmax' && !item.gmax) return false;
+          if (state.activeFilter === 'legacy' && !item.legacy) return false;
+          if (state.activeFilter === 'lucky' && !item.lucky) return false;
+          if (!qNorm) return true;
+
+          const entry = state.pokedex[Number(item.dex)];
+          const hay = normalizeSearch([
+            String(item.dex),
+            item.customName,
+            item.variant,
+            item.form,
+            item.note,
+            entry ? Object.values(entry).join(' ') : ''
+          ].join(' '));
+          return hay.includes(qNorm);
+        });
+
+        document.getElementById('list-count-badge').textContent = filtered.length;
+        if (filtered.length === 0) {
+          grid.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        grid.innerHTML = filtered.map(item => {
+          const targetArr = item.type === 'FT' ? state.trayWant : state.trayOffer;
+          const selected = targetArr.some(x => x.id === item.id);
+          const myName = getSpeciesName(item.dex, state.myLang, item.customName);
+          const partnerName = getSpeciesName(item.dex, state.partnerLang, item.customName);
+          const imgUrl = getArtworkUrl(item.dex, item.shiny);
+          const isUnown = Number(item.dex) === 201 && item.variant;
+
+          const baseBg = item.shiny
+            ? 'bg-gradient-to-b from-amber-50 via-white to-white border-amber-300'
+            : 'bg-white border-slate-200';
+          const ring = selected
+            ? (item.type === 'FT' ? 'ring-2 ring-emerald-500 border-emerald-500' : 'ring-2 ring-indigo-600 border-indigo-500')
+            : '';
+
+          return `
+            <button type="button" data-poke-id="${escapeHtml(item.id)}"
+              class="poke-card text-left rounded-2xl border p-2.5 shadow-2xs transition active:scale-[0.98] relative flex flex-col justify-between ${baseBg} ${ring}">
+              <div class="flex items-center justify-between w-full mb-1">
+                <span class="text-[11px] font-mono font-bold text-slate-400">#${item.dex || '?'}</span>
+                <div class="flex items-center gap-1">
+                  ${item.shiny ? '<span class="text-xs leading-none">✨</span>' : ''}
+                  ${selected ? `<span class="w-5 h-5 rounded-full ${item.type === 'FT' ? 'bg-emerald-500' : 'bg-indigo-600'} text-white flex items-center justify-center text-[10px]"><i class="fa-solid fa-check"></i></span>` : ''}
+                </div>
+              </div>
+
+              <div class="w-full h-24 flex items-center justify-center my-0.5 relative">
+                <img src="${imgUrl}" alt="${escapeHtml(myName)}" loading="lazy"
+                  onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});"
+                  class="max-h-full max-w-full object-contain" />
+                ${isUnown ? `<span class="absolute top-0 left-0 bg-gradient-to-br from-indigo-950 to-indigo-700 text-white font-black text-lg w-9 h-9 rounded-xl flex items-center justify-center border-2 border-white shadow-md">${escapeHtml(item.variant)}</span>` : ''}
+                ${item.qty > 1 ? `<span class="absolute bottom-0 right-0 bg-slate-900/85 text-white text-[10px] font-black px-1.5 py-0.5 rounded-md">×${item.qty}</span>` : ''}
+              </div>
+
+              <div class="mt-1.5 w-full">
+                <p class="text-xs sm:text-sm font-black text-slate-900 leading-tight truncate">${escapeHtml(myName)}${isUnown ? ` (${escapeHtml(item.variant)})` : ''}</p>
+                <p class="text-[11px] font-semibold text-slate-500 truncate">${escapeHtml(partnerName)}</p>
+                <div class="mt-1.5 flex flex-wrap gap-1">${buildBadgesHtml(item, state.myLang)}</div>
+              </div>
+            </button>
+          `;
+        }).join('');
+      }
+
+      /* =========================================================================
+       * 14. OTHER TAB: 1025+ CROSS-LANGUAGE SEARCH & VISUAL FORM PICKERS
+       * ========================================================================= */
+      function renderOtherDirectionUI() {
+        const isWant = state.otherDir === 'want';
+        document.getElementById('other-dir-want').className = isWant
+          ? 'min-h-[44px] py-2 px-2 rounded-2xl text-xs font-extrabold border-2 border-emerald-500 bg-emerald-50 text-emerald-900 transition'
+          : 'min-h-[44px] py-2 px-2 rounded-2xl text-xs font-extrabold border-2 border-slate-200 bg-white text-slate-600 transition';
+        document.getElementById('other-dir-offer').className = !isWant
+          ? 'min-h-[44px] py-2 px-2 rounded-2xl text-xs font-extrabold border-2 border-indigo-500 bg-indigo-50 text-indigo-900 transition'
+          : 'min-h-[44px] py-2 px-2 rounded-2xl text-xs font-extrabold border-2 border-slate-200 bg-white text-slate-600 transition';
+      }
+
+      function renderOtherSelectedPreview() {
+        const dex = state.otherPickedDex;
+        const prev = document.getElementById('other-selected-preview');
+        if (!dex) { prev.classList.add('hidden'); return; }
+        prev.classList.remove('hidden');
+        const img = document.getElementById('other-preview-img');
+        img.dataset.fbStep = '0';
+        img.onerror = function () { window.__pokeImgFallback(this, dex); };
+        img.src = getArtworkUrl(dex, document.getElementById('other-shiny').checked);
+        document.getElementById('other-preview-my').textContent = `#${dex} ${getSpeciesName(dex, state.myLang)}`;
+        document.getElementById('other-preview-partner').textContent = getSpeciesName(dex, state.partnerLang);
+      }
+
+      function renderVariantPicker(dex) {
+        const box = document.getElementById('other-variant-box');
+        const spec = SPECIAL_VARIANTS[Number(dex)];
+        if (!spec) { box.classList.add('hidden'); return; }
+        box.classList.remove('hidden');
+        document.getElementById('other-variant-title').textContent = spec.title[state.myLang] || spec.title.en;
+        document.getElementById('other-variant-count').textContent = state.otherSelectedVariants.size;
+
+        const grid = document.getElementById('other-variant-grid');
+        grid.className = `grid gap-1.5 ${spec.cols}`;
+        grid.innerHTML = spec.options.map(opt => {
+          const active = state.otherSelectedVariants.has(opt.id);
+          const label = spec.type === 'unown'
+            ? opt.id
+            : (state.myLang === 'ja' ? opt.ja : (state.myLang === 'de' ? opt.de : opt.en));
+          const dot = opt.color ? `<span class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/20" style="background:${opt.color}"></span>` : '';
+          const activeCls = active
+            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+            : 'bg-white text-slate-800 border-slate-200 hover:bg-indigo-100';
+          const sizeCls = (spec.type === 'unown' || spec.type === 'spinda')
+            ? 'min-h-[40px] text-xs sm:text-sm font-black justify-center px-1'
+            : 'min-h-[40px] text-xs font-bold justify-start px-2.5';
+          return `<button type="button" data-var-id="${escapeHtml(opt.id)}" class="var-opt-btn rounded-xl border transition flex items-center gap-1.5 ${sizeCls} ${activeCls}">${dot}<span class="truncate">${escapeHtml(label)}</span></button>`;
+        }).join('');
+      }
+
+      function selectOtherSpecies(dex) {
+        const num = Number(dex);
+        if (!num || num < 1) return;
+        state.otherPickedDex = num;
+        state.otherSelectedVariants.clear();
+        document.getElementById('other-poke-input').value = getSpeciesName(num, state.myLang);
+        document.getElementById('other-suggestions').innerHTML = '';
+        renderOtherSelectedPreview();
+        renderVariantPicker(num);
+      }
+
+      function updateOtherSuggestions(rawQuery) {
+        const qNorm = normalizeSearch(rawQuery);
+        const box = document.getElementById('other-suggestions');
+        if (!qNorm) { box.innerHTML = ''; return; }
+
+        const matches = [];
+        const keys = Object.keys(state.pokedex);
+        for (let i = 0; i < keys.length; i++) {
+          const dex = Number(keys[i]);
+          const entry = state.pokedex[dex];
+          const isExactDex = String(dex) === qNorm;
+          let matched = isExactDex;
+          if (!matched) {
+            const vals = Object.values(entry);
+            for (let j = 0; j < vals.length; j++) {
+              if (normalizeSearch(vals[j]).includes(qNorm)) {
+                matched = true;
+                break;
+              }
+            }
+          }
+          if (matched) {
+            matches.push({ dex, exact: isExactDex });
+            if (matches.length >= 10) break;
+          }
+        }
+        matches.sort((a, b) => (b.exact ? 1 : 0) - (a.exact ? 1 : 0));
+
+        let html = matches.slice(0, 8).map(m => `
+          <button type="button" data-pick-dex="${m.dex}" class="other-sug-btn bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 px-2.5 py-1.5 rounded-xl text-xs font-bold transition">
+            #${m.dex} ${escapeHtml(getSpeciesName(m.dex, state.myLang))} (${escapeHtml(getSpeciesName(m.dex, state.partnerLang))})
+          </button>
+        `).join('');
+
+        const asNum = Number(qNorm);
+        if (Number.isInteger(asNum) && asNum >= 1 && asNum <= 1025 && !matches.some(m => m.dex === asNum)) {
+          html += `<button type="button" data-pick-dex="${asNum}" class="other-sug-btn bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-1.5 rounded-xl text-xs font-bold">Use Dex #${asNum}</button>`;
+        }
+        box.innerHTML = html;
+      }
+
+      /* =========================================================================
+       * 15. TALK & TRANSLATE RENDERING
+       * ========================================================================= */
+      function getActiveTransLangs() {
+        return state.transDir === 'my-to-partner'
+          ? { src: state.myLang, tgt: state.partnerLang }
+          : { src: state.partnerLang, tgt: state.myLang };
+      }
+
+      function renderTranslatorControls() {
+        const myM = LANG_META[state.myLang];
+        const ptM = LANG_META[state.partnerLang];
+        const btnMy = document.getElementById('trans-dir-my');
+        const btnPt = document.getElementById('trans-dir-partner');
+        btnMy.textContent = `${myM.flag} ${myM.name} → ${ptM.flag}`;
+        btnPt.textContent = `${ptM.flag} ${ptM.name} → ${myM.flag}`;
+
+        const isMy = state.transDir === 'my-to-partner';
+        btnMy.className = isMy
+          ? 'min-h-[40px] py-1.5 px-2 rounded-xl text-xs font-extrabold transition truncate bg-white text-indigo-700 shadow-xs'
+          : 'min-h-[40px] py-1.5 px-2 rounded-xl text-xs font-extrabold transition truncate text-slate-600';
+        btnPt.className = !isMy
+          ? 'min-h-[40px] py-1.5 px-2 rounded-xl text-xs font-extrabold transition truncate bg-white text-emerald-700 shadow-xs'
+          : 'min-h-[40px] py-1.5 px-2 rounded-xl text-xs font-extrabold transition truncate text-slate-600';
+
+        const src = getActiveTransLangs().src;
+        document.getElementById('trans-mic-label').textContent = `${t('tapToSpeak')} (${LANG_META[src].flag} ${LANG_META[src].name})`;
+        if (!SpeechRec) document.getElementById('speech-unsupported-tip').classList.remove('hidden');
+
+        renderTransHistory();
+      }
+
+      function renderTransHistory() {
+        const wrap = document.getElementById('trans-history-wrap');
+        const list = document.getElementById('trans-history-list');
+        if (state.transHistory.length === 0) { wrap.classList.add('hidden'); return; }
+        wrap.classList.remove('hidden');
+        list.innerHTML = state.transHistory.map((h, i) => `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(h.translated)}</p>
+              <p class="text-[11px] text-slate-500 truncate">${escapeHtml(h.original)}</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-hist-speak="${i}" class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-xs">
+                <i class="fa-solid fa-volume-high"></i>
+              </button>
+              <button type="button" data-hist-show="${i}" class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center text-xs">
+                <i class="fa-solid fa-expand"></i>
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      async function runLiveTranslation() {
+        const inputEl = document.getElementById('trans-input');
+        const text = inputEl.value.trim();
+        if (!text) { showToast('Enter or speak text first'); return; }
+        const { src, tgt } = getActiveTransLangs();
+        const goIcon = document.getElementById('trans-go-icon');
+        goIcon.className = 'fa-solid fa-spinner fa-spin text-base';
+
+        try {
+          const result = await translateText(text, src, tgt);
+          if (!result) return;
+          state.lastTranslation = { original: text, translated: result.translatedText, src, tgt };
+          state.transHistory.unshift(state.lastTranslation);
+          if (state.transHistory.length > 5) state.transHistory.pop();
+
+          document.getElementById('trans-output-card').classList.remove('hidden');
+          document.getElementById('trans-output-text').textContent = result.translatedText;
+          document.getElementById('trans-orig-text').textContent = text;
+          document.getElementById('trans-gtranslate-link').href =
+            `https://translate.google.com/?sl=${encodeURIComponent(LANG_META[src].gas)}&tl=${encodeURIComponent(LANG_META[tgt].gas)}&text=${encodeURIComponent(text)}&op=translate`;
+          renderTransHistory();
+        } catch (err) {
+          showToast('Translation failed — try Google Translate link');
+        } finally {
+          goIcon.className = 'fa-solid fa-wand-magic-sparkles text-base';
+        }
+      }
+
+      function renderTalkCards() {
+        document.getElementById('talk-container').innerHTML = TALK_GROUPS.map(g => {
+          const gTitle = g.title[state.myLang] || g.title.en;
+          const cards = g.items.map(p => {
+            const myText = p[state.myLang] || p.en;
+            const partnerText = p[state.partnerLang] || p.en;
+            return `
+              <button type="button" data-partner="${escapeHtml(partnerText)}" data-my="${escapeHtml(myText)}"
+                class="talk-card w-full text-left bg-white hover:bg-emerald-50/60 active:scale-[0.99] transition border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-sm font-extrabold text-slate-900 leading-snug">${escapeHtml(myText)}</p>
+                  <p class="text-xs font-bold text-emerald-700 mt-1 leading-snug">${escapeHtml(partnerText)}</p>
+                </div>
+                <span class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <i class="fa-solid fa-volume-high text-xs"></i>
+                </span>
+              </button>
+            `;
+          }).join('');
+          return `<div class="space-y-2"><h3 class="text-xs font-black uppercase tracking-wider text-slate-500 px-1">${escapeHtml(gTitle)}</h3><div class="space-y-2">${cards}</div></div>`;
+        }).join('');
+      }
+
+      /* =========================================================================
+       * 16. SETTINGS / HOST VIEW, MODALS & TRADE TRAY
+       * ========================================================================= */
+      function renderSettingsView() {
+        document.getElementById('settings-gas-url').value = state.gasUrl;
+        document.getElementById('settings-share-base').value = state.shareBase;
+        document.getElementById('settings-gas-in-qr').checked = state.gasInQr;
+        updateGasUIStatus();
+        updatePokedexStatusUI();
+
+        const shareUrl = buildGuestShareUrl();
+        document.getElementById('settings-qr-summary').innerHTML =
+          `Guest UI: <span class="text-emerald-700">${LANG_META[state.partnerLang].flag} ${LANG_META[state.partnerLang].name}</span> ⇄ Show: ${LANG_META[state.myLang].flag} ${LANG_META[state.myLang].name}`;
+        document.getElementById('settings-qr-url-text').textContent = shareUrl;
+        renderQrInto(document.getElementById('settings-qr-box'), shareUrl, 210);
+      }
+
+      function renderGuideBody() {
+        const isGuest = state.guideRole === 'guest';
+        document.getElementById('guide-tab-guest').className = isGuest
+          ? 'min-h-[38px] py-1.5 rounded-lg text-xs font-extrabold transition bg-white text-indigo-700 shadow-xs'
+          : 'min-h-[38px] py-1.5 rounded-lg text-xs font-extrabold transition text-slate-600';
+        document.getElementById('guide-tab-host').className = !isGuest
+          ? 'min-h-[38px] py-1.5 rounded-lg text-xs font-extrabold transition bg-white text-indigo-700 shadow-xs'
+          : 'min-h-[38px] py-1.5 rounded-lg text-xs font-extrabold transition text-slate-600';
+
+        const lines = isGuest ? t('guideGuestHtml') : t('guideHostHtml');
+        document.getElementById('guide-body').innerHTML = lines
+          .map(l => `<p class="bg-slate-50 border border-slate-200 rounded-xl p-3">${l}</p>`)
+          .join('');
+      }
+
+      function renderTrayBar() {
+        document.getElementById('tray-want-count').textContent = state.trayWant.length;
+        document.getElementById('tray-offer-count').textContent = state.trayOffer.length;
+        const hasItems = (state.trayWant.length + state.trayOffer.length) > 0;
+        document.getElementById('clear-tray-btn').classList.toggle('hidden', !hasItems);
+
+        document.getElementById('tray-quick-conds').innerHTML = TRADE_CONDS.map(c => {
+          const active = state.selectedConditions.has(c.id);
+          const cls = active
+            ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+            : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700';
+          return `<button type="button" data-quick-cond="${c.id}" class="quick-cond-btn shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition ${cls}">${escapeHtml(c[state.myLang] || c.en)}</button>`;
+        }).join('');
+
+        renderStepBar();
+      }
+
+      function openFriendModal() {
+        document.getElementById('fc-modal-trainer').textContent = state.profile.trainerName || 'Trainer';
+        document.getElementById('fc-modal-greeting').textContent = state.profile.greetingNote || '';
+        document.getElementById('fc-modal-code').textContent = state.profile.friendCode || '0000 0000 0000';
+
+        const cfWrap = document.getElementById('fc-modal-campfire-wrap');
+        if (state.profile.campfireId) {
+          cfWrap.classList.remove('hidden');
+          document.getElementById('fc-modal-campfire').textContent = state.profile.campfireId;
+        } else {
+          cfWrap.classList.add('hidden');
+        }
+
+        const rawCode = (state.profile.friendCode || '000000000000').replace(/\s+/g, '');
+        renderQrInto(document.getElementById('fc-qr-box'), rawCode, 200);
+        document.getElementById('friend-modal').classList.remove('hidden');
+      }
+
+      function openQrShareModal() {
+        const shareUrl = buildGuestShareUrl();
+        document.getElementById('qr-modal-lang-summary').innerHTML =
+          `Partner UI: <b>${LANG_META[state.partnerLang].flag} ${LANG_META[state.partnerLang].name}</b> → Show: <b>${LANG_META[state.myLang].flag} ${LANG_META[state.myLang].name}</b>`;
+        document.getElementById('qr-modal-url-text').textContent = shareUrl;
+        renderQrInto(document.getElementById('qr-modal-box'), shareUrl, 220);
+        document.getElementById('qr-modal').classList.remove('hidden');
+      }
+
+      function openFullScreenShowModal() {
+        state.showFlipped = false;
+        document.getElementById('show-screen-rotatable').classList.remove('[transform:rotate(180deg)]');
+        document.getElementById('show-screen-sub').textContent =
+          `${LANG_META[state.partnerLang].flag} ${LANG_META[state.partnerLang].name} / ${LANG_META[state.myLang].flag} ${LANG_META[state.myLang].name}`;
+        document.getElementById('show-screen-title').textContent =
+          `${t('showScreenBtn', state.partnerLang)} / ${t('showScreenBtn', state.myLang)}`;
+
+        const renderSection = (labelKey, items, colorCls) => {
+          const titlePartner = t(labelKey, state.partnerLang);
+          const titleMy = t(labelKey, state.myLang);
+          const rows = items.length === 0
+            ? `<p class="text-xs text-slate-500 italic py-1">—</p>`
+            : items.map(item => {
+                const partnerName = getSpeciesName(item.dex, state.partnerLang, item.customName);
+                const myName = getSpeciesName(item.dex, state.myLang, item.customName);
+                const imgUrl = getArtworkUrl(item.dex, item.shiny);
+                const isUnown = Number(item.dex) === 201 && item.variant;
+                return `
+                  <div class="bg-slate-900 border border-slate-700 rounded-2xl p-3 flex items-center gap-3.5">
+                    <div class="relative shrink-0">
+                      <img src="${imgUrl}" alt="${escapeHtml(partnerName)}"
+                        onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});"
+                        class="w-16 h-16 object-contain bg-slate-800 rounded-xl p-1" />
+                      ${isUnown ? `<span class="absolute -top-2 -left-2 bg-indigo-700 text-white font-black text-xl w-9 h-9 rounded-xl flex items-center justify-center border-2 border-white shadow">${escapeHtml(item.variant)}</span>` : ''}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <p class="text-xl font-black text-white leading-tight">${item.shiny ? '✨ ' : ''}${escapeHtml(partnerName)}${isUnown ? ` [${escapeHtml(item.variant)}]` : ''}</p>
+                      <p class="text-xs font-bold text-slate-400 mt-0.5">${item.shiny ? '✨ ' : ''}${escapeHtml(myName)}${isUnown ? ` (${escapeHtml(item.variant)})` : ''}</p>
+                      <div class="mt-1.5 flex flex-wrap gap-1">${buildBadgesHtml(item, state.partnerLang)}</div>
+                    </div>
+                  </div>
+                `;
+              }).join('');
+          return `
+            <div class="space-y-2">
+              <div class="flex items-baseline justify-between border-b border-slate-800 pb-1">
+                <span class="text-base font-black ${colorCls}">${escapeHtml(titlePartner)}</span>
+                <span class="text-xs font-bold text-slate-400">${escapeHtml(titleMy)}</span>
+              </div>
+              <div class="space-y-2">${rows}</div>
+            </div>
+          `;
+        };
+
+        const condHtml = TRADE_CONDS.filter(c => state.selectedConditions.has(c.id)).map(c => `
+          <div class="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2">
+            <span class="text-sm font-black text-emerald-300">${escapeHtml(c[state.partnerLang] || c.en)}</span>
+            <span class="text-xs font-bold text-slate-400">${escapeHtml(c[state.myLang] || c.en)}</span>
+          </div>
+        `).join('');
+
+        document.getElementById('show-screen-content').innerHTML = `
+          ${renderSection('trayWant', state.trayWant, 'text-emerald-400')}
+          ${renderSection('trayOffer', state.trayOffer, 'text-indigo-400')}
+          ${condHtml ? `<div class="space-y-1.5"><p class="text-xs font-black uppercase text-amber-400">Conditions</p>${condHtml}</div>` : ''}
+        `;
+
+        document.getElementById('show-screen-modal').classList.remove('hidden');
+      }
+
+      function openFullScreenTalkCard(bigPartnerText, smallMyText, speakLangKey = state.partnerLang) {
+        state.cardFlipped = false;
+        state.fsSpeakLang = speakLangKey;
+        document.getElementById('talk-fullscreen-rotatable').classList.remove('[transform:rotate(180deg)]');
+        document.getElementById('fs-partner-text').textContent = bigPartnerText;
+        document.getElementById('fs-my-text').textContent = smallMyText;
+        document.getElementById('talk-fullscreen-modal').classList.remove('hidden');
+      }
+
+      /* =========================================================================
+       * 17. EVENT LISTENERS
+       * ========================================================================= */
+      // Language Switchers & Swap
+      function onLanguagesChanged() {
+        applyI18n();
+        renderCurrentView();
+      }
+      document.getElementById('my-lang-select').addEventListener('change', (e) => {
+        state.myLang = e.target.value;
+        onLanguagesChanged();
+      });
+      document.getElementById('partner-lang-select').addEventListener('change', (e) => {
+        state.partnerLang = e.target.value;
+        onLanguagesChanged();
+      });
+      document.getElementById('swap-lang-btn').addEventListener('click', () => {
+        const tmp = state.myLang;
+        state.myLang = state.partnerLang;
+        state.partnerLang = tmp;
+        onLanguagesChanged();
+      });
+
+      // Header Buttons & 3-Step Bar
+      document.getElementById('header-friend-btn').addEventListener('click', openFriendModal);
+      document.getElementById('header-qr-btn').addEventListener('click', openQrShareModal);
+      document.getElementById('header-guide-btn').addEventListener('click', () => {
+        renderGuideBody();
+        document.getElementById('guide-modal').classList.remove('hidden');
+      });
+      document.getElementById('step-btn-1').addEventListener('click', openFriendModal);
+      document.getElementById('step-btn-2').addEventListener('click', () => { state.activeTab = 'ft'; renderCurrentView(); });
+      document.getElementById('step-btn-3').addEventListener('click', openFullScreenShowModal);
+      document.getElementById('quick-sync-btn').addEventListener('click', () => fetchSheetData(true));
+
+      // Guest Preview Exit
+      document.getElementById('exit-guest-preview-btn').addEventListener('click', () => {
+        state.isGuestPreview = false;
+        const tmp = state.myLang;
+        state.myLang = state.partnerLang;
+        state.partnerLang = tmp;
+        renderModeLayout();
+        onLanguagesChanged();
+      });
+
+      // Friend & QR Modal Actions
+      document.getElementById('fc-modal-copy-btn').addEventListener('click', () => {
+        copyToClipboard((state.profile.friendCode || '').replace(/\s+/g, ''), t('copiedToast'));
+      });
+      document.getElementById('qr-modal-copy-btn').addEventListener('click', () => {
+        copyToClipboard(buildGuestShareUrl(), t('copiedToast'));
+      });
+      document.getElementById('qr-modal-friend-switch').addEventListener('click', () => {
+        document.getElementById('qr-modal').classList.add('hidden');
+        openFriendModal();
+      });
+
+      // Guide Tabs
+      document.getElementById('guide-tab-guest').addEventListener('click', () => { state.guideRole = 'guest'; renderGuideBody(); });
+      document.getElementById('guide-tab-host').addEventListener('click', () => { state.guideRole = 'host'; renderGuideBody(); });
+
+      // Main Navigation Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderCurrentView();
+        });
+      });
+      document.getElementById('jump-to-other-btn').addEventListener('click', () => {
+        state.activeTab = 'other';
+        renderCurrentView();
+      });
+
+      // FT / LF Search, Voice Search, Filter Chips, Card Selection
+      const searchInput = document.getElementById('search-input');
+      searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        document.getElementById('clear-search-btn').classList.toggle('hidden', !state.searchQuery);
+        renderPokemonGrid();
+      });
+      document.getElementById('clear-search-btn').addEventListener('click', () => {
+        state.searchQuery = '';
+        searchInput.value = '';
+        document.getElementById('clear-search-btn').classList.add('hidden');
+        renderPokemonGrid();
+      });
+      document.getElementById('list-voice-search-btn').addEventListener('click', () => {
+        const btn = document.getElementById('list-voice-search-btn');
+        startVoiceRecognition(state.myLang, (txt) => {
+          searchInput.value = txt;
+          state.searchQuery = txt;
+          document.getElementById('clear-search-btn').classList.remove('hidden');
+          renderPokemonGrid();
+        }, (rec) => {
+          btn.classList.toggle('bg-rose-600', rec);
+          btn.classList.toggle('text-white', rec);
+          btn.classList.toggle('animate-pulse', rec);
+        });
+      });
+
+      document.getElementById('filter-chips').addEventListener('click', (e) => {
+        const btn = e.target.closest('.filter-chip');
+        if (!btn) return;
+        state.activeFilter = btn.dataset.filter;
+        renderFilterChips();
+        renderPokemonGrid();
+      });
+
+      document.getElementById('pokemon-grid').addEventListener('click', (e) => {
+        const card = e.target.closest('.poke-card');
+        if (!card) return;
+        const item = state.items.find(x => x.id === card.dataset.pokeId);
+        if (!item) return;
+        const arr = item.type === 'FT' ? state.trayWant : state.trayOffer;
+        const idx = arr.findIndex(x => x.id === item.id);
+        if (idx >= 0) arr.splice(idx, 1);
+        else arr.push(item);
+        renderPokemonGrid();
+        renderTrayBar();
+      });
+
+      // Other Tab Events
+      document.getElementById('other-dir-want').addEventListener('click', () => { state.otherDir = 'want'; renderOtherDirectionUI(); });
+      document.getElementById('other-dir-offer').addEventListener('click', () => { state.otherDir = 'offer'; renderOtherDirectionUI(); });
+      document.querySelectorAll('.quick-dex-btn').forEach(btn => {
+        btn.addEventListener('click', () => selectOtherSpecies(btn.dataset.quickDex));
+      });
+      document.getElementById('other-poke-input').addEventListener('input', (e) => updateOtherSuggestions(e.target.value));
+      document.getElementById('other-voice-btn').addEventListener('click', () => {
+        const btn = document.getElementById('other-voice-btn');
+        startVoiceRecognition(state.myLang, (txt) => {
+          document.getElementById('other-poke-input').value = txt;
+          updateOtherSuggestions(txt);
+        }, (rec) => {
+          btn.classList.toggle('bg-rose-600', rec);
+          btn.classList.toggle('text-white', rec);
+          btn.classList.toggle('animate-pulse', rec);
+        });
+      });
+      document.getElementById('other-suggestions').addEventListener('click', (e) => {
+        const btn = e.target.closest('.other-sug-btn');
+        if (btn) selectOtherSpecies(btn.dataset.pickDex);
+      });
+      document.getElementById('other-shiny').addEventListener('change', renderOtherSelectedPreview);
+      document.getElementById('other-clear-picked').addEventListener('click', () => {
+        state.otherPickedDex = 0;
+        state.otherSelectedVariants.clear();
+        document.getElementById('other-poke-input').value = '';
+        document.getElementById('other-selected-preview').classList.add('hidden');
+        document.getElementById('other-variant-box').classList.add('hidden');
+      });
+      document.getElementById('other-variant-grid').addEventListener('click', (e) => {
+        const btn = e.target.closest('.var-opt-btn');
+        if (!btn) return;
+        const vid = btn.dataset.varId;
+        if (state.otherSelectedVariants.has(vid)) state.otherSelectedVariants.delete(vid);
+        else state.otherSelectedVariants.add(vid);
+        renderVariantPicker(state.otherPickedDex);
+      });
+      document.getElementById('other-add-tray-btn').addEventListener('click', () => {
+        const raw = document.getElementById('other-poke-input').value.trim();
+        if (!raw && !state.otherPickedDex) { showToast('Select or enter a Pokémon'); return; }
+
+        let dex = state.otherPickedDex;
+        if (!dex && /^\d+$/.test(raw)) dex = Number(raw);
+        if (!dex) {
+          const qNorm = normalizeSearch(raw);
+          const matchKey = Object.keys(state.pokedex).find(k =>
+            Object.values(state.pokedex[k]).some(v => normalizeSearch(v) === qNorm)
+          );
+          if (matchKey) dex = Number(matchKey);
+        }
+
+        const variants = state.otherSelectedVariants.size > 0 ? Array.from(state.otherSelectedVariants) : [''];
+        variants.forEach((v, i) => {
+          const customItem = {
+            id: 'other_' + Date.now() + '_' + i,
+            type: state.otherDir === 'want' ? 'FT' : 'LF',
+            dex: dex || 0,
+            customName: raw || getSpeciesName(dex, state.myLang),
+            form: document.getElementById('other-form').value,
+            variant: v,
+            shiny: document.getElementById('other-shiny').checked,
+            bg: document.getElementById('other-bg').value,
+            note: document.getElementById('other-note').value.trim(),
+            gmax: document.getElementById('other-gmax').checked,
+            legacy: document.getElementById('other-legacy').checked,
+            lucky: document.getElementById('other-lucky').checked,
+            qty: 1
+          };
+          if (state.otherDir === 'want') state.trayWant.push(customItem);
+          else state.trayOffer.push(customItem);
+        });
+
+        state.otherSelectedVariants.clear();
+        if (state.otherPickedDex) renderVariantPicker(state.otherPickedDex);
+        renderTrayBar();
+        showToast(`Added ${variants.length} to Tray!`);
+      });
+
+      // Talk & Translate Events
+      document.getElementById('trans-dir-my').addEventListener('click', () => { state.transDir = 'my-to-partner'; renderTranslatorControls(); });
+      document.getElementById('trans-dir-partner').addEventListener('click', () => { state.transDir = 'partner-to-my'; renderTranslatorControls(); });
+      document.getElementById('trans-mic-btn').addEventListener('click', () => {
+        const btn = document.getElementById('trans-mic-btn');
+        const label = document.getElementById('trans-mic-label');
+        const { src } = getActiveTransLangs();
+        startVoiceRecognition(src, (txt) => {
+          document.getElementById('trans-input').value = txt;
+          runLiveTranslation();
+        }, (rec) => {
+          btn.classList.toggle('from-rose-600', rec);
+          btn.classList.toggle('to-red-600', rec);
+          btn.classList.toggle('from-indigo-600', !rec);
+          btn.classList.toggle('to-blue-600', !rec);
+          btn.classList.toggle('animate-pulse', rec);
+          label.textContent = rec ? t('listening') : `${t('tapToSpeak')} (${LANG_META[src].flag} ${LANG_META[src].name})`;
+        });
+      });
+      document.getElementById('trans-go-btn').addEventListener('click', runLiveTranslation);
+      document.getElementById('trans-speak-out-btn').addEventListener('click', () => {
+        if (state.lastTranslation) speakText(state.lastTranslation.translated, state.lastTranslation.tgt);
+      });
+      document.getElementById('trans-speak-orig-btn').addEventListener('click', () => {
+        if (state.lastTranslation) speakText(state.lastTranslation.original, state.lastTranslation.src);
+      });
+      document.getElementById('trans-fullscreen-btn').addEventListener('click', () => {
+        if (state.lastTranslation) {
+          openFullScreenTalkCard(state.lastTranslation.translated, state.lastTranslation.original, state.lastTranslation.tgt);
+        }
+      });
+      document.getElementById('trans-history-list').addEventListener('click', (e) => {
+        const sp = e.target.closest('[data-hist-speak]');
+        if (sp) {
+          const h = state.transHistory[Number(sp.dataset.histSpeak)];
+          if (h) speakText(h.translated, h.tgt);
+          return;
+        }
+        const sh = e.target.closest('[data-hist-show]');
+        if (sh) {
+          const h = state.transHistory[Number(sh.dataset.histShow)];
+          if (h) openFullScreenTalkCard(h.translated, h.original, h.tgt);
+        }
+      });
+      document.getElementById('talk-container').addEventListener('click', (e) => {
+        const card = e.target.closest('.talk-card');
+        if (card) openFullScreenTalkCard(card.dataset.partner, card.dataset.my, state.partnerLang);
+      });
+      document.getElementById('fs-speak-btn').addEventListener('click', () => {
+        speakText(document.getElementById('fs-partner-text').textContent, state.fsSpeakLang);
+      });
+      document.getElementById('flip-talk-card-btn').addEventListener('click', () => {
+        state.cardFlipped = !state.cardFlipped;
+        document.getElementById('talk-fullscreen-rotatable').classList.toggle('[transform:rotate(180deg)]', state.cardFlipped);
+      });
+
+      // Trade Tray & Fullscreen Show Screen Events
+      document.getElementById('tray-quick-conds').addEventListener('click', (e) => {
+        const btn = e.target.closest('.quick-cond-btn');
+        if (!btn) return;
+        const cid = btn.dataset.quickCond;
+        if (state.selectedConditions.has(cid)) state.selectedConditions.delete(cid);
+        else state.selectedConditions.add(cid);
+        renderTrayBar();
+      });
+      document.getElementById('clear-tray-btn').addEventListener('click', () => {
+        state.trayWant = [];
+        state.trayOffer = [];
+        state.selectedConditions.clear();
+        renderPokemonGrid();
+        renderTrayBar();
+      });
+      document.getElementById('open-show-screen-btn').addEventListener('click', openFullScreenShowModal);
+      document.getElementById('flip-show-screen-btn').addEventListener('click', () => {
+        state.showFlipped = !state.showFlipped;
+        document.getElementById('show-screen-rotatable').classList.toggle('[transform:rotate(180deg)]', state.showFlipped);
+      });
+      document.getElementById('speak-summary-btn').addEventListener('click', () => {
+        const pLang = state.partnerLang;
+        const wants = state.trayWant.map(x => getSpeciesName(x.dex, pLang, x.customName) + (x.variant ? ' ' + x.variant : '')).join(', ');
+        const offers = state.trayOffer.map(x => getSpeciesName(x.dex, pLang, x.customName) + (x.variant ? ' ' + x.variant : '')).join(', ');
+        const parts = [];
+        if (wants) parts.push(`${t('trayWant', pLang)}: ${wants}`);
+        if (offers) parts.push(`${t('trayOffer', pLang)}: ${offers}`);
+        if (parts.length === 0) { showToast('Tray is empty'); return; }
+        speakText(parts.join('. '), pLang);
+      });
+      document.querySelectorAll('.quick-reply-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const r = QUICK_REPLIES[btn.dataset.quickReply];
+          if (r) openFullScreenTalkCard(r[state.partnerLang] || r.en, r[state.myLang] || r.en, state.partnerLang);
+        });
+      });
+
+      // Host Settings Events
+      document.getElementById('settings-save-gas-btn').addEventListener('click', () => {
+        state.gasUrl = document.getElementById('settings-gas-url').value.trim();
+        safeSetLS(LS_GAS_URL, state.gasUrl);
+        updateGasUIStatus();
+        renderSettingsView();
+        showToast('GAS URL saved!');
+        if (state.gasUrl) fetchSheetData(true);
+      });
+      document.getElementById('settings-ping-btn').addEventListener('click', () => {
+        state.gasUrl = document.getElementById('settings-gas-url').value.trim();
+        safeSetLS(LS_GAS_URL, state.gasUrl);
+        pingGasBackend();
+      });
+      document.getElementById('settings-sync-btn').addEventListener('click', () => {
+        state.gasUrl = document.getElementById('settings-gas-url').value.trim();
+        safeSetLS(LS_GAS_URL, state.gasUrl);
+        fetchSheetData(true);
+      });
+      document.getElementById('settings-share-base').addEventListener('change', (e) => {
+        state.shareBase = e.target.value.trim();
+        safeSetLS(LS_SHARE_BASE, state.shareBase);
+        renderSettingsView();
+      });
+      document.getElementById('settings-gas-in-qr').addEventListener('change', (e) => {
+        state.gasInQr = e.target.checked;
+        safeSetLS(LS_GAS_IN_QR, state.gasInQr ? '1' : '0');
+        renderSettingsView();
+      });
+      document.getElementById('settings-copy-qr-url-btn').addEventListener('click', () => {
+        copyToClipboard(buildGuestShareUrl(), t('copiedToast'));
+      });
+      document.getElementById('settings-preview-guest-btn').addEventListener('click', () => {
+        state.isGuestPreview = true;
+        const tmp = state.myLang;
+        state.myLang = state.partnerLang;
+        state.partnerLang = tmp;
+        renderModeLayout();
+        onLanguagesChanged();
+      });
+      document.getElementById('refresh-pokedex-btn').addEventListener('click', () => loadFullPokedex(true));
+
+      // Generic Modal Close Buttons & Backdrop Click
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden'));
+      });
+
+      /* =========================================================================
+       * 18. BOOTSTRAP APPLICATION
+       * ========================================================================= */
+      renderModeLayout();
+      renderHeaderAndProfile();
+      applyI18n();
+      updateGasUIStatus();
+      updatePokedexStatusUI();
+      renderCurrentView();
+
+      // Load cached sheet immediately (for weak venue networks), then refresh in background
+      loadCachedSheetData();
+      if (state.gasUrl) {
+        fetchSheetData(false);
+      }
+
+      // Load all 1025+ multilingual species names from PokeAPI CSV (cached for 14 days)
+      loadFullPokedex(false);
+    })();
+  </script>
+</body>
+</html>

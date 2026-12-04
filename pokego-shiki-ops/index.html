@@ -1,0 +1,1893 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>ポケGO志木 運営コンソール</title>
+<style>
+  :root {
+    --primary: #1a73e8;
+    --primary-dark: #1557b0;
+    --primary-soft: #e8f0fe;
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --danger: #dc2626;
+    --success: #059669;
+    --warn: #d97706;
+    --purple: #800080;
+    --green: #009900;
+    --gold: #c99700;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  body {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Header */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--primary);
+    color: #fff;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.14);
+  }
+  .topbar-title {
+    min-width: 0;
+  }
+  .topbar-title h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-sub {
+    font-size: 11px;
+    opacity: 0.9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-links {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .top-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    text-decoration: none;
+    color: #fff;
+    background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.55);
+    border-radius: 8px;
+    padding: 6px 9px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .top-link:active { background: rgba(255,255,255,0.32); }
+
+  /* Error Banner */
+  #error-banner {
+    display: none;
+    background: #fef2f2;
+    color: #991b1b;
+    border-bottom: 1px solid #fecaca;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  /* Main Container */
+  .container {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 12px;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: #111827;
+  }
+  .card-hint {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Form Controls */
+  label.field-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  input[type="text"], input[type="time"], input[type="number"], select, textarea {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+    appearance: none;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(26,115,232,0.14);
+  }
+  textarea { resize: vertical; }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .row-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 1px solid #d1d5db;
+    background: #fff;
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  .btn:active { opacity: 0.78; transform: scale(0.98); }
+  .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
+  .btn-danger { background: #fff; color: var(--danger); border-color: #fca5a5; }
+  .btn-soft { background: var(--primary-soft); color: var(--primary-dark); border-color: #c2d8fc; }
+  .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 7px; }
+  .btn-xs { padding: 4px 7px; font-size: 11px; border-radius: 6px; }
+  .btn-block { width: 100%; }
+
+  /* Chips */
+  .chip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    color: #374151;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .chip.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+
+  /* Search Suggestions */
+  .suggest-list {
+    margin-top: 8px;
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+  }
+  .suggest-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 10px;
+    border-bottom: 1px solid #f3f4f6;
+  }
+  .suggest-item:last-child { border-bottom: none; }
+  .suggest-info { min-width: 0; flex: 1; }
+  .suggest-name { font-weight: 700; font-size: 13px; color: #111827; word-break: break-word; }
+  .suggest-meta { font-size: 11px; color: var(--muted); }
+
+  /* Route List */
+  .route-item {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    margin-bottom: 8px;
+    background: #fff;
+  }
+  .route-item.is-now {
+    border-color: var(--primary);
+    background: #f5f9ff;
+    box-shadow: 0 0 0 2px rgba(26,115,232,0.12);
+  }
+  .route-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .num-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: #fff;
+    font-weight: 800;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .route-time-input {
+    width: 96px !important;
+    padding: 5px 6px !important;
+    font-weight: 700;
+    font-size: 13px !important;
+    flex-shrink: 0;
+  }
+  .route-name {
+    font-weight: 700;
+    font-size: 14px;
+    flex: 1;
+    min-width: 0;
+    word-break: break-word;
+  }
+  .route-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .dist-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #4b5563;
+    background: #f3f4f6;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .dist-pill.warn { background: #fef3c7; color: #92400e; }
+  .memo-input {
+    margin-top: 6px;
+    padding: 6px 8px !important;
+    font-size: 12px !important;
+    background: #f9fafb !important;
+  }
+
+  /* Output Box */
+  .output-pre {
+    background: #111827;
+    color: #f9fafb;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 260px;
+    overflow-y: auto;
+    margin: 0 0 10px 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  /* Status pill */
+  .status-pill {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: #fff;
+  }
+  .status-pill.next { background: var(--warn); }
+  .status-pill.done { background: #9ca3af; }
+
+  /* Dictionary Card */
+  .dict-item {
+    padding: 10px 0;
+    border-bottom: 1px solid #f3f4f6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .dict-item:last-child { border-bottom: none; }
+  .dict-actions { display: flex; gap: 5px; flex-shrink: 0; }
+
+  /* Bottom Tab Bar */
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 200;
+    background: #fff;
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: 0 -2px 10px rgba(0,0,0,0.06);
+  }
+  .nav-btn {
+    border: none;
+    background: transparent;
+    padding: 8px 4px 9px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: var(--muted);
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .nav-btn .nav-icon { font-size: 18px; line-height: 1.1; }
+  .nav-btn .nav-label { font-size: 10px; font-weight: 700; }
+  .nav-btn.active { color: var(--primary); }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(17, 24, 39, 0.92);
+    color: #fff;
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 300;
+    max-width: 90vw;
+    text-align: center;
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .empty-state {
+    text-align: center;
+    color: var(--muted);
+    padding: 20px 10px;
+    font-size: 13px;
+  }
+  .mt-8 { margin-top: 8px; }
+  .mt-12 { margin-top: 12px; }
+  .divider { height: 1px; background: var(--border); margin: 12px 0; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>ポケGO志木 運営コンソール</h1>
+    <div class="topbar-sub" id="topbar-event-sub">pokego-shiki-map 連動</div>
+  </div>
+  <div class="topbar-links">
+    <a class="top-link" id="link-map" href="https://racerangler.github.io/tools/map/" target="_blank" rel="noopener">80mマップ</a>
+    <a class="top-link" id="link-sheet" href="https://docs.google.com/spreadsheets/d/1QsARYgCc4Gr6CVspLdeqiYV1SX8_5R1IqDMMkdR9ZE4/edit" target="_blank" rel="noopener">シート</a>
+  </div>
+</header>
+
+<div id="error-banner"></div>
+<noscript>
+  <div style="padding:16px;background:#fef2f2;color:#991b1b;font-weight:bold;">
+    JavaScriptが無効になっています。ブラウザの設定でJavaScriptを有効にしてください。
+  </div>
+</noscript>
+
+<main class="container">
+
+  <!-- ==================== TAB 1: 当日ルート設計 ==================== -->
+  <section id="tab-route" class="tab-panel active">
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">イベント・時刻設定</h2>
+        <button type="button" class="btn btn-xs btn-danger" id="btn-reset-route">ルート空にする</button>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label class="field-label" for="evt-pokemon">対象ポケモン</label>
+          <input type="text" id="evt-pokemon" value="キョダイマックスインテレオン" placeholder="例：キョダイマックスインテレオン">
+        </div>
+        <div>
+          <label class="field-label" for="evt-date">開催日表記</label>
+          <input type="text" id="evt-date" value="12/5(土)" placeholder="例：12/5(土)">
+        </div>
+      </div>
+
+      <div class="grid-2 mt-8">
+        <div>
+          <label class="field-label" for="route-start-time">開始時刻</label>
+          <input type="time" id="route-start-time" value="14:00">
+        </div>
+        <div>
+          <label class="field-label">間隔モード</label>
+          <div class="chip-group" id="interval-chips">
+            <button type="button" class="chip active" data-interval="10">10分</button>
+            <button type="button" class="chip" data-interval="5">5分</button>
+            <button type="button" class="chip" data-interval="15">15分</button>
+            <button type="button" class="chip" data-interval="custom">不規則</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row-wrap mt-8">
+        <button type="button" class="btn btn-xs btn-soft" id="btn-recalc-times">開始時刻から再計算</button>
+        <button type="button" class="btn btn-xs" id="btn-preset-shiki3">定番3ジム（志木駅→水のアーチ→三軒屋）</button>
+      </div>
+    </div>
+
+    <!-- スポット追加（検索 + 音声・短文一括入力） -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">スポットを追加</h2>
+        <span class="card-hint">略称・別名でも検索可</span>
+      </div>
+
+      <div class="row">
+        <select id="route-area-filter" style="width: 135px; flex-shrink: 0;">
+          <option value="志木駅エリア">志木駅エリア</option>
+          <option value="北側（東口奥）">志木・北側</option>
+          <option value="駅中心部">志木・駅中心部</option>
+          <option value="南側（南口側）">志木・南側</option>
+          <option value="ALL">全エリア</option>
+          <option value="朝霞台エリア">朝霞台</option>
+          <option value="柳瀬川エリア">柳瀬川</option>
+          <option value="越谷レイクタウンエリア">レイクタウン</option>
+        </select>
+        <input type="text" id="route-spot-search" placeholder="スポット名・略称を入力（例：ダーツ、八十八）">
+      </div>
+      <div id="route-suggest-box" class="suggest-list" style="display:none;"></div>
+
+      <div class="divider"></div>
+      <label class="field-label" for="bulk-spot-input">音声入力・短文メモから一括追加（読点・改行・スペース区切り）</label>
+      <div class="row">
+        <input type="text" id="bulk-spot-input" placeholder="例：八十八茶房、ダーツ、スパイスハウス">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-bulk-add">一括追加</button>
+      </div>
+      <div id="bulk-result-msg" class="card-hint mt-8"></div>
+    </div>
+
+    <!-- 現在のルート -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">本日のルート（<span id="route-count">0</span>地点）</h2>
+        <span class="card-hint" id="route-total-dist">総移動距離: 0m</span>
+      </div>
+      <div id="route-list-wrap"></div>
+    </div>
+
+    <!-- 出力＆ワンタップコピー -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">告知文・シート連携出力</h2>
+        <div class="chip-group" id="output-mode-chips">
+          <button type="button" class="chip active" data-out="campfire">Campfire確定告知</button>
+          <button type="button" class="chip" data-out="tsv">シート貼付(TSV)</button>
+          <button type="button" class="chip" data-out="gemini">Gemini更新指示</button>
+        </div>
+      </div>
+      <pre id="route-output-pre" class="output-pre"></pre>
+      <div class="grid-2">
+        <button type="button" class="btn btn-primary" id="btn-copy-route-out">表示中テキストをコピー</button>
+        <button type="button" class="btn btn-success" id="btn-copy-tsv-quick">シートA2貼付用をコピー</button>
+      </div>
+      <div class="card-hint mt-8">
+        ※「シート貼付(TSV)」は <code>pokego-shiki-map</code> の <code>スケジュール</code> シート <strong>A2セル</strong> にそのまま貼り付けると、A列（時間）・B列（スポット名）が入り、C・D列の座標は XLOOKUP で自動補完されます。
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ==================== TAB 2: 現場進行 ==================== -->
+  <section id="tab-live" class="tab-panel">
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">現在時刻と進行ステータス</h2>
+        <span class="card-hint" id="live-clock">--:--</span>
+      </div>
+      <div id="live-status-box"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">30分ごとリアルタイム発表（トークルーム用）</h2>
+        <div class="chip-group" id="live-format-chips">
+          <button type="button" class="chip active" data-livefmt="full">標準（マップ付）</button>
+          <button type="button" class="chip" data-livefmt="short">移動中速報</button>
+        </div>
+      </div>
+      <div class="row-wrap" style="margin-bottom:8px;">
+        <button type="button" class="btn btn-xs btn-soft" id="btn-live-from-route">ルート全件を反映</button>
+        <button type="button" class="btn btn-xs btn-soft" id="btn-live-next3">現在以降の3件だけ抽出</button>
+      </div>
+      <pre id="live-output-pre" class="output-pre"></pre>
+      <button type="button" class="btn btn-primary btn-block" id="btn-copy-live-out">進行メッセージをコピー</button>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">現場クイック定型文（1タップコピー）</h2>
+      </div>
+      <div class="grid-2">
+        <button type="button" class="btn btn-soft btn-sm" data-quick="morning">当日朝のエリア告知</button>
+        <button type="button" class="btn btn-soft btn-sm" data-quick="wait">14:00 駅中心部待機</button>
+        <button type="button" class="btn btn-soft btn-sm" data-quick="retry">失敗時・再挑戦案内</button>
+        <button type="button" class="btn btn-soft btn-sm" data-quick="end">終了挨拶</button>
+      </div>
+      <pre id="quick-preview-pre" class="output-pre mt-12" style="display:none;"></pre>
+    </div>
+
+  </section>
+
+  <!-- ==================== TAB 3: 事前告知作成 ==================== -->
+  <section id="tab-announce" class="tab-panel">
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">事前告知テンプレート設定</h2>
+      </div>
+      <label class="field-label">運営パターン</label>
+      <div class="chip-group" id="announce-pattern-chips" style="margin-bottom:10px;">
+        <button type="button" class="chip active" data-pattern="B">B: 単一キョダイマックス</button>
+        <button type="button" class="chip" data-pattern="A">A: スーパーメガ/レイドデイ</button>
+        <button type="button" class="chip" data-pattern="C">C: ランダム出現マックス</button>
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <label class="field-label" for="ann-pokemon">対象ポケモン</label>
+          <input type="text" id="ann-pokemon" value="キョダイマックスインテレオン">
+        </div>
+        <div>
+          <label class="field-label" for="ann-date">開催日</label>
+          <input type="text" id="ann-date" value="12/5(土)">
+        </div>
+        <div>
+          <label class="field-label" for="ann-time">開催時間</label>
+          <input type="text" id="ann-time" value="14:00-15:30">
+        </div>
+      </div>
+
+      <div class="mt-8">
+        <label class="field-label">季節の安全配慮文言</label>
+        <div class="chip-group" id="season-chips">
+          <button type="button" class="chip active" data-season="winter">冬（防寒対策）</button>
+          <button type="button" class="chip" data-season="summer">夏（熱中症対策）</button>
+          <button type="button" class="chip" data-season="mild">春秋（標準）</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">生成された事前告知文（新マップURL入）</h2>
+      </div>
+      <pre id="announce-output-pre" class="output-pre" style="max-height:360px;"></pre>
+      <button type="button" class="btn btn-primary btn-block" id="btn-copy-announce">事前告知文をコピー</button>
+    </div>
+
+  </section>
+
+  <!-- ==================== TAB 4: スポット辞書 ==================== -->
+  <section id="tab-dict" class="tab-panel">
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">スポット辞書検索（<span id="dict-total-count">0</span>件）</h2>
+        <button type="button" class="btn btn-xs btn-soft" id="btn-toggle-add-spot">＋新規登録</button>
+      </div>
+
+      <div id="custom-spot-form" style="display:none; padding:10px; background:#f9fafb; border:1px solid var(--border); border-radius:8px; margin-bottom:10px;">
+        <div class="card-title" style="margin-bottom:8px; font-size:13px;">ローカル辞書へ新規スポット追加</div>
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="new-spot-name">スポット名*</label>
+            <input type="text" id="new-spot-name" placeholder="例：〇〇カフェ">
+          </div>
+          <div>
+            <label class="field-label" for="new-spot-alias">略称・別名</label>
+            <input type="text" id="new-spot-alias" placeholder="例：〇〇">
+          </div>
+        </div>
+        <div class="grid-3 mt-8">
+          <div>
+            <label class="field-label" for="new-spot-sub">サブエリア</label>
+            <select id="new-spot-sub">
+              <option value="北側（東口奥）">北側（東口奥）</option>
+              <option value="駅中心部" selected>駅中心部</option>
+              <option value="南側（南口側）">南側（南口側）</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="new-spot-lat">緯度</label>
+            <input type="number" step="any" id="new-spot-lat" placeholder="35.82215">
+          </div>
+          <div>
+            <label class="field-label" for="new-spot-lng">経度</label>
+            <input type="number" step="any" id="new-spot-lng" placeholder="139.57532">
+          </div>
+        </div>
+        <div class="row mt-8">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-save-new-spot">辞書に追加</button>
+          <button type="button" class="btn btn-sm" id="btn-cancel-new-spot">閉じる</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <select id="dict-area-filter" style="width: 140px; flex-shrink:0;">
+          <option value="志木駅エリア">志木駅エリア</option>
+          <option value="北側（東口奥）">志木・北側</option>
+          <option value="駅中心部">志木・駅中心部</option>
+          <option value="南側（南口側）">志木・南側</option>
+          <option value="ALL">全エリア</option>
+          <option value="朝霞台エリア">朝霞台エリア</option>
+          <option value="柳瀬川エリア">柳瀬川エリア</option>
+          <option value="越谷レイクタウンエリア">越谷レイクタウン</option>
+        </select>
+        <input type="text" id="dict-search-input" placeholder="名称・略称で絞り込み...">
+      </div>
+      <div class="card-hint mt-8">ヒット数：<span id="dict-hit-count">0</span>件（上位80件を表示）</div>
+      <div id="dict-list-wrap" class="mt-8"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">アプリ設定・トラブル復旧</h2>
+      </div>
+      <div class="card-hint" style="margin-bottom:8px;">
+        保存データが壊れた場合や表示がおかしい場合は、下のボタンでローカル保存データのみ初期化できます（スプレッドシートのデータには影響しません）。
+      </div>
+      <button type="button" class="btn btn-danger btn-sm" id="btn-factory-reset">保存データをすべて初期化</button>
+    </div>
+
+  </section>
+
+</main>
+
+<!-- Bottom Navigation -->
+<nav class="bottom-nav" aria-label="メインナビゲーション">
+  <button type="button" class="nav-btn active" data-tab="route">
+    <span class="nav-icon">🗺️</span>
+    <span class="nav-label">ルート設計</span>
+  </button>
+  <button type="button" class="nav-btn" data-tab="live">
+    <span class="nav-icon">⚡</span>
+    <span class="nav-label">現場進行</span>
+  </button>
+  <button type="button" class="nav-btn" data-tab="announce">
+    <span class="nav-icon">📣</span>
+    <span class="nav-label">事前告知</span>
+  </button>
+  <button type="button" class="nav-btn" data-tab="dict">
+    <span class="nav-icon">📍</span>
+    <span class="nav-label">スポット辞書</span>
+  </button>
+</nav>
+
+<div id="toast">コピーしました</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // 万が一の実行時エラーでも画面真っ白を防ぎ原因を可視化
+  window.onerror = function(msg, src, line) {
+    var b = document.getElementById('error-banner');
+    if (b) {
+      b.style.display = 'block';
+      b.textContent = 'エラーを検出しました: ' + msg + ' (Line ' + line + ')';
+    }
+  };
+
+  var MAP_URL = "https://racerangler.github.io/tools/map/";
+  var SHEET_URL = "https://docs.google.com/spreadsheets/d/1QsARYgCc4Gr6CVspLdeqiYV1SX8_5R1IqDMMkdR9ZE4/edit";
+  var STORAGE_KEY = "pokego_shiki_ops_v2";
+  var CUSTOM_SPOTS_KEY = "pokego_shiki_custom_spots_v2";
+  var BADGE_COLORS = ["#800080", "#009900", "#c99700"];
+
+  // 組み込みスポット辞書（pokego-shiki-map Spot-dict 最新367件）
+  var BASE_SPOTS = [{"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "いろは商店街", "alias": "", "lat": 35.82708, "lng": 139.57538, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "Jalapeno Mexican Grill", "alias": "", "lat": 35.827003, "lng": 139.57593, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "味人 彩々家", "alias": "", "lat": 35.82671, "lng": 139.57677, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "タノンカレー", "alias": "", "lat": 35.826553, "lng": 139.57544, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "Tanon Curry", "alias": "", "lat": 35.826546, "lng": 139.57544, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "八十八茶房", "alias": "八十八", "lat": 35.826523, "lng": 139.57596, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "MARUMO", "alias": "", "lat": 35.8265, "lng": 139.57541, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "オブジェ", "alias": "", "lat": 35.8264, "lng": 139.57622, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "ジョナサン", "alias": "", "lat": 35.826355, "lng": 139.57791, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "Holistic Health & Beauty Spa Y's Room【ワイズルーム】", "alias": "", "lat": 35.826336, "lng": 139.57661, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "リノッタ・365ラボ", "alias": "", "lat": 35.826317, "lng": 139.57823, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "Ys Room", "alias": "", "lat": 35.82627, "lng": 139.5766, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "志木郵便局", "alias": "", "lat": 35.82615, "lng": 139.57582, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "ジュエル・ダンス・スタジオ", "alias": "", "lat": 35.826046, "lng": 139.57822, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "バラードレコード店", "alias": "", "lat": 35.825863, "lng": 139.5761, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "越喜来や", "alias": "", "lat": 35.825844, "lng": 139.57602, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "慶應高校バス停", "alias": "", "lat": 35.825794, "lng": 139.57848, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "Tree Doors", "alias": "", "lat": 35.82576, "lng": 139.57555, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "Darts WIND Billiards", "alias": "ダーツ, WIND", "lat": 35.8257, "lng": 139.57565, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "プーポ", "alias": "", "lat": 35.825497, "lng": 139.57666, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "スターツピタットハウス", "alias": "", "lat": 35.825497, "lng": 139.57552, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "Spice House Shiki", "alias": "スパイスハウス, Spice House", "lat": 35.825333, "lng": 139.57619, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "魚がし寿司", "alias": "", "lat": 35.825188, "lng": 139.57481, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "大島石材店", "alias": "", "lat": 35.825165, "lng": 139.57414, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "四季彩公園", "alias": "色彩公園", "lat": 35.82506, "lng": 139.577, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "榎本モーターズ", "alias": "", "lat": 35.825, "lng": 139.57443, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "ナビオ石灯篭", "alias": "", "lat": 35.824986, "lng": 139.57559, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "読売新聞志木東部SC", "alias": "", "lat": 35.824963, "lng": 139.575, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "スペースクリエイト自由空間", "alias": "", "lat": 35.824913, "lng": 139.57648, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "髪問屋あばれん坊志木店", "alias": "", "lat": 35.82489, "lng": 139.57518, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "ポーラ化粧品", "alias": "", "lat": 35.824814, "lng": 139.57437, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "アドリアフレスカの壁時計", "alias": "", "lat": 35.824806, "lng": 139.57596, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "昭和土地", "alias": "", "lat": 35.824783, "lng": 139.57521, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "elpaso", "alias": "", "lat": 35.824783, "lng": 139.57619, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "かしわぎ進研", "alias": "", "lat": 35.82476, "lng": 139.57657, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "ZOO", "alias": "", "lat": 35.8247, "lng": 139.57654, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "満腹亭", "alias": "", "lat": 35.824684, "lng": 139.57576, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "七重石塔", "alias": "", "lat": 35.824604, "lng": 139.57657, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "LUCIA ルチア", "alias": "", "lat": 35.824493, "lng": 139.57376, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "手打ちうどん日之出屋", "alias": "", "lat": 35.82445, "lng": 139.5748, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "東栄住宅志木店", "alias": "", "lat": 35.82437, "lng": 139.57541, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "司法書士法人ヤマザキ", "alias": "", "lat": 35.82437, "lng": 139.57542, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "陳麻婆豆腐Maejima", "alias": "", "lat": 35.82433, "lng": 139.5736, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "東横INN志木駅東口", "alias": "東横INN", "lat": 35.824237, "lng": 139.574862, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "ベスト電器ダイエー志木", "alias": "", "lat": 35.824226, "lng": 139.57674, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "きもの京彩", "alias": "", "lat": 35.824192, "lng": 139.57675, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "手包み酒場宴", "alias": "", "lat": 35.82413, "lng": 139.57587, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "タカノ", "alias": "", "lat": 35.824112, "lng": 139.57555, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "ジングルベル", "alias": "", "lat": 35.824112, "lng": 139.57555, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "FOOD SQUARE", "alias": "", "lat": 35.824112, "lng": 139.5765, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "台湾料理常磐酒家", "alias": "", "lat": 35.824043, "lng": 139.57597, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "韓国家庭料理いやも", "alias": "", "lat": 35.824025, "lng": 139.575904, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "北側（東口奥）", "name": "Flower Bluemoon", "alias": "", "lat": 35.824, "lng": 139.57559, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "たんと農場namiki-ya", "alias": "", "lat": 35.82393, "lng": 139.57574, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "マルエツ", "alias": "", "lat": 35.823788, "lng": 139.57033, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "Kushikatsu Dengana", "alias": "でんがな, 串かつ でんがな", "lat": 35.823715, "lng": 139.57587, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "フローリスト石原本店", "alias": "", "lat": 35.82369, "lng": 139.57523, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "串かつ でんがな", "alias": "でんがな, Kushikatsu Dengana", "lat": 35.823654, "lng": 139.5758, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "日高屋志木東口店", "alias": "", "lat": 35.823643, "lng": 139.57599, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "Nail Mix", "alias": "", "lat": 35.823643, "lng": 139.57529, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ホアラ・フラ・アカデミー", "alias": "", "lat": 35.823635, "lng": 139.5752, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "LIA", "alias": "", "lat": 35.823544, "lng": 139.57558, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ALOHA&CAFE SUIREN", "alias": "", "lat": 35.823544, "lng": 139.57558, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ELEVSACT", "alias": "", "lat": 35.82352, "lng": 139.57524, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ラ サンセリテ", "alias": "", "lat": 35.823517, "lng": 139.57596, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "松屋 志木東口店", "alias": "松屋", "lat": 35.823506, "lng": 139.575331, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "コムロードシータショップ", "alias": "", "lat": 35.8235, "lng": 139.57588, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "しき郷土かるたデッキフェンス", "alias": "デッキフェンス, かるた, しき郷土かるた", "lat": 35.823486, "lng": 139.57484, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "コワーキングスペースbase Co+", "alias": "", "lat": 35.823456, "lng": 139.57549, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "鳥三", "alias": "", "lat": 35.82344, "lng": 139.57251, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "売るナビ", "alias": "", "lat": 35.823402, "lng": 139.57407, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "カッパの郷", "alias": "", "lat": 35.823395, "lng": 139.57455, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ルピシア", "alias": "", "lat": 35.82338, "lng": 139.57417, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "オカダヤ", "alias": "", "lat": 35.82338, "lng": 139.57419, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ルシピア", "alias": "", "lat": 35.823376, "lng": 139.57414, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "フローラル花りん", "alias": "", "lat": 35.823364, "lng": 139.5742, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "クラフトハートトーカイ", "alias": "", "lat": 35.82334, "lng": 139.57417, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "くずし会席けんび", "alias": "", "lat": 35.823326, "lng": 139.57564, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "アミ志木駅店", "alias": "", "lat": 35.823326, "lng": 139.57564, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "開運館E&E", "alias": "", "lat": 35.8233, "lng": 139.57416, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "オルタナ", "alias": "", "lat": 35.823273, "lng": 139.57562, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "GODIVA", "alias": "", "lat": 35.823223, "lng": 139.57425, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "カパルのマンホール", "alias": "", "lat": 35.82322, "lng": 139.5751, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "肉居酒屋HAL", "alias": "", "lat": 35.823086, "lng": 139.57512, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "Eyelsah Salon ARONA", "alias": "", "lat": 35.823044, "lng": 139.57349, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "まちあわせ河童", "alias": "", "lat": 35.822975, "lng": 139.5748, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "交通庵東上翁井下田慶十郎碑", "alias": "", "lat": 35.822964, "lng": 139.575, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "カラープラネット", "alias": "", "lat": 35.82289, "lng": 139.57358, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ファミマ志木駅東口店", "alias": "", "lat": 35.822884, "lng": 139.57538, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ソラーレ志木", "alias": "", "lat": 35.822872, "lng": 139.57364, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "昭和40年頃の志木駅舎", "alias": "", "lat": 35.82281, "lng": 139.5747, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "Starbucks", "alias": "", "lat": 35.8228, "lng": 139.57478, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "おうげん", "alias": "", "lat": 35.822742, "lng": 139.5756, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "アキタフローリスト", "alias": "", "lat": 35.822725, "lng": 139.575541, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "志木ショッピングサンモール桐事務所", "alias": "", "lat": 35.822723, "lng": 139.57555, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "おかしのまちおか", "alias": "", "lat": 35.822723, "lng": 139.57555, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "フードパラダイスMM", "alias": "", "lat": 35.82271, "lng": 139.57281, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ロッテリア EQUiA志木", "alias": "", "lat": 35.82268, "lng": 139.57487, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "やきとり屋すみれ", "alias": "", "lat": 35.822662, "lng": 139.57553, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "串カツ田中志木店", "alias": "串カツ田中, 串カツたなか, 串カツ", "lat": 35.82262, "lng": 139.57318, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "牛楽志木南口店", "alias": "", "lat": 35.82262, "lng": 139.57318, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "バッカス", "alias": "", "lat": 35.82262, "lng": 139.57318, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "AGAIN", "alias": "", "lat": 35.82262, "lng": 139.57318, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "串焼き げん", "alias": "", "lat": 35.822567, "lng": 139.57368, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "それゆけ!鳥ヤロー!", "alias": "", "lat": 35.82255, "lng": 139.57361, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "忍家志木東口店", "alias": "", "lat": 35.822544, "lng": 139.57574, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "シャノアール", "alias": "", "lat": 35.822544, "lng": 139.57574, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "サイゼリヤ志木東口店", "alias": "", "lat": 35.822544, "lng": 139.57574, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ジャンクガレッジ", "alias": "", "lat": 35.822502, "lng": 139.5727, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "カラオケまねきねこ", "alias": "", "lat": 35.8225, "lng": 139.5758, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "カラオケの鉄人", "alias": "", "lat": 35.8225, "lng": 139.5758, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ファミマエキア志木店", "alias": "", "lat": 35.822437, "lng": 139.57513, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "escarpin", "alias": "", "lat": 35.82242, "lng": 139.57643, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "遊び相手", "alias": "", "lat": 35.8224, "lng": 139.57635, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "居酒屋大使館", "alias": "", "lat": 35.8224, "lng": 139.57635, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ぐれーぷhairENOMOTO", "alias": "", "lat": 35.822342, "lng": 139.57227, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ファミマ志木駅南口店", "alias": "", "lat": 35.82234, "lng": 139.57368, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ヌードルツアーズ志木", "alias": "", "lat": 35.822327, "lng": 139.573, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ケンタッキー", "alias": "", "lat": 35.82229, "lng": 139.57445, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "NARUSEBeauty Salon", "alias": "", "lat": 35.82228, "lng": 139.57225, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "LUCIDO STYLE RTTU", "alias": "", "lat": 35.822193, "lng": 139.57332, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "TJ14 志木駅", "alias": "志木駅", "lat": 35.82215, "lng": 139.57532, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "Cutie•Honey", "alias": "", "lat": 35.822067, "lng": 139.57329, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "サンジェルマン", "alias": "", "lat": 35.822052, "lng": 139.5749, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ミニワン・松蔵ポテト", "alias": "", "lat": 35.822033, "lng": 139.57483, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "太陽のトマト麺", "alias": "トマト麺", "lat": 35.822014, "lng": 139.57346, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ちどり", "alias": "", "lat": 35.821922, "lng": 139.57797, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "いきなりステーキ", "alias": "", "lat": 35.82187, "lng": 139.57343, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "志木駅南口商店会", "alias": "", "lat": 35.821815, "lng": 139.57295, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "Trigo", "alias": "", "lat": 35.821796, "lng": 139.57094, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "新座市役所", "alias": "", "lat": 35.82179, "lng": 139.57477, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "にいざほっとぷらざ", "alias": "", "lat": 35.82179, "lng": 139.57477, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "志木駅南口交差点", "alias": "", "lat": 35.82178, "lng": 139.573, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "花のれん", "alias": "", "lat": 35.821777, "lng": 139.57088, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "すきっぷたうん商店街", "alias": "", "lat": 35.82177, "lng": 139.57301, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "まるまる工房", "alias": "", "lat": 35.821762, "lng": 139.5708, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "水のアーチ", "alias": "", "lat": 35.82175, "lng": 139.57439, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "ゾウキリンのマンホール", "alias": "", "lat": 35.821697, "lng": 139.5739, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "カージャンクション", "alias": "", "lat": 35.821674, "lng": 139.57791, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "谷鳥", "alias": "", "lat": 35.82167, "lng": 139.57315, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "谷島屋", "alias": "", "lat": 35.82167, "lng": 139.57315, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "大畑畳店", "alias": "", "lat": 35.821625, "lng": 139.57265, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "お葬式相談室 埼玉金周", "alias": "", "lat": 35.82161, "lng": 139.5725, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "シーボン.フェイシャリストサロン", "alias": "", "lat": 35.821583, "lng": 139.57367, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "パブジェイアンドエー", "alias": "", "lat": 35.821545, "lng": 139.57327, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "パブ・ラビット", "alias": "", "lat": 35.82153, "lng": 139.5732, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "市之瀬生花店", "alias": "", "lat": 35.82149, "lng": 139.57208, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "エコス志木店", "alias": "", "lat": 35.821487, "lng": 139.57352, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "星邑商会", "alias": "", "lat": 35.82146, "lng": 139.57726, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "快活CLUB", "alias": "", "lat": 35.82138, "lng": 139.57355, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "元氣焼肉牛繁", "alias": "", "lat": 35.82136, "lng": 139.57347, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "鳥政", "alias": "", "lat": 35.821358, "lng": 139.57393, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "運送屋", "alias": "", "lat": 35.82134, "lng": 139.57396, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "キャンアイドレッシー", "alias": "", "lat": 35.821316, "lng": 139.57423, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ナチュラルネイル", "alias": "", "lat": 35.82127, "lng": 139.5743, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ヘアルーム オハナ", "alias": "", "lat": 35.82126, "lng": 139.57545, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "朝日リビング株式会社", "alias": "", "lat": 35.821228, "lng": 139.57292, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ブイリンク", "alias": "", "lat": 35.821228, "lng": 139.57195, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "patisserie MON TRESORS", "alias": "", "lat": 35.82113, "lng": 139.57852, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "織田機器サービス", "alias": "", "lat": 35.821117, "lng": 139.57872, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "キッチン キアン", "alias": "", "lat": 35.821102, "lng": 139.57864, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "あばれん坊新座店", "alias": "", "lat": 35.821102, "lng": 139.57191, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "じゅうたんパブちい", "alias": "", "lat": 35.82107, "lng": 139.57443, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "日高屋", "alias": "", "lat": 35.82107, "lng": 139.57443, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "チケット大黒屋イオン前店", "alias": "", "lat": 35.82107, "lng": 139.57443, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "Cafe&balsketchy", "alias": "", "lat": 35.82107, "lng": 139.57346, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "居酒屋ビッグ 志木南口店", "alias": "居酒屋ビッグ, ビッグ", "lat": 35.821037, "lng": 139.57332, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "居酒屋ビッグ", "alias": "居酒屋ビッグ 志木南口店, ビッグ", "lat": 35.821037, "lng": 139.57332, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "パープル居酒屋バー", "alias": "", "lat": 35.820988, "lng": 139.57332, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ウィンベルキルトショップ", "alias": "", "lat": 35.820988, "lng": 139.57913, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ヒマラヤ レストラン酒場", "alias": "", "lat": 35.820976, "lng": 139.5733, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "美容院ブルーイング", "alias": "", "lat": 35.82097, "lng": 139.57642, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "たびと", "alias": "", "lat": 35.82091, "lng": 139.57329, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "居酒屋一休", "alias": "", "lat": 35.82091, "lng": 139.57329, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "&リブラン てまひまカフェ", "alias": "てまひまカフェ, リブラン", "lat": 35.820858, "lng": 139.57281, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "&リブランてまひまカフェ", "alias": "てまひまカフェ, リブラン", "lat": 35.820858, "lng": 139.57281, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ロプティミスト", "alias": "", "lat": 35.82084, "lng": 139.57178, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "アンス・リラ", "alias": "", "lat": 35.820713, "lng": 139.57245, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "Boxing Studio 1020", "alias": "", "lat": 35.820713, "lng": 139.57304, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "黒おび", "alias": "", "lat": 35.82064, "lng": 139.57697, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "イーシティ埼玉", "alias": "", "lat": 35.82062, "lng": 139.5769, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ぎょうざの満州志木南口店", "alias": "", "lat": 35.82057, "lng": 139.57404, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "三軒屋公園", "alias": "三軒屋", "lat": 35.820534, "lng": 139.57231, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "大阪やき萬太", "alias": "", "lat": 35.820534, "lng": 139.577, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "Fans by K", "alias": "", "lat": 35.820457, "lng": 139.57355, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "Cafe Mappemonde", "alias": "", "lat": 35.82037, "lng": 139.57559, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "志木駅前郵便局", "alias": "", "lat": 35.820362, "lng": 139.57631, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ベーカーシェフ", "alias": "", "lat": 35.820343, "lng": 139.57501, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "美保姿きもの学院", "alias": "", "lat": 35.82023, "lng": 139.5738, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "スタジオエル", "alias": "", "lat": 35.820107, "lng": 139.57475, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "鮎diningあいざわ", "alias": "", "lat": 35.81998, "lng": 139.57375, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ごるふ", "alias": "", "lat": 35.819912, "lng": 139.5725, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "うどん処おはな", "alias": "", "lat": 35.819897, "lng": 139.57507, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ヘアースペースシエル", "alias": "", "lat": 35.819893, "lng": 139.57314, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "セオサイクル志木店", "alias": "", "lat": 35.81977, "lng": 139.5731, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ピュアマインド", "alias": "", "lat": 35.819763, "lng": 139.57355, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "フルマークス", "alias": "", "lat": 35.819756, "lng": 139.57568, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "大成住宅", "alias": "", "lat": 35.81975, "lng": 139.5755, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "オリーブ", "alias": "", "lat": 35.819717, "lng": 139.57191, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "すきっぷたうん", "alias": "", "lat": 35.81971, "lng": 139.5713, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ドーミー志木", "alias": "", "lat": 35.81969, "lng": 139.57423, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "害獣駆除の救急車24", "alias": "", "lat": 35.819675, "lng": 139.57729, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ライフドクター24", "alias": "", "lat": 35.819675, "lng": 139.57729, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ネイル&ブラジリアンワックスDuca", "alias": "", "lat": 35.81967, "lng": 139.57198, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "デュカ", "alias": "", "lat": 35.81967, "lng": 139.57198, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "東日本住宅", "alias": "", "lat": 35.819576, "lng": 139.5735, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "パイロットバード", "alias": "", "lat": 35.81954, "lng": 139.5731, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "アオイ歌謡学院", "alias": "", "lat": 35.819492, "lng": 139.57315, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "タウンハウジング", "alias": "", "lat": 35.819454, "lng": 139.57346, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "いろ髪", "alias": "", "lat": 35.819454, "lng": 139.57346, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "村さ来", "alias": "", "lat": 35.81944, "lng": 139.57605, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "スナックジョイ", "alias": "", "lat": 35.81943, "lng": 139.57314, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "居酒屋ハリス", "alias": "", "lat": 35.819263, "lng": 139.5758, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "すがま家", "alias": "", "lat": 35.819263, "lng": 139.5758, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "マックホーム", "alias": "", "lat": 35.81923, "lng": 139.57301, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "TOM", "alias": "", "lat": 35.81917, "lng": 139.57591, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ピタットハウス志木店", "alias": "", "lat": 35.819157, "lng": 139.57298, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "サンポット", "alias": "", "lat": 35.819157, "lng": 139.57487, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ユアホームサービス", "alias": "", "lat": 35.819042, "lng": 139.57597, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "旬旬温や", "alias": "", "lat": 35.81902, "lng": 139.576, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "煮込み屋大将", "alias": "", "lat": 35.81877, "lng": 139.57593, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "マイタウン", "alias": "", "lat": 35.818737, "lng": 139.5765, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "柿の木", "alias": "", "lat": 35.81855, "lng": 139.57379, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "Trattoria Trinita", "alias": "", "lat": 35.818394, "lng": 139.57193, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "オレンジテール", "alias": "", "lat": 35.818317, "lng": 139.57281, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "トリニティ", "alias": "", "lat": 35.818302, "lng": 139.57204, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "Marmite", "alias": "", "lat": 35.818287, "lng": 139.57198, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "Simply", "alias": "", "lat": 35.818237, "lng": 139.57442, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "堀内電気器具店", "alias": "", "lat": 35.818153, "lng": 139.5731, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "松月庵", "alias": "", "lat": 35.818115, "lng": 139.57439, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ファミマ新座東北一丁目店", "alias": "", "lat": 35.817963, "lng": 139.57024, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "Music and pub HOLE", "alias": "", "lat": 35.817646, "lng": 139.57176, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "針谷洋服店", "alias": "", "lat": 35.8172, "lng": 139.57153, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "中特許事務所", "alias": "", "lat": 35.8172, "lng": 139.57225, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ライオン公園", "alias": "", "lat": 35.81698, "lng": 139.57399, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "東北公園", "alias": "", "lat": 35.81664, "lng": 139.57123, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "岩渕液化ガス", "alias": "", "lat": 35.81583, "lng": 139.56993, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "ドゥ・インテリア・クラフト", "alias": "", "lat": 35.815224, "lng": 139.57124, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "アーバンハイツ管理事務所", "alias": "", "lat": 35.831894, "lng": 139.56631, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "ミヤケン", "alias": "", "lat": 35.830837, "lng": 139.5624, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "シャトー", "alias": "", "lat": 35.830734, "lng": 139.56773, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "FRP Consultant", "alias": "", "lat": 35.830547, "lng": 139.5612, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "柏町接骨院", "alias": "", "lat": 35.830418, "lng": 139.56305, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "柳瀬川駅", "alias": "", "lat": 35.830293, "lng": 139.562914, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "シューフィットセキネ", "alias": "", "lat": 35.82977, "lng": 139.5613, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "サイクルボーイ", "alias": "", "lat": 35.829056, "lng": 139.56099, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "そばきりや薫風", "alias": "", "lat": 35.82893, "lng": 139.56094, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "居酒屋ここ", "alias": "", "lat": 35.82873, "lng": 139.56561, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "館近隣公園", "alias": "", "lat": 35.82824, "lng": 139.55927, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "トレイルマーカー1285m", "alias": "", "lat": 35.828163, "lng": 139.5658, "note": "パワースポット"}, {"area": "柳瀬川エリア", "sub": "", "name": "円形広場", "alias": "", "lat": 35.827778, "lng": 139.5611, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "共栄産業", "alias": "", "lat": 35.81829, "lng": 139.59198, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "朝霞キャロットロータリークラブ", "alias": "", "lat": 35.81819, "lng": 139.58652, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "洋麺屋五右衛門", "alias": "", "lat": 35.81808, "lng": 139.58798, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "サイクルショップ・イグチ", "alias": "", "lat": 35.817684, "lng": 139.58658, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "パンコミュニケーション", "alias": "", "lat": 35.81764, "lng": 139.59, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "Dogsalon COCORO", "alias": "", "lat": 35.81756, "lng": 139.5899, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "高速", "alias": "", "lat": 35.81738, "lng": 139.58842, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "大翔ハウジング", "alias": "", "lat": 35.8173, "lng": 139.58835, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "三光院", "alias": "", "lat": 35.81716, "lng": 139.5909, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "かつみ不動産", "alias": "", "lat": 35.81714, "lng": 139.58623, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "五洋光学商事", "alias": "", "lat": 35.816944, "lng": 139.59167, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "お食事処四季の里", "alias": "", "lat": 35.816814, "lng": 139.58969, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "佐藤鶏太", "alias": "", "lat": 35.816803, "lng": 139.58723, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "九州いち", "alias": "", "lat": 35.816803, "lng": 139.58723, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "もつ焼き松", "alias": "", "lat": 35.81633, "lng": 139.58672, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "焼き鳥つるや", "alias": "", "lat": 35.81618, "lng": 139.58875, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "カミナリ屋", "alias": "", "lat": 35.816086, "lng": 139.5886, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "オリンピック", "alias": "", "lat": 35.815994, "lng": 139.58603, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "Tsutaya", "alias": "", "lat": 35.815655, "lng": 139.58678, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "風風ラーメン", "alias": "", "lat": 35.815563, "lng": 139.58688, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "武蔵野", "alias": "", "lat": 35.81552, "lng": 139.58623, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "掲示板", "alias": "", "lat": 35.815426, "lng": 139.5845, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "ブックオフ朝霞台駅前店", "alias": "", "lat": 35.81525, "lng": 139.58823, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "北海道朝霞台店", "alias": "", "lat": 35.81523, "lng": 139.58815, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "和食れすとらん天狗", "alias": "", "lat": 35.8149, "lng": 139.58774, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "ワールドビジネス", "alias": "", "lat": 35.814743, "lng": 139.58827, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "そば処満留賀", "alias": "", "lat": 35.81469, "lng": 139.58275, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "朝霞台駅", "alias": "", "lat": 35.814533, "lng": 139.586819, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "居酒屋一休", "alias": "", "lat": 35.814346, "lng": 139.58589, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "だしとわら焼き", "alias": "", "lat": 35.81426, "lng": 139.58699, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "蔵出し味噌門左衛門", "alias": "", "lat": 35.814224, "lng": 139.58684, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "スマートフィット", "alias": "", "lat": 35.81407, "lng": 139.58356, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "朝霞防災", "alias": "", "lat": 35.813965, "lng": 139.58261, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "カイロ整体ルーム", "alias": "", "lat": 35.813843, "lng": 139.58621, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "水上工務店", "alias": "", "lat": 35.813835, "lng": 139.58763, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "スシロー朝霞台店", "alias": "", "lat": 35.813828, "lng": 139.5818, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "朝霞市立図書館北朝霞分館", "alias": "", "lat": 35.813286, "lng": 139.59038, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "コメダ珈琲店", "alias": "", "lat": 35.813118, "lng": 139.5844, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "エムザインテリア館", "alias": "", "lat": 35.812946, "lng": 139.58168, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "ベル・イル", "alias": "", "lat": 35.812927, "lng": 139.58537, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "積和不動産", "alias": "", "lat": 35.812904, "lng": 139.58376, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "IN英会話", "alias": "", "lat": 35.81278, "lng": 139.5861, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "PUDOステーション サミットストア 朝霞台店", "alias": "", "lat": 35.812473, "lng": 139.5846, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "ちろりん村", "alias": "", "lat": 35.812428, "lng": 139.58296, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "からもの", "alias": "", "lat": 35.812412, "lng": 139.5829, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "弁財公園", "alias": "", "lat": 35.811825, "lng": 139.58357, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "大東ガス", "alias": "", "lat": 35.811462, "lng": 139.58496, "note": "パワースポット"}, {"area": "朝霞台エリア", "sub": "", "name": "大東出版梱包", "alias": "", "lat": 35.811413, "lng": 139.58307, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "県泰豐", "alias": "", "lat": 35.88504, "lng": 139.82753, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "柿安MeatMeet", "alias": "", "lat": 35.88504, "lng": 139.82753, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "パステルイタリアーナ", "alias": "", "lat": 35.88504, "lng": 139.82753, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "ゴー!ゴー!ムンバイ", "alias": "", "lat": 35.88504, "lng": 139.82753, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "大成起業", "alias": "", "lat": 35.884758, "lng": 139.82999, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "スポーツオーソリティ", "alias": "", "lat": 35.88379, "lng": 139.8282, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "OUTSIDE THE BOX", "alias": "", "lat": 35.883408, "lng": 139.82832, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "トヨタモール", "alias": "", "lat": 35.88333, "lng": 139.82762, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "VS PARK", "alias": "", "lat": 35.883224, "lng": 139.82765, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "間伐材利用のステージ", "alias": "", "lat": 35.88276, "lng": 139.8276, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "Re.Ra.Ku", "alias": "", "lat": 35.8823, "lng": 139.8278, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "イオンボディ", "alias": "", "lat": 35.882263, "lng": 139.82921, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "イオン越谷レイクタウン", "alias": "", "lat": 35.88226, "lng": 139.8282, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "あそびパークPlus", "alias": "", "lat": 35.88226, "lng": 139.8282, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "ECC外語学院", "alias": "", "lat": 35.882137, "lng": 139.82918, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "花粥", "alias": "", "lat": 35.881824, "lng": 139.82785, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "gram", "alias": "", "lat": 35.881817, "lng": 139.82774, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "mori P1案内図", "alias": "", "lat": 35.8818, "lng": 139.82904, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "Pia Sapido", "alias": "", "lat": 35.8818, "lng": 139.82751, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "丸亀製麺", "alias": "", "lat": 35.881775, "lng": 139.82812, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "わら焼き軍鳥六", "alias": "", "lat": 35.881634, "lng": 139.82753, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "桜の木の壁画", "alias": "", "lat": 35.88153, "lng": 139.8279, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "お好み焼ゆかり", "alias": "", "lat": 35.881348, "lng": 139.82803, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "H&M", "alias": "", "lat": 35.881264, "lng": 139.82837, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "千房", "alias": "", "lat": 35.881046, "lng": 139.8275, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "ケユカ", "alias": "", "lat": 35.881046, "lng": 139.8275, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "Laketown Outlet", "alias": "", "lat": 35.880875, "lng": 139.82474, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "ビューティーフェイス", "alias": "", "lat": 35.880856, "lng": 139.82816, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "BAYFLOW cafe", "alias": "", "lat": 35.880814, "lng": 139.82848, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "木質加熱アスファルト", "alias": "", "lat": 35.880795, "lng": 139.82489, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "LEGO Store", "alias": "", "lat": 35.88073, "lng": 139.8251, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "洋麺屋五右衛門", "alias": "", "lat": 35.88066, "lng": 139.82661, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "リラックマストア", "alias": "", "lat": 35.880573, "lng": 139.82796, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "リンガーハット", "alias": "", "lat": 35.880302, "lng": 139.82729, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "越谷レイクタウン", "alias": "", "lat": 35.880116, "lng": 139.828, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "Koshigaya Lakeside BBQ", "alias": "", "lat": 35.87966, "lng": 139.8231, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "越谷レイクタウンBBQ", "alias": "", "lat": 35.879658, "lng": 139.82323, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "レイクタウンのあゆみ", "alias": "", "lat": 35.87953, "lng": 139.82578, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "アウトレットのアヒル", "alias": "", "lat": 35.879234, "lng": 139.82396, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "kaze logo", "alias": "", "lat": 35.87899, "lng": 139.82431, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "無添くら寿司", "alias": "", "lat": 35.8789, "lng": 139.82721, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "ユナイテッドアローズ", "alias": "", "lat": 35.878876, "lng": 139.82594, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "Living House", "alias": "", "lat": 35.878723, "lng": 139.82613, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "光るパネルの休憩スペース", "alias": "", "lat": 35.878643, "lng": 139.82587, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "ユニクロ", "alias": "", "lat": 35.87823, "lng": 139.82394, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "Gap", "alias": "", "lat": 35.87821, "lng": 139.82442, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "翼の広場", "alias": "", "lat": 35.878174, "lng": 139.82527, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "アシックス", "alias": "", "lat": 35.87813, "lng": 139.8257, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "Top's KEY'S CAFE", "alias": "", "lat": 35.877666, "lng": 139.82455, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "Re:Bone", "alias": "", "lat": 35.877647, "lng": 139.82436, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "BUFFET FOUR ROOMS", "alias": "", "lat": 35.877544, "lng": 139.82469, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "紅虎厨房", "alias": "", "lat": 35.87753, "lng": 139.82462, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "トラックマーケット", "alias": "", "lat": 35.877476, "lng": 139.82414, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "JOY STYLE", "alias": "", "lat": 35.877434, "lng": 139.82747, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "kaze B案内図", "alias": "", "lat": 35.87719, "lng": 139.8249, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "Chez Madu", "alias": "", "lat": 35.876755, "lng": 139.82452, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "PUDOステーションレイクタウンkaze", "alias": "", "lat": 35.87662, "lng": 139.823, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "サンリオギフトゲート", "alias": "", "lat": 35.876606, "lng": 139.82292, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "レイクタウンゲート", "alias": "", "lat": 35.876553, "lng": 139.82272, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "越谷ランドセル館", "alias": "", "lat": 35.87649, "lng": 139.82146, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "カフェバナーノ", "alias": "", "lat": 35.87649, "lng": 139.82146, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "日高屋", "alias": "", "lat": 35.87643, "lng": 139.82268, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "越谷レイクタウン駅", "alias": "", "lat": 35.876396, "lng": 139.82228, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "サイゼリヤ", "alias": "", "lat": 35.876358, "lng": 139.82382, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "越谷レイクタウン南口時計", "alias": "", "lat": 35.87599, "lng": 139.82225, "note": "パワースポット"}, {"area": "越谷レイクタウンエリア", "sub": "", "name": "ヒラドツツジと解説版", "alias": "", "lat": 35.875957, "lng": 139.82074, "note": "パワースポット"}, {"area": "志木駅エリア", "sub": "駅中心部", "name": "TJ14 志木駅", "alias": "志木駅", "lat": 35.822153, "lng": 139.575311, "note": ""}, {"area": "志木駅エリア", "sub": "南側（南口側）", "name": "フェイスエステ COBA", "alias": "COBA", "lat": 35.821274, "lng": 139.57288, "note": ""}];
+
+  // 音声入力の誤変換対策（よく起きる読み間違い辞書）
+  var SPEECH_CORRECTIONS = {
+    "カノンカレー": "タノンカレー",
+    "かのんかれー": "タノンカレー",
+    "色彩公園": "四季彩公園",
+    "しきさいこうえん": "四季彩公園",
+    "八十八": "八十八茶房",
+    "やそはち": "八十八茶房",
+    "ダーツ": "Darts WIND Billiards",
+    "スパイスハウス": "Spice House Shiki",
+    "デッキフェンス": "しき郷土かるたデッキフェンス",
+    "志木駅": "TJ14 志木駅",
+    "三軒屋": "三軒屋公園",
+    "トマト麺": "太陽のトマト麺",
+    "てまひまカフェ": "&リブラン てまひまカフェ",
+    "リブラン": "&リブラン てまひまカフェ",
+    "串カツ田中": "串カツ田中志木店",
+    "でんがな": "串かつ でんがな"
+  };
+
+  // アプリ状態
+  var state = {
+    pokemon: "キョダイマックスインテレオン",
+    dateText: "12/5(土)",
+    startTime: "14:00",
+    intervalMode: "10", // "10" | "5" | "15" | "custom"
+    outputMode: "campfire", // "campfire" | "tsv" | "gemini"
+    liveFormat: "full", // "full" | "short"
+    liveSubset: "all", // "all" | "next3"
+    annPattern: "B",
+    annSeason: "winter",
+    route: [] // [{ time, name, lat, lng, memo }]
+  };
+
+  var customSpots = [];
+  var toastTimer = null;
+
+  function getAllSpots() {
+    return customSpots.concat(BASE_SPOTS);
+  }
+
+  // 安全な localStorage 読み書き
+  function loadStorage() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (typeof parsed.pokemon === 'string') state.pokemon = parsed.pokemon;
+          if (typeof parsed.dateText === 'string') state.dateText = parsed.dateText;
+          if (typeof parsed.startTime === 'string') state.startTime = parsed.startTime;
+          if (typeof parsed.intervalMode === 'string') state.intervalMode = parsed.intervalMode;
+          if (Array.isArray(parsed.route)) {
+            state.route = parsed.route.filter(function(item) {
+              return item && typeof item.name === 'string';
+            });
+          }
+        }
+      }
+    } catch (e) {
+      // 壊れたデータは無視して初期化
+    }
+    try {
+      var cRaw = localStorage.getItem(CUSTOM_SPOTS_KEY);
+      if (cRaw) {
+        var cParsed = JSON.parse(cRaw);
+        if (Array.isArray(cParsed)) customSpots = cParsed;
+      }
+    } catch (e) {
+      customSpots = [];
+    }
+  }
+
+  function saveStorage() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        pokemon: state.pokemon,
+        dateText: state.dateText,
+        startTime: state.startTime,
+        intervalMode: state.intervalMode,
+        route: state.route
+      }));
+    } catch (e) {}
+  }
+
+  function saveCustomSpots() {
+    try {
+      localStorage.setItem(CUSTOM_SPOTS_KEY, JSON.stringify(customSpots));
+    } catch (e) {}
+  }
+
+  function showToast(msg) {
+    var el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() {
+      el.classList.remove('show');
+    }, 2200);
+  }
+
+  function copyText(text, successMsg) {
+    if (!text) {
+      showToast('コピーする内容がありません');
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function() {
+        showToast(successMsg || 'コピーしました');
+      }).catch(function() {
+        fallbackCopy(text, successMsg);
+      });
+    } else {
+      fallbackCopy(text, successMsg);
+    }
+  }
+
+  function fallbackCopy(text, successMsg) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast(successMsg || 'コピーしました');
+    } catch (e) {
+      showToast('コピーに失敗しました。手動で選択してください');
+    }
+    document.body.removeChild(ta);
+  }
+
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function normalizeText(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/\s+/g, '')
+      .replace(/[！-～]/g, function(ch) {
+        return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
+      });
+  }
+
+  function parseMinutes(hhmm) {
+    if (!hhmm) return null;
+    var m = String(hhmm).match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  }
+
+  function formatMinutes(totalMin) {
+    var m = ((totalMin % 1440) + 1440) % 1440;
+    var hh = Math.floor(m / 60);
+    var mm = m % 60;
+    return (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+  }
+
+  // 2点間の直線距離（m）
+  function haversineMeters(lat1, lng1, lat2, lng2) {
+    if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) return null;
+    var R = 6371000;
+    var toRad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * toRad;
+    var dLng = (lng2 - lng1) * toRad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  // スポットフィルタリング
+  function filterSpots(areaFilter, query) {
+    var all = getAllSpots();
+    var q = normalizeText(query);
+    var filtered = all.filter(function(sp) {
+      if (areaFilter !== 'ALL') {
+        if (areaFilter === '北側（東口奥）' || areaFilter === '駅中心部' || areaFilter === '南側（南口側）') {
+          if (sp.area !== '志木駅エリア' || sp.sub !== areaFilter) return false;
+        } else {
+          if (sp.area !== areaFilter) return false;
+        }
+      }
+      if (!q) return true;
+      var hay = normalizeText(sp.name + ' ' + sp.alias + ' ' + sp.sub + ' ' + sp.area);
+      return hay.indexOf(q) !== -1;
+    });
+    return filtered;
+  }
+
+  // 短文メモから最適スポットを解決（志木駅エリア優先）
+  function resolveSpotName(rawToken) {
+    var token = String(rawToken || '').trim();
+    if (!token) return null;
+    if (SPEECH_CORRECTIONS[token]) {
+      token = SPEECH_CORRECTIONS[token];
+    }
+    var nTok = normalizeText(token);
+    var all = getAllSpots();
+
+    // 志木駅エリア優先でソート
+    var ordered = all.slice().sort(function(a, b) {
+      var sa = a.area === '志木駅エリア' ? 0 : 1;
+      var sb = b.area === '志木駅エリア' ? 0 : 1;
+      return sa - sb;
+    });
+
+    // 1. 名称完全一致
+    for (var i = 0; i < ordered.length; i++) {
+      if (normalizeText(ordered[i].name) === nTok) return ordered[i];
+    }
+    // 2. 略称・別名完全一致
+    for (var j = 0; j < ordered.length; j++) {
+      if (ordered[j].alias) {
+        var aliases = ordered[j].alias.split(/[,、]/);
+        for (var k = 0; k < aliases.length; k++) {
+          if (normalizeText(aliases[k]) === nTok) return ordered[j];
+        }
+      }
+    }
+    // 3. 部分一致
+    for (var m = 0; m < ordered.length; m++) {
+      var hay = normalizeText(ordered[m].name + ' ' + ordered[m].alias);
+      if (hay.indexOf(nTok) !== -1) return ordered[m];
+    }
+    // 未登録スポットはそのまま追加
+    return { name: token, lat: null, lng: null, area: '未登録', sub: '' };
+  }
+
+  // 次スポットの推奨時刻を算出
+  function getNextSpotTime() {
+    var step = state.intervalMode === '5' ? 5 : (state.intervalMode === '15' ? 15 : 10);
+    if (state.route.length === 0) {
+      return state.startTime || '14:00';
+    }
+    var lastMin = parseMinutes(state.route[state.route.length - 1].time);
+    if (lastMin === null) {
+      var baseMin = parseMinutes(state.startTime) || 840;
+      return formatMinutes(baseMin + state.route.length * step);
+    }
+    return formatMinutes(lastMin + step);
+  }
+
+  function recalcAllTimes() {
+    if (state.intervalMode === 'custom') {
+      showToast('不規則モードでは各行の時刻を直接編集できます');
+      return;
+    }
+    var step = parseInt(state.intervalMode, 10) || 10;
+    var baseMin = parseMinutes(state.startTime);
+    if (baseMin === null) baseMin = 840;
+    state.route.forEach(function(item, idx) {
+      item.time = formatMinutes(baseMin + idx * step);
+    });
+    saveStorage();
+    renderAll();
+  }
+
+  function addSpotToRoute(sp) {
+    state.route.push({
+      time: getNextSpotTime(),
+      name: sp.name,
+      lat: sp.lat != null ? sp.lat : null,
+      lng: sp.lng != null ? sp.lng : null,
+      memo: ''
+    });
+    saveStorage();
+    renderAll();
+    showToast('「' + sp.name + '」を追加しました');
+  }
+
+  // ==================== 出力文生成 ====================
+
+  function buildCampfireConfirmText() {
+    var pk = state.pokemon || '対象ポケモン';
+    var firstTime = (state.route.length > 0 && state.route[0].time) ? state.route[0].time : (state.startTime || '14:00');
+    var lines = [];
+    lines.push('【' + pk + '討伐ミートアップ】' + firstTime + 'からのスケジュールを確定しました！');
+    lines.push('集合場所はありませんので、開始時間に合わせて各スポットにアクセス出来る地点からロビーへお入りください。');
+    lines.push('');
+    lines.push('【開始時間 / スポット】');
+    if (state.route.length === 0) {
+      lines.push('（スポットを追加するとここに自動反映されます）');
+    } else {
+      state.route.forEach(function(r) {
+        var memoPart = r.memo ? '（' + r.memo + '）' : '';
+        lines.push((r.time || '--:--') + ' / ' + r.name + memoPart);
+      });
+    }
+    lines.push('');
+    lines.push('【マップ】');
+    lines.push(MAP_URL);
+    lines.push('※画面上部の「ルート」ボタンで移動順の矢印を表示できます。ルート変更があった場合は「更新」ボタンを押すと最新情報に切り替わります。');
+    lines.push('');
+    lines.push('よろしくお願いします！');
+    return lines.join('\n');
+  }
+
+  function buildTsvText() {
+    if (state.route.length === 0) return '';
+    return state.route.map(function(r) {
+      return (r.time || '') + '\t' + (r.name || '');
+    }).join('\n');
+  }
+
+  function buildGeminiPromptText() {
+    var pk = state.pokemon || '対象ポケモン';
+    var dt = state.dateText || '';
+    var lines = [];
+    lines.push('pokego-shiki-map のスケジュールシートを更新してください。');
+    lines.push('G2イベント名: ' + (dt ? dt + ' ' : '') + pk);
+    lines.push('※C・D列のXLOOKUP数式とG列のURLは維持してください。');
+    lines.push('');
+    if (state.route.length === 0) {
+      lines.push('（ルート未設定）');
+    } else {
+      state.route.forEach(function(r) {
+        lines.push((r.time || '--:--') + ' ' + r.name + (r.memo ? '（メモ: ' + r.memo + '）' : ''));
+      });
+    }
+    return lines.join('\n');
+  }
+
+  function getActiveLiveItems() {
+    if (state.route.length === 0) return [];
+    if (state.liveSubset !== 'next3') return state.route;
+    var now = new Date();
+    var nowMin = now.getHours() * 60 + now.getMinutes();
+    var startIdx = 0;
+    for (var i = 0; i < state.route.length; i++) {
+      var t = parseMinutes(state.route[i].time);
+      var nextT = (i + 1 < state.route.length) ? parseMinutes(state.route[i + 1].time) : (t !== null ? t + 10 : null);
+      if (nextT !== null && nowMin < nextT) {
+        startIdx = i;
+        break;
+      }
+      if (i === state.route.length - 1) startIdx = Math.max(0, state.route.length - 3);
+    }
+    return state.route.slice(startIdx, startIdx + 3);
+  }
+
+  function buildLiveMessageText() {
+    var items = getActiveLiveItems();
+    var pk = state.pokemon || '対象ポケモン';
+    if (state.liveFormat === 'short') {
+      var sLines = ['@everyone'];
+      if (items.length === 0) {
+        sLines.push('（ルート設計タブでスポットを追加してください）');
+      } else {
+        items.forEach(function(r) {
+          sLines.push((r.time || '--:--') + ' ' + r.name);
+        });
+      }
+      return sLines.join('\n');
+    }
+    var lines = [
+      '@everyone',
+      '【' + pk + '討伐ミートアップ】',
+      '開催時間と場所をお知らせいたします。',
+      '',
+      '開催時間/場所:'
+    ];
+    if (items.length === 0) {
+      lines.push('（ルート設計タブでスポットを追加してください）');
+    } else {
+      items.forEach(function(r) {
+        lines.push((r.time || '--:--') + ' / ' + r.name);
+      });
+    }
+    lines.push('');
+    lines.push('80mマップ:');
+    lines.push(MAP_URL);
+    lines.push('');
+    lines.push('よろしくお願いします');
+    return lines.join('\n');
+  }
+
+  function buildQuickTemplate(kind) {
+    var pk = state.pokemon || '対象ポケモン';
+    if (kind === 'morning') {
+      return [
+        '@everyone',
+        'おはようございます。',
+        '本日のマックスバトルデイのミートアップは、北の八十八茶房から南のたびとまでの範囲で、' + pk + 'をメインに討伐する予定です。',
+        '極端に出現が少なければ他のポケモンもやるかもしれませんが、参加は自由です。',
+        'よろしくお願いします🙇'
+      ].join('\n');
+    }
+    if (kind === 'wait') {
+      return [
+        '@everyone',
+        (state.startTime || '14:00') + ' からは志木駅中心部に待機して、駅から最も近い' + pk + 'から入ります。'
+      ].join('\n');
+    }
+    if (kind === 'retry') {
+      return [
+        '@everyone',
+        '討伐失敗時はすぐにロビーに入り直して再挑戦します！開始から10分以内に不成立の場合は解散して次のスポットへ移動します。'
+      ].join('\n');
+    }
+    return [
+      '@everyone',
+      '本日のミートアップを終了いたします。',
+      'ありがとうございました😊'
+    ].join('\n');
+  }
+
+  function buildAnnouncementText() {
+    var pk = document.getElementById('ann-pokemon').value.trim() || '（対象ポケモン名）';
+    var dt = document.getElementById('ann-date').value.trim() || 'M/D(曜)';
+    var tm = document.getElementById('ann-time').value.trim() || '14:00-15:30';
+    var safetyLine = '・季節柄、体調管理にお気をつけて無理のない範囲でご参加ください。';
+    if (state.annSeason === 'winter') {
+      safetyLine = '・屋外での開催となりますので、暖かい服装やカイロなど十分な防寒対策をしてご参加ください。';
+    } else if (state.annSeason === 'summer') {
+      safetyLine = '・熱中症対策として、こまめな水分・塩分補給や日陰での休憩を心がけてご参加ください。';
+    }
+
+    if (state.annPattern === 'A') {
+      return [
+        '志木スーパーメガレイド・デイ｜' + pk + '：' + dt + ' ' + tm,
+        '',
+        '志木駅周辺で、' + pk + 'に挑戦するミートアップを開催します！',
+        '事前の参加表明や挨拶は不要です。気軽にジムが届く場所からご参加ください。',
+        '',
+        '【ミートアップ概要】',
+        '・開催日：' + dt,
+        '・開催時間：' + tm,
+        '・開催場所：志木駅周辺の3ジムを10分刻み・30分サイクルで周回します。',
+        '  1. TJ14 志木駅',
+        '  2. 水のアーチ',
+        '  3. 三軒屋公園',
+        '・80mアクセス圏マップ：',
+        '  ' + MAP_URL,
+        '',
+        '【タイムスケジュール（10分ローテーション）】',
+        '・14:00 / 14:30 / 15:00：TJ14 志木駅',
+        '・14:10 / 14:40 / 15:10：水のアーチ',
+        '・14:20 / 14:50 / 15:20：三軒屋公園',
+        '',
+        '【参加方法・スーパーメガレイドのルール】',
+        '・集合場所はありません！指定時間に各自ジムが届く場所からロビーに入ってください。',
+        '・メガシンカしたポケモンを必ずパーティに入れてご参加ください（※ゲンシグラードン・ゲンシカイオーガは対象外のためご注意ください）。',
+        '・バトル中はスペシャルアタックを必ず使用してください。使用する前に倒れてしまった場合は、ロビーに入り直して再挑戦をお願いします。',
+        '・メガシンカポケモン持ちのトレーナー7名以上での討伐を推奨します。',
+        '',
+        '【注意事項】',
+        '・他の参加者や周囲の方に迷惑をかけないよう、マナーを守ってご参加ください。',
+        '・近隣住民や通行人の方々への配慮を忘れず、周囲との調和を大切にしてください。',
+        safetyLine,
+        '',
+        '途中参加も途中離脱も大歓迎！',
+        '志木駅周辺のポケ活を一緒に盛り上げましょう！',
+        'たくさんのご参加をお待ちしています！'
+      ].join('\n');
+    }
+
+    if (state.annPattern === 'C') {
+      return [
+        '志木マックスバトルデイ｜' + pk + '：' + dt + ' ' + tm,
+        '',
+        '志木駅周辺で、' + pk + 'を中心に挑戦するミートアップを開催します！事前の参加表明や挨拶は不要です。気軽にスポットが届く場所からご参加ください。',
+        '',
+        '【ミートアップ概要】',
+        '・開催日：' + dt,
+        '・開催時間：' + tm,
+        '・開催場所：志木駅周辺（北の八十八茶房〜南のたびと付近）のパワースポットを周回します。ランダム出現のため、当日朝に活動範囲をお知らせし、開始後は30分ごとにCampfireトークルームと専用マップでルートをリアルタイム案内します。',
+        '・80mアクセス圏マップ（随時更新）：',
+        '  ' + MAP_URL,
+        '',
+        '【イベント詳細】',
+        '参加方法',
+        '・集合場所はありません！指定時間に、各自スポットが届く場所からロビーに入ってください。',
+        '',
+        '討伐の流れ',
+        '1. ロビーの状況確認：ロビー参加人数が20人以上、または半数以上が「準備OK」になったらバトルスタート！',
+        '2. 再挑戦：討伐に失敗した場合は、ロビーに入り直して再挑戦します。',
+        '3. 移動のタイミング：集合時間から10分以内に討伐が成立しない場合は解散し、次のスポットへ移動します。',
+        '',
+        '【注意事項】',
+        '・他の参加者や周囲の方に迷惑をかけないよう、マナーを守ってご参加ください。',
+        '・近隣住民や通行人の方々への配慮を忘れず、周囲との調和を大切にしてください。',
+        safetyLine,
+        '',
+        '途中参加も途中離脱も大歓迎！',
+        'キョダイマックスバトルを通じて、志木駅周辺のポケ活を一緒に盛り上げましょう！',
+        'たくさんのご参加をお待ちしています！'
+      ].join('\n');
+    }
+
+    // パターンB（単一キョダイマックス）
+    return [
+      '志木マックスバトルデイ｜' + pk + '：' + dt + ' ' + tm,
+      '',
+      '志木駅周辺で、' + pk + 'に挑戦するミートアップを開催します！事前の参加表明や挨拶は不要です。気軽にスポットが届く場所からご参加ください。',
+      '',
+      '【ミートアップ概要】',
+      '・開催日：' + dt,
+      '・開催時間：' + tm,
+      '・開催場所：志木駅周辺のパワースポットを複数箇所周回します。開催場所は、当日お昼までに志木駅付近の状況と参加人数に応じて決定し、キャンプファイヤーと専用マップで告知します。',
+      '・80mアクセス圏マップ（当日更新）：',
+      '  ' + MAP_URL,
+      '',
+      '【イベント詳細】',
+      '参加方法',
+      '・集合場所はありません！指定時間に、各自スポットが届く場所からロビーに入ってください。',
+      '',
+      '討伐の流れ',
+      '1. ロビーの状況確認：ロビー参加人数が20人以上、または半数以上が「準備OK」になったらバトルスタート！',
+      '2. 再挑戦：討伐に失敗した場合は、ロビーに入り直して再挑戦します。',
+      '3. 移動のタイミング：集合時間から10分以内に討伐が成立しない場合は解散し、次のスポットへ移動します。',
+      '',
+      '【注意事項】',
+      '・他の参加者や周囲の方に迷惑をかけないよう、マナーを守ってご参加ください。',
+      '・近隣住民や通行人の方々への配慮を忘れず、周囲との調和を大切にしてください。',
+      safetyLine,
+      '',
+      '途中参加も途中離脱も大歓迎！',
+      'キョダイマックスバトルを通じて、志木駅周辺のポケ活を一緒に盛り上げましょう！',
+      'たくさんのご参加をお待ちしています！'
+    ].join('\n');
+  }
+
+  // ==================== 描画関数 ====================
+
+  function renderHeader() {
+    var sub = document.getElementById('topbar-event-sub');
+    if (sub) {
+      sub.textContent = (state.dateText ? state.dateText + ' ' : '') + (state.pokemon || 'pokego-shiki-map');
+    }
+  }
+
+  function renderRouteList() {
+    var wrap = document.getElementById('route-list-wrap');
+    var countEl = document.getElementById('route-count');
+    var totalEl = document.getElementById('route-total-dist');
+    countEl.textContent = String(state.route.length);
+
+    if (state.route.length === 0) {
+      wrap.innerHTML = '<div class="empty-state">まだスポットがありません。<br>上の検索ボックスまたは一括入力から追加してください。</div>';
+      totalEl.textContent = '総移動距離: 0m';
+      return;
+    }
+
+    var now = new Date();
+    var nowMin = now.getHours() * 60 + now.getMinutes();
+    var totalMeters = 0;
+    var html = '';
+
+    state.route.forEach(function(item, idx) {
+      var color = BADGE_COLORS[idx % BADGE_COLORS.length];
+      var distHtml = '';
+      if (idx > 0) {
+        var prev = state.route[idx - 1];
+        var d = haversineMeters(prev.lat, prev.lng, item.lat, item.lng);
+        if (d !== null) {
+          totalMeters += d;
+          var walkMin = Math.max(1, Math.round(d / 75));
+          var warnClass = d >= 350 ? ' warn' : '';
+          distHtml = '<span class="dist-pill' + warnClass + '">前地点から ' + d + 'm（徒歩約' + walkMin + '分）</span>';
+        }
+      } else {
+        distHtml = '<span class="dist-pill">スタート地点</span>';
+      }
+
+      var curMin = parseMinutes(item.time);
+      var nextMin = (idx + 1 < state.route.length) ? parseMinutes(state.route[idx + 1].time) : (curMin !== null ? curMin + 10 : null);
+      var isNow = (curMin !== null && nextMin !== null && nowMin >= curMin && nowMin < nextMin);
+      var statusBadge = isNow ? '<span class="status-pill">今ここ</span>' : '';
+
+      var coordInfo = (item.lat != null && item.lng != null)
+        ? '<a href="https://www.google.com/maps/search/?api=1&query=' + item.lat + ',' + item.lng + '" target="_blank" rel="noopener" class="btn btn-xs" style="text-decoration:none;">地図</a>'
+        : '<span class="dist-pill warn">座標未登録</span>';
+
+      html += '<div class="route-item' + (isNow ? ' is-now' : '') + '" data-idx="' + idx + '">' +
+        '<div class="route-top">' +
+          '<span class="num-badge" style="background:' + color + ';">' + (idx + 1) + '</span>' +
+          '<input type="time" class="route-time-input" data-action="time" data-idx="' + idx + '" value="' + escapeHtml(item.time || '') + '">' +
+          '<div class="route-name">' + escapeHtml(item.name) + ' ' + statusBadge + '</div>' +
+        '</div>' +
+        '<div class="route-meta-row">' +
+          distHtml +
+          '<div class="row" style="gap:4px;">' +
+            coordInfo +
+            '<button type="button" class="btn btn-xs" data-action="up" data-idx="' + idx + '"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
+            '<button type="button" class="btn btn-xs" data-action="down" data-idx="' + idx + '"' + (idx === state.route.length - 1 ? ' disabled' : '') + '>↓</button>' +
+            '<button type="button" class="btn btn-xs btn-danger" data-action="del" data-idx="' + idx + '">削除</button>' +
+          '</div>' +
+        '</div>' +
+        '<input type="text" class="memo-input" data-action="memo" data-idx="' + idx + '" value="' + escapeHtml(item.memo || '') + '" placeholder="メモ（任意：駅東口側、日陰あり 等）">' +
+      '</div>';
+    });
+
+    wrap.innerHTML = html;
+    totalEl.textContent = '総移動距離: ' + totalMeters + 'm（徒歩約' + Math.max(0, Math.round(totalMeters / 75)) + '分）';
+  }
+
+  function renderRouteOutput() {
+    var pre = document.getElementById('route-output-pre');
+    if (state.outputMode === 'tsv') {
+      pre.textContent = buildTsvText() || '（スポットを追加すると A列:時間 / B列:スポット名 のTSVが出ます）';
+    } else if (state.outputMode === 'gemini') {
+      pre.textContent = buildGeminiPromptText();
+    } else {
+      pre.textContent = buildCampfireConfirmText();
+    }
+  }
+
+  function renderLiveTab() {
+    var now = new Date();
+    var hh = (now.getHours() < 10 ? '0' : '') + now.getHours();
+    var mm = (now.getMinutes() < 10 ? '0' : '') + now.getMinutes();
+    var clockEl = document.getElementById('live-clock');
+    if (clockEl) clockEl.textContent = '現在 ' + hh + ':' + mm;
+
+    var statusBox = document.getElementById('live-status-box');
+    if (state.route.length === 0) {
+      statusBox.innerHTML = '<div class="empty-state">ルート設計タブでスポットを追加すると、現在時刻に合わせた進行状況が表示されます。</div>';
+    } else {
+      var nowMin = now.getHours() * 60 + now.getMinutes();
+      var html = '';
+      state.route.forEach(function(item, idx) {
+        var curMin = parseMinutes(item.time);
+        var nextMin = (idx + 1 < state.route.length) ? parseMinutes(state.route[idx + 1].time) : (curMin !== null ? curMin + 10 : null);
+        var pill = '';
+        var opacity = '1';
+        if (curMin !== null && nextMin !== null) {
+          if (nowMin >= curMin && nowMin < nextMin) {
+            pill = '<span class="status-pill">今ここ</span>';
+          } else if (nowMin < curMin && curMin - nowMin <= 15) {
+            pill = '<span class="status-pill next">まもなく</span>';
+          } else if (nowMin >= nextMin) {
+            pill = '<span class="status-pill done">終了</span>';
+            opacity = '0.5';
+          }
+        }
+        var color = BADGE_COLORS[idx % BADGE_COLORS.length];
+        html += '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f3f4f6;opacity:' + opacity + ';">' +
+          '<span class="num-badge" style="background:' + color + ';">' + (idx + 1) + '</span>' +
+          '<strong style="min-width:44px;">' + escapeHtml(item.time || '--:--') + '</strong>' +
+          '<span style="flex:1;font-weight:700;">' + escapeHtml(item.name) + '</span>' +
+          pill +
+        '</div>';
+      });
+      statusBox.innerHTML = html;
+    }
+
+    document.getElementById('live-output-pre').textContent = buildLiveMessageText();
+  }
+
+  function renderAnnounceTab() {
+    document.getElementById('announce-output-pre').textContent = buildAnnouncementText();
+  }
+
+  function renderDictTab() {
+    var area = document.getElementById('dict-area-filter').value;
+    var q = document.getElementById('dict-search-input').value;
+    var all = getAllSpots();
+    document.getElementById('dict-total-count').textContent = String(all.length);
+
+    var hits = filterSpots(area, q);
+    document.getElementById('dict-hit-count').textContent = String(hits.length);
+
+    var wrap = document.getElementById('dict-list-wrap');
+    if (hits.length === 0) {
+      wrap.innerHTML = '<div class="empty-state">該当するスポットがありません</div>';
+      return;
+    }
+    var limited = hits.slice(0, 80);
+    var html = '';
+    limited.forEach(function(sp, i) {
+      var gmap = (sp.lat != null && sp.lng != null)
+        ? '<a class="btn btn-xs" style="text-decoration:none;" href="https://www.google.com/maps/search/?api=1&query=' + sp.lat + ',' + sp.lng + '" target="_blank" rel="noopener">地図</a>'
+        : '';
+      var metaParts = [sp.area];
+      if (sp.sub) metaParts.push(sp.sub);
+      if (sp.alias) metaParts.push('別名: ' + sp.alias);
+      html += '<div class="dict-item">' +
+        '<div class="suggest-info">' +
+          '<div class="suggest-name">' + escapeHtml(sp.name) + '</div>' +
+          '<div class="suggest-meta">' + escapeHtml(metaParts.join(' / ')) + '</div>' +
+        '</div>' +
+        '<div class="dict-actions">' +
+          gmap +
+          '<button type="button" class="btn btn-xs btn-primary" data-dict-add="' + i + '">＋ルート</button>' +
+        '</div>' +
+      '</div>';
+    });
+    wrap.innerHTML = html;
+    wrap._currentHits = limited;
+  }
+
+  function renderSearchSuggest() {
+    var box = document.getElementById('route-suggest-box');
+    var q = document.getElementById('route-spot-search').value.trim();
+    var area = document.getElementById('route-area-filter').value;
+    if (!q) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+    var hits = filterSpots(area, q).slice(0, 20);
+    box.style.display = 'block';
+    if (hits.length === 0) {
+      box.innerHTML = '<div class="suggest-item">' +
+        '<div class="suggest-info"><div class="suggest-name">「' + escapeHtml(q) + '」は未登録です</div><div class="suggest-meta">未登録スポットとして追加できます</div></div>' +
+        '<button type="button" class="btn btn-xs btn-primary" data-add-raw="1">そのまま追加</button>' +
+      '</div>';
+      box._hits = [];
+      return;
+    }
+    var html = '';
+    hits.forEach(function(sp, i) {
+      var meta = [sp.sub || sp.area];
+      if (sp.alias) meta.push('別名: ' + sp.alias);
+      html += '<div class="suggest-item">' +
+        '<div class="suggest-info">' +
+          '<div class="suggest-name">' + escapeHtml(sp.name) + '</div>' +
+          '<div class="suggest-meta">' + escapeHtml(meta.join(' / ')) + '</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-xs btn-primary" data-sug-idx="' + i + '">追加</button>' +
+      '</div>';
+    });
+    box.innerHTML = html;
+    box._hits = hits;
+  }
+
+  function renderAll() {
+    renderHeader();
+    renderRouteList();
+    renderRouteOutput();
+    renderLiveTab();
+    renderAnnounceTab();
+    renderDictTab();
+  }
+
+  // ==================== イベント登録 ====================
+
+  function init() {
+    loadStorage();
+
+    // 初期値をフォームへ反映
+    document.getElementById('evt-pokemon').value = state.pokemon;
+    document.getElementById('evt-date').value = state.dateText;
+    document.getElementById('route-start-time').value = state.startTime;
+    document.getElementById('ann-pokemon').value = state.pokemon;
+    document.getElementById('ann-date').value = state.dateText;
+
+    // 間隔チップの初期アクティブ同期
+    document.querySelectorAll('#interval-chips .chip').forEach(function(c) {
+      c.classList.toggle('active', c.getAttribute('data-interval') === state.intervalMode);
+    });
+
+    // 下部タブ切替
+    document.querySelectorAll('.bottom-nav .nav-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.bottom-nav .nav-btn').forEach(function(b) {
+          b.classList.toggle('active', b === btn);
+        });
+        document.querySelectorAll('.tab-panel').forEach(function(p) {
+          p.classList.toggle('active', p.id === 'tab-' + target);
+        });
+        if (target === 'live') renderLiveTab();
+        if (target === 'announce') renderAnnounceTab();
+        if (target === 'dict') renderDictTab();
+        window.scrollTo(0, 0);
+      });
+    });
+
+    // イベント基本入力
+    document.getElementById('evt-pokemon').addEventListener('input', function(e) {
+      state.pokemon = e.target.value;
+      document.getElementById('ann-pokemon').value = state.pokemon;
+      saveStorage();
+      renderHeader();
+      renderRouteOutput();
+      renderLiveTab();
+      renderAnnounceTab();
+    });
+    document.getElementById('evt-date').addEventListener('input', function(e) {
+      state.dateText = e.target.value;
+      document.getElementById('ann-date').value = state.dateText;
+      saveStorage();
+      renderHeader();
+      renderRouteOutput();
+      renderAnnounceTab();
+    });
+    document.getElementById('route-start-time').addEventListener('change', function(e) {
+      state.startTime = e.target.value || '14:00';
+      saveStorage();
+      if (state.intervalMode !== 'custom' && state.route.length > 0) {
+        recalcAllTimes();
+      }
+    });
+
+    // 間隔チップ
+    document.querySelectorAll('#interval-chips .chip').forEach(function(chip) {
+      chip.addEventListener('click', function() {
+        state.intervalMode = chip.getAttribute('data-interval');
+        document.querySelectorAll('#interval-chips .chip').forEach(function(c) {
+          c.classList.toggle('active', c === chip);
+        });
+        saveStorage();
+        if (state.intervalMode !== 'custom' && state.route.length > 0) {
+          recalcAllTimes();
+          showToast(state.intervalMode + '分刻みで時刻を再計算しました');
+        } else {
+          showToast('不規則モード：各行の時刻を個別に変更できます');
+        }
+      });
+    });
+
+    document.getElementById('btn-recalc-times').addEventListener('click', function() {
+      recalcAllTimes();
+      if (state.intervalMode !== 'custom') showToast('開始時刻から再計算しました');
+    });
+
+    // 定番3ジムプリセット
+    document.getElementById('btn-preset-shiki3').addEventListener('click', function() {
+      var names = ['TJ14 志木駅', '水のアーチ', '三軒屋公園'];
+      names.forEach(function(nm) {
+        var sp = resolveSpotName(nm);
+        if (sp) {
+          state.route.push({
+            time: getNextSpotTime(),
+            name: sp.name,
+            lat: sp.lat,
+            lng: sp.lng,
+            memo: ''
+          });
+        }
+      });
+      saveStorage();
+      renderAll();
+      showToast('志木駅定番3ジムを追加しました');
+    });
+
+    // ルートクリア
+    document.getElementById('btn-reset-route').addEventListener('click', function() {
+      if (state.route.length === 0) return;
+      state.route = [];
+      saveStorage();
+      renderAll();
+      showToast('ルートを空にしました');
+    });
+
+    // スポット検索サジェスト
+    document.getElementById('route-spot-search').addEventListener('input', renderSearchSuggest);
+    document.getElementById('route-area-filter').addEventListener('change', renderSearchSuggest);
+
+    document.getElementById('route-suggest-box').addEventListener('click', function(e) {
+      var btn = e.target.closest('button');
+      if (!btn) return;
+      var box = document.getElementById('route-suggest-box');
+      if (btn.getAttribute('data-add-raw')) {
+        var raw = document.getElementById('route-spot-search').value.trim();
+        if (raw) {
+          addSpotToRoute({ name: raw, lat: null, lng: null });
+          document.getElementById('route-spot-search').value = '';
+          renderSearchSuggest();
+        }
+        return;
+      }
+      var idx = parseInt(btn.getAttribute('data-sug-idx'), 10);
+      if (!isNaN(idx) && box._hits && box._hits[idx]) {
+        addSpotToRoute(box._hits[idx]);
+        document.getElementById('route-spot-search').value = '';
+        renderSearchSuggest();
+      }
+    });
+
+    // 音声・短文一括追加
+    document.getElementById('btn-bulk-add').addEventListener('click', function() {
+      var input = document.getElementById('bulk-spot-input');
+      var raw = input.value.trim();
+      if (!raw) {
+        showToast('スポット名を入力してください');
+        return;
+      }
+      var tokens = raw.split(/[、,\n\/／\u3000]+/).map(function(t) { return t.trim(); }).filter(Boolean);
+      var added = [];
+      var unmatched = [];
+      tokens.forEach(function(tok) {
+        var sp = resolveSpotName(tok);
+        if (sp) {
+          state.route.push({
+            time: getNextSpotTime(),
+            name: sp.name,
+            lat: sp.lat,
+            lng: sp.lng,
+            memo: ''
+          });
+          added.push(sp.name);
+          if (sp.area === '未登録') unmatched.push(sp.name);
+        }
+      });
+      input.value = '';
+      saveStorage();
+      renderAll();
+      var msgEl = document.getElementById('bulk-result-msg');
+      msgEl.textContent = added.length + '件追加: ' + added.join(' → ') + (unmatched.length ? '（※未登録: ' + unmatched.join(', ') + '）' : '');
+      showToast(added.length + '件をルートに追加しました');
+    });
+
+    // ルートリスト操作（イベント委譲）
+    var routeWrap = document.getElementById('route-list-wrap');
+    routeWrap.addEventListener('click', function(e) {
+      var btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      var act = btn.getAttribute('data-action');
+      var idx = parseInt(btn.getAttribute('data-idx'), 10);
+      if (isNaN(idx) || idx < 0 || idx >= state.route.length) return;
+
+      if (act === 'del') {
+        state.route.splice(idx, 1);
+        if (state.intervalMode !== 'custom') recalcAllTimes();
+        else { saveStorage(); renderAll(); }
+        showToast('削除しました');
+      } else if (act === 'up' && idx > 0) {
+        var tmpU = state.route[idx - 1];
+        state.route[idx - 1] = state.route[idx];
+        state.route[idx] = tmpU;
+        if (state.intervalMode !== 'custom') recalcAllTimes();
+        else { saveStorage(); renderAll(); }
+      } else if (act === 'down' && idx < state.route.length - 1) {
+        var tmpD = state.route[idx + 1];
+        state.route[idx + 1] = state.route[idx];
+        state.route[idx] = tmpD;
+        if (state.intervalMode !== 'custom') recalcAllTimes();
+        else { saveStorage(); renderAll(); }
+      }
+    });
+
+    routeWrap.addEventListener('change', function(e) {
+      var el = e.target;
+      var act = el.getAttribute('data-action');
+      var idx = parseInt(el.getAttribute('data-idx'), 10);
+      if (isNaN(idx) || !state.route[idx]) return;
+      if (act === 'time') {
+        state.route[idx].time = el.value;
+        // 個別編集時は自動で不規則モードに切替
+        state.intervalMode = 'custom';
+        document.querySelectorAll('#interval-chips .chip').forEach(function(c) {
+          c.classList.toggle('active', c.getAttribute('data-interval') === 'custom');
+        });
+        saveStorage();
+        renderRouteOutput();
+        renderLiveTab();
+      }
+    });
+
+    routeWrap.addEventListener('input', function(e) {
+      var el = e.target;
+      var act = el.getAttribute('data-action');
+      var idx = parseInt(el.getAttribute('data-idx'), 10);
+      if (act === 'memo' && !isNaN(idx) && state.route[idx]) {
+        state.route[idx].memo = el.value;
+        saveStorage();
+        renderRouteOutput();
+      }
+    });
+
+    // 出力モード切替
+    document.querySelectorAll('#output-mode-chips .chip').forEach(function(chip) {
+      chip.addEventListener('click', function() {
+        state.outputMode = chip.getAttribute('data-out');
+        document.querySelectorAll('#output-mode-chips .chip').forEach(function(c) {
+          c.classList.toggle('active', c === chip);
+        });
+        renderRouteOutput();
+      });
+    });
+
+    document.getElementById('btn-copy-route-out').addEventListener('click', function() {
+      copyText(document.getElementById('route-output-pre').textContent, '表示テキストをコピーしました');
+    });
+    document.getElementById('btn-copy-tsv-quick').addEventListener('click', function() {
+      var tsv = buildTsvText();
+      if (!tsv) { showToast('ルートにスポットがありません'); return; }
+      copyText(tsv, 'シートA2貼付用TSVをコピーしました');
+    });
+
+    // 現場進行タブ
+    document.querySelectorAll('#live-format-chips .chip').forEach(function(chip) {
+      chip.addEventListener('click', function() {
+        state.liveFormat = chip.getAttribute('data-livefmt');
+        document.querySelectorAll('#live-format-chips .chip').forEach(function(c) {
+          c.classList.toggle('active', c === chip);
+        });
+        renderLiveTab();
+      });
+    });
+    document.getElementById('btn-live-from-route').addEventListener('click', function() {
+      state.liveSubset = 'all';
+      renderLiveTab();
+      showToast('ルート全件を反映しました');
+    });
+    document.getElementById('btn-live-next3').addEventListener('click', function() {
+      state.liveSubset = 'next3';
+      renderLiveTab();
+      showToast('現在以降の3件を抽出しました');
+    });
+    document.getElementById('btn-copy-live-out').addEventListener('click', function() {
+      copyText(document.getElementById('live-output-pre').textContent, '進行メッセージをコピーしました');
+    });
+
+    document.querySelectorAll('button[data-quick]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var text = buildQuickTemplate(btn.getAttribute('data-quick'));
+        var pre = document.getElementById('quick-preview-pre');
+        pre.style.display = 'block';
+        pre.textContent = text;
+        copyText(text, '定型文をコピーしました');
+      });
+    });
+
+    // 事前告知タブ
+    document.querySelectorAll('#announce-pattern-chips .chip').forEach(function(chip) {
+      chip.addEventListener('click', function() {
+        state.annPattern = chip.getAttribute('data-pattern');
+        document.querySelectorAll('#announce-pattern-chips .chip').forEach(function(c) {
+          c.classList.toggle('active', c === chip);
+        });
+        renderAnnounceTab();
+      });
+    });
+    document.querySelectorAll('#season-chips .chip').forEach(function(chip) {
+      chip.addEventListener('click', function() {
+        state.annSeason = chip.getAttribute('data-season');
+        document.querySelectorAll('#season-chips .chip').forEach(function(c) {
+          c.classList.toggle('active', c === chip);
+        });
+        renderAnnounceTab();
+      });
+    });
+    ['ann-pokemon', 'ann-date', 'ann-time'].forEach(function(id) {
+      document.getElementById(id).addEventListener('input', renderAnnounceTab);
+    });
+    document.getElementById('btn-copy-announce').addEventListener('click', function() {
+      copyText(document.getElementById('announce-output-pre').textContent, '事前告知文をコピーしました');
+    });
+
+    // スポット辞書タブ
+    document.getElementById('dict-area-filter').addEventListener('change', renderDictTab);
+    document.getElementById('dict-search-input').addEventListener('input', renderDictTab);
+    document.getElementById('dict-list-wrap').addEventListener('click', function(e) {
+      var btn = e.target.closest('button[data-dict-add]');
+      if (!btn) return;
+      var idx = parseInt(btn.getAttribute('data-dict-add'), 10);
+      var wrap = document.getElementById('dict-list-wrap');
+      if (!isNaN(idx) && wrap._currentHits && wrap._currentHits[idx]) {
+        addSpotToRoute(wrap._currentHits[idx]);
+      }
+    });
+
+    // 新規スポット追加
+    document.getElementById('btn-toggle-add-spot').addEventListener('click', function() {
+      var f = document.getElementById('custom-spot-form');
+      f.style.display = f.style.display === 'none' ? 'block' : 'none';
+    });
+    document.getElementById('btn-cancel-new-spot').addEventListener('click', function() {
+      document.getElementById('custom-spot-form').style.display = 'none';
+    });
+    document.getElementById('btn-save-new-spot').addEventListener('click', function() {
+      var name = document.getElementById('new-spot-name').value.trim();
+      if (!name) { showToast('スポット名を入力してください'); return; }
+      var alias = document.getElementById('new-spot-alias').value.trim();
+      var sub = document.getElementById('new-spot-sub').value;
+      var latVal = parseFloat(document.getElementById('new-spot-lat').value);
+      var lngVal = parseFloat(document.getElementById('new-spot-lng').value);
+      customSpots.unshift({
+        area: '志木駅エリア',
+        sub: sub,
+        name: name,
+        alias: alias,
+        lat: isNaN(latVal) ? null : latVal,
+        lng: isNaN(lngVal) ? null : lngVal,
+        note: 'ローカル追加'
+      });
+      saveCustomSpots();
+      document.getElementById('new-spot-name').value = '';
+      document.getElementById('new-spot-alias').value = '';
+      document.getElementById('new-spot-lat').value = '';
+      document.getElementById('new-spot-lng').value = '';
+      document.getElementById('custom-spot-form').style.display = 'none';
+      renderDictTab();
+      showToast('「' + name + '」を辞書に追加しました');
+    });
+
+    // 初期化ボタン
+    document.getElementById('btn-factory-reset').addEventListener('click', function() {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(CUSTOM_SPOTS_KEY);
+      } catch (e) {}
+      location.reload();
+    });
+
+    // 初期描画＆30秒ごとに進行時計を更新
+    renderAll();
+    setInterval(function() {
+      renderRouteList();
+      renderLiveTab();
+    }, 30000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

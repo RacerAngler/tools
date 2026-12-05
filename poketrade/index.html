@@ -77,7 +77,7 @@
           <div id="list-host-offer" class="card-grid"></div>
         </section>
 
-        <!-- Tab 3: Requests & Per-Guest Matching -->
+        <!-- Tab 3: Requests, Per-Guest Matching & Completed Trade History -->
         <section id="panel-requests" class="tab-panel" data-tab="requests">
           <div class="guide-banner" data-i18n="guideHostRequests"></div>
           <div class="sticky-bar">
@@ -87,9 +87,31 @@
           <div id="list-requests" class="stack-list"></div>
         </section>
 
-        <!-- Tab 4: Negotiate & Translate -->
+        <!-- Tab 4: Negotiate & Translate (Live Interpreter + 16 Offline Phrases) -->
         <section id="panel-negotiate" class="tab-panel" data-tab="negotiate">
           <div class="guide-banner" data-i18n="guideHostNegotiate"></div>
+
+          <article class="panel-card">
+            <div class="meta-row" style="margin-bottom:6px;">
+              <h2 class="section-title" id="trans-section-title" style="margin:0;"></h2>
+            </div>
+            <p class="field-help" id="trans-privacy-tip"></p>
+            <button id="btn-trans-dir" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:8px;"></button>
+            <div class="search-input-row">
+              <input id="input-trans-text" class="text-input text-input-sm" type="text" maxlength="160" autocomplete="off">
+              <button id="btn-voice-trans" class="btn btn-icon" type="button" aria-label="Voice Input">🎤</button>
+            </div>
+            <div class="btn-row" style="margin-bottom:0;">
+              <button id="btn-run-translate" class="btn btn-primary btn-sm" type="button"></button>
+              <button id="btn-google-translate" class="btn btn-secondary btn-sm" type="button"></button>
+            </div>
+            <div id="trans-result-box" class="trans-result-box" hidden>
+              <div id="trans-result-text" class="trans-result-text"></div>
+              <button id="btn-trans-show-large" class="btn btn-accent btn-sm btn-block" type="button" hidden></button>
+            </div>
+          </article>
+
+          <div class="field-label" id="phrases-section-title" style="margin-bottom:8px;"></div>
           <div id="list-phrases" class="phrase-list"></div>
         </section>
 
@@ -113,7 +135,10 @@
               <span class="field-label" data-i18n="fieldFriendCode"></span>
               <input id="input-friend-code" class="text-input mono" type="text" inputmode="numeric" maxlength="14" placeholder="0000 0000 0000" autocomplete="off">
             </label>
-            <button id="btn-save-profile" class="btn btn-primary btn-block" type="button" data-i18n="btnSaveProfile"></button>
+            <div class="btn-row" style="margin-bottom:0;">
+              <button id="btn-save-profile" class="btn btn-primary" type="button" data-i18n="btnSaveProfile"></button>
+              <button id="btn-open-friend-from-settings" class="btn btn-secondary" type="button" data-i18n="boardBtnFriendScreen"></button>
+            </div>
           </article>
 
           <article class="panel-card">
@@ -173,6 +198,7 @@
           </div>
           <div class="header-actions">
             <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
+            <button id="btn-guest-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
             <button id="btn-exit-guest-preview" class="btn btn-secondary btn-sm" type="button" hidden></button>
           </div>
         </div>
@@ -213,6 +239,142 @@
       <footer class="guest-footer">
         <button id="btn-generate-return-qr" class="btn btn-primary btn-block" type="button"></button>
       </footer>
+    </div>
+
+    <!-- ==================== TRADE BOARD (交換ボード) ==================== -->
+    <div id="modal-trade-board" class="board-backdrop" hidden>
+      <div id="trade-board-rotatable" class="board-shell">
+        <header class="board-header">
+          <div class="board-title-wrap">
+            <h2 class="board-title" id="board-title-primary"></h2>
+            <span id="board-readonly-badge" class="board-ro-badge" hidden></span>
+          </div>
+          <div class="header-actions">
+            <button id="btn-board-flip" class="btn btn-secondary btn-sm" type="button" aria-label="Rotate 180">↻ 180°</button>
+            <button id="btn-board-speak" class="btn btn-accent btn-sm" type="button" aria-label="Read aloud">🔊</button>
+            <button id="btn-close-board" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
+        </header>
+
+        <div class="board-body">
+          <div id="board-hint" class="guide-banner" style="margin-bottom:0;"></div>
+
+          <section class="board-panel">
+            <div class="board-panel-head">
+              <div class="board-panel-head-p" id="board-host-head-p"></div>
+              <div class="board-panel-head-h" id="board-host-head-h"></div>
+            </div>
+            <div id="board-host-list" class="board-card-stack"></div>
+          </section>
+
+          <div class="board-divider" aria-hidden="true">⇄</div>
+
+          <section class="board-panel">
+            <div class="board-panel-head">
+              <div class="board-panel-head-p" id="board-guest-head-p"></div>
+              <div class="board-panel-head-h" id="board-guest-head-h"></div>
+            </div>
+            <div id="board-guest-list" class="board-card-stack"></div>
+          </section>
+        </div>
+
+        <footer id="board-footer-active" class="board-footer">
+          <button id="btn-board-phrases" class="btn btn-secondary btn-sm" type="button"></button>
+          <button id="btn-board-agree" class="btn btn-primary btn-sm" type="button" disabled></button>
+        </footer>
+
+        <footer id="board-footer-readonly" class="board-footer" hidden>
+          <button id="btn-board-ro-undo" class="btn btn-danger-outline btn-sm" type="button"></button>
+          <button id="btn-board-ro-friend" class="btn btn-accent btn-sm" type="button"></button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- ==================== IN-BOARD NEGOTIATION DRAWER ==================== -->
+    <div id="board-drawer-backdrop" class="drawer-backdrop" hidden>
+      <div class="drawer-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="board-drawer-title"></h2>
+          <button id="btn-close-board-drawer" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <div id="board-drawer-list" class="phrase-list"></div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: TRADE CONFIRMATION ==================== -->
+    <div id="modal-trade-confirm" class="modal-backdrop is-center is-top-layer" hidden>
+      <div class="modal-sheet">
+        <h2 class="modal-title" id="confirm-trade-title" style="margin-bottom:12px;"></h2>
+        <div id="confirm-trade-pair" class="confirm-pair-box"></div>
+        <p class="privacy-note" id="confirm-trade-stock"></p>
+        <div class="btn-row" style="margin-bottom:0;">
+          <button id="btn-confirm-trade-cancel" class="btn btn-secondary" type="button"></button>
+          <button id="btn-confirm-trade-go" class="btn btn-primary" type="button"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: HANDSHAKE CELEBRATION ==================== -->
+    <div id="modal-handshake" class="modal-backdrop is-center is-top-layer" hidden>
+      <div class="modal-sheet handshake-card">
+        <div class="handshake-emoji" aria-hidden="true">🤝</div>
+        <h2 class="modal-title" id="handshake-title" style="font-size:1.35rem;margin-bottom:8px;"></h2>
+        <div class="mono-badge" id="handshake-pair-badge" style="display:inline-block;margin-bottom:10px;"></div>
+        <p class="field-help" id="handshake-sub" style="margin-bottom:16px;"></p>
+        <button id="btn-handshake-friend" class="btn btn-primary btn-block" type="button" style="margin-bottom:8px;"></button>
+        <button id="btn-handshake-close" class="btn btn-secondary btn-block" type="button"></button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: PRIVATE FRIEND EXCHANGE SCREEN ==================== -->
+    <div id="modal-friend-exchange" class="modal-backdrop is-center is-top-layer" hidden>
+      <div id="friend-card-rotatable" class="modal-sheet friend-card">
+        <div class="modal-header">
+          <h2 class="modal-title" id="friend-modal-title"></h2>
+          <div class="header-actions">
+            <button id="btn-flip-friend" class="btn btn-secondary btn-sm" type="button">↻ 180°</button>
+            <button id="btn-close-friend" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
+        </div>
+        <p class="privacy-note" id="friend-privacy-banner"></p>
+        <div class="friend-info-box">
+          <div>
+            <div class="field-label" id="lbl-friend-trainer"></div>
+            <div class="friend-val-big" id="val-friend-trainer"></div>
+          </div>
+          <div>
+            <div class="field-label" id="lbl-friend-code"></div>
+            <div class="friend-val-big mono" id="val-friend-code"></div>
+          </div>
+        </div>
+        <div id="friend-qr-stage" class="qr-stage" hidden>
+          <canvas id="friend-code-qr-canvas"></canvas>
+          <span class="field-help" id="friend-qr-hint" style="margin:0;text-align:center;"></span>
+        </div>
+        <button id="btn-copy-friend-code" class="btn btn-accent btn-block" type="button" style="margin-bottom:8px;"></button>
+        <button id="btn-friend-open-settings" class="btn btn-primary btn-block" type="button" hidden></button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: ILLUSTRATED 3-STEP TUTORIAL ==================== -->
+    <div id="modal-tutorial" class="modal-backdrop is-center is-top-layer" hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="tutorial-modal-title"></h2>
+          <button id="btn-close-tutorial" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <div id="tutorial-svg-wrap" class="tut-svg-wrap"></div>
+        <h3 id="tutorial-step-title" class="tut-step-title"></h3>
+        <p id="tutorial-step-body" class="tut-step-body"></p>
+        <div id="tutorial-dots" class="tut-dots"></div>
+        <div class="tut-footer">
+          <button id="btn-tut-skip" class="btn btn-ghost btn-sm" type="button"></button>
+          <div class="header-actions">
+            <button id="btn-tut-prev" class="btn btn-secondary btn-sm" type="button" hidden></button>
+            <button id="btn-tut-next" class="btn btn-primary btn-sm" type="button"></button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- ==================== MODAL: APPROACH / GREETING QR ==================== -->
@@ -468,8 +630,8 @@
       </div>
     </div>
 
-    <!-- ==================== FULLSCREEN PHRASE CARD MODAL ==================== -->
-    <div id="modal-phrase" class="modal-backdrop is-center" hidden>
+    <!-- ==================== FULLSCREEN PHRASE CARD MODAL (Above Trade Board) ==================== -->
+    <div id="modal-phrase" class="modal-backdrop is-center is-top-layer" hidden>
       <div class="modal-sheet phrase-modal-card" id="phrase-card-rotatable">
         <div class="phrase-modal-top">
           <span class="mono-badge" id="phrase-modal-lang-badge"></span>
@@ -501,7 +663,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 
-  <!-- Phase 3 Application Bootstrap -->
+  <!-- Phase 4 Complete Application Bootstrap -->
   <script type="module">
     import {
       SUPPORTED_LANGS,
@@ -515,12 +677,13 @@
     import { HostUI } from './js/ui-host.js';
     import { GuestUI } from './js/ui-guest.js';
     import { RequestsUI } from './js/ui-requests.js';
+    import { BoardAndToolsUI } from './js/ui-board.js';
 
     const store = new Store();
     const pokedex = new PokedexService();
 
     let isGuestMode = false;
-    let activePhrase = null;
+    let activeCardPayload = null; // { partnerText, hostSubText, targetLang }
     let isPhraseFlipped = false;
 
     const $ = (sel) => document.querySelector(sel);
@@ -554,6 +717,17 @@
       $('#qr-fullscreen').hidden = false;
     }
 
+    function openPhraseCard({ partnerText, hostSubText, targetLang }) {
+      activeCardPayload = { partnerText, hostSubText, targetLang };
+      isPhraseFlipped = false;
+      const langObj = SUPPORTED_LANGS.find((l) => l.code === targetLang) || SUPPORTED_LANGS[1];
+      $('#phrase-card-rotatable').classList.remove('is-flipped');
+      $('#phrase-modal-lang-badge').textContent = `${langObj.flag} ${langObj.nativeName}`;
+      $('#phrase-partner-text').textContent = partnerText;
+      $('#phrase-host-sub').textContent = hostSubText;
+      $('#modal-phrase').hidden = false;
+    }
+
     function switchHostTab(tabName) {
       $$('.nav-item').forEach((b) => b.classList.toggle('is-active', b.dataset.tabTarget === tabName));
       $$('#host-shell .tab-panel').forEach((p) =>
@@ -579,6 +753,18 @@
       origOpenEdit(type, id);
     };
 
+    const boardUI = new BoardAndToolsUI({
+      store,
+      pokedex,
+      showToast,
+      openPhraseCard,
+      onStateChanged: () => renderAll(),
+      onGoSettings: () => {
+        switchHostTab('settings');
+        renderAll();
+      }
+    });
+
     const requestsUI = new RequestsUI({
       store,
       pokedex,
@@ -590,18 +776,8 @@
         $('#guest-shell').hidden = false;
         await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true });
       },
-      onOpenTradeBoard: (entry) => {
-        const lang = store.getState().prefs.hostLang;
-        const guestName = `[${entry.guest.guestId}] ${entry.guest.nickname || ''}`.trim();
-        showToast(
-          t('phase4BoardNotice', lang, {
-            guest: guestName,
-            w: entry.stats.availHostOfferCount,
-            o: entry.stats.matchedWantCount + entry.stats.customCount
-          }),
-          { duration: 4000 }
-        );
-      },
+      onOpenTradeBoard: (entry) => boardUI.openActiveBoard(entry),
+      onOpenCompletedTrade: (record) => boardUI.openReadOnlyBoard(record),
       onStateChanged: () => renderAll()
     });
 
@@ -696,6 +872,7 @@
       renderPokedexStatus();
       hostUI.renderLists();
       requestsUI.render();
+      boardUI.renderInterpreter();
       renderPhrases(state);
     }
 
@@ -704,23 +881,6 @@
       $('#guest-shell').hidden = !isGuestMode;
       if (isGuestMode) guestUI.render();
       else renderHostUI();
-    }
-
-    function openPhraseModal(phraseId) {
-      const state = store.getState();
-      const phrase = NEGOTIATION_PHRASES.find((p) => p.id === phraseId);
-      if (!phrase) return;
-      activePhrase = phrase;
-      isPhraseFlipped = false;
-      const partnerLang = state.prefs.partnerLang;
-      const hostLang = state.prefs.hostLang;
-      const langObj = SUPPORTED_LANGS.find((l) => l.code === partnerLang);
-
-      $('#phrase-card-rotatable').classList.remove('is-flipped');
-      $('#phrase-modal-lang-badge').textContent = `${langObj.flag} ${langObj.nativeName}`;
-      $('#phrase-partner-text').textContent = phrase.text[partnerLang];
-      $('#phrase-host-sub').textContent = phrase.text[hostLang];
-      $('#modal-phrase').hidden = false;
     }
 
     // Boot
@@ -757,7 +917,15 @@
       renderAll();
     });
 
-    // Offer Stock +/-, Pause Toggle (also triggers live cross-guest conflict sync!)
+    // Tutorial triggers (Host = My Language, Guest = Partner's Language)
+    $('#btn-tutorial').addEventListener('click', () => {
+      boardUI.openTutorial(store.getState().prefs.hostLang);
+    });
+    $('#btn-guest-tutorial').addEventListener('click', () => {
+      boardUI.openTutorial(guestUI.lang);
+    });
+
+    // Offer Stock +/-, Pause Toggle, Phrase Tap
     $('#host-shell').addEventListener('click', (e) => {
       const stockBtn = e.target.closest('.btn-stock');
       if (stockBtn) {
@@ -775,7 +943,15 @@
       }
       const phraseBtn = e.target.closest('.phrase-item');
       if (phraseBtn) {
-        openPhraseModal(phraseBtn.dataset.phraseId);
+        const phrase = NEGOTIATION_PHRASES.find((p) => p.id === phraseBtn.dataset.phraseId);
+        if (phrase) {
+          const { hostLang, partnerLang } = store.getState().prefs;
+          openPhraseCard({
+            partnerText: phrase.text[partnerLang],
+            hostSubText: phrase.text[hostLang],
+            targetLang: partnerLang
+          });
+        }
       }
     });
 
@@ -786,10 +962,9 @@
       $('#phrase-card-rotatable').classList.toggle('is-flipped', isPhraseFlipped);
     });
     $('#btn-speak-phrase').addEventListener('click', () => {
-      if (!activePhrase || !('speechSynthesis' in window)) return;
-      const partnerLang = store.getState().prefs.partnerLang;
-      const u = new SpeechSynthesisUtterance(activePhrase.text[partnerLang]);
-      u.lang = getSpeechLocale(partnerLang);
+      if (!activeCardPayload || !('speechSynthesis' in window)) return;
+      const u = new SpeechSynthesisUtterance(activeCardPayload.partnerText);
+      u.lang = getSpeechLocale(activeCardPayload.targetLang);
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
     });
@@ -797,7 +972,7 @@
       $('#qr-fullscreen').hidden = true;
     });
 
-    // Settings: Profile, PokeAPI Refresh & JSON Backup
+    // Settings: Profile, Friend Screen Shortcut, PokeAPI Refresh & JSON Backup
     $('#btn-save-profile').addEventListener('click', () => {
       store.updateProfile({
         nickname: $('#input-nickname').value.trim(),
@@ -805,6 +980,9 @@
         friendCode: $('#input-friend-code').value.trim()
       });
       showToast(t('toastSaved', store.getState().prefs.hostLang));
+    });
+    $('#btn-open-friend-from-settings').addEventListener('click', () => {
+      boardUI.openFriendExchangeScreen();
     });
 
     $('#btn-refresh-pokedex').addEventListener('click', () => refreshPokedex(false));
@@ -851,6 +1029,10 @@
       guestUI.loadFromToken(params.get('d'), { lang: validLang, isPreview: false });
     } else {
       renderAll();
+      // Auto-show illustrated tutorial once on very first visit
+      if (!store.getState().meta.tutorialSeen) {
+        boardUI.openTutorial(store.getState().prefs.hostLang);
+      }
     }
 
     // Auto-fetch full 1,025 Pokédex in background once if not yet cached

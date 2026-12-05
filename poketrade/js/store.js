@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Local-Only State, Guest Sync & Dynamic Matching (Phase 3)
+// PokéTrade Board — Local-Only State, Guest Sync & Trade History (Phase 4)
 // Zero Backend / No GAS. Calibrated from Phase 1.5 real-device tests.
 // ==========================================================================
 
@@ -41,6 +41,7 @@ function createSampleData() {
       pokedexCount: 0,
       pokedexSource: 'builtin',
       pokedexUpdatedAt: null,
+      tutorialSeen: false,
       lastQrSnapshot: {
         wantIds: [],
         offerIds: [],
@@ -198,7 +199,11 @@ export class Store {
     this._save();
   }
 
-  // Save active Want/Offer ID ordering at the moment Host Share QR is created
+  markTutorialSeen() {
+    this.state.meta.tutorialSeen = true;
+    this._save();
+  }
+
   saveQrSnapshot() {
     const activeWants = this.state.wants.filter((w) => !w.paused);
     const activeOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1);
@@ -385,7 +390,6 @@ export class Store {
     return false;
   }
 
-  // Real-Time Cross-Guest Stock Conflict Sync: ALWAYS recomputed dynamically from live state
   evaluateGuestMatch(guest) {
     const offerMap = new Map(this.state.offers.map((o) => [o.id, o]));
     const wantMap = new Map(this.state.wants.map((w) => [w.id, w]));
@@ -403,7 +407,6 @@ export class Store {
         paused: Boolean(offer.paused) && (Number(offer.qty) || 0) >= 1
       }));
 
-    // Sort available first, out-of-stock last
     requestedOffers.sort((a, b) => Number(b.available) - Number(a.available));
 
     const matchedWants = (guest.matchedWantIds || [])
@@ -461,25 +464,45 @@ export class Store {
       });
   }
 
-  completeTrade({ guestId, guestLabel, hostOfferId, hostOfferLabel, guestOfferLabel }) {
+  // -------------------- Completed Trade History & Undo --------------------
+  completeTrade({
+    guestId,
+    guestLabel,
+    guestLang,
+    hostNickname,
+    hostOfferId,
+    hostOfferSnap,
+    guestOfferSnap
+  }) {
     let stockDecremented = false;
+    let stockBefore = null;
+    let stockAfter = null;
+
     if (hostOfferId && hostOfferId !== '__other__') {
       const offer = this.state.offers.find((o) => o.id === hostOfferId);
       if (offer && offer.qty > 0) {
+        stockBefore = offer.qty;
         offer.qty -= 1;
+        stockAfter = offer.qty;
         stockDecremented = true;
       }
     }
+
     const record = {
       id: uid('tr'),
       completedAt: new Date().toISOString(),
       guestId,
       guestLabel,
+      guestLang: guestLang || this.state.prefs.partnerLang || 'en',
+      hostNickname: hostNickname || this.state.profile.nickname || 'Host',
       hostOfferId: hostOfferId || '__other__',
-      hostOfferLabel,
-      guestOfferLabel,
-      stockDecremented
+      hostOfferSnap: hostOfferSnap || { isOther: true },
+      guestOfferSnap: guestOfferSnap || { isOther: true },
+      stockDecremented,
+      stockBefore,
+      stockAfter
     };
+
     this.state.completedTrades.unshift(record);
     this._save();
     return record;

@@ -39,13 +39,14 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onStateChanged }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onStateChanged }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.openFullscreenQr = openFullscreenQr;
     this.onLaunchGuestPreview = onLaunchGuestPreview;
     this.onOpenTradeBoard = onOpenTradeBoard;
+    this.onOpenCompletedTrade = onOpenCompletedTrade;
     this.onStateChanged = onStateChanged;
 
     this.selectedGuestId = null; // null = Parent Guest List, string = Child Guest Detail
@@ -266,12 +267,14 @@ export class RequestsUI {
 
   _renderGuestList(container, ranked) {
     const lang = this.hostLang;
+    const historyHtml = this._renderHistorySection(lang);
     if (!ranked.length) {
       container.innerHTML = `
         <div class="panel-card empty-requests">
           <div class="section-title">${escapeHtml(t('requestsEmptyTitle', lang))}</div>
           <p class="field-help" style="margin:0;">${escapeHtml(t('requestsEmptySub', lang))}</p>
         </div>
+        ${historyHtml}
       `;
       return;
     }
@@ -312,8 +315,70 @@ export class RequestsUI {
           })
           .join('')}
       </div>
+      ${historyHtml}
     `;
   }
+
+  _formatSnapLabel(snap, lang) {
+    if (!snap || snap.isOther) return t('otherAnyLabel', lang);
+    const names = snap.name || this.pokedex.getNames(snap.dex);
+    const base = names[lang] || names.en || `#${snap.dex}`;
+    const shinyMark = snap.shiny ? '✨' : '';
+    const formText = resolveDisplayForm(snap, lang);
+    return `${shinyMark}${base}${formText ? ` (${formText})` : ''}`;
+  }
+
+  _renderHistorySection(lang) {
+    const trades = this.store.getState().completedTrades || [];
+    if (!trades.length) {
+      return `
+        <div class="history-section">
+          <div class="field-label" style="margin-bottom:6px;">${escapeHtml(t('historySectionTitle', lang))}</div>
+          <div class="empty-card">${escapeHtml(t('historyEmpty', lang))}</div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="history-section">
+        <div class="field-label" style="margin-bottom:6px;">${escapeHtml(t('historySectionTitle', lang))}</div>
+        <div class="history-list">
+          ${trades
+            .map((tr) => {
+              const hostSide = this._formatSnapLabel(tr.hostOfferSnap, lang);
+              const guestSide = this._formatSnapLabel(tr.guestOfferSnap, lang);
+              const timeStr = tr.completedAt
+                ? new Date(tr.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : '';
+              return `
+                <button class="history-card" data-open-trade="${escapeHtml(tr.id)}" type="button">
+                  <div class="history-card-top">
+                    <div class="guest-rank-ident">
+                      <span class="guest-id-chip mono">${escapeHtml(tr.guestId || '??')}</span>
+                      <strong>${escapeHtml(tr.guestLabel || '')}</strong>
+                      <span>${langFlag(tr.guestLang)}</span>
+                    </div>
+                    <span class="mono guest-time">${timeStr}</span>
+                  </div>
+                  <div class="history-pair">
+                    <span class="history-poke">${escapeHtml(hostSide)}</span>
+                    <span class="history-arrow">⇄</span>
+                    <span class="history-poke">${escapeHtml(guestSide)}</span>
+                  </div>
+                  <div class="tag-row">
+                    <span class="tag ${tr.stockDecremented ? 'tag-mutual' : ''}">
+                      ${escapeHtml(tr.stockDecremented ? t('historyStockMinus', lang) : t('historyNoStockChange', lang))}
+                    </span>
+                  </div>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
 
   _renderGuestDetail(container, entry) {
     const lang = this.hostLang;
@@ -472,6 +537,14 @@ export class RequestsUI {
 
     // Delegated clicks inside #list-requests (Parent List <-> Child Detail)
     this._el('#list-requests').addEventListener('click', (e) => {
+      const tradeBtn = e.target.closest('[data-open-trade]');
+      if (tradeBtn) {
+        const record = (this.store.getState().completedTrades || []).find(
+          (tr) => tr.id === tradeBtn.dataset.openTrade
+        );
+        if (record && this.onOpenCompletedTrade) this.onOpenCompletedTrade(record);
+        return;
+      }
       const openBtn = e.target.closest('[data-open-guest]');
       if (openBtn) {
         this.selectedGuestId = openBtn.dataset.openGuest;

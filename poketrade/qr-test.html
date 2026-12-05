@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F4EE">
+  <title>PokéTrade Board — Phase 1.5 QR実機検証</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/design.css">
+  <style>
+    .test-main {
+      padding: 12px 14px 36px;
+    }
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .preset-btn.is-active {
+      background: var(--ink-primary);
+      color: #FFFFFF;
+    }
+    .toggle-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .ecc-group {
+      display: inline-flex;
+      border: 1.5px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .ecc-btn {
+      min-height: 36px;
+      padding: 0 12px;
+      border: none;
+      background: var(--bg-surface);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .ecc-btn.is-active {
+      background: var(--signal-red);
+      color: #FFFFFF;
+    }
+    .qr-stage {
+      background: #FFFFFF;
+      border: 2px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-hard);
+    }
+    .qr-stage canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      cursor: zoom-in;
+    }
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .metric-box {
+      background: var(--bg-canvas);
+      border: 1.5px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+    .metric-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--ink-secondary);
+    }
+    .metric-val {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .rating-easy { color: var(--confirm-teal); }
+    .rating-moderate { color: var(--warn-amber); }
+    .rating-dense { color: var(--signal-red-dark); }
+    .camera-box {
+      position: relative;
+      background: #14171F;
+      border: 2px solid var(--border-color);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .camera-box video {
+      width: 100%;
+      max-height: 300px;
+      object-fit: cover;
+      display: block;
+    }
+    .scan-status {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      background: var(--bg-subtle);
+      border-top: 1.5px solid var(--border-color);
+    }
+    .result-pre {
+      background: var(--bg-canvas);
+      border: 1.5px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      font-size: 0.76rem;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      margin: 8px 0 0;
+    }
+    .qr-fullscreen {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 14px;
+    }
+    .qr-fullscreen canvas {
+      max-width: min(92vw, 420px);
+      height: auto;
+    }
+    .check-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand-block">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <h1 class="brand-title">Phase 1.5 QR実機検証</h1>
+        </div>
+        <a href="./index.html" class="btn btn-secondary btn-sm">Phase 1へ</a>
+      </div>
+    </header>
+
+    <!-- ==================== HOST LAB VIEW ==================== -->
+    <main id="host-lab" class="test-main">
+      <div class="guide-banner">
+        端末AでQRを表示 → 端末Bの標準カメラで読取＆返送QR生成 → 端末Aのカメラで読取テスト
+      </div>
+
+      <!-- 1. Host Share QR Generator -->
+      <article class="panel-card">
+        <h2 class="section-title">1. ホストQR 密度・読取上限テスト</h2>
+
+        <div class="preset-row">
+          <button class="btn btn-secondary btn-sm preset-btn" data-count="20" type="button">20体</button>
+          <button class="btn btn-secondary btn-sm preset-btn is-active" data-count="40" type="button">40体</button>
+          <button class="btn btn-secondary btn-sm preset-btn" data-count="60" type="button">60体</button>
+          <button class="btn btn-secondary btn-sm preset-btn" data-count="80" type="button">80体</button>
+        </div>
+
+        <div class="toggle-row">
+          <label class="check-inline">
+            <input id="chk-heavy-notes" type="checkbox">
+            メモ多め（高負荷テスト）
+          </label>
+          <div class="ecc-group" role="group" aria-label="Error correction level">
+            <button class="ecc-btn is-active" data-ecc="L" type="button">ECC: L (7%)</button>
+            <button class="ecc-btn" data-ecc="M" type="button">ECC: M (15%)</button>
+          </div>
+        </div>
+
+        <div class="qr-stage">
+          <canvas id="host-qr-canvas" title="タップで全画面拡大"></canvas>
+          <span class="field-help" style="margin:0;">QRをタップすると白背景で全画面拡大します</span>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-label">対象件数（Want / Offer）</div>
+            <div class="metric-val mono" id="m-items">-</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">QRバージョン / ドット</div>
+            <div class="metric-val mono" id="m-qrver">-</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">圧縮（生 → 圧縮後）</div>
+            <div class="metric-val mono" id="m-bytes">-</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">URL総文字数 / 判定</div>
+            <div class="metric-val mono" id="m-url">-</div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-open-guest-sim" class="btn btn-accent btn-sm" type="button">⚡ この端末でゲスト受信テスト</button>
+          <button id="btn-copy-host-url" class="btn btn-secondary btn-sm" type="button">URLをコピー</button>
+        </div>
+        <button id="btn-load-store-data" class="btn btn-ghost btn-sm btn-block" type="button">
+          Phase 1保存済みの実データでQR生成
+        </button>
+      </article>
+
+      <!-- 2. Host Camera Scanner for Guest Return QR -->
+      <article class="panel-card">
+        <h2 class="section-title">2. ゲスト返送QRのカメラ読取テスト</h2>
+        <div class="btn-row">
+          <button id="btn-start-scan" class="btn btn-primary btn-sm" type="button">📷 カメラ読取を開始</button>
+          <button id="btn-stop-scan" class="btn btn-secondary btn-sm" type="button" disabled>停止</button>
+        </div>
+
+        <div id="camera-container" class="camera-box" hidden>
+          <video id="scan-video" playsinline muted autoplay></video>
+          <div id="scan-status" class="scan-status mono">カメラ待機中...</div>
+        </div>
+
+        <label class="field-group" style="margin-top:10px;">
+          <span class="field-label">カメラ不可時の代替：返送QR文字列（PTB1:...）を貼り付け</span>
+          <input id="input-paste-return" class="text-input text-input-sm mono" type="text" placeholder="PTB1:...">
+        </label>
+        <button id="btn-decode-paste" class="btn btn-secondary btn-sm btn-block" type="button">文字列から復元テスト</button>
+
+        <pre id="scan-result" class="result-pre mono" hidden></pre>
+      </article>
+    </main>
+
+    <!-- ==================== GUEST RECEIVER LAB VIEW (?mode=guest) ==================== -->
+    <main id="guest-lab" class="test-main" hidden>
+      <div class="guide-banner" id="guest-decode-banner">ホストQRを解析中...</div>
+
+      <article class="panel-card">
+        <h2 class="section-title">受信・復元結果（ホストQR）</h2>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-label">ホスト名 / 言語</div>
+            <div class="metric-val mono" id="g-host-info">-</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">復元件数 / 展開時間</div>
+            <div class="metric-val mono" id="g-decode-stats">-</div>
+          </div>
+        </div>
+        <pre id="g-sample-preview" class="result-pre mono"></pre>
+      </article>
+
+      <article class="panel-card">
+        <h2 class="section-title">返送QR生成テスト（ゲスト → ホスト）</h2>
+        <div class="field-group">
+          <span class="field-label">仮目印名（トレーナー名不要）</span>
+          <input id="g-input-nick" class="text-input text-input-sm" type="text" value="RedHat" maxlength="20">
+        </div>
+        <div class="toggle-row">
+          <span class="mono-badge" id="g-sim-selection-info">選択シミュレーション: 欲しい3体 / 出せる5体 / 追加2体</span>
+        </div>
+        <div class="qr-stage">
+          <canvas id="return-qr-canvas" title="タップで全画面拡大"></canvas>
+          <span class="mono-badge" id="g-return-metrics">-</span>
+        </div>
+        <div class="btn-row">
+          <button id="btn-copy-return" class="btn btn-secondary btn-sm" type="button">返送文字列コピー</button>
+          <a href="./qr-test.html" class="btn btn-primary btn-sm">ホスト検証画面へ</a>
+        </div>
+      </article>
+    </main>
+
+    <!-- Fullscreen QR Overlay -->
+    <div id="qr-fullscreen" class="qr-fullscreen" hidden>
+      <canvas id="fullscreen-qr-canvas"></canvas>
+      <button id="btn-close-fullscreen" class="btn btn-primary" type="button">閉じる</button>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <!-- Lightweight QR generation & camera decoding fallback (for iOS Safari) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+  <script type="module">
+    import {
+      buildHostShareUrl,
+      decodeHostPayload,
+      encodeGuestReturn,
+      decodeGuestReturn,
+      renderQrToCanvas
+    } from './js/qr.js';
+    import { Store } from './js/store.js';
+
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+    let currentCount = 40;
+    let currentEcc = 'L';
+    let lastHostUrl = '';
+    let lastReturnPayload = '';
+    let activeStream = null;
+    let scanRaf = null;
+
+    function showToast(msg) {
+      const el = $('#toast');
+      el.textContent = msg;
+      el.hidden = false;
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.hidden = true; }, 2400);
+    }
+
+    // Generate realistic mixed Want/Offer dataset (Unown, regional, Gmax, BG, notes)
+    function generateDummyDataset(totalCount, heavyNotes) {
+      const wantCount = Math.floor(totalCount / 2);
+      const offerCount = totalCount - wantCount;
+      const popularDex = [
+        25, 131, 144, 145, 146, 150, 201, 249, 250, 382, 383, 384,
+        448, 483, 484, 487, 643, 644, 716, 717, 800, 888, 889, 901
+      ];
+      const forms = ['normal', 'normal', 'normal', 'alola', 'galar', 'hisui', 'origin', 'costume'];
+      const unownChars = 'ABCDEFGHIJKLMN!?'.split('');
+      const sampleNotes = ['Osaka BG', 'Sendai', 'GOFest26', 'Legacy', 'SafariHat', 'Lv50'];
+
+      const makeItem = (i, isOffer) => {
+        const isUnown = i % 7 === 0;
+        const dex = isUnown ? 201 : popularDex[i % popularDex.length];
+        const form = isUnown ? unownChars[i % unownChars.length] : forms[i % forms.length];
+        const hasNote = heavyNotes ? (i % 2 === 0) : (i % 6 === 0);
+        return {
+          dex,
+          form,
+          formLabel: form === 'costume' ? 'SafariHat' : '',
+          shiny: i % 2 === 0,
+          bg: i % 5 === 0 ? 'location' : i % 9 === 0 ? 'special' : 'none',
+          gmax: i % 8 === 0,
+          move: i % 4 === 0,
+          ...(isOffer ? { qty: (i % 3) + 1 } : {}),
+          note: hasNote ? sampleNotes[i % sampleNotes.length] : '',
+          paused: false
+        };
+      };
+
+      return {
+        nickname: 'ShikiTrainer',
+        hostLang: 'ja',
+        partnerLang: 'en',
+        wants: Array.from({ length: wantCount }, (_, i) => makeItem(i, false)),
+        offers: Array.from({ length: offerCount }, (_, i) => makeItem(i + 3, true))
+      };
+    }
+
+    async function renderHostTest(dataset) {
+      try {
+        const baseUrl = window.location.origin + window.location.pathname;
+        const result = await buildHostShareUrl({ baseUrl, ...dataset });
+        lastHostUrl = result.url;
+
+        const qrMeta = renderQrToCanvas($('#host-qr-canvas'), result.url, {
+          ecc: currentEcc,
+          targetSize: 290
+        });
+
+        const { stats } = result;
+        const ratio = Math.round((1 - stats.packedBytes / stats.rawBytes) * 100);
+        const ratingLabel =
+          qrMeta.rating === 'easy' ? '快適' :
+          qrMeta.rating === 'moderate' ? '実用圏' : '高密度(注意)';
+
+        $('#m-items').textContent = `${stats.totalItems}体 (${stats.wantsCount}/${stats.offersCount})`;
+        $('#m-qrver').textContent = `v${qrMeta.qrVersion} (${qrMeta.moduleCount}×${qrMeta.moduleCount})`;
+        $('#m-bytes').textContent = `${stats.rawBytes}B → ${stats.packedBytes}B (-${ratio}%)`;
+        $('#m-url').innerHTML = `${stats.urlChars}文字 · <span class="rating-${qrMeta.rating}">${ratingLabel}</span>`;
+      } catch (err) {
+        $('#m-url').textContent = `エラー: ${err.message}`;
+      }
+    }
+
+    function openFullscreenQr(text, ecc) {
+      if (!text) return;
+      renderQrToCanvas($('#fullscreen-qr-canvas'), text, { ecc, targetSize: 380 });
+      $('#qr-fullscreen').hidden = false;
+    }
+
+    // -------------------- Camera QR Scanner --------------------
+    function stopScanner() {
+      if (scanRaf) cancelAnimationFrame(scanRaf);
+      scanRaf = null;
+      if (activeStream) {
+        activeStream.getTracks().forEach((t) => t.stop());
+        activeStream = null;
+      }
+      $('#camera-container').hidden = true;
+      $('#btn-start-scan').disabled = false;
+      $('#btn-stop-scan').disabled = true;
+    }
+
+    async function handleDecodedReturn(rawText) {
+      try {
+        const decoded = await decodeGuestReturn(rawText);
+        stopScanner();
+        const out = $('#scan-result');
+        out.hidden = false;
+        out.textContent =
+          `✅ 返送QR復元成功 (${decoded.decodeMs}ms)\n` +
+          `Guest: [${decoded.guestId}] ${decoded.guestNickname || '(無名)'} (${decoded.guestLang})\n` +
+          `欲しいOffer Index: [${decoded.wantOfferIndices.join(', ')}]\n` +
+          `出せるWant Index : [${decoded.haveWantIndices.join(', ')}]\n` +
+          `ゲスト自由提案   : ${decoded.customOffers.length}体\n` +
+          JSON.stringify(decoded.customOffers, null, 2);
+        showToast(`復元成功: [${decoded.guestId}] (${decoded.decodeMs}ms)`);
+      } catch (err) {
+        showToast(`読取エラー: ${err.message}`);
+      }
+    }
+
+    async function startScanner() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        showToast('このブラウザはカメラAPIに対応していません');
+        return;
+      }
+      try {
+        activeStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        const video = $('#scan-video');
+        video.srcObject = activeStream;
+        await video.play();
+
+        $('#camera-container').hidden = false;
+        $('#btn-start-scan').disabled = true;
+        $('#btn-stop-scan').disabled = false;
+
+        const useNative = 'BarcodeDetector' in window;
+        const detector = useNative ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+        $('#scan-status').textContent = useNative
+          ? 'スキャン中 (BarcodeDetector)...'
+          : 'スキャン中 (jsQRフォールバック)...';
+
+        const offCanvas = document.createElement('canvas');
+        const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+
+        const tick = async () => {
+          if (!activeStream) return;
+          if (video.readyState === video.HAVE_ENOUGH_DATA) {
+            try {
+              if (detector) {
+                const codes = await detector.detect(video);
+                if (codes.length && codes[0].rawValue) {
+                  await handleDecodedReturn(codes[0].rawValue);
+                  return;
+                }
+              } else if (typeof window.jsQR === 'function') {
+                offCanvas.width = video.videoWidth;
+                offCanvas.height = video.videoHeight;
+                offCtx.drawImage(video, 0, 0, offCanvas.width, offCanvas.height);
+                const imgData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height);
+                const code = window.jsQR(imgData.data, imgData.width, imgData.height, {
+                  inversionAttempts: 'dontInvert'
+                });
+                if (code?.data) {
+                  await handleDecodedReturn(code.data);
+                  return;
+                }
+              }
+            } catch {
+              // Ignore single-frame detection errors
+            }
+          }
+          scanRaf = requestAnimationFrame(tick);
+        };
+        scanRaf = requestAnimationFrame(tick);
+      } catch (err) {
+        showToast(`カメラ起動失敗: ${err.message}`);
+      }
+    }
+
+    // -------------------- Guest Receiver Mode --------------------
+    async function bootGuestLab(token) {
+      $('#host-lab').hidden = true;
+      $('#guest-lab').hidden = false;
+
+      try {
+        const decoded = await decodeHostPayload(token);
+        const total = decoded.wants.length + decoded.offers.length;
+        $('#guest-decode-banner').textContent =
+          `✅ ホストQR復元成功！ 合計 ${total}体（展開 ${decoded.decodeMs}ms）`;
+        $('#g-host-info').textContent = `${decoded.nickname} (${decoded.hostLang})`;
+        $('#g-decode-stats').textContent = `W:${decoded.wants.length} / O:${decoded.offers.length} (${decoded.decodeMs}ms)`;
+
+        const preview = {
+          sampleWants: decoded.wants.slice(0, 3),
+          sampleOffers: decoded.offers.slice(0, 3)
+        };
+        $('#g-sample-preview').textContent = JSON.stringify(preview, null, 2);
+
+        const renderReturn = async () => {
+          const wantOfferIndices = decoded.offers.slice(0, 3).map((x) => x.idx);
+          const haveWantIndices = decoded.wants.slice(0, 5).map((x) => x.idx);
+          const customOffers = [
+            { dex: 150, form: 'normal', shiny: true, bg: 'location', gmax: false, move: true, note: 'Tokyo' },
+            { dex: 201, form: 'Z', shiny: true, bg: 'none', gmax: false, move: false, note: '' }
+          ];
+          const res = await encodeGuestReturn({
+            guestId: 'K7',
+            guestNickname: $('#g-input-nick').value.trim(),
+            guestLang: 'en',
+            wantOfferIndices,
+            haveWantIndices,
+            customOffers
+          });
+          lastReturnPayload = res.payload;
+          const qrMeta = renderQrToCanvas($('#return-qr-canvas'), res.payload, {
+            ecc: 'M',
+            targetSize: 260
+          });
+          $('#g-return-metrics').textContent =
+            `返送QR: ${res.stats.payloadChars}文字 · v${qrMeta.qrVersion} (${qrMeta.moduleCount}×${qrMeta.moduleCount}) ECC:M`;
+        };
+
+        $('#g-input-nick').addEventListener('input', renderReturn);
+        await renderReturn();
+      } catch (err) {
+        $('#guest-decode-banner').textContent = `❌ 復元失敗: ${err.message}`;
+      }
+    }
+
+    // -------------------- Event Bindings --------------------
+    $$('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentCount = Number(btn.dataset.count);
+        $$('.preset-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+        renderHostTest(generateDummyDataset(currentCount, $('#chk-heavy-notes').checked));
+      });
+    });
+
+    $('#chk-heavy-notes').addEventListener('change', () => {
+      renderHostTest(generateDummyDataset(currentCount, $('#chk-heavy-notes').checked));
+    });
+
+    $$('.ecc-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentEcc = btn.dataset.ecc;
+        $$('.ecc-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+        renderHostTest(generateDummyDataset(currentCount, $('#chk-heavy-notes').checked));
+      });
+    });
+
+    $('#btn-load-store-data').addEventListener('click', () => {
+      const st = new Store().getState();
+      renderHostTest({
+        nickname: st.profile.nickname,
+        hostLang: st.prefs.hostLang,
+        partnerLang: st.prefs.partnerLang,
+        wants: st.wants,
+        offers: st.offers
+      });
+      showToast('Phase 1の保存データでQR生成しました');
+    });
+
+    $('#btn-open-guest-sim').addEventListener('click', () => {
+      if (lastHostUrl) window.location.href = lastHostUrl;
+    });
+
+    $('#btn-copy-host-url').addEventListener('click', async () => {
+      if (!lastHostUrl) return;
+      await navigator.clipboard?.writeText(lastHostUrl);
+      showToast(`URLをコピーしました (${lastHostUrl.length}文字)`);
+    });
+
+    $('#btn-copy-return').addEventListener('click', async () => {
+      if (!lastReturnPayload) return;
+      await navigator.clipboard?.writeText(lastReturnPayload);
+      showToast(`返送文字列をコピーしました (${lastReturnPayload.length}文字)`);
+    });
+
+    $('#host-qr-canvas').addEventListener('click', () => openFullscreenQr(lastHostUrl, currentEcc));
+    $('#return-qr-canvas').addEventListener('click', () => openFullscreenQr(lastReturnPayload, 'M'));
+    $('#btn-close-fullscreen').addEventListener('click', () => { $('#qr-fullscreen').hidden = true; });
+
+    $('#btn-start-scan').addEventListener('click', startScanner);
+    $('#btn-stop-scan').addEventListener('click', stopScanner);
+    $('#btn-decode-paste').addEventListener('click', () => {
+      handleDecodedReturn($('#input-paste-return').value);
+    });
+
+    // Boot routing
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'guest' && params.get('d')) {
+      bootGuestLab(params.get('d'));
+    } else {
+      renderHostTest(generateDummyDataset(currentCount, false));
+    }
+  </script>
+</body>
+</html>

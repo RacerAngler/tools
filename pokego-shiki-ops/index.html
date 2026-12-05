@@ -1052,7 +1052,8 @@
     var pk = state.pokemon || '対象ポケモン';
     var firstTime = (state.route.length > 0 && state.route[0].time) ? state.route[0].time : (state.startTime || '14:00');
     var lines = [];
-    lines.push('【' + pk + '討伐ミートアップ】' + firstTime + 'からのスケジュールを確定しました！');
+    lines.push('【' + pk + '討伐ミートアップ】');
+    lines.push(firstTime + 'からのスケジュールを確定しました！');
     lines.push('集合場所はありませんので、開始時間に合わせて各スポットにアクセス出来る地点からロビーへお入りください。');
     lines.push('');
     lines.push('【開始時間 / スポット】');
@@ -1067,7 +1068,7 @@
     lines.push('');
     lines.push('【マップ】');
     lines.push(MAP_URL);
-    lines.push('※画面上部の「ルート」ボタンで移動順の矢印を表示できます。ルート変更があった場合は「更新」ボタンを押すと最新情報に切り替わります。');
+    lines.push('※ルート変更があった場合は画面上部の「更新」ボタンを押すと最新情報に切り替わります。');
     lines.push('');
     lines.push('よろしくお願いします！');
     return lines.join('\n');

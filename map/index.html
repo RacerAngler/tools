@@ -4,55 +4,49 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>ポケGO志木ミートアップ 80mマップ</title>
+<title>ポケGO志木ミートアップ 80mサークルマップ</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
   :root {
     --primary: #1a73e8;
     --primary-dark: #1557b0;
-    --bg: #f4f6f9;
+    --border: #e5e7eb;
     --text: #1f2937;
     --muted: #6b7280;
-    --border: #e5e7eb;
-    --warn: #d97706;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0;
     padding: 0;
-    width: 100%;
     height: 100%;
+    width: 100%;
     overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
     color: var(--text);
+    background: #eef2f6;
   }
-  .app {
+  .app-shell {
     display: flex;
     flex-direction: column;
-    width: 100%;
     height: 100%;
     height: 100dvh;
+    width: 100%;
   }
 
-  /* Header (GAS版と同等の青ヘッダーデザイン) */
+  /* Header */
   .topbar {
-    flex-shrink: 0;
     background: var(--primary);
     color: #fff;
-    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 9px;
+    padding: 10px 12px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
     z-index: 1000;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.18);
   }
-  .topbar-title {
-    min-width: 0;
-    flex: 1;
-  }
+  .topbar-title { min-width: 0; flex: 1; }
   .topbar-title h1 {
     margin: 0;
     font-size: 16px;
@@ -63,38 +57,36 @@
     text-overflow: ellipsis;
   }
   .topbar-sub {
-    margin-top: 2px;
     font-size: 12px;
     opacity: 0.92;
+    margin-top: 2px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .topbar-actions {
     display: flex;
-    gap: 6px;
+    gap: 7px;
     flex-shrink: 0;
   }
   .top-btn {
-    border: 1.5px solid rgba(255, 255, 255, 0.78);
-    background: rgba(255, 255, 255, 0.14);
+    border: 1.5px solid rgba(255,255,255,0.8);
+    background: rgba(255,255,255,0.12);
     color: #fff;
-    border-radius: 8px;
-    padding: 6px 11px;
+    border-radius: 9px;
+    padding: 7px 12px;
     font-size: 13px;
     font-weight: 700;
-    font-family: inherit;
     cursor: pointer;
+    font-family: inherit;
     white-space: nowrap;
-    transition: background 0.15s, color 0.15s;
   }
-  .top-btn:active { opacity: 0.8; }
   .top-btn.active {
     background: #fff;
-    color: var(--primary-dark);
+    color: var(--primary);
     border-color: #fff;
   }
-  .top-btn:disabled { opacity: 0.6; cursor: default; }
+  .top-btn:active { opacity: 0.8; }
 
   /* Map Container */
   .map-wrap {
@@ -106,177 +98,165 @@
   #map {
     width: 100%;
     height: 100%;
-    background: #e5e7eb;
   }
 
-  /* Floating Map Controls */
-  .map-fab-group {
+  /* Floating Map Controls (Bottom Right) */
+  .fab-stack {
     position: absolute;
     right: 12px;
-    bottom: 14px;
-    z-index: 600;
+    bottom: 28px;
+    z-index: 800;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
-  .map-fab {
-    width: 42px;
-    height: 42px;
+  .fab-btn {
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
-    border: 1px solid rgba(0, 0, 0, 0.12);
+    border: 1px solid rgba(0,0,0,0.12);
     background: #fff;
-    color: #374151;
+    color: #1f2937;
     font-size: 18px;
     font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
     cursor: pointer;
   }
-  .map-fab:active { transform: scale(0.94); }
-  .map-fab.active {
+  .fab-btn.tracking {
     background: var(--primary);
     color: #fff;
     border-color: var(--primary);
   }
+  .fab-btn:active { transform: scale(0.95); }
 
-  /* Status Banner (Loading / Error) */
-  #status-banner {
-    display: none;
+  /* Loading / Notice Overlay */
+  .map-toast {
     position: absolute;
     top: 10px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 700;
-    background: rgba(17, 24, 39, 0.9);
+    z-index: 900;
+    background: rgba(17,24,39,0.88);
     color: #fff;
     padding: 7px 14px;
     border-radius: 999px;
     font-size: 12px;
     font-weight: 700;
-    max-width: 92%;
-    text-align: center;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+    pointer-events: none;
+    display: none;
+    white-space: nowrap;
   }
-  #status-banner.error {
-    background: #b91c1c;
-  }
+  .map-toast.show { display: block; }
 
-  /* Custom Numbered Markers */
+  /* Number Pin */
   .spot-pin {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
     color: #fff;
-    font-size: 13px;
     font-weight: 800;
-    border: 2.5px solid #fff;
+    font-size: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    border: 2.5px solid #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.38);
     position: relative;
   }
-  .spot-pin.is-now::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
-    border-radius: 50%;
-    border: 3px solid var(--primary);
-    animation: pulseRing 1.5s infinite;
+  .spot-pin.is-now {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+    box-shadow: 0 0 0 4px rgba(26,115,232,0.35), 0 2px 8px rgba(0,0,0,0.45);
   }
-  @keyframes pulseRing {
-    0% { transform: scale(0.85); opacity: 0.95; }
-    100% { transform: scale(1.45); opacity: 0; }
+  .spot-pin-multi {
+    position: absolute;
+    top: -6px;
+    right: -8px;
+    background: #111827;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 999px;
+    border: 1.5px solid #fff;
   }
 
   /* Route Arrow Marker */
   .route-arrow {
-    font-size: 14px;
-    line-height: 1;
     color: #1a73e8;
-    text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+    font-size: 15px;
     font-weight: 900;
-    pointer-events: none;
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
-  /* GPS Dot */
-  .gps-dot {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #1a73e8;
-    border: 3px solid #fff;
-    box-shadow: 0 0 0 4px rgba(26, 115, 232, 0.28);
-  }
-
-  /* Bottom Timetable Panel */
-  .drawer {
-    flex-shrink: 0;
+  /* Timetable Sheet */
+  .sheet {
     background: #fff;
     border-top: 1px solid var(--border);
-    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
-    z-index: 800;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: 0 -2px 10px rgba(0,0,0,0.08);
+    z-index: 950;
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    max-height: 36vh;
+    max-height: 38dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     transition: max-height 0.2s ease;
   }
-  .drawer.collapsed {
-    max-height: 44px;
+  .sheet.collapsed {
+    max-height: 46px;
   }
-  .drawer-header {
+  .sheet-header {
+    padding: 10px 14px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 9px 12px;
+    gap: 8px;
     border-bottom: 1px solid #f3f4f6;
     cursor: pointer;
     user-select: none;
     flex-shrink: 0;
   }
-  .drawer-title {
-    font-size: 13px;
+  .sheet-title {
+    font-size: 14px;
     font-weight: 800;
     color: #111827;
-    display: flex;
-    align-items: center;
-    gap: 6px;
   }
-  .drawer-meta {
-    font-size: 11px;
+  .sheet-updated {
+    font-size: 12px;
     color: var(--muted);
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    font-weight: 600;
   }
-  .drawer-list {
+  .sheet-list {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    padding: 4px 10px 8px;
+    flex: 1;
   }
-  .drawer.collapsed .drawer-list {
-    display: none;
-  }
-  .tt-row {
+  .sheet-row {
     display: flex;
     align-items: center;
-    gap: 9px;
-    padding: 8px 6px;
+    gap: 10px;
+    padding: 9px 14px;
     border-bottom: 1px solid #f3f4f6;
-    border-radius: 8px;
     cursor: pointer;
   }
-  .tt-row:last-child { border-bottom: none; }
-  .tt-row:active { background: #f3f4f6; }
-  .tt-row.is-now {
-    background: #e8f0fe;
-    border-bottom-color: transparent;
+  .sheet-row:last-child { border-bottom: none; }
+  .sheet-row:active { background: #f3f4f6; }
+  .sheet-row.is-now {
+    background: #eef5ff;
   }
-  .tt-row.is-done { opacity: 0.55; }
-  .tt-badge {
+  .sheet-row.is-done {
+    opacity: 0.55;
+  }
+  .row-badge {
     width: 24px;
     height: 24px;
     border-radius: 50%;
@@ -288,58 +268,71 @@
     justify-content: center;
     flex-shrink: 0;
   }
-  .tt-time {
-    font-size: 13px;
+  .row-time {
+    font-size: 14px;
     font-weight: 800;
-    min-width: 44px;
+    min-width: 48px;
     color: #111827;
     flex-shrink: 0;
   }
-  .tt-main {
+  .row-main {
     min-width: 0;
     flex: 1;
   }
-  .tt-name {
-    font-size: 13px;
+  .row-name {
+    font-size: 14px;
     font-weight: 700;
     color: #111827;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    word-break: break-word;
   }
-  .tt-memo {
+  .row-memo {
     font-size: 11px;
     color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    margin-top: 1px;
   }
-  .status-pill {
+  .now-pill {
     font-size: 10px;
     font-weight: 800;
-    padding: 2px 7px;
-    border-radius: 999px;
     background: var(--primary);
     color: #fff;
+    padding: 2px 7px;
+    border-radius: 999px;
     flex-shrink: 0;
   }
-  .status-pill.next { background: var(--warn); }
-  .status-pill.done { background: #9ca3af; }
 
-  .empty-msg {
-    text-align: center;
-    color: var(--muted);
-    font-size: 12px;
-    padding: 16px 8px;
-    line-height: 1.6;
+  /* Popup */
+  .popup-title {
+    font-weight: 800;
+    font-size: 14px;
+    margin-bottom: 6px;
+    color: #111827;
   }
-
-  /* Popup styling */
-  .pop-title { font-size: 14px; font-weight: 800; margin-bottom: 3px; color: #111827; }
-  .pop-time { font-size: 12px; font-weight: 700; color: var(--primary-dark); margin-bottom: 4px; }
-  .pop-memo { font-size: 12px; color: #4b5563; margin-bottom: 6px; }
-  .pop-link {
+  .popup-occ {
+    font-size: 12px;
+    padding: 2px 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .popup-occ.active {
+    font-weight: 800;
+    color: var(--primary-dark);
+  }
+  .popup-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .popup-link {
     display: inline-block;
+    margin-top: 8px;
     font-size: 12px;
     font-weight: 700;
     color: var(--primary);
@@ -348,41 +341,34 @@
 </style>
 </head>
 <body>
-<div class="app">
+
+<div class="app-shell">
   <header class="topbar">
     <div class="topbar-title">
       <h1>ポケGO志木ミートアップ</h1>
       <div class="topbar-sub" id="event-name">読み込み中...</div>
     </div>
     <div class="topbar-actions">
-      <button type="button" class="top-btn" id="btn-route" aria-pressed="false">ルート</button>
+      <button type="button" class="top-btn" id="btn-route">ルート</button>
       <button type="button" class="top-btn" id="btn-refresh">更新</button>
     </div>
   </header>
 
   <div class="map-wrap">
     <div id="map"></div>
-    <div id="status-banner"></div>
-    <div class="map-fab-group">
-      <button type="button" class="map-fab" id="btn-fit" title="全体を表示" aria-label="全体を表示">⤢</button>
-      <button type="button" class="map-fab" id="btn-gps" title="現在地を表示" aria-label="現在地を表示">◎</button>
+    <div class="map-toast" id="map-toast"></div>
+    <div class="fab-stack">
+      <button type="button" class="fab-btn" id="btn-fit" title="全スポットを表示">⤢</button>
+      <button type="button" class="fab-btn" id="btn-gps" title="現在地を表示">◎</button>
     </div>
   </div>
 
-  <section class="drawer" id="drawer">
-    <div class="drawer-header" id="drawer-toggle">
-      <div class="drawer-title">
-        <span>タイムテーブル</span>
-        <span id="spot-count" style="font-weight:700;color:#6b7280;font-size:12px;">(0)</span>
-      </div>
-      <div class="drawer-meta">
-        <span id="updated-at"></span>
-        <span id="drawer-arrow">▼</span>
-      </div>
+  <section class="sheet" id="timetable-sheet">
+    <div class="sheet-header" id="sheet-toggle">
+      <div class="sheet-title">タイムテーブル (<span id="spot-count">0</span>地点)</div>
+      <div class="sheet-updated"><span id="updated-time">更新 --:--:--</span> <span id="toggle-caret">▼</span></div>
     </div>
-    <div class="drawer-list" id="timetable-list">
-      <div class="empty-msg">ルートを読み込んでいます...</div>
-    </div>
+    <div class="sheet-list" id="timetable-list"></div>
   </section>
 </div>
 
@@ -391,48 +377,39 @@
 (function() {
   'use strict';
 
-  // ★ GAS Webアプリ（JSON API）のURL
-  // ※「デプロイを管理 → 新バージョン」で更新すれば、このURLのままで動作します
-  var GAS_API_URL = "https://script.google.com/macros/s/AKfycbwrphgEJ0XzK5rFZamCKFxzzsgnTo_jQ5JZLnWAQf2oJGsCS9M6W1qF4cQCj5Ea4RO3/exec";
-
-  // 志木駅の初期中心座標
-  var SHIKI_CENTER = [35.82215, 139.57532];
-
-  // 80mサークル＆マーカーの配色（紫 → 緑 → 黄 の繰り返し、20%半透明）
-  var PALETTE = [
-    { fill: '#800080', stroke: '#800080', badge: '#800080' },
-    { fill: '#00b400', stroke: '#00b400', badge: '#009900' },
-    { fill: '#ffd700', stroke: '#e6b800', badge: '#c99700' }
+  var API_URL = "https://script.google.com/macros/s/AKfycbwrphgEJ0XzK5rFZamCKFxzzsgnTo_jQ5JZLnWAQf2oJGsCS9M6W1qF4cQCj5Ea4RO3/exec";
+  var COLORS = [
+    { fill: "#800080", stroke: "#800080" }, // 紫
+    { fill: "#009900", stroke: "#009900" }, // 緑
+    { fill: "#e6b800", stroke: "#c99700" }  // 黄
   ];
+  var DEFAULT_CENTER = [35.8235, 139.5754];
 
   var map = null;
-  var spotLayer = null;
+  var circlesLayer = null;
+  var markersLayer = null;
   var routeLayer = null;
-  var gpsLayer = null;
-  var gpsWatchId = null;
-  var lastGpsPos = null;
-  var showRoute = false; // 初期非表示
-  var currentData = { eventName: '', spots: [], updatedAt: '' };
-  var markerRefs = [];
-  var bannerTimer = null;
+  var userLayer = null;
 
-  function showBanner(msg, isError, autoHideMs) {
-    var el = document.getElementById('status-banner');
+  var showRoute = false;
+  var spotsData = [];
+  var groupMarkerMap = {}; // index -> marker
+  var gpsWatchId = null;
+  var userPos = null;
+  var hasInitialFit = false;
+  var toastTimer = null;
+
+  function showToast(msg, ms) {
+    var el = document.getElementById('map-toast');
     if (!el) return;
     el.textContent = msg;
-    el.className = isError ? 'error' : '';
-    el.style.display = 'block';
-    clearTimeout(bannerTimer);
-    if (autoHideMs) {
-      bannerTimer = setTimeout(function() {
-        el.style.display = 'none';
-      }, autoHideMs);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    if (ms !== 0) {
+      toastTimer = setTimeout(function() {
+        el.classList.remove('show');
+      }, ms || 2200);
     }
-  }
-
-  function hideBanner() {
-    var el = document.getElementById('status-banner');
-    if (el) el.style.display = 'none';
   }
 
   function escapeHtml(s) {
@@ -446,388 +423,444 @@
 
   function parseMinutes(hhmm) {
     if (!hhmm) return null;
-    var m = String(hhmm).match(/^(\d{1,2}):(\d{2})/);
+    var m = String(hhmm).trim().match(/^(\d{1,2}):(\d{2})/);
     if (!m) return null;
     return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
   }
 
-  function getSpotStatus(spots, idx) {
-    var now = new Date();
-    var nowMin = now.getHours() * 60 + now.getMinutes();
-    var curMin = parseMinutes(spots[idx].time);
-    if (curMin === null) return 'upcoming';
-    var nextMin = (idx + 1 < spots.length) ? parseMinutes(spots[idx + 1].time) : (curMin + 10);
-    if (nextMin === null || nextMin <= curMin) nextMin = curMin + 10;
-    if (nowMin >= curMin && nowMin < nextMin) return 'now';
-    if (nowMin >= nextMin) return 'done';
-    if (curMin - nowMin <= 15) return 'next';
-    return 'upcoming';
+  function formatTimeText(raw) {
+    if (!raw) return '';
+    var m = String(raw).trim().match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return '';
+    var h = parseInt(m[1], 10);
+    return (h < 10 ? '0' : '') + h + ':' + m[2];
   }
 
-  function initMap() {
-    if (typeof L === 'undefined') {
-      showBanner('地図ライブラリの読み込みに失敗しました。再読み込みしてください。', true);
-      return;
+  function getNowMinutes() {
+    var d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  }
+
+  function haversineMeters(lat1, lng1, lat2, lng2) {
+    var R = 6371000;
+    var toRad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * toRad;
+    var dLng = (lng2 - lng1) * toRad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  // 各スポットの開始・終了分（次の時刻ありスポット開始まで、末尾は+10分）を付与
+  function computeTimelineStatus(list) {
+    var nowMin = getNowMinutes();
+    var timedIndices = [];
+    for (var i = 0; i < list.length; i++) {
+      var sm = parseMinutes(list[i].time);
+      list[i].startMin = sm;
+      if (sm !== null) timedIndices.push(i);
     }
-
-    var osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors'
-    });
-    var gsiPale = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {
-      maxZoom: 18,
-      attribution: '地理院タイル'
-    });
-
-    map = L.map('map', {
-      center: SHIKI_CENTER,
-      zoom: 16,
-      zoomControl: true,
-      layers: [osm]
-    });
-
-    L.control.layers({ '標準地図(OSM)': osm, '地理院(淡色)': gsiPale }, null, { position: 'topleft' }).addTo(map);
-
-    spotLayer = L.layerGroup().addTo(map);
-    routeLayer = L.layerGroup(); // 初期非表示
-    gpsLayer = L.layerGroup().addTo(map);
-  }
-
-  function calcBearingDeg(lat1, lng1, lat2, lng2) {
-    var rad = Math.PI / 180;
-    var y = (lng2 - lng1) * Math.cos(((lat1 + lat2) / 2) * rad);
-    var x = (lat2 - lat1);
-    // 画面上の「上=0度、右=90度」基準の角度
-    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-  }
-
-  function renderMapData(fitBounds) {
-    var evEl = document.getElementById('event-name');
-    var countEl = document.getElementById('spot-count');
-    var updEl = document.getElementById('updated-at');
-    var listEl = document.getElementById('timetable-list');
-
-    evEl.textContent = currentData.eventName || 'ポケGO志木ミートアップ';
-    var spots = Array.isArray(currentData.spots) ? currentData.spots : [];
-    countEl.textContent = '(' + spots.length + '地点)';
-    updEl.textContent = currentData.updatedAt ? ('更新 ' + currentData.updatedAt) : '';
-
-    if (!map || !spotLayer || !routeLayer) return;
-
-    spotLayer.clearLayers();
-    routeLayer.clearLayers();
-    markerRefs = [];
-
-    if (spots.length === 0) {
-      listEl.innerHTML = '<div class="empty-msg">現在ルート準備中です。<br>当日ルートが登録されると「更新」ボタンで反映されます。</div>';
-      if (fitBounds) map.setView(SHIKI_CENTER, 16);
-      return;
+    for (var t = 0; t < timedIndices.length; t++) {
+      var idx = timedIndices[t];
+      var nextIdx = (t + 1 < timedIndices.length) ? timedIndices[t + 1] : null;
+      var endMin = (nextIdx !== null && list[nextIdx].startMin > list[idx].startMin)
+        ? list[nextIdx].startMin
+        : list[idx].startMin + 10;
+      list[idx].endMin = endMin;
     }
-
-    var plottedLatLngs = [];
-    var html = '';
-
-    spots.forEach(function(sp, idx) {
-      var pal = PALETTE[idx % PALETTE.length];
-      var status = getSpotStatus(spots, idx);
-      var hasCoord = (typeof sp.lat === 'number' && !isNaN(sp.lat) && typeof sp.lng === 'number' && !isNaN(sp.lng));
-
-      if (hasCoord) {
-        var ll = [sp.lat, sp.lng];
-        plottedLatLngs.push(ll);
-
-        // 半径80m円（20%半透明・外枠あり）
-        L.circle(ll, {
-          radius: 80,
-          color: pal.stroke,
-          weight: 2,
-          opacity: 0.85,
-          fillColor: pal.fill,
-          fillOpacity: 0.20,
-          interactive: false
-        }).addTo(spotLayer);
-
-        // 番号付きマーカー
-        var icon = L.divIcon({
-          className: '',
-          html: '<div class="spot-pin' + (status === 'now' ? ' is-now' : '') + '" style="background:' + pal.badge + ';">' + (idx + 1) + '</div>',
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
-          popupAnchor: [0, -14]
-        });
-
-        var gmapUrl = 'https://www.google.com/maps/search/?api=1&query=' + sp.lat + ',' + sp.lng;
-        var popHtml =
-          '<div class="pop-time">#' + (idx + 1) + ' ' + escapeHtml(sp.time || '--:--') + '</div>' +
-          '<div class="pop-title">' + escapeHtml(sp.name) + '</div>' +
-          (sp.memo ? '<div class="pop-memo">' + escapeHtml(sp.memo) + '</div>' : '') +
-          '<a class="pop-link" href="' + gmapUrl + '" target="_blank" rel="noopener">Googleマップで開く ↗</a>';
-
-        var marker = L.marker(ll, { icon: icon }).bindPopup(popHtml).addTo(spotLayer);
-        markerRefs[idx] = marker;
+    for (var k = 0; k < list.length; k++) {
+      var item = list[k];
+      if (item.startMin === null) {
+        item.status = 'ref';
+      } else if (nowMin >= item.startMin && nowMin < item.endMin) {
+        item.status = 'now';
+      } else if (nowMin < item.startMin) {
+        item.status = 'upcoming';
       } else {
-        markerRefs[idx] = null;
+        item.status = 'done';
       }
+    }
+  }
 
-      // 下部タイムテーブル行
-      var pill = '';
-      var rowClass = 'tt-row';
-      if (status === 'now') {
-        pill = '<span class="status-pill">今ここ</span>';
-        rowClass += ' is-now';
-      } else if (status === 'next') {
-        pill = '<span class="status-pill next">まもなく</span>';
-      } else if (status === 'done') {
-        pill = '<span class="status-pill done">終了</span>';
-        rowClass += ' is-done';
+  // 同一スポット（距離5m未満、または同座標）をグループ化し、直近の回を前面代表として選出
+  function buildSpotGroups(list) {
+    var groups = [];
+    list.forEach(function(item, idx) {
+      var placed = false;
+      for (var g = 0; g < groups.length; g++) {
+        var rep = groups[g].items[0];
+        if (haversineMeters(rep.lat, rep.lng, item.lat, item.lng) < 5) {
+          groups[g].items.push(item);
+          placed = true;
+          break;
+        }
       }
-
-      html += '<div class="' + rowClass + '" data-idx="' + idx + '">' +
-        '<span class="tt-badge" style="background:' + pal.badge + ';">' + (idx + 1) + '</span>' +
-        '<span class="tt-time">' + escapeHtml(sp.time || '--:--') + '</span>' +
-        '<div class="tt-main">' +
-          '<div class="tt-name">' + escapeHtml(sp.name) + '</div>' +
-          (sp.memo ? '<div class="tt-memo">' + escapeHtml(sp.memo) + '</div>' : '') +
-        '</div>' +
-        pill +
-      '</div>';
+      if (!placed) {
+        groups.push({
+          lat: item.lat,
+          lng: item.lng,
+          items: [item]
+        });
+      }
     });
 
-    listEl.innerHTML = html;
+    // 各グループで「現在進行中 > これから最も近い回 > 最後の完了回 > 参考回」の優先度で代表（直近の回）を選ぶ
+    groups.forEach(function(grp) {
+      var primary = null;
+      // 1. 現在進行中
+      for (var i = 0; i < grp.items.length; i++) {
+        if (grp.items[i].status === 'now') { primary = grp.items[i]; break; }
+      }
+      // 2. これから始まる最も早い回
+      if (!primary) {
+        var bestUpcoming = null;
+        for (var j = 0; j < grp.items.length; j++) {
+          if (grp.items[j].status === 'upcoming') {
+            if (!bestUpcoming || grp.items[j].startMin < bestUpcoming.startMin) {
+              bestUpcoming = grp.items[j];
+            }
+          }
+        }
+        if (bestUpcoming) primary = bestUpcoming;
+      }
+      // 3. すべて終了済みなら最後の回
+      if (!primary) {
+        var lastDone = null;
+        for (var k = 0; k < grp.items.length; k++) {
+          if (grp.items[k].status === 'done') lastDone = grp.items[k];
+        }
+        if (lastDone) primary = lastDone;
+      }
+      // 4. 時刻なしのみの場合
+      if (!primary) primary = grp.items[0];
 
-    // 移動ルート線＋矢印を構築
-    if (plottedLatLngs.length >= 2) {
-      L.polyline(plottedLatLngs, {
-        color: '#1a73e8',
-        weight: 3.5,
+      grp.primary = primary;
+    });
+
+    return groups;
+  }
+
+  function renderMapAndList(fitAfter) {
+    circlesLayer.clearLayers();
+    markersLayer.clearLayers();
+    routeLayer.clearLayers();
+    groupMarkerMap = {};
+
+    computeTimelineStatus(spotsData);
+    var groups = buildSpotGroups(spotsData);
+
+    // 1. 80mサークル（重複スポットも代表色で1枚描画して濁りを防止）
+    groups.forEach(function(grp) {
+      var p = grp.primary;
+      var col = COLORS[p.index % COLORS.length];
+      L.circle([grp.lat, grp.lng], {
+        radius: 80,
+        color: col.stroke,
+        weight: 2,
         opacity: 0.85,
-        dashArray: '8, 6'
+        fillColor: col.fill,
+        fillOpacity: 0.20,
+        interactive: false
+      }).addTo(circlesLayer);
+    });
+
+    // 2. ルート矢印（時刻ありスポットのみ順番に繋ぐ）
+    var timedSpots = spotsData.filter(function(s) { return s.startMin !== null; });
+    if (showRoute && timedSpots.length >= 2) {
+      var latlngs = timedSpots.map(function(s) { return [s.lat, s.lng]; });
+      L.polyline(latlngs, {
+        color: '#1a73e8',
+        weight: 3,
+        opacity: 0.85,
+        dashArray: '6, 6'
       }).addTo(routeLayer);
 
-      for (var i = 0; i < plottedLatLngs.length - 1; i++) {
-        var p1 = plottedLatLngs[i];
-        var p2 = plottedLatLngs[i + 1];
-        if (p1[0] === p2[0] && p1[1] === p2[1]) continue;
-        var mid = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
-        var deg = calcBearingDeg(p1[0], p1[1], p2[0], p2[1]);
+      for (var r = 0; r < timedSpots.length - 1; r++) {
+        var a = timedSpots[r];
+        var b = timedSpots[r + 1];
+        if (haversineMeters(a.lat, a.lng, b.lat, b.lng) < 5) continue;
+        var midLat = (a.lat + b.lat) / 2;
+        var midLng = (a.lng + b.lng) / 2;
+        var angle = Math.atan2(b.lng - a.lng, b.lat - a.lat) * (180 / Math.PI);
         var arrowIcon = L.divIcon({
           className: '',
-          html: '<div class="route-arrow" style="transform:rotate(' + deg.toFixed(1) + 'deg);">▲</div>',
-          iconSize: [16, 16],
-          iconAnchor: [8, 8]
+          html: '<div class="route-arrow" style="transform:rotate(' + angle + 'deg);">▲</div>',
+          iconSize: [18, 18],
+          iconAnchor: [9, 9]
         });
-        L.marker(mid, { icon: arrowIcon, interactive: false }).addTo(routeLayer);
+        L.marker([midLat, midLng], { icon: arrowIcon, interactive: false }).addTo(routeLayer);
       }
     }
 
-    if (showRoute && !map.hasLayer(routeLayer)) {
-      routeLayer.addTo(map);
-    }
+    // 3. 番号ピン（複数回スポットは直近回の番号を最前面に表示、ポップアップには全予定回を表示）
+    groups.forEach(function(grp) {
+      var p = grp.primary;
+      var col = COLORS[p.index % COLORS.length];
+      var isNow = (p.status === 'now');
+      var multiBadge = grp.items.length > 1
+        ? '<span class="spot-pin-multi">×' + grp.items.length + '</span>'
+        : '';
+      var size = isNow ? 34 : 30;
+      var pinIcon = L.divIcon({
+        className: '',
+        html: '<div class="spot-pin' + (isNow ? ' is-now' : '') + '" style="background:' + col.fill + ';">' + (p.index + 1) + multiBadge + '</div>',
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2]
+      });
 
-    if (fitBounds && plottedLatLngs.length > 0) {
-      fitToSpots(plottedLatLngs);
-    }
-  }
+      // 優先順位に応じた前面Zインデックス（進行中 > 直近予定 > その他）
+      var zOffset = isNow ? 1000 : (p.status === 'upcoming' ? 500 - p.index : 100 - p.index);
+      var marker = L.marker([grp.lat, grp.lng], {
+        icon: pinIcon,
+        zIndexOffset: zOffset
+      }).addTo(markersLayer);
 
-  function fitToSpots(latlngs) {
-    if (!map) return;
-    if (!latlngs || latlngs.length === 0) {
-      map.setView(SHIKI_CENTER, 16);
-      return;
-    }
-    if (latlngs.length === 1) {
-      map.setView(latlngs[0], 17);
-      return;
-    }
-    var bounds = L.latLngBounds(latlngs);
-    map.fitBounds(bounds.pad(0.25), { maxZoom: 17 });
-  }
+      // ポップアップ内容（複数回対応）
+      var occHtml = grp.items.map(function(it) {
+        var c = COLORS[it.index % COLORS.length];
+        var isPrimary = (it.index === p.index);
+        var label = (it.time || '--:--');
+        var tag = it.status === 'now' ? '（今ここ）' : (isPrimary && grp.items.length > 1 && it.status === 'upcoming' ? '（次）' : '');
+        var memo = it.memo ? ' / ' + escapeHtml(it.memo) : '';
+        return '<div class="popup-occ' + (isPrimary ? ' active' : '') + '">' +
+          '<span class="popup-dot" style="background:' + c.fill + ';">' + (it.index + 1) + '</span>' +
+          '<span>' + escapeHtml(label) + tag + memo + '</span>' +
+        '</div>';
+      }).join('');
 
-  // JSONP フォールバック取得
-  function fetchJsonp(url) {
-    return new Promise(function(resolve, reject) {
-      var cbName = '__shikiMapCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-      var script = document.createElement('script');
-      var timer = setTimeout(function() {
-        cleanup();
-        reject(new Error('timeout'));
-      }, 12000);
+      var popupHtml = '<div class="popup-title">' + escapeHtml(p.name) + '</div>' +
+        occHtml +
+        '<a class="popup-link" href="https://www.google.com/maps/search/?api=1&query=' + grp.lat + ',' + grp.lng + '" target="_blank" rel="noopener">Googleマップで開く →</a>';
 
-      function cleanup() {
-        clearTimeout(timer);
-        try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-        if (script.parentNode) script.parentNode.removeChild(script);
-      }
+      marker.bindPopup(popupHtml);
 
-      window[cbName] = function(data) {
-        cleanup();
-        resolve(data);
-      };
-      script.onerror = function() {
-        cleanup();
-        reject(new Error('jsonp_error'));
-      };
-      var sep = url.indexOf('?') === -1 ? '?' : '&';
-      script.src = url + sep + 'callback=' + cbName + '&t=' + Date.now();
-      document.head.appendChild(script);
+      grp.items.forEach(function(it) {
+        groupMarkerMap[it.index] = marker;
+      });
     });
+
+    // 4. 下部タイムテーブル描画
+    document.getElementById('spot-count').textContent = String(spotsData.length);
+    var listEl = document.getElementById('timetable-list');
+    if (spotsData.length === 0) {
+      listEl.innerHTML = '<div style="padding:16px;text-align:center;color:#6b7280;font-size:13px;">スケジュールが登録されていません</div>';
+    } else {
+      var html = '';
+      spotsData.forEach(function(item) {
+        var col = COLORS[item.index % COLORS.length];
+        var rowCls = 'sheet-row' + (item.status === 'now' ? ' is-now' : '') + (item.status === 'done' ? ' is-done' : '');
+        var pill = item.status === 'now' ? '<span class="now-pill">今ここ</span>' : '';
+        var memoHtml = item.memo ? '<div class="row-memo">' + escapeHtml(item.memo) + '</div>' : '';
+        html += '<div class="' + rowCls + '" data-spot-idx="' + item.index + '">' +
+          '<span class="row-badge" style="background:' + col.fill + ';">' + (item.index + 1) + '</span>' +
+          '<span class="row-time">' + escapeHtml(item.time || '--:--') + '</span>' +
+          '<div class="row-main"><div class="row-name">' + escapeHtml(item.name) + '</div>' + memoHtml + '</div>' +
+          pill +
+        '</div>';
+      });
+      listEl.innerHTML = html;
+    }
+
+    if (fitAfter) {
+      fitAllSpots();
+    }
   }
 
-  function loadData(fitBounds) {
-    var btn = document.getElementById('btn-refresh');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = '読込中';
+  function fitAllSpots() {
+    if (spotsData.length === 0) {
+      map.setView(DEFAULT_CENTER, 16);
+      return;
     }
-    showBanner('最新ルートを読み込み中...', false);
+    var bounds = L.latLngBounds(spotsData.map(function(s) { return [s.lat, s.lng]; }));
+    map.fitBounds(bounds.pad(0.28), { maxZoom: 17 });
+  }
 
-    var url = GAS_API_URL + '?t=' + Date.now();
+  function applyApiData(data, isManualRefresh) {
+    var evName = (data && (data.eventName || data.eventTitle || data.title)) || '志木駅周辺ミートアップ';
+    document.getElementById('event-name').textContent = evName;
 
+    var rawSpots = (data && Array.isArray(data.spots)) ? data.spots : [];
+    var parsed = [];
+    rawSpots.forEach(function(s) {
+      var lat = parseFloat(s.lat);
+      var lng = parseFloat(s.lng);
+      var name = String(s.name || '').trim();
+      if (!name || isNaN(lat) || isNaN(lng)) return;
+      parsed.push({
+        index: parsed.length,
+        time: formatTimeText(s.time),
+        name: name,
+        lat: lat,
+        lng: lng,
+        memo: String(s.memo || '').trim()
+      });
+    });
+    spotsData = parsed;
+
+    var now = new Date();
+    var ts = [now.getHours(), now.getMinutes(), now.getSeconds()].map(function(n) {
+      return (n < 10 ? '0' : '') + n;
+    }).join(':');
+    document.getElementById('updated-time').textContent = '更新 ' + ts;
+
+    var shouldFit = !hasInitialFit || isManualRefresh;
+    hasInitialFit = true;
+    renderMapAndList(shouldFit);
+    if (isManualRefresh) showToast('最新データに更新しました');
+  }
+
+  function fetchSchedule(isManualRefresh) {
+    showToast('読み込み中...', 0);
+    var url = API_URL + (API_URL.indexOf('?') === -1 ? '?' : '&') + '_t=' + Date.now();
     fetch(url, { cache: 'no-store' })
       .then(function(res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       })
-      .catch(function() {
-        // fetch が失敗した場合は JSONP へ自動フォールバック
-        return fetchJsonp(GAS_API_URL);
-      })
       .then(function(data) {
-        if (!data || typeof data !== 'object') throw new Error('invalid_json');
-        currentData = data;
-        renderMapData(fitBounds);
-        hideBanner();
-        if (!fitBounds) {
-          showBanner('最新のルートに更新しました', false, 1800);
-        }
+        document.getElementById('map-toast').classList.remove('show');
+        applyApiData(data, isManualRefresh);
       })
       .catch(function() {
-        document.getElementById('event-name').textContent = 'データ取得エラー';
-        showBanner('ルートを取得できませんでした。GASのデプロイ設定（全員）とJSON返却を確認してください。', true, 6000);
-      })
-      .finally(function() {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '更新';
-        }
+        // JSONP フォールバック
+        var cbName = '_pokegoMapCb_' + Date.now();
+        var script = document.createElement('script');
+        var timer = setTimeout(function() {
+          delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+          showToast('データの取得に失敗しました。更新を押してください', 3500);
+        }, 12000);
+        window[cbName] = function(data) {
+          clearTimeout(timer);
+          delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+          document.getElementById('map-toast').classList.remove('show');
+          applyApiData(data, isManualRefresh);
+        };
+        script.src = url + '&callback=' + cbName;
+        document.head.appendChild(script);
       });
   }
 
   function toggleGps() {
     var btn = document.getElementById('btn-gps');
     if (!navigator.geolocation) {
-      showBanner('この端末では位置情報が利用できません', true, 2500);
+      showToast('このブラウザは現在地に対応していません');
       return;
     }
     if (gpsWatchId !== null) {
-      if (lastGpsPos) {
-        map.setView([lastGpsPos.lat, lastGpsPos.lng], Math.max(map.getZoom(), 17));
-      }
+      navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = null;
+      userLayer.clearLayers();
+      btn.classList.remove('tracking');
+      showToast('現在地表示をOFFにしました');
       return;
     }
-    showBanner('現在地を取得中...', false, 2000);
-    btn.classList.add('active');
-    var firstFix = true;
-    gpsWatchId = navigator.geolocation.watchPosition(
-      function(pos) {
-        var lat = pos.coords.latitude;
-        var lng = pos.coords.longitude;
-        var acc = Math.min(pos.coords.accuracy || 20, 120);
-        lastGpsPos = { lat: lat, lng: lng };
-        gpsLayer.clearLayers();
-        L.circle([lat, lng], {
-          radius: acc,
-          color: '#1a73e8',
-          weight: 1,
-          fillColor: '#1a73e8',
-          fillOpacity: 0.12,
-          interactive: false
-        }).addTo(gpsLayer);
-        var gpsIcon = L.divIcon({
-          className: '',
-          html: '<div class="gps-dot"></div>',
-          iconSize: [16, 16],
-          iconAnchor: [8, 8]
-        });
-        L.marker([lat, lng], { icon: gpsIcon, interactive: false }).addTo(gpsLayer);
-        if (firstFix) {
-          firstFix = false;
-          map.setView([lat, lng], 17);
-        }
-      },
-      function() {
-        btn.classList.remove('active');
-        gpsWatchId = null;
-        showBanner('現在地の取得が許可されていないか、取得できませんでした', true, 3000);
-      },
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 }
-    );
+    btn.classList.add('tracking');
+    showToast('現在地を取得中...');
+    var centered = false;
+    gpsWatchId = navigator.geolocation.watchPosition(function(pos) {
+      userPos = [pos.coords.latitude, pos.coords.longitude];
+      userLayer.clearLayers();
+      L.circle(userPos, {
+        radius: Math.min(pos.coords.accuracy || 20, 80),
+        color: '#1a73e8',
+        weight: 1,
+        fillColor: '#1a73e8',
+        fillOpacity: 0.14,
+        interactive: false
+      }).addTo(userLayer);
+      L.circleMarker(userPos, {
+        radius: 7,
+        color: '#fff',
+        weight: 2.5,
+        fillColor: '#1a73e8',
+        fillOpacity: 1
+      }).addTo(userLayer);
+      if (!centered) {
+        centered = true;
+        map.panTo(userPos);
+      }
+    }, function() {
+      btn.classList.remove('tracking');
+      gpsWatchId = null;
+      showToast('現在地を取得できませんでした（位置情報許可を確認）', 3000);
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 });
   }
 
-  function initEvents() {
-    // ルート矢印の表示切替（初期非表示）
+  function initMap() {
+    var osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    });
+    var gsiPaleLayer = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      attribution: '地理院タイル'
+    });
+
+    map = L.map('map', {
+      center: DEFAULT_CENTER,
+      zoom: 16,
+      layers: [osmLayer],
+      zoomControl: true
+    });
+
+    L.control.layers({
+      '標準マップ (OSM)': osmLayer,
+      '淡色マップ (地理院)': gsiPaleLayer
+    }, null, { position: 'topleft' }).addTo(map);
+
+    circlesLayer = L.layerGroup().addTo(map);
+    routeLayer = L.layerGroup().addTo(map);
+    markersLayer = L.layerGroup().addTo(map);
+    userLayer = L.layerGroup().addTo(map);
+
+    // ボタンイベント
     document.getElementById('btn-route').addEventListener('click', function() {
       showRoute = !showRoute;
       this.classList.toggle('active', showRoute);
-      this.setAttribute('aria-pressed', String(showRoute));
-      if (map && routeLayer) {
-        if (showRoute) routeLayer.addTo(map);
-        else map.removeLayer(routeLayer);
-      }
+      renderMapAndList(false);
     });
-
-    // 更新ボタン
     document.getElementById('btn-refresh').addEventListener('click', function() {
-      loadData(false);
+      fetchSchedule(true);
     });
-
-    // 全体表示ボタン
-    document.getElementById('btn-fit').addEventListener('click', function() {
-      var pts = (currentData.spots || [])
-        .filter(function(s) { return typeof s.lat === 'number' && typeof s.lng === 'number'; })
-        .map(function(s) { return [s.lat, s.lng]; });
-      fitToSpots(pts);
-    });
-
-    // 現在地ボタン
+    document.getElementById('btn-fit').addEventListener('click', fitAllSpots);
     document.getElementById('btn-gps').addEventListener('click', toggleGps);
 
-    // タイムテーブル開閉
-    document.getElementById('drawer-toggle').addEventListener('click', function() {
-      var drawer = document.getElementById('drawer');
-      var collapsed = drawer.classList.toggle('collapsed');
-      document.getElementById('drawer-arrow').textContent = collapsed ? '▲' : '▼';
-      setTimeout(function() { if (map) map.invalidateSize(); }, 220);
+    document.getElementById('sheet-toggle').addEventListener('click', function() {
+      var sheet = document.getElementById('timetable-sheet');
+      var caret = document.getElementById('toggle-caret');
+      sheet.classList.toggle('collapsed');
+      caret.textContent = sheet.classList.contains('collapsed') ? '▲' : '▼';
+      setTimeout(function() { map.invalidateSize(); }, 220);
     });
 
-    // タイムテーブル行タップで該当スポットへフォーカス
     document.getElementById('timetable-list').addEventListener('click', function(e) {
-      var row = e.target.closest('.tt-row');
+      var row = e.target.closest('.sheet-row[data-spot-idx]');
       if (!row) return;
-      var idx = parseInt(row.getAttribute('data-idx'), 10);
-      var sp = currentData.spots && currentData.spots[idx];
-      if (!sp || typeof sp.lat !== 'number' || typeof sp.lng !== 'number') return;
-      map.setView([sp.lat, sp.lng], 17, { animate: true });
-      if (markerRefs[idx]) markerRefs[idx].openPopup();
+      var idx = parseInt(row.getAttribute('data-spot-idx'), 10);
+      var item = spotsData[idx];
+      if (!item) return;
+      map.panTo([item.lat, item.lng], { animate: true });
+      var mk = groupMarkerMap[idx];
+      if (mk) mk.openPopup();
     });
-  }
 
-  function start() {
-    initMap();
-    initEvents();
-    loadData(true);
-    // 30秒ごとに進行中ハイライトを再計算
+    fetchSchedule(false);
+
+    // 30秒ごとに現在時刻を再評価（複数回スポットの前面番号・今ここハイライトを自動切替）
     setInterval(function() {
-      if (currentData.spots && currentData.spots.length > 0) {
-        renderMapData(false);
+      if (spotsData.length > 0) {
+        renderMapAndList(false);
       }
     }, 30000);
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start);
+    document.addEventListener('DOMContentLoaded', initMap);
   } else {
-    start();
+    initMap();
   }
 })();
 </script>

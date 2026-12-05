@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Local-Only State & Persistence Store (Phase 2)
+// PokéTrade Board — Local-Only State, Guest Sync & Dynamic Matching (Phase 3)
 // Zero Backend / No GAS. Calibrated from Phase 1.5 real-device tests.
 // ==========================================================================
 
@@ -40,7 +40,12 @@ function createSampleData() {
     meta: {
       pokedexCount: 0,
       pokedexSource: 'builtin',
-      pokedexUpdatedAt: null
+      pokedexUpdatedAt: null,
+      lastQrSnapshot: {
+        wantIds: [],
+        offerIds: [],
+        generatedAt: null
+      }
     },
     wants: [
       {
@@ -139,7 +144,16 @@ export class Store {
         ...parsed,
         prefs: { ...base.prefs, ...(parsed.prefs || {}) },
         profile: { ...base.profile, ...(parsed.profile || {}) },
-        meta: { ...base.meta, ...(parsed.meta || {}) },
+        meta: {
+          ...base.meta,
+          ...(parsed.meta || {}),
+          lastQrSnapshot: {
+            ...base.meta.lastQrSnapshot,
+            ...(parsed.meta?.lastQrSnapshot || {})
+          }
+        },
+        guests: Array.isArray(parsed.guests) ? parsed.guests : [],
+        completedTrades: Array.isArray(parsed.completedTrades) ? parsed.completedTrades : [],
         guestSession: {
           id: parsed.guestSession?.id || generateGuestId(),
           nickname: parsed.guestSession?.nickname || ''
@@ -184,12 +198,24 @@ export class Store {
     this._save();
   }
 
+  // Save active Want/Offer ID ordering at the moment Host Share QR is created
+  saveQrSnapshot() {
+    const activeWants = this.state.wants.filter((w) => !w.paused);
+    const activeOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1);
+    this.state.meta.lastQrSnapshot = {
+      wantIds: activeWants.map((w) => w.id),
+      offerIds: activeOffers.map((o) => o.id),
+      generatedAt: new Date().toISOString()
+    };
+    this._save();
+    return { activeWants, activeOffers };
+  }
+
   setGuestNickname(nickname) {
     this.state.guestSession.nickname = String(nickname || '').slice(0, 20);
     this._save();
   }
 
-  // Host Want/Offer auto-QR inclusion calculation
   getQrTargetStats() {
     const activeWants = this.state.wants.filter((w) => !w.paused).length;
     const activeOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1).length;
@@ -295,6 +321,144 @@ export class Store {
     if (!item) return;
     item.paused = !item.paused;
     this._save();
+  }
+
+  // -------------------- Guest Requests & Dynamic Live Matching --------------------
+  upsertScannedGuest(decodedReturn) {
+    const snap = this.state.meta.lastQrSnapshot || {};
+    const currentActiveOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1);
+    const currentActiveWants = this.state.wants.filter((w) => !w.paused);
+
+    const offerIdList =
+      Array.isArray(snap.offerIds) && snap.offerIds.length > 0
+        ? snap.offerIds
+        : currentActiveOffers.map((o) => o.id);
+    const wantIdList =
+      Array.isArray(snap.wantIds) && snap.wantIds.length > 0
+        ? snap.wantIds
+        : currentActiveWants.map((w) => w.id);
+
+    const requestedOfferIds = (decodedReturn.wantOfferIndices || [])
+      .map((idx) => offerIdList[idx])
+      .filter(Boolean);
+    const matchedWantIds = (decodedReturn.haveWantIndices || [])
+      .map((idx) => wantIdList[idx])
+      .filter(Boolean);
+
+    const record = {
+      guestId: String(decodedReturn.guestId || 'A1').trim(),
+      nickname: String(decodedReturn.guestNickname || '').trim(),
+      lang: decodedReturn.guestLang || 'en',
+      scannedAt: new Date().toISOString(),
+      requestedOfferIds: Array.from(new Set(requestedOfferIds)),
+      matchedWantIds: Array.from(new Set(matchedWantIds)),
+      customOffers: (decodedReturn.customOffers || []).map((c, idx) => ({
+        id: `gc_${decodedReturn.guestId}_${idx}_${c.dex}`,
+        dex: Number(c.dex),
+        form: c.form || 'normal',
+        formLabel: c.formLabel || '',
+        shiny: Boolean(c.shiny),
+        bg: c.bg || 'none',
+        gmax: Boolean(c.gmax),
+        move: Boolean(c.move),
+        note: c.note || ''
+      }))
+    };
+
+    const existingIdx = this.state.guests.findIndex((g) => g.guestId === record.guestId);
+    if (existingIdx >= 0) {
+      this.state.guests[existingIdx] = record;
+    } else {
+      this.state.guests.unshift(record);
+    }
+    this._save();
+    return record;
+  }
+
+  deleteGuest(guestId) {
+    const before = this.state.guests.length;
+    this.state.guests = this.state.guests.filter((g) => g.guestId !== guestId);
+    if (this.state.guests.length !== before) {
+      this._save();
+      return true;
+    }
+    return false;
+  }
+
+  // Real-Time Cross-Guest Stock Conflict Sync: ALWAYS recomputed dynamically from live state
+  evaluateGuestMatch(guest) {
+    const offerMap = new Map(this.state.offers.map((o) => [o.id, o]));
+    const wantMap = new Map(this.state.wants.map((w) => [w.id, w]));
+    const activeWantDexSet = new Set(
+      this.state.wants.filter((w) => !w.paused).map((w) => Number(w.dex))
+    );
+
+    const requestedOffers = (guest.requestedOfferIds || [])
+      .map((id) => offerMap.get(id))
+      .filter(Boolean)
+      .map((offer) => ({
+        item: offer,
+        available: (Number(offer.qty) || 0) >= 1 && !offer.paused,
+        outOfStock: (Number(offer.qty) || 0) === 0,
+        paused: Boolean(offer.paused) && (Number(offer.qty) || 0) >= 1
+      }));
+
+    // Sort available first, out-of-stock last
+    requestedOffers.sort((a, b) => Number(b.available) - Number(a.available));
+
+    const matchedWants = (guest.matchedWantIds || [])
+      .map((id) => wantMap.get(id))
+      .filter(Boolean)
+      .map((want) => ({
+        item: want,
+        isExactWantMatch: true
+      }));
+
+    const customOffers = (guest.customOffers || []).map((c) => ({
+      item: c,
+      isSpeciesMatch: activeWantDexSet.has(Number(c.dex))
+    }));
+
+    const availHostOfferCount = requestedOffers.filter((x) => x.available).length;
+    const outOfStockCount = requestedOffers.filter((x) => x.outOfStock).length;
+    const matchedWantCount = matchedWants.length;
+    const customCount = customOffers.length;
+    const customSpeciesMatchCount = customOffers.filter((x) => x.isSpeciesMatch).length;
+
+    const mutualCount = Math.min(availHostOfferCount, matchedWantCount);
+    const score =
+      mutualCount * 100 +
+      (availHostOfferCount > 0 ? customSpeciesMatchCount * 35 : 0) +
+      (availHostOfferCount > 0 && customCount > 0 ? 20 : 0) +
+      availHostOfferCount * 10 +
+      matchedWantCount * 8 +
+      customCount * 3;
+
+    return {
+      guest,
+      requestedOffers,
+      matchedWants,
+      customOffers,
+      stats: {
+        availHostOfferCount,
+        totalRequestedCount: requestedOffers.length,
+        outOfStockCount,
+        matchedWantCount,
+        customCount,
+        customSpeciesMatchCount,
+        mutualCount,
+        score
+      }
+    };
+  }
+
+  getRankedGuests() {
+    return this.state.guests
+      .map((g) => this.evaluateGuestMatch(g))
+      .sort((a, b) => {
+        if (b.stats.score !== a.stats.score) return b.stats.score - a.stats.score;
+        return String(b.guest.scannedAt).localeCompare(String(a.guest.scannedAt));
+      });
   }
 
   completeTrade({ guestId, guestLabel, hostOfferId, hostOfferLabel, guestOfferLabel }) {

@@ -77,7 +77,7 @@
           <div id="list-host-offer" class="card-grid"></div>
         </section>
 
-        <!-- Tab 3: Requests & Matching (Phase 3 target) -->
+        <!-- Tab 3: Requests & Per-Guest Matching -->
         <section id="panel-requests" class="tab-panel" data-tab="requests">
           <div class="guide-banner" data-i18n="guideHostRequests"></div>
           <div class="sticky-bar">
@@ -202,6 +202,11 @@
             </div>
           </div>
           <div id="list-guest-you-offer" class="card-grid"></div>
+
+          <div class="guest-custom-section">
+            <div class="field-label" id="guest-custom-section-title" style="margin-bottom:8px;"></div>
+            <div id="list-guest-custom-offers" class="card-grid"></div>
+          </div>
         </section>
       </main>
 
@@ -210,7 +215,132 @@
       </footer>
     </div>
 
-    <!-- ==================== MODAL: SMART +ADD / EDIT ==================== -->
+    <!-- ==================== MODAL: APPROACH / GREETING QR ==================== -->
+    <div id="modal-approach" class="modal-backdrop" hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="approach-modal-title"></h2>
+          <button id="btn-close-approach" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <div id="approach-lang-grid" class="lang-pill-grid"></div>
+
+        <div class="approach-hero">
+          <p class="approach-greeting" id="approach-greeting"></p>
+          <p class="approach-sub" id="approach-sub"></p>
+        </div>
+
+        <div class="qr-stage">
+          <canvas id="approach-qr-canvas"></canvas>
+          <span class="field-help" id="approach-zoom-hint" style="margin:0;"></span>
+          <span class="mono-badge" id="approach-stats"></span>
+        </div>
+
+        <p class="privacy-note" id="approach-privacy"></p>
+
+        <div class="btn-row" style="margin-bottom:0;">
+          <button id="btn-approach-preview" class="btn btn-accent btn-sm" type="button"></button>
+          <button id="btn-approach-copy" class="btn btn-secondary btn-sm" type="button"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: SCAN GUEST RETURN QR ==================== -->
+    <div id="modal-scan" class="modal-backdrop" hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="scan-modal-title"></h2>
+          <button id="btn-close-scan" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <p class="field-help" id="scan-guide"></p>
+        <div class="btn-row">
+          <button id="btn-start-host-cam" class="btn btn-primary btn-sm" type="button"></button>
+          <button id="btn-stop-host-cam" class="btn btn-secondary btn-sm" type="button" disabled></button>
+        </div>
+        <div id="host-cam-box" class="camera-box" hidden>
+          <video id="host-scan-video" playsinline muted autoplay></video>
+          <div id="host-scan-status" class="scan-status mono"></div>
+        </div>
+        <label class="field-group" style="margin-top:10px;">
+          <span class="field-label" id="lbl-scan-paste"></span>
+          <input id="input-return-paste" class="text-input text-input-sm mono" type="text" placeholder="PTB1:...">
+        </label>
+        <button id="btn-import-return-paste" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: GUEST CUSTOM PROPOSAL ADD ==================== -->
+    <div id="modal-guest-add" class="modal-backdrop" hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="guest-add-modal-title"></h2>
+          <button id="btn-close-guest-add" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <div class="field-group">
+          <input id="input-guest-add-search" class="text-input text-input-sm" type="search" autocomplete="off">
+          <div id="guest-add-selected-preview" class="selected-preview" hidden style="margin-top:8px;"></div>
+          <div id="guest-add-search-results" class="search-results-grid" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" id="lbl-guest-form"></span>
+          <div id="guest-add-base-forms" class="chip-row"></div>
+        </div>
+
+        <div id="guest-add-special-wrap" class="field-group" hidden>
+          <div id="guest-add-special-grid"></div>
+        </div>
+
+        <div id="guest-add-custom-form-wrap" class="field-group" hidden>
+          <span class="field-label" id="lbl-guest-custom-form"></span>
+          <input id="input-guest-custom-form" class="text-input text-input-sm" type="text" maxlength="20" autocomplete="off">
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" id="lbl-guest-attrs"></span>
+          <div class="chip-row" style="margin-bottom:6px;">
+            <button id="g-toggle-shiny" class="chip is-shiny" type="button"></button>
+            <button id="g-toggle-gmax" class="chip" type="button"></button>
+            <button id="g-toggle-move" class="chip" type="button"></button>
+          </div>
+          <div class="chip-row">
+            <button id="g-bg-none" class="chip" type="button"></button>
+            <button id="g-bg-location" class="chip" type="button"></button>
+            <button id="g-bg-special" class="chip" type="button"></button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" id="lbl-guest-note"></span>
+          <input id="input-guest-add-note" class="text-input text-input-sm" type="text" maxlength="18" autocomplete="off">
+        </div>
+
+        <button id="btn-save-guest-add" class="btn btn-primary btn-block" type="button"></button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: GUEST RETURN QR ==================== -->
+    <div id="modal-guest-return" class="modal-backdrop is-center" hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="guest-return-modal-title"></h2>
+          <button id="btn-close-guest-return" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <p class="field-help" id="guest-return-guide"></p>
+        <div style="text-align:center;margin-bottom:8px;">
+          <span class="mono-badge" id="guest-return-id-badge"></span>
+        </div>
+        <div class="qr-stage">
+          <canvas id="guest-return-qr-canvas"></canvas>
+          <span class="field-help" id="guest-return-zoom-hint" style="margin:0;"></span>
+        </div>
+        <button id="btn-simulate-host-scan" class="btn btn-accent btn-block" type="button" style="margin-bottom:8px;" hidden></button>
+        <button id="btn-copy-return-code" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: SMART +ADD / EDIT (HOST) ==================== -->
     <div id="modal-add" class="modal-backdrop" hidden>
       <div class="modal-sheet">
         <div class="modal-header">
@@ -292,7 +422,6 @@
           <button id="tab-bulk-rapid" class="seg-tab" type="button"></button>
         </div>
 
-        <!-- Bulk Tab 1: Text / CSV Import -->
         <div id="bulk-panel-csv">
           <div class="steps-box">
             <strong id="bulk-csv-steps-title"></strong>
@@ -317,7 +446,6 @@
           <button id="btn-import-csv" class="btn btn-primary btn-block" type="button" hidden></button>
         </div>
 
-        <!-- Bulk Tab 2: Rapid Tap -->
         <div id="bulk-panel-rapid" hidden>
           <p class="field-help" id="bulk-rapid-guide"></p>
           <div class="segmented-tabs">
@@ -356,10 +484,24 @@
       </div>
     </div>
 
-    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <!-- ==================== FULLSCREEN QR ZOOM OVERLAY ==================== -->
+    <div id="qr-fullscreen" class="qr-fullscreen" hidden>
+      <canvas id="fullscreen-qr-canvas"></canvas>
+      <button id="btn-close-qr-fullscreen" class="btn btn-primary" type="button">✕</button>
+    </div>
+
+    <!-- Toast Notification (with optional Undo action) -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+      <span id="toast-text"></span>
+      <button id="toast-action" class="toast-action" type="button" hidden></button>
+    </div>
   </div>
 
-  <!-- Phase 2 Application Bootstrap -->
+  <!-- Offline-capable QR generator & camera decoder fallback (for iOS Safari) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+  <!-- Phase 3 Application Bootstrap -->
   <script type="module">
     import {
       SUPPORTED_LANGS,
@@ -369,26 +511,54 @@
     } from './js/i18n.js';
     import { Store } from './js/store.js';
     import { PokedexService } from './js/pokedex.js';
+    import { renderQrToCanvas } from './js/qr.js';
     import { HostUI } from './js/ui-host.js';
+    import { GuestUI } from './js/ui-guest.js';
+    import { RequestsUI } from './js/ui-requests.js';
 
     const store = new Store();
     const pokedex = new PokedexService();
 
     let isGuestMode = false;
-    let isPreviewGuest = false;
-    let activeGuestLang = store.getState().prefs.partnerLang;
     let activePhrase = null;
     let isPhraseFlipped = false;
 
     const $ = (sel) => document.querySelector(sel);
     const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
-    function showToast(msg) {
+    function showToast(msg, { actionLabel = null, onAction = null, duration = 2600 } = {}) {
       const el = $('#toast');
-      el.textContent = msg;
+      const txt = $('#toast-text');
+      const act = $('#toast-action');
+      txt.textContent = msg;
+      if (actionLabel && typeof onAction === 'function') {
+        act.textContent = actionLabel;
+        act.hidden = false;
+        act.onclick = () => {
+          el.hidden = true;
+          onAction();
+        };
+      } else {
+        act.hidden = true;
+        act.onclick = null;
+      }
       el.hidden = false;
       clearTimeout(el._timer);
-      el._timer = setTimeout(() => { el.hidden = true; }, 2600);
+      el._timer = setTimeout(() => { el.hidden = true; }, duration);
+    }
+
+    function openFullscreenQr(text, ecc) {
+      const lang = isGuestMode ? guestUI.lang : store.getState().prefs.hostLang;
+      $('#btn-close-qr-fullscreen').textContent = t('btnClose', lang);
+      renderQrToCanvas($('#fullscreen-qr-canvas'), text, { ecc, targetSize: 380 });
+      $('#qr-fullscreen').hidden = false;
+    }
+
+    function switchHostTab(tabName) {
+      $$('.nav-item').forEach((b) => b.classList.toggle('is-active', b.dataset.tabTarget === tabName));
+      $$('#host-shell .tab-panel').forEach((p) =>
+        p.classList.toggle('is-active', p.dataset.tab === tabName)
+      );
     }
 
     const hostUI = new HostUI({
@@ -398,7 +568,6 @@
       onStateChanged: () => renderAll()
     });
 
-    // Adjust Save button grid span dynamically when Delete button is visible
     const origOpenAdd = hostUI.openAddModal.bind(hostUI);
     hostUI.openAddModal = (type) => {
       $('#btn-save-add').style.gridColumn = 'span 2';
@@ -409,6 +578,49 @@
       $('#btn-save-add').style.gridColumn = 'span 1';
       origOpenEdit(type, id);
     };
+
+    const requestsUI = new RequestsUI({
+      store,
+      pokedex,
+      showToast,
+      openFullscreenQr,
+      onLaunchGuestPreview: async (token, partnerLang) => {
+        isGuestMode = true;
+        $('#host-shell').hidden = true;
+        $('#guest-shell').hidden = false;
+        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true });
+      },
+      onOpenTradeBoard: (entry) => {
+        const lang = store.getState().prefs.hostLang;
+        const guestName = `[${entry.guest.guestId}] ${entry.guest.nickname || ''}`.trim();
+        showToast(
+          t('phase4BoardNotice', lang, {
+            guest: guestName,
+            w: entry.stats.availHostOfferCount,
+            o: entry.stats.matchedWantCount + entry.stats.customCount
+          }),
+          { duration: 4000 }
+        );
+      },
+      onStateChanged: () => renderAll()
+    });
+
+    const guestUI = new GuestUI({
+      store,
+      pokedex,
+      showToast,
+      openFullscreenQr,
+      onExitPreview: () => {
+        isGuestMode = false;
+        renderAll();
+      },
+      onSimulateHostScan: async (returnPayload) => {
+        isGuestMode = false;
+        renderAll();
+        switchHostTab('requests');
+        await requestsUI.importReturnPayload(returnPayload, { fromCamera: false });
+      }
+    });
 
     function populateLanguageSelects() {
       const selects = ['#select-host-lang', '#select-partner-lang', '#select-guest-lang'];
@@ -441,6 +653,8 @@
       try {
         const st = await pokedex.fetchAndCacheFromPokeApi();
         renderPokedexStatus();
+        if (isGuestMode) guestUI.render();
+        else requestsUI.render();
         if (!silent) showToast(t('toastPokedexUpdated', lang, { count: st.count }));
       } catch {
         const st = pokedex.getStatus();
@@ -481,70 +695,14 @@
 
       renderPokedexStatus();
       hostUI.renderLists();
+      requestsUI.render();
       renderPhrases(state);
-    }
-
-    function renderGuestUI() {
-      const state = store.getState();
-      const lang = activeGuestLang;
-      const hostNick = state.profile.nickname || 'Host';
-      document.documentElement.lang = lang;
-
-      $('#select-guest-lang').value = lang;
-      $('#guest-id-code').textContent = state.guestSession.id;
-      $('#guest-id-name-display').textContent =
-        state.guestSession.nickname || t('guestNoNick', lang);
-      $('#input-guest-nickname').value = state.guestSession.nickname;
-      $('#input-guest-nickname').placeholder = t('guestNickPlaceholder', lang);
-
-      $('#tab-guest-host-offers').textContent = t('guestTabHostOffers', lang, { host: hostNick });
-      $('#tab-guest-you-offer').textContent = t('guestTabYouOffer', lang);
-      $('#guide-guest-host-offers').textContent = t('guideGuestHostOffers', lang, { host: hostNick });
-      $('#guide-guest-you-offer').textContent = t('guideGuestYouOffer', lang);
-      $('#btn-guest-add-custom').textContent = t('btnAdd', lang);
-      $('#btn-guest-select-all').textContent = t('btnSelectAll', lang);
-      $('#btn-guest-clear-all').textContent = t('btnClearAll', lang);
-      $('#btn-generate-return-qr').textContent = t('btnGenerateReturnQr', lang);
-
-      const exitBtn = $('#btn-exit-guest-preview');
-      exitBtn.hidden = !isPreviewGuest;
-      exitBtn.textContent = t('btnBackToHost', lang);
-
-      const activeOffers = state.offers.filter((o) => !o.paused && o.qty >= 1);
-      const activeWants = state.wants.filter((w) => !w.paused);
-
-      $('#list-guest-host-offers').innerHTML = activeOffers.map((item) => {
-        const names = item.name || pokedex.getNames(item.dex);
-        return `
-          <article class="poke-card">
-            <div class="poke-card-head">
-              <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
-              <span class="mono stock-pill">×${item.qty}</span>
-            </div>
-            <div class="poke-name">${names[lang] || names.en}</div>
-            <div class="poke-meta">${item.formLabel || ''}</div>
-          </article>
-        `;
-      }).join('');
-
-      $('#list-guest-you-offer').innerHTML = activeWants.map((item) => {
-        const names = item.name || pokedex.getNames(item.dex);
-        return `
-          <article class="poke-card">
-            <div class="poke-card-head">
-              <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
-            </div>
-            <div class="poke-name">${names[lang] || names.en}</div>
-            <div class="poke-meta">${item.formLabel || ''}</div>
-          </article>
-        `;
-      }).join('');
     }
 
     function renderAll() {
       $('#host-shell').hidden = isGuestMode;
       $('#guest-shell').hidden = !isGuestMode;
-      if (isGuestMode) renderGuestUI();
+      if (isGuestMode) guestUI.render();
       else renderHostUI();
     }
 
@@ -568,21 +726,11 @@
     // Boot
     populateLanguageSelects();
 
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('mode') === 'guest') {
-      isGuestMode = true;
-      const qLang = params.get('l') || params.get('lang');
-      if (SUPPORTED_LANGS.some((l) => l.code === qLang)) activeGuestLang = qLang;
-    }
-
     // Navigation & Language Events
     $$('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const target = btn.dataset.tabTarget;
-        $$('.nav-item').forEach((b) => b.classList.toggle('is-active', b === btn));
-        $$('#host-shell .tab-panel').forEach((p) =>
-          p.classList.toggle('is-active', p.dataset.tab === target)
-        );
+        switchHostTab(btn.dataset.tabTarget);
+        if (btn.dataset.tabTarget === 'requests') requestsUI.render();
       });
     });
 
@@ -601,49 +749,28 @@
     });
     $('#select-partner-lang').addEventListener('change', (e) => {
       store.setLanguages({ partnerLang: e.target.value });
-      activeGuestLang = e.target.value;
       renderAll();
     });
     $('#btn-swap-lang').addEventListener('click', () => {
       const { hostLang, partnerLang } = store.getState().prefs;
       store.setLanguages({ hostLang: partnerLang, partnerLang: hostLang });
-      activeGuestLang = hostLang;
       renderAll();
-    });
-    $('#select-guest-lang').addEventListener('change', (e) => {
-      activeGuestLang = e.target.value;
-      renderGuestUI();
     });
 
-    $('#btn-preview-guest').addEventListener('click', () => {
-      isGuestMode = true;
-      isPreviewGuest = true;
-      activeGuestLang = store.getState().prefs.partnerLang;
-      renderAll();
-    });
-    $('#btn-exit-guest-preview').addEventListener('click', () => {
-      isGuestMode = false;
-      isPreviewGuest = false;
-      renderAll();
-    });
-    $('#input-guest-nickname').addEventListener('input', (e) => {
-      store.setGuestNickname(e.target.value);
-      $('#guest-id-name-display').textContent =
-        e.target.value.trim() || t('guestNoNick', activeGuestLang);
-    });
-
-    // Offer Stock +/-, Pause Toggle, Phrase Tap
+    // Offer Stock +/-, Pause Toggle (also triggers live cross-guest conflict sync!)
     $('#host-shell').addEventListener('click', (e) => {
       const stockBtn = e.target.closest('.btn-stock');
       if (stockBtn) {
         store.adjustOfferQty(stockBtn.dataset.stockId, Number(stockBtn.dataset.delta));
         hostUI.renderLists();
+        requestsUI.render();
         return;
       }
       const pauseBtn = e.target.closest('.btn-pause');
       if (pauseBtn) {
         store.toggleItemPaused(pauseBtn.dataset.pauseType, pauseBtn.dataset.id);
         hostUI.renderLists();
+        requestsUI.render();
         return;
       }
       const phraseBtn = e.target.closest('.phrase-item');
@@ -652,7 +779,7 @@
       }
     });
 
-    // Phrase Modal Controls
+    // Phrase & QR Fullscreen Controls
     $('#btn-close-phrase').addEventListener('click', () => { $('#modal-phrase').hidden = true; });
     $('#btn-flip-phrase').addEventListener('click', () => {
       isPhraseFlipped = !isPhraseFlipped;
@@ -665,6 +792,9 @@
       u.lang = getSpeechLocale(partnerLang);
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
+    });
+    $('#btn-close-qr-fullscreen').addEventListener('click', () => {
+      $('#qr-fullscreen').hidden = true;
     });
 
     // Settings: Profile, PokeAPI Refresh & JSON Backup
@@ -710,7 +840,18 @@
       showToast(t('toastSampleLoaded', store.getState().prefs.hostLang));
     });
 
-    renderAll();
+    // Route: Check ?mode=guest&l=<lang>&d=<token>
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'guest' && params.get('d')) {
+      const qLang = params.get('l') || params.get('lang') || 'en';
+      const validLang = SUPPORTED_LANGS.some((l) => l.code === qLang) ? qLang : 'en';
+      isGuestMode = true;
+      $('#host-shell').hidden = true;
+      $('#guest-shell').hidden = false;
+      guestUI.loadFromToken(params.get('d'), { lang: validLang, isPreview: false });
+    } else {
+      renderAll();
+    }
 
     // Auto-fetch full 1,025 Pokédex in background once if not yet cached
     if (pokedex.getStatus().source !== 'api') {

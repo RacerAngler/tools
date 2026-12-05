@@ -1,0 +1,501 @@
+// ==========================================================================
+// PokéTrade Board — Approach QR, Camera Scanner & 2-Level Matching (Phase 3)
+// Real-time cross-guest stock conflict synchronization.
+// ==========================================================================
+
+import { SUPPORTED_LANGS, t, getFormLabel } from './i18n.js';
+import { getSpecialFormLabel, getSpriteUrl } from './pokedex.js';
+import {
+  DEFAULT_QR_ECC,
+  RETURN_QR_PREFIX,
+  buildHostShareUrl,
+  decodeGuestReturn,
+  renderQrToCanvas
+} from './qr.js';
+
+const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function resolveDisplayForm(item, lang) {
+  if (!item.form || item.form === 'normal') return '';
+  if (BASE_FORMS.includes(item.form)) {
+    if (item.form === 'costume' && item.formLabel) return item.formLabel;
+    return getFormLabel(item.form, lang);
+  }
+  const sp = getSpecialFormLabel(item.dex, item.form);
+  if (sp) return sp;
+  return item.formLabel || item.form;
+}
+
+function langFlag(code) {
+  return SUPPORTED_LANGS.find((l) => l.code === code)?.flag || '🌐';
+}
+
+export class RequestsUI {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onStateChanged }) {
+    this.store = store;
+    this.pokedex = pokedex;
+    this.showToast = showToast;
+    this.openFullscreenQr = openFullscreenQr;
+    this.onLaunchGuestPreview = onLaunchGuestPreview;
+    this.onOpenTradeBoard = onOpenTradeBoard;
+    this.onStateChanged = onStateChanged;
+
+    this.selectedGuestId = null; // null = Parent Guest List, string = Child Guest Detail
+    this.lastApproachUrl = '';
+    this.lastApproachToken = '';
+    this.activeStream = null;
+    this.scanRaf = null;
+    this.lastScanErrorAt = 0;
+
+    this._bindEvents();
+  }
+
+  get hostLang() {
+    return this.store.getState().prefs.hostLang;
+  }
+
+  get partnerLang() {
+    return this.store.getState().prefs.partnerLang;
+  }
+
+  _el(sel) {
+    return document.querySelector(sel);
+  }
+
+  // -------------------- Approach / Greeting Modal (Host QR Share) --------------------
+  async openApproachModal() {
+    await this._renderApproachModal();
+    this._el('#modal-approach').hidden = false;
+  }
+
+  async _buildCurrentHostQr() {
+    const state = this.store.getState();
+    const { activeWants, activeOffers } = this.store.saveQrSnapshot();
+    const baseUrl = window.location.origin + window.location.pathname;
+    const res = await buildHostShareUrl({
+      baseUrl,
+      nickname: state.profile.nickname || 'Host',
+      hostLang: state.prefs.hostLang,
+      partnerLang: state.prefs.partnerLang,
+      wants: activeWants,
+      offers: activeOffers
+    });
+    this.lastApproachUrl = res.url;
+    this.lastApproachToken = res.token;
+    return res;
+  }
+
+  async _renderApproachModal() {
+    const hLang = this.hostLang;
+    const pLang = this.partnerLang;
+
+    this._el('#approach-modal-title').textContent = t('approachTitle', hLang);
+
+    // 7-language quick switcher for the stranger to tap their own language
+    this._el('#approach-lang-grid').innerHTML = SUPPORTED_LANGS.map(
+      (l) => `
+        <button class="lang-pill ${l.code === pLang ? 'is-active' : ''}" data-approach-lang="${l.code}" type="button">
+          ${l.flag} ${escapeHtml(l.nativeName)}
+        </button>`
+    ).join('');
+
+    // Greeting shown in Partner's Language
+    this._el('#approach-greeting').textContent = t('approachGreeting', pLang);
+    this._el('#approach-sub').textContent = t('approachSub', pLang);
+    this._el('#approach-privacy').textContent = t('approachPrivacyNote', hLang);
+    this._el('#approach-zoom-hint').textContent = t('btnZoomQr', hLang);
+    this._el('#btn-approach-preview').textContent = t('btnPreviewGuest', hLang);
+    this._el('#btn-approach-copy').textContent = t('btnCopyUrl', hLang);
+
+    const res = await this._buildCurrentHostQr();
+    const stats = this.store.getQrTargetStats();
+    this._el('#approach-stats').textContent = t('approachStats', hLang, {
+      wants: res.stats.wantsCount,
+      offers: res.stats.offersCount,
+      total: res.stats.totalItems,
+      max: stats.max,
+      ecc: DEFAULT_QR_ECC
+    });
+
+    renderQrToCanvas(this._el('#approach-qr-canvas'), res.url, {
+      ecc: DEFAULT_QR_ECC,
+      targetSize: 270
+    });
+  }
+
+  // -------------------- Camera Scanner Modal (Guest Return QR) --------------------
+  openScanModal() {
+    const lang = this.hostLang;
+    this._el('#scan-modal-title').textContent = t('scanModalTitle', lang);
+    this._el('#scan-guide').textContent = t('scanGuide', lang);
+    this._el('#btn-start-host-cam').textContent = t('btnStartCamera', lang);
+    this._el('#btn-stop-host-cam').textContent = t('btnStopCamera', lang);
+    this._el('#lbl-scan-paste').textContent = t('scanPasteLabel', lang);
+    this._el('#btn-import-return-paste').textContent = t('btnImportPaste', lang);
+    this._el('#input-return-paste').value = '';
+    this._el('#modal-scan').hidden = false;
+  }
+
+  closeScanModal() {
+    this._stopCamera();
+    this._el('#modal-scan').hidden = true;
+  }
+
+  _stopCamera() {
+    if (this.scanRaf) cancelAnimationFrame(this.scanRaf);
+    this.scanRaf = null;
+    if (this.activeStream) {
+      this.activeStream.getTracks().forEach((tr) => tr.stop());
+      this.activeStream = null;
+    }
+    this._el('#host-cam-box').hidden = true;
+    this._el('#btn-start-host-cam').disabled = false;
+    this._el('#btn-stop-host-cam').disabled = true;
+  }
+
+  async _startCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.showToast(t('toastCameraError', this.hostLang));
+      return;
+    }
+    try {
+      this.activeStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      const video = this._el('#host-scan-video');
+      video.srcObject = this.activeStream;
+      await video.play();
+
+      this._el('#host-cam-box').hidden = false;
+      this._el('#btn-start-host-cam').disabled = true;
+      this._el('#btn-stop-host-cam').disabled = false;
+      this._el('#host-scan-status').textContent = t('scanCameraReady', this.hostLang);
+
+      const useNative = 'BarcodeDetector' in window;
+      const detector = useNative ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+      const offCanvas = document.createElement('canvas');
+      const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+
+      const tick = async () => {
+        if (!this.activeStream) return;
+        if (video.readyState === video.HAVE_ENOUGH_DATA) {
+          try {
+            let rawValue = null;
+            if (detector) {
+              const codes = await detector.detect(video);
+              if (codes.length && codes[0].rawValue) rawValue = codes[0].rawValue;
+            } else if (typeof window.jsQR === 'function') {
+              offCanvas.width = video.videoWidth;
+              offCanvas.height = video.videoHeight;
+              offCtx.drawImage(video, 0, 0, offCanvas.width, offCanvas.height);
+              const imgData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height);
+              const code = window.jsQR(imgData.data, imgData.width, imgData.height, {
+                inversionAttempts: 'dontInvert'
+              });
+              if (code?.data) rawValue = code.data;
+            }
+            if (rawValue) {
+              const ok = await this.importReturnPayload(rawValue, { fromCamera: true });
+              if (ok) return;
+            }
+          } catch {
+            // Ignore single frame errors
+          }
+        }
+        this.scanRaf = requestAnimationFrame(tick);
+      };
+      this.scanRaf = requestAnimationFrame(tick);
+    } catch {
+      this.showToast(t('toastCameraError', this.hostLang));
+    }
+  }
+
+  async importReturnPayload(rawText, { fromCamera = false } = {}) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed.startsWith(RETURN_QR_PREFIX)) {
+      const now = Date.now();
+      if (!fromCamera || now - this.lastScanErrorAt > 1800) {
+        this.lastScanErrorAt = now;
+        this.showToast(t('toastScanInvalid', this.hostLang));
+      }
+      return false;
+    }
+
+    try {
+      const decoded = await decodeGuestReturn(trimmed);
+      const guest = this.store.upsertScannedGuest(decoded);
+      this.closeScanModal();
+      this.selectedGuestId = guest.guestId;
+      this.showToast(t('toastScanSuccess', this.hostLang, { id: guest.guestId }));
+      this.render();
+      return true;
+    } catch {
+      this.showToast(t('toastScanInvalid', this.hostLang));
+      return false;
+    }
+  }
+
+  // -------------------- 2-Level Per-Guest Hierarchy Rendering --------------------
+  render() {
+    const container = this._el('#list-requests');
+    if (!container) return;
+
+    const ranked = this.store.getRankedGuests();
+
+    // If selected guest was deleted, return to parent list
+    if (this.selectedGuestId) {
+      const match = ranked.find((r) => r.guest.guestId === this.selectedGuestId);
+      if (match) {
+        this._renderGuestDetail(container, match);
+        return;
+      }
+      this.selectedGuestId = null;
+    }
+
+    this._renderGuestList(container, ranked);
+  }
+
+  _renderGuestList(container, ranked) {
+    const lang = this.hostLang;
+    if (!ranked.length) {
+      container.innerHTML = `
+        <div class="panel-card empty-requests">
+          <div class="section-title">${escapeHtml(t('requestsEmptyTitle', lang))}</div>
+          <p class="field-help" style="margin:0;">${escapeHtml(t('requestsEmptySub', lang))}</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="field-label" style="margin-bottom:6px;">${escapeHtml(t('guestListTitle', lang))}</div>
+      <div class="guest-rank-list">
+        ${ranked
+          .map((entry, idx) => {
+            const { guest, stats } = entry;
+            const rankNum = String(idx + 1).padStart(2, '0');
+            const nick = guest.nickname || t('guestNoNick', lang);
+            const timeStr = guest.scannedAt ? new Date(guest.scannedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            return `
+              <button class="guest-rank-card ${stats.mutualCount > 0 ? 'has-mutual' : ''}"
+                      data-open-guest="${escapeHtml(guest.guestId)}" type="button">
+                <div class="guest-rank-top">
+                  <div class="guest-rank-ident">
+                    <span class="mono rank-num">#${rankNum}</span>
+                    <span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>
+                    <span class="guest-rank-name">${escapeHtml(nick)}</span>
+                    <span>${langFlag(guest.lang)}</span>
+                  </div>
+                  <span class="mono guest-time">${timeStr}</span>
+                </div>
+                <div class="tag-row">
+                  <span class="tag ${stats.mutualCount > 0 ? 'tag-mutual' : ''}">
+                    🤝 ${escapeHtml(t('badgeMutual', lang, { count: stats.mutualCount }))}
+                  </span>
+                  <span class="tag">
+                    ${escapeHtml(t('badgeAvail', lang, { avail: stats.availHostOfferCount, total: stats.totalRequestedCount }))}
+                  </span>
+                  ${stats.outOfStockCount > 0 ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}: ${stats.outOfStockCount}</span>` : ''}
+                  ${stats.customCount > 0 ? `<span class="tag tag-custom">${escapeHtml(t('badgeCustom', lang, { count: stats.customCount }))}</span>` : ''}
+                </div>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
+  _renderGuestDetail(container, entry) {
+    const lang = this.hostLang;
+    const state = this.store.getState();
+    const hostNick = state.profile.nickname || 'Host';
+    const { guest, requestedOffers, matchedWants, customOffers, stats } = entry;
+    const guestDisplay = `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
+
+    const renderMiniItem = (item, { outOfStock = false, paused = false, qty = null, extraTag = '' } = {}) => {
+      const names = item.name || this.pokedex.getNames(item.dex);
+      const displayName = names[lang] || names.en || `#${item.dex}`;
+      const formText = resolveDisplayForm(item, lang);
+      const metaLine = [formText, item.note].filter(Boolean).join(' · ');
+      const badges = [
+        item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
+        item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
+        item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
+        item.gmax ? `<span class="tag">👑</span>` : '',
+        item.move ? `<span class="tag">⚔️</span>` : '',
+        extraTag
+      ].join('');
+
+      return `
+        <article class="match-item ${outOfStock ? 'is-zero' : ''} ${paused ? 'is-paused' : ''}">
+          <div class="sprite-wrap ${item.shiny ? 'is-shiny' : ''}">
+            <img class="poke-sprite" src="${getSpriteUrl(item.dex, item.shiny)}" alt="" loading="lazy"
+                 onerror="this.style.display='none';this.nextElementSibling.hidden=false;">
+            <span class="sprite-fallback mono" hidden>#${item.dex}</span>
+          </div>
+          <div class="match-item-body">
+            <div class="match-item-head">
+              <strong>${escapeHtml(displayName)}</strong>
+              ${outOfStock ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}</span>` : ''}
+              ${paused ? `<span class="tag">${escapeHtml(t('badgePaused', lang))}</span>` : ''}
+              ${qty !== null && !outOfStock ? `<span class="mono stock-pill">×${qty}</span>` : ''}
+            </div>
+            ${metaLine ? `<div class="poke-meta">${escapeHtml(metaLine)}</div>` : ''}
+            <div class="tag-row" style="margin-top:3px;">${badges}</div>
+          </div>
+        </article>
+      `;
+    };
+
+    const hostOffersHtml = requestedOffers.length
+      ? requestedOffers
+          .map((r) =>
+            renderMiniItem(r.item, {
+              outOfStock: r.outOfStock,
+              paused: r.paused,
+              qty: r.item.qty
+            })
+          )
+          .join('')
+      : `<div class="empty-card">${escapeHtml(t('detailNoItems', lang))}</div>`;
+
+    const guestOffersParts = [
+      ...matchedWants.map((w) => renderMiniItem(w.item)),
+      ...customOffers.map((c) =>
+        renderMiniItem(c.item, {
+          extraTag:
+            `<span class="tag tag-custom">${escapeHtml(t('detailTagCustom', lang))}</span>` +
+            (c.isSpeciesMatch
+              ? `<span class="tag tag-mutual">${escapeHtml(t('detailTagSpeciesMatch', lang))}</span>`
+              : '')
+        })
+      )
+    ];
+
+    const guestOffersHtml = guestOffersParts.length
+      ? guestOffersParts.join('')
+      : `<div class="empty-card">${escapeHtml(t('detailNoItems', lang))}</div>`;
+
+    container.innerHTML = `
+      <div class="detail-header-bar">
+        <button class="btn btn-secondary btn-sm" id="btn-back-guest-list" type="button">
+          ${escapeHtml(t('btnBackToList', lang))}
+        </button>
+        <div class="guest-rank-ident">
+          <span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>
+          <strong>${escapeHtml(guest.nickname || t('guestNoNick', lang))}</strong>
+          <span>${langFlag(guest.lang)}</span>
+        </div>
+      </div>
+
+      <div class="mutual-banner">
+        🤝 ${escapeHtml(t('detailMutualBanner', lang, { count: stats.mutualCount }))}
+      </div>
+
+      <button class="btn btn-primary btn-block" id="btn-open-trade-board" type="button" style="margin-bottom:12px;">
+        ${escapeHtml(t('btnOpenTradeBoard', lang))}
+      </button>
+
+      <article class="panel-card">
+        <h3 class="section-title">${escapeHtml(t('detailSectionHostOffers', lang, { host: hostNick }))}</h3>
+        <div class="match-stack">${hostOffersHtml}</div>
+        <p class="field-help" style="margin:8px 0 0;">${escapeHtml(t('detailStockConflictHint', lang))}</p>
+      </article>
+
+      <article class="panel-card">
+        <h3 class="section-title">${escapeHtml(t('detailSectionGuestOffers', lang, { guest: guestDisplay }))}</h3>
+        <div class="match-stack">${guestOffersHtml}</div>
+      </article>
+
+      <button class="btn btn-danger-outline btn-sm btn-block" id="btn-delete-guest" type="button">
+        ${escapeHtml(t('btnDeleteGuest', lang))}
+      </button>
+    `;
+  }
+
+  // -------------------- Event Wiring --------------------
+  _bindEvents() {
+    // Approach Modal
+    this._el('#btn-approach').addEventListener('click', () => this.openApproachModal());
+    this._el('#btn-close-approach').addEventListener('click', () => {
+      this._el('#modal-approach').hidden = true;
+    });
+
+    this._el('#approach-lang-grid').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-approach-lang]');
+      if (!btn) return;
+      this.store.setLanguages({ partnerLang: btn.dataset.approachLang });
+      this.onStateChanged();
+      await this._renderApproachModal();
+    });
+
+    this._el('#approach-qr-canvas').addEventListener('click', () => {
+      if (this.lastApproachUrl) this.openFullscreenQr(this.lastApproachUrl, DEFAULT_QR_ECC);
+    });
+
+    this._el('#btn-approach-copy').addEventListener('click', async () => {
+      if (!this.lastApproachUrl) return;
+      await navigator.clipboard?.writeText(this.lastApproachUrl);
+      this.showToast(t('toastUrlCopied', this.hostLang));
+    });
+
+    this._el('#btn-approach-preview').addEventListener('click', async () => {
+      const res = await this._buildCurrentHostQr();
+      this._el('#modal-approach').hidden = true;
+      this.onLaunchGuestPreview(res.token, this.partnerLang);
+    });
+
+    // Requests tab top actions
+    this._el('#btn-scan-guest').addEventListener('click', () => this.openScanModal());
+    this._el('#btn-preview-guest').addEventListener('click', async () => {
+      const res = await this._buildCurrentHostQr();
+      this.onLaunchGuestPreview(res.token, this.partnerLang);
+    });
+
+    // Scan Modal Controls
+    this._el('#btn-close-scan').addEventListener('click', () => this.closeScanModal());
+    this._el('#btn-start-host-cam').addEventListener('click', () => this._startCamera());
+    this._el('#btn-stop-host-cam').addEventListener('click', () => this._stopCamera());
+    this._el('#btn-import-return-paste').addEventListener('click', () => {
+      this.importReturnPayload(this._el('#input-return-paste').value, { fromCamera: false });
+    });
+
+    // Delegated clicks inside #list-requests (Parent List <-> Child Detail)
+    this._el('#list-requests').addEventListener('click', (e) => {
+      const openBtn = e.target.closest('[data-open-guest]');
+      if (openBtn) {
+        this.selectedGuestId = openBtn.dataset.openGuest;
+        this.render();
+        return;
+      }
+      if (e.target.closest('#btn-back-guest-list')) {
+        this.selectedGuestId = null;
+        this.render();
+        return;
+      }
+      if (e.target.closest('#btn-open-trade-board')) {
+        const ranked = this.store.getRankedGuests();
+        const entry = ranked.find((r) => r.guest.guestId === this.selectedGuestId);
+        if (entry) this.onOpenTradeBoard(entry);
+        return;
+      }
+      if (e.target.closest('#btn-delete-guest')) {
+        if (window.confirm(t('confirmDeleteGuest', this.hostLang))) {
+          this.store.deleteGuest(this.selectedGuestId);
+          this.selectedGuestId = null;
+          this.render();
+        }
+      }
+    });
+  }
+}

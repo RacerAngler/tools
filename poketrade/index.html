@@ -29,7 +29,6 @@
           </div>
         </div>
 
-        <!-- Dual Language Bar: [My Language] ⇄ [Partner's Language] -->
         <div class="lang-bar">
           <label class="lang-select-wrap">
             <span class="lang-label" data-i18n="langMy"></span>
@@ -47,10 +46,16 @@
         <!-- Tab 1: Want (欲しい / LF) -->
         <section id="panel-want" class="tab-panel is-active" data-tab="want">
           <div class="guide-banner" data-i18n="guideHostWant"></div>
+          <div id="qr-alert-want" class="qr-alert" hidden></div>
           <div class="sticky-bar">
             <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
             <button id="btn-bulk-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
+            <button id="btn-filter-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnFilter"></button>
             <div class="qr-meter" id="qr-meter-want"></div>
+          </div>
+          <div id="filter-bar-want" class="filter-bar" hidden>
+            <input class="text-input text-input-sm filter-search-input" type="search" autocomplete="off">
+            <div class="filter-chips"></div>
           </div>
           <div id="list-host-want" class="card-grid"></div>
         </section>
@@ -58,15 +63,21 @@
         <!-- Tab 2: Offer (出せる / FT) -->
         <section id="panel-offer" class="tab-panel" data-tab="offer">
           <div class="guide-banner" data-i18n="guideHostOffer"></div>
+          <div id="qr-alert-offer" class="qr-alert" hidden></div>
           <div class="sticky-bar">
             <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
             <button id="btn-bulk-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
+            <button id="btn-filter-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnFilter"></button>
             <div class="qr-meter" id="qr-meter-offer"></div>
+          </div>
+          <div id="filter-bar-offer" class="filter-bar" hidden>
+            <input class="text-input text-input-sm filter-search-input" type="search" autocomplete="off">
+            <div class="filter-chips"></div>
           </div>
           <div id="list-host-offer" class="card-grid"></div>
         </section>
 
-        <!-- Tab 3: Requests & Matching -->
+        <!-- Tab 3: Requests & Matching (Phase 3 target) -->
         <section id="panel-requests" class="tab-panel" data-tab="requests">
           <div class="guide-banner" data-i18n="guideHostRequests"></div>
           <div class="sticky-bar">
@@ -128,7 +139,6 @@
         </section>
       </main>
 
-      <!-- Bottom Navigation (Host 5 Tabs) -->
       <nav class="bottom-nav" aria-label="Host navigation">
         <button class="nav-item is-active" data-tab-target="want" type="button">
           <span class="nav-icon">★</span>
@@ -200,8 +210,138 @@
       </footer>
     </div>
 
+    <!-- ==================== MODAL: SMART +ADD / EDIT ==================== -->
+    <div id="modal-add" class="modal-backdrop" hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="add-modal-title"></h2>
+          <button id="btn-close-add" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" id="lbl-select-pokemon"></span>
+          <div class="search-input-row">
+            <input id="input-add-search" class="text-input text-input-sm" type="search" autocomplete="off">
+            <button id="btn-voice-add" class="btn btn-icon" type="button" aria-label="Voice Search">🎤</button>
+          </div>
+          <div id="add-selected-preview" class="selected-preview" hidden></div>
+          <div id="add-search-results" class="search-results-grid"></div>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" id="lbl-form"></span>
+          <div id="add-base-forms" class="chip-row"></div>
+        </div>
+
+        <div id="add-special-picker-wrap" class="field-group" hidden>
+          <span class="field-label" id="lbl-special-picker"></span>
+          <p class="field-help" id="special-picker-hint"></p>
+          <div id="add-special-picker-grid"></div>
+        </div>
+
+        <div id="add-custom-form-wrap" class="field-group" hidden>
+          <span class="field-label" id="lbl-custom-form"></span>
+          <input id="input-custom-form" class="text-input text-input-sm" type="text" maxlength="24" autocomplete="off">
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" id="lbl-attrs"></span>
+          <div class="chip-row" style="margin-bottom:6px;">
+            <button id="toggle-shiny" class="chip is-shiny" type="button"></button>
+            <button id="toggle-gmax" class="chip" type="button"></button>
+            <button id="toggle-move" class="chip" type="button"></button>
+          </div>
+          <div class="chip-row">
+            <button id="bg-none" class="chip" type="button"></button>
+            <button id="bg-location" class="chip" type="button"></button>
+            <button id="bg-special" class="chip" type="button"></button>
+          </div>
+        </div>
+
+        <div id="add-qty-wrap" class="field-group" hidden>
+          <span class="field-label" id="lbl-qty"></span>
+          <div class="qty-stepper">
+            <button id="btn-qty-minus" class="btn btn-secondary btn-sm" type="button">−</button>
+            <span id="add-qty-val" class="mono qty-stepper-val">1</span>
+            <button id="btn-qty-plus" class="btn btn-secondary btn-sm" type="button">+</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" id="lbl-note"></span>
+          <input id="input-add-note" class="text-input text-input-sm" type="text" maxlength="24" autocomplete="off">
+        </div>
+
+        <div class="btn-row" style="margin-top:12px;margin-bottom:0;">
+          <button id="btn-delete-item" class="btn btn-danger-outline" type="button" hidden></button>
+          <button id="btn-save-add" class="btn btn-primary" type="button" style="grid-column: span 2;"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: BULK ADD (CSV + RAPID TAP) ==================== -->
+    <div id="modal-bulk" class="modal-backdrop" hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="bulk-modal-title"></h2>
+          <button id="btn-close-bulk" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <div class="segmented-tabs">
+          <button id="tab-bulk-csv" class="seg-tab is-active" type="button"></button>
+          <button id="tab-bulk-rapid" class="seg-tab" type="button"></button>
+        </div>
+
+        <!-- Bulk Tab 1: Text / CSV Import -->
+        <div id="bulk-panel-csv">
+          <div class="steps-box">
+            <strong id="bulk-csv-steps-title"></strong>
+            <p id="bulk-csv-step-1"></p>
+            <p id="bulk-csv-step-2"></p>
+            <p id="bulk-csv-step-3"></p>
+          </div>
+          <button id="btn-copy-ai-prompt" class="btn btn-accent btn-sm btn-block" type="button" style="margin-bottom:10px;"></button>
+
+          <label class="field-group">
+            <span class="field-label" id="lbl-bulk-override"></span>
+            <select id="select-bulk-override" class="lang-select">
+              <option id="opt-override-auto" value="auto"></option>
+              <option id="opt-override-want" value="want"></option>
+              <option id="opt-override-offer" value="offer"></option>
+            </select>
+          </label>
+
+          <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
+          <button id="btn-preview-csv" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:10px;"></button>
+          <div id="bulk-csv-preview"></div>
+          <button id="btn-import-csv" class="btn btn-primary btn-block" type="button" hidden></button>
+        </div>
+
+        <!-- Bulk Tab 2: Rapid Tap -->
+        <div id="bulk-panel-rapid" hidden>
+          <p class="field-help" id="bulk-rapid-guide"></p>
+          <div class="segmented-tabs">
+            <button id="btn-rapid-target-want" class="seg-tab" type="button"></button>
+            <button id="btn-rapid-target-offer" class="seg-tab" type="button"></button>
+          </div>
+          <div class="search-input-row">
+            <input id="input-rapid-search" class="text-input text-input-sm" type="search" autocomplete="off">
+            <label class="chip is-shiny" style="display:inline-flex;align-items:center;gap:4px;">
+              <input id="chk-rapid-shiny" type="checkbox"> ✨
+            </label>
+          </div>
+          <div class="field-label" id="rapid-list-label"></div>
+          <div id="rapid-tap-grid" class="rapid-grid"></div>
+          <div class="btn-row" style="margin-bottom:0;">
+            <button id="btn-clear-queue" class="btn btn-secondary" type="button"></button>
+            <button id="btn-commit-queue" class="btn btn-primary" type="button" disabled></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== FULLSCREEN PHRASE CARD MODAL ==================== -->
-    <div id="modal-phrase" class="modal-backdrop" hidden>
+    <div id="modal-phrase" class="modal-backdrop is-center" hidden>
       <div class="modal-sheet phrase-modal-card" id="phrase-card-rotatable">
         <div class="phrase-modal-top">
           <span class="mono-badge" id="phrase-modal-lang-badge"></span>
@@ -209,18 +349,17 @@
         </div>
         <p class="phrase-partner-text" id="phrase-partner-text"></p>
         <p class="phrase-host-sub" id="phrase-host-sub"></p>
-        <div class="btn-row">
+        <div class="btn-row" style="margin-bottom:0;">
           <button id="btn-flip-phrase" class="btn btn-secondary" type="button">↻ 180°</button>
           <button id="btn-speak-phrase" class="btn btn-accent" type="button">🔊</button>
         </div>
       </div>
     </div>
 
-    <!-- Toast Notification -->
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
-  <!-- Phase 1 Bootstrap Module -->
+  <!-- Phase 2 Application Bootstrap -->
   <script type="module">
     import {
       SUPPORTED_LANGS,
@@ -229,8 +368,12 @@
       getSpeechLocale
     } from './js/i18n.js';
     import { Store } from './js/store.js';
+    import { PokedexService } from './js/pokedex.js';
+    import { HostUI } from './js/ui-host.js';
 
     const store = new Store();
+    const pokedex = new PokedexService();
+
     let isGuestMode = false;
     let isPreviewGuest = false;
     let activeGuestLang = store.getState().prefs.partnerLang;
@@ -248,6 +391,25 @@
       el._timer = setTimeout(() => { el.hidden = true; }, 2600);
     }
 
+    const hostUI = new HostUI({
+      store,
+      pokedex,
+      showToast,
+      onStateChanged: () => renderAll()
+    });
+
+    // Adjust Save button grid span dynamically when Delete button is visible
+    const origOpenAdd = hostUI.openAddModal.bind(hostUI);
+    hostUI.openAddModal = (type) => {
+      $('#btn-save-add').style.gridColumn = 'span 2';
+      origOpenAdd(type);
+    };
+    const origOpenEdit = hostUI.openEditModal.bind(hostUI);
+    hostUI.openEditModal = (type, id) => {
+      $('#btn-save-add').style.gridColumn = 'span 1';
+      origOpenEdit(type, id);
+    };
+
     function populateLanguageSelects() {
       const selects = ['#select-host-lang', '#select-partner-lang', '#select-guest-lang'];
       selects.forEach((selector) => {
@@ -258,58 +420,35 @@
       });
     }
 
-    function renderQrMeter(el, stats, lang) {
-      const ratio = Math.min(100, Math.round((stats.total / stats.max) * 100));
-      const level = stats.isOverMax ? 'is-danger' : stats.isWarn ? 'is-warn' : '';
-      el.className = `qr-meter ${level}`;
-      el.innerHTML = `
-        <span class="mono">${t('qrTargetLabel', lang)}: ${stats.total}/${stats.max}</span>
-        <span class="qr-meter-track"><span class="qr-meter-fill" style="width:${ratio}%"></span></span>
-      `;
+    function renderPokedexStatus() {
+      const lang = store.getState().prefs.hostLang;
+      const st = pokedex.getStatus();
+      store.updatePokedexMeta(st);
+      const sourceLabel = st.source === 'api'
+        ? t('pokedexSourceApi', lang)
+        : t('pokedexSourceBuiltin', lang);
+      $('#pokedex-cache-status').textContent = t('pokedexCacheCount', lang, {
+        count: st.count,
+        source: sourceLabel
+      });
     }
 
-    function renderHostPlaceholderCards(state) {
-      const lang = state.prefs.hostLang;
-      const renderItems = (items, type) => {
-        if (!items.length) {
-          return `<div class="empty-card">${t('emptyListPhase1', lang)}</div>`;
-        }
-        return items.map((item) => {
-          const isZero = type === 'offer' && item.qty === 0;
-          const isPaused = Boolean(item.paused);
-          const badges = [
-            item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
-            item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
-            item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
-            item.gmax ? `<span class="tag">👑</span>` : '',
-            item.move ? `<span class="tag">⚔️</span>` : ''
-          ].join('');
-
-          return `
-            <article class="poke-card ${isZero ? 'is-zero' : ''} ${isPaused ? 'is-paused' : ''}">
-              <div class="poke-card-head">
-                <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
-                <button class="btn-pause" data-pause-type="${type}" data-id="${item.id}" type="button">
-                  ${isPaused ? t('statusPaused', lang) : t('statusActive', lang)}
-                </button>
-              </div>
-              <div class="poke-name">${item.name[lang] || item.name.en}</div>
-              <div class="poke-meta">${item.formLabel || ''} ${item.note ? `· ${item.note}` : ''}</div>
-              <div class="tag-row">${badges}</div>
-              ${type === 'offer' ? `
-                <div class="stock-row">
-                  <button class="btn-stock btn-stock-minus" data-stock-id="${item.id}" data-delta="-1" type="button">−</button>
-                  <span class="mono stock-count">×${item.qty}</span>
-                  <button class="btn-stock btn-stock-plus" data-stock-id="${item.id}" data-delta="1" type="button">+</button>
-                </div>
-              ` : ''}
-            </article>
-          `;
-        }).join('');
-      };
-
-      $('#list-host-want').innerHTML = renderItems(state.wants, 'want');
-      $('#list-host-offer').innerHTML = renderItems(state.offers, 'offer');
+    async function refreshPokedex(silent = false) {
+      const lang = store.getState().prefs.hostLang;
+      const btn = $('#btn-refresh-pokedex');
+      btn.disabled = true;
+      if (!silent) showToast(t('pokedexFetching', lang));
+      try {
+        const st = await pokedex.fetchAndCacheFromPokeApi();
+        renderPokedexStatus();
+        if (!silent) showToast(t('toastPokedexUpdated', lang, { count: st.count }));
+      } catch {
+        const st = pokedex.getStatus();
+        renderPokedexStatus();
+        if (!silent) showToast(t('toastPokedexFallback', lang, { count: st.count }));
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function renderPhrases(state) {
@@ -339,15 +478,9 @@
       $('#input-nickname').value = state.profile.nickname;
       $('#input-trainer-name').value = state.profile.trainerName;
       $('#input-friend-code').value = state.profile.friendCode;
-      $('#pokedex-cache-status').textContent = t('pokedexCacheCount', lang, {
-        count: state.meta.pokedexCount
-      });
 
-      const stats = store.getQrTargetStats();
-      renderQrMeter($('#qr-meter-want'), stats, lang);
-      renderQrMeter($('#qr-meter-offer'), stats, lang);
-
-      renderHostPlaceholderCards(state);
+      renderPokedexStatus();
+      hostUI.renderLists();
       renderPhrases(state);
     }
 
@@ -377,40 +510,42 @@
       exitBtn.hidden = !isPreviewGuest;
       exitBtn.textContent = t('btnBackToHost', lang);
 
-      // Show active offer/want items localized strictly in Partner's Language
       const activeOffers = state.offers.filter((o) => !o.paused && o.qty >= 1);
       const activeWants = state.wants.filter((w) => !w.paused);
 
-      $('#list-guest-host-offers').innerHTML = activeOffers.map((item) => `
-        <article class="poke-card">
-          <div class="poke-card-head">
-            <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
-            <span class="mono stock-pill">×${item.qty}</span>
-          </div>
-          <div class="poke-name">${item.name[lang] || item.name.en}</div>
-          <div class="poke-meta">${item.formLabel || ''}</div>
-        </article>
-      `).join('');
+      $('#list-guest-host-offers').innerHTML = activeOffers.map((item) => {
+        const names = item.name || pokedex.getNames(item.dex);
+        return `
+          <article class="poke-card">
+            <div class="poke-card-head">
+              <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
+              <span class="mono stock-pill">×${item.qty}</span>
+            </div>
+            <div class="poke-name">${names[lang] || names.en}</div>
+            <div class="poke-meta">${item.formLabel || ''}</div>
+          </article>
+        `;
+      }).join('');
 
-      $('#list-guest-you-offer').innerHTML = activeWants.map((item) => `
-        <article class="poke-card">
-          <div class="poke-card-head">
-            <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
-          </div>
-          <div class="poke-name">${item.name[lang] || item.name.en}</div>
-          <div class="poke-meta">${item.formLabel || ''}</div>
-        </article>
-      `).join('');
+      $('#list-guest-you-offer').innerHTML = activeWants.map((item) => {
+        const names = item.name || pokedex.getNames(item.dex);
+        return `
+          <article class="poke-card">
+            <div class="poke-card-head">
+              <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
+            </div>
+            <div class="poke-name">${names[lang] || names.en}</div>
+            <div class="poke-meta">${item.formLabel || ''}</div>
+          </article>
+        `;
+      }).join('');
     }
 
     function renderAll() {
       $('#host-shell').hidden = isGuestMode;
       $('#guest-shell').hidden = !isGuestMode;
-      if (isGuestMode) {
-        renderGuestUI();
-      } else {
-        renderHostUI();
-      }
+      if (isGuestMode) renderGuestUI();
+      else renderHostUI();
     }
 
     function openPhraseModal(phraseId) {
@@ -430,20 +565,17 @@
       $('#modal-phrase').hidden = false;
     }
 
-    // Event Wiring
+    // Boot
     populateLanguageSelects();
 
-    // Check ?mode=guest&lang=...
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'guest') {
       isGuestMode = true;
-      const qLang = params.get('lang');
-      if (SUPPORTED_LANGS.some((l) => l.code === qLang)) {
-        activeGuestLang = qLang;
-      }
+      const qLang = params.get('l') || params.get('lang');
+      if (SUPPORTED_LANGS.some((l) => l.code === qLang)) activeGuestLang = qLang;
     }
 
-    // Host Tabs
+    // Navigation & Language Events
     $$('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.tabTarget;
@@ -454,17 +586,15 @@
       });
     });
 
-    // Guest Sub-tabs
-    $$('.seg-tab').forEach((btn) => {
+    $$('.seg-tab[data-guest-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.guestTab;
-        $$('.seg-tab').forEach((b) => b.classList.toggle('is-active', b === btn));
+        $$('.seg-tab[data-guest-tab]').forEach((b) => b.classList.toggle('is-active', b === btn));
         $('#guest-panel-host-offers').classList.toggle('is-active', target === 'host-offers');
         $('#guest-panel-you-offer').classList.toggle('is-active', target === 'guest-offers');
       });
     });
 
-    // Language Controls
     $('#select-host-lang').addEventListener('change', (e) => {
       store.setLanguages({ hostLang: e.target.value });
       renderAll();
@@ -485,7 +615,6 @@
       renderGuestUI();
     });
 
-    // Guest Preview Toggle (verifies Host=My Lang vs Guest=Partner Lang)
     $('#btn-preview-guest').addEventListener('click', () => {
       isGuestMode = true;
       isPreviewGuest = true;
@@ -503,18 +632,18 @@
         e.target.value.trim() || t('guestNoNick', activeGuestLang);
     });
 
-    // Offer Stock +/- & Pause Toggle (verifies stock 0 recovery & auto-QR count)
+    // Offer Stock +/-, Pause Toggle, Phrase Tap
     $('#host-shell').addEventListener('click', (e) => {
       const stockBtn = e.target.closest('.btn-stock');
       if (stockBtn) {
         store.adjustOfferQty(stockBtn.dataset.stockId, Number(stockBtn.dataset.delta));
-        renderHostUI();
+        hostUI.renderLists();
         return;
       }
       const pauseBtn = e.target.closest('.btn-pause');
       if (pauseBtn) {
         store.toggleItemPaused(pauseBtn.dataset.pauseType, pauseBtn.dataset.id);
-        renderHostUI();
+        hostUI.renderLists();
         return;
       }
       const phraseBtn = e.target.closest('.phrase-item');
@@ -524,9 +653,7 @@
     });
 
     // Phrase Modal Controls
-    $('#btn-close-phrase').addEventListener('click', () => {
-      $('#modal-phrase').hidden = true;
-    });
+    $('#btn-close-phrase').addEventListener('click', () => { $('#modal-phrase').hidden = true; });
     $('#btn-flip-phrase').addEventListener('click', () => {
       isPhraseFlipped = !isPhraseFlipped;
       $('#phrase-card-rotatable').classList.toggle('is-flipped', isPhraseFlipped);
@@ -540,7 +667,7 @@
       window.speechSynthesis.speak(u);
     });
 
-    // Profile & JSON Backup
+    // Settings: Profile, PokeAPI Refresh & JSON Backup
     $('#btn-save-profile').addEventListener('click', () => {
       store.updateProfile({
         nickname: $('#input-nickname').value.trim(),
@@ -549,6 +676,8 @@
       });
       showToast(t('toastSaved', store.getState().prefs.hostLang));
     });
+
+    $('#btn-refresh-pokedex').addEventListener('click', () => refreshPokedex(false));
 
     $('#btn-export-json').addEventListener('click', () => {
       const blob = new Blob([store.exportBackupJson()], { type: 'application/json' });
@@ -565,8 +694,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        store.importBackupJson(text);
+        store.importBackupJson(await file.text());
         renderAll();
         showToast(t('toastImported', store.getState().prefs.hostLang));
       } catch {
@@ -583,6 +711,11 @@
     });
 
     renderAll();
+
+    // Auto-fetch full 1,025 Pokédex in background once if not yet cached
+    if (pokedex.getStatus().source !== 'api') {
+      refreshPokedex(true);
+    }
   </script>
 </body>
 </html>

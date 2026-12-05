@@ -1,17 +1,31 @@
 // ==========================================================================
-// PokéTrade Board — Offline QR Compact Binary Codec (Phase 1.5)
+// PokéTrade Board — Offline QR Compact Binary Codec (Calibrated ECC: M)
 // Zero external dependencies. Uses compact binary packing + deflate-raw + Base64URL.
 // ==========================================================================
 
 export const FORMAT_VERSION = 1;
+export const DEFAULT_QR_ECC = 'M';
 
 export const LANG_CODES = ['ja', 'en', 'zh-TW', 'zh-CN', 'ko', 'th', 'de'];
 
 // Fixed form code table (0..254). 255 = custom UTF-8 form string follows.
 const FORM_TABLE = [
   'normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume',
-  // Unown A-Z, !, ?
-  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ!?'.split('')
+  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ!?'.split(''),
+  // Vivillon 18 patterns
+  'viv_icy', 'viv_polar', 'viv_tundra', 'viv_continental', 'viv_garden', 'viv_elegant',
+  'viv_meadow', 'viv_modern', 'viv_marine', 'viv_archipelago', 'viv_highplains', 'viv_sandstorm',
+  'viv_river', 'viv_monsoon', 'viv_savanna', 'viv_sun', 'viv_ocean', 'viv_jungle',
+  // Furfrou 10 trims
+  'fur_natural', 'fur_heart', 'fur_star', 'fur_diamond', 'fur_debutante',
+  'fur_matron', 'fur_dandy', 'fur_lareine', 'fur_kabuki', 'fur_pharaoh',
+  // Spinda 9 patterns
+  'spinda_1', 'spinda_2', 'spinda_3', 'spinda_4', 'spinda_5',
+  'spinda_6', 'spinda_7', 'spinda_8', 'spinda_9',
+  // Oricorio 4 styles
+  'ori_baile', 'ori_pompom', 'ori_pau', 'ori_sensu',
+  // Flabébé 5 colors
+  'fla_red', 'fla_yellow', 'fla_orange', 'fla_blue', 'fla_white'
 ];
 
 const FORM_TO_CODE = new Map(FORM_TABLE.map((f, i) => [f, i]));
@@ -29,7 +43,6 @@ const FLAG_HAS_QTY = 1 << 7;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-// -------------------- Base64URL Helpers --------------------
 function bytesToBase64Url(bytes) {
   let binary = '';
   const chunkSize = 0x8000;
@@ -51,7 +64,6 @@ function base64UrlToBytes(str) {
   return bytes;
 }
 
-// -------------------- Compression Helpers --------------------
 async function compressBytes(rawBytes) {
   if (typeof CompressionStream === 'function') {
     try {
@@ -62,24 +74,22 @@ async function compressBytes(rawBytes) {
       const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
       if (compressed.length + 1 < rawBytes.length + 1) {
         const out = new Uint8Array(compressed.length + 1);
-        out[0] = 1; // 1 = deflate-raw
+        out[0] = 1;
         out.set(compressed, 1);
         return { bytes: out, compressed: true };
       }
     } catch {
-      // Fall through to raw fallback
+      // Fall through to raw
     }
   }
   const out = new Uint8Array(rawBytes.length + 1);
-  out[0] = 0; // 0 = uncompressed
+  out[0] = 0;
   out.set(rawBytes, 1);
   return { bytes: out, compressed: false };
 }
 
 async function decompressBytes(wrappedBytes) {
-  if (!wrappedBytes || wrappedBytes.length < 2) {
-    throw new Error('Payload too short');
-  }
+  if (!wrappedBytes || wrappedBytes.length < 2) throw new Error('Payload too short');
   const mode = wrappedBytes[0];
   const body = wrappedBytes.subarray(1);
   if (mode === 0) return body;
@@ -96,42 +106,26 @@ async function decompressBytes(wrappedBytes) {
   throw new Error(`Unknown compression mode: ${mode}`);
 }
 
-// -------------------- Binary Writer / Reader --------------------
 class ByteWriter {
-  constructor() {
-    this.buf = [];
-  }
-  u8(v) {
-    this.buf.push(v & 0xff);
-  }
-  u16(v) {
-    this.buf.push((v >> 8) & 0xff, v & 0xff);
-  }
+  constructor() { this.buf = []; }
+  u8(v) { this.buf.push(v & 0xff); }
+  u16(v) { this.buf.push((v >> 8) & 0xff, v & 0xff); }
   str(s, maxBytes = 48) {
     const encoded = encoder.encode(String(s || ''));
     const slice = encoded.length > maxBytes ? encoded.subarray(0, maxBytes) : encoded;
     this.u8(slice.length);
     for (let i = 0; i < slice.length; i++) this.buf.push(slice[i]);
   }
-  toUint8Array() {
-    return new Uint8Array(this.buf);
-  }
+  toUint8Array() { return new Uint8Array(this.buf); }
 }
 
 class ByteReader {
-  constructor(bytes) {
-    this.bytes = bytes;
-    this.pos = 0;
-  }
+  constructor(bytes) { this.bytes = bytes; this.pos = 0; }
   u8() {
     if (this.pos >= this.bytes.length) throw new Error('Unexpected EOF (u8)');
     return this.bytes[this.pos++];
   }
-  u16() {
-    const hi = this.u8();
-    const lo = this.u8();
-    return (hi << 8) | lo;
-  }
+  u16() { return (this.u8() << 8) | this.u8(); }
   str() {
     const len = this.u8();
     if (this.pos + len > this.bytes.length) throw new Error('Unexpected EOF (str)');
@@ -164,15 +158,9 @@ function writePokeItem(w, item, includeQty) {
   w.u16(dex);
   w.u8(knownFormCode);
   w.u8(flags);
-  if (flags & FLAG_HAS_QTY) {
-    w.u8(Math.max(1, Math.min(255, Number(item.qty) || 1)));
-  }
-  if (flags & FLAG_HAS_FORM_STR) {
-    w.str(customFormText, 36);
-  }
-  if (flags & FLAG_HAS_NOTE) {
-    w.str(noteText, 36);
-  }
+  if (flags & FLAG_HAS_QTY) w.u8(Math.max(1, Math.min(255, Number(item.qty) || 1)));
+  if (flags & FLAG_HAS_FORM_STR) w.str(customFormText, 36);
+  if (flags & FLAG_HAS_NOTE) w.str(noteText, 36);
 }
 
 function readPokeItem(r, isOffer) {
@@ -197,7 +185,6 @@ function readPokeItem(r, isOffer) {
   };
 }
 
-// -------------------- Host Payload Encode / Decode --------------------
 export async function encodeHostPayload({ nickname, hostLang, wants, offers }) {
   const activeWants = (wants || []).filter((x) => !x.paused);
   const activeOffers = (offers || []).filter((x) => !x.paused && (Number(x.qty) || 0) >= 1);
@@ -238,23 +225,17 @@ export async function decodeHostPayload(token) {
   const r = new ByteReader(raw);
 
   const version = r.u8();
-  if (version !== FORMAT_VERSION) {
-    throw new Error(`Unsupported host QR version: ${version}`);
-  }
+  if (version !== FORMAT_VERSION) throw new Error(`Unsupported host QR version: ${version}`);
   const hostLang = LANG_CODES[r.u8()] || 'ja';
   const nickname = r.str();
 
   const wantsLen = r.u16();
   const wants = [];
-  for (let i = 0; i < wantsLen; i++) {
-    wants.push({ idx: i, ...readPokeItem(r, false) });
-  }
+  for (let i = 0; i < wantsLen; i++) wants.push({ idx: i, ...readPokeItem(r, false) });
 
   const offersLen = r.u16();
   const offers = [];
-  for (let i = 0; i < offersLen; i++) {
-    offers.push({ idx: i, ...readPokeItem(r, true) });
-  }
+  for (let i = 0; i < offersLen; i++) offers.push({ idx: i, ...readPokeItem(r, true) });
 
   return {
     version,
@@ -266,7 +247,6 @@ export async function decodeHostPayload(token) {
   };
 }
 
-// Build full guest launch URL from Host state
 export async function buildHostShareUrl({ baseUrl, nickname, hostLang, partnerLang, wants, offers }) {
   const { token, stats } = await encodeHostPayload({ nickname, hostLang, wants, offers });
   const url = new URL(baseUrl);
@@ -279,14 +259,10 @@ export async function buildHostShareUrl({ baseUrl, nickname, hostLang, partnerLa
   return {
     url: fullUrl,
     token,
-    stats: {
-      ...stats,
-      urlChars: fullUrl.length
-    }
+    stats: { ...stats, urlChars: fullUrl.length }
   };
 }
 
-// -------------------- Guest Return Payload Encode / Decode --------------------
 export const RETURN_QR_PREFIX = 'PTB1:';
 
 function writeIndexList(w, indices) {
@@ -351,9 +327,7 @@ export async function decodeGuestReturn(rawText) {
   const r = new ByteReader(raw);
 
   const version = r.u8();
-  if (version !== FORMAT_VERSION) {
-    throw new Error(`Unsupported return QR version: ${version}`);
-  }
+  if (version !== FORMAT_VERSION) throw new Error(`Unsupported return QR version: ${version}`);
   const guestLang = LANG_CODES[r.u8()] || 'en';
   const guestId = r.str();
   const guestNickname = r.str();
@@ -362,9 +336,7 @@ export async function decodeGuestReturn(rawText) {
 
   const customLen = r.u16();
   const customOffers = [];
-  for (let i = 0; i < customLen; i++) {
-    customOffers.push(readPokeItem(r, false));
-  }
+  for (let i = 0; i < customLen; i++) customOffers.push(readPokeItem(r, false));
 
   return {
     version,
@@ -378,8 +350,11 @@ export async function decodeGuestReturn(rawText) {
   };
 }
 
-// -------------------- QR Canvas Renderer (using qrcode-generator) --------------------
-export function renderQrToCanvas(canvas, text, { ecc = 'L', targetSize = 300, quietModules = 4 } = {}) {
+export function renderQrToCanvas(
+  canvas,
+  text,
+  { ecc = DEFAULT_QR_ECC, targetSize = 300, quietModules = 4 } = {}
+) {
   if (typeof window.qrcode !== 'function') {
     throw new Error('qrcode-generator library not loaded');
   }

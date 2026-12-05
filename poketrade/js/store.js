@@ -1,13 +1,15 @@
 // ==========================================================================
-// PokéTrade Board — Local-Only State & Persistence Store (Zero Backend / No GAS)
+// PokéTrade Board — Local-Only State & Persistence Store (Phase 2)
+// Zero Backend / No GAS. Calibrated from Phase 1.5 real-device tests.
 // ==========================================================================
 
 const STORAGE_KEY = 'poketrade_board_v1_state';
 
-// Calibrated in Phase 1.5 real-device QR scan tests
+// Confirmed in Phase 1.5 real-device 2-phone QR scan test
 export const QR_LIMITS = {
-  warn: 48,
-  max: 60
+  warn: 65,
+  max: 80,
+  ecc: 'M'
 };
 
 function generateGuestId() {
@@ -17,6 +19,10 @@ function generateGuestId() {
     letters[Math.floor(Math.random() * letters.length)] +
     digits[Math.floor(Math.random() * digits.length)]
   );
+}
+
+function uid(prefix) {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
 function createSampleData() {
@@ -33,13 +39,14 @@ function createSampleData() {
     },
     meta: {
       pokedexCount: 0,
+      pokedexSource: 'builtin',
       pokedexUpdatedAt: null
     },
     wants: [
       {
         id: 'w_unown_g',
         dex: 201,
-        name: { ja: 'アンノーン', en: 'Unown', 'zh-TW': '未知圖騰', 'zh-CN': '未知图腾', ko: '안농', th: 'Unown', de: 'Icognito' },
+        name: { ja: 'アンノーン', en: 'Unown', 'zh-TW': '未知圖騰', 'zh-CN': '未知图腾', ko: '안농', th: 'อันโนน', de: 'Icognito' },
         form: 'G',
         formLabel: 'G',
         shiny: true,
@@ -52,9 +59,9 @@ function createSampleData() {
       {
         id: 'w_zapdos_g',
         dex: 145,
-        name: { ja: 'サンダー', en: 'Zapdos', 'zh-TW': '閃電鳥', 'zh-CN': '闪电鸟', ko: '썬더', th: 'Zapdos', de: 'Zapdos' },
+        name: { ja: 'サンダー', en: 'Zapdos', 'zh-TW': '閃電鳥', 'zh-CN': '闪电鸟', ko: '썬더', th: 'ธันเดอร์', de: 'Zapdos' },
         form: 'galar',
-        formLabel: 'Galar',
+        formLabel: '',
         shiny: false,
         bg: 'none',
         gmax: false,
@@ -67,7 +74,7 @@ function createSampleData() {
       {
         id: 'o_rayquaza',
         dex: 384,
-        name: { ja: 'レックウザ', en: 'Rayquaza', 'zh-TW': '烈空坐', 'zh-CN': '烈空坐', ko: '레쿠쟈', th: 'Rayquaza', de: 'Rayquaza' },
+        name: { ja: 'レックウザ', en: 'Rayquaza', 'zh-TW': '烈空坐', 'zh-CN': '烈空坐', ko: '레쿠쟈', th: 'เร็คควอซา', de: 'Rayquaza' },
         form: 'normal',
         formLabel: '',
         shiny: true,
@@ -81,7 +88,7 @@ function createSampleData() {
       {
         id: 'o_lapras_gmax',
         dex: 131,
-        name: { ja: 'ラプラス', en: 'Lapras', 'zh-TW': '拉普拉斯', 'zh-CN': '拉普拉斯', ko: '라프라스', th: 'Lapras', de: 'Lapras' },
+        name: { ja: 'ラプラス', en: 'Lapras', 'zh-TW': '拉普拉斯', 'zh-CN': '拉普拉斯', ko: '라프라스', th: 'ลาพลาส', de: 'Lapras' },
         form: 'normal',
         formLabel: '',
         shiny: false,
@@ -95,7 +102,7 @@ function createSampleData() {
       {
         id: 'o_pikachu_costume',
         dex: 25,
-        name: { ja: 'ピカチュウ', en: 'Pikachu', 'zh-TW': '皮卡丘', 'zh-CN': '皮卡丘', ko: '피카츄', th: 'Pikachu', de: 'Pikachu' },
+        name: { ja: 'ピカチュウ', en: 'Pikachu', 'zh-TW': '皮卡丘', 'zh-CN': '皮卡丘', ko: '피카츄', th: 'พิคาชู', de: 'Pikachu' },
         form: 'costume',
         formLabel: 'Safari Hat',
         shiny: true,
@@ -170,6 +177,13 @@ export class Store {
     this._save();
   }
 
+  updatePokedexMeta({ count, source, updatedAt }) {
+    this.state.meta.pokedexCount = count;
+    this.state.meta.pokedexSource = source;
+    this.state.meta.pokedexUpdatedAt = updatedAt;
+    this._save();
+  }
+
   setGuestNickname(nickname) {
     this.state.guestSession.nickname = String(nickname || '').slice(0, 20);
     this._save();
@@ -178,7 +192,7 @@ export class Store {
   // Host Want/Offer auto-QR inclusion calculation
   getQrTargetStats() {
     const activeWants = this.state.wants.filter((w) => !w.paused).length;
-    const activeOffers = this.state.offers.filter((o) => !o.paused && o.qty >= 1).length;
+    const activeOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1).length;
     const total = activeWants + activeOffers;
     return {
       activeWants,
@@ -186,9 +200,86 @@ export class Store {
       total,
       warn: QR_LIMITS.warn,
       max: QR_LIMITS.max,
+      ecc: QR_LIMITS.ecc,
       isWarn: total >= QR_LIMITS.warn && total <= QR_LIMITS.max,
       isOverMax: total > QR_LIMITS.max
     };
+  }
+
+  addItem(type, data) {
+    const list = type === 'want' ? this.state.wants : this.state.offers;
+    const item = {
+      id: uid(type === 'want' ? 'w' : 'o'),
+      dex: Number(data.dex),
+      name: data.name,
+      form: data.form || 'normal',
+      formLabel: String(data.formLabel || '').trim().slice(0, 24),
+      shiny: Boolean(data.shiny),
+      bg: data.bg === 'location' || data.bg === 'special' ? data.bg : 'none',
+      gmax: Boolean(data.gmax),
+      move: Boolean(data.move),
+      note: String(data.note || '').trim().slice(0, 24),
+      paused: false,
+      ...(type === 'offer' ? { qty: Math.max(0, Number(data.qty) || 1) } : {})
+    };
+    list.unshift(item);
+    this._save();
+    return item;
+  }
+
+  addItemsBatch(entries) {
+    let added = 0;
+    for (const { type, data } of entries) {
+      const list = type === 'want' ? this.state.wants : this.state.offers;
+      list.unshift({
+        id: uid(type === 'want' ? 'w' : 'o'),
+        dex: Number(data.dex),
+        name: data.name,
+        form: data.form || 'normal',
+        formLabel: String(data.formLabel || '').trim().slice(0, 24),
+        shiny: Boolean(data.shiny),
+        bg: data.bg === 'location' || data.bg === 'special' ? data.bg : 'none',
+        gmax: Boolean(data.gmax),
+        move: Boolean(data.move),
+        note: String(data.note || '').trim().slice(0, 24),
+        paused: false,
+        ...(type === 'offer' ? { qty: Math.max(1, Number(data.qty) || 1) } : {})
+      });
+      added++;
+    }
+    this._save();
+    return added;
+  }
+
+  updateItem(type, id, patch) {
+    const list = type === 'want' ? this.state.wants : this.state.offers;
+    const item = list.find((x) => x.id === id);
+    if (!item) return null;
+    item.dex = Number(patch.dex ?? item.dex);
+    if (patch.name) item.name = patch.name;
+    item.form = patch.form ?? item.form;
+    item.formLabel = String(patch.formLabel ?? item.formLabel).trim().slice(0, 24);
+    item.shiny = Boolean(patch.shiny);
+    item.bg = patch.bg === 'location' || patch.bg === 'special' ? patch.bg : 'none';
+    item.gmax = Boolean(patch.gmax);
+    item.move = Boolean(patch.move);
+    item.note = String(patch.note ?? item.note).trim().slice(0, 24);
+    if (type === 'offer' && patch.qty !== undefined) {
+      item.qty = Math.max(0, Number(patch.qty) || 0);
+    }
+    this._save();
+    return item;
+  }
+
+  deleteItem(type, id) {
+    const key = type === 'want' ? 'wants' : 'offers';
+    const before = this.state[key].length;
+    this.state[key] = this.state[key].filter((x) => x.id !== id);
+    if (this.state[key].length !== before) {
+      this._save();
+      return true;
+    }
+    return false;
   }
 
   adjustOfferQty(id, delta) {
@@ -206,7 +297,6 @@ export class Store {
     this._save();
   }
 
-  // Handshake completion & Undo (+1 stock restoration) ready for Phase 4
   completeTrade({ guestId, guestLabel, hostOfferId, hostOfferLabel, guestOfferLabel }) {
     let stockDecremented = false;
     if (hostOfferId && hostOfferId !== '__other__') {
@@ -217,7 +307,7 @@ export class Store {
       }
     }
     const record = {
-      id: `tr_${Date.now()}`,
+      id: uid('tr'),
       completedAt: new Date().toISOString(),
       guestId,
       guestLabel,

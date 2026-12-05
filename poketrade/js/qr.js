@@ -60,7 +60,6 @@ async function compressBytes(rawBytes) {
       writer.write(rawBytes);
       writer.close();
       const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
-      // Use compressed only if actually smaller
       if (compressed.length + 1 < rawBytes.length + 1) {
         const out = new Uint8Array(compressed.length + 1);
         out[0] = 1; // 1 = deflate-raw
@@ -288,7 +287,6 @@ export async function buildHostShareUrl({ baseUrl, nickname, hostLang, partnerLa
 }
 
 // -------------------- Guest Return Payload Encode / Decode --------------------
-// Prefix "PTB1:" identifies a PokéTrade Board Return QR string cleanly.
 export const RETURN_QR_PREFIX = 'PTB1:';
 
 function writeIndexList(w, indices) {
@@ -414,7 +412,6 @@ export function renderQrToCanvas(canvas, text, { ecc = 'L', targetSize = 300, qu
     }
   }
 
-  // Rough scan-comfort classification for mobile phone cameras
   const rating =
     qrVersion <= 14 ? 'easy' :
     qrVersion <= 20 ? 'moderate' :

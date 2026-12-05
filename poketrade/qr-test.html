@@ -126,6 +126,18 @@
       word-break: break-all;
       margin: 8px 0 0;
     }
+    .host-qr-detected {
+      margin-top: 10px;
+      padding: 10px;
+      background: var(--confirm-teal-soft);
+      border: 1.5px solid var(--confirm-teal);
+      border-radius: var(--radius-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
     .qr-fullscreen {
       position: fixed;
       inset: 0;
@@ -167,7 +179,7 @@
     <!-- ==================== HOST LAB VIEW ==================== -->
     <main id="host-lab" class="test-main">
       <div class="guide-banner">
-        端末AでQRを表示 → 端末Bの標準カメラで読取＆返送QR生成 → 端末Aのカメラで読取テスト
+        ① 端末AでホストQRを表示 → ② 端末Bの標準カメラ（または下のカメラ読取）で読んでゲスト画面を開く → ③ 端末Bの返送QR（PTB1:...）を端末Aで読取
       </div>
 
       <!-- 1. Host Share QR Generator -->
@@ -225,9 +237,12 @@
         </button>
       </article>
 
-      <!-- 2. Host Camera Scanner for Guest Return QR -->
+      <!-- 2. Universal Camera Scanner (Supports Guest Return QR & Auto-detects Host QR) -->
       <article class="panel-card">
-        <h2 class="section-title">2. ゲスト返送QRのカメラ読取テスト</h2>
+        <h2 class="section-title">2. カメラ読取テスト（返送QR / ホストQR自動判別）</h2>
+        <p class="field-help">
+          返送QR（<code>PTB1:...</code>）を読み取ると即座に復元します。ホストQRを読み取った場合はゲスト受信画面へワンタップ移動できます。
+        </p>
         <div class="btn-row">
           <button id="btn-start-scan" class="btn btn-primary btn-sm" type="button">📷 カメラ読取を開始</button>
           <button id="btn-stop-scan" class="btn btn-secondary btn-sm" type="button" disabled>停止</button>
@@ -238,9 +253,16 @@
           <div id="scan-status" class="scan-status mono">カメラ待機中...</div>
         </div>
 
+        <div id="host-qr-detected" class="host-qr-detected" hidden>
+          <span id="host-qr-detected-msg"></span>
+          <button id="btn-jump-detected-guest" class="btn btn-accent btn-sm" type="button">
+            ⚡ ゲスト受信画面を開く
+          </button>
+        </div>
+
         <label class="field-group" style="margin-top:10px;">
-          <span class="field-label">カメラ不可時の代替：返送QR文字列（PTB1:...）を貼り付け</span>
-          <input id="input-paste-return" class="text-input text-input-sm mono" type="text" placeholder="PTB1:...">
+          <span class="field-label">カメラ不可時の代替：返送QR（PTB1:...）またはホストURLを貼り付け</span>
+          <input id="input-paste-return" class="text-input text-input-sm mono" type="text" placeholder="PTB1:... または https://...?mode=guest&d=...">
         </label>
         <button id="btn-decode-paste" class="btn btn-secondary btn-sm btn-block" type="button">文字列から復元テスト</button>
 
@@ -269,6 +291,9 @@
 
       <article class="panel-card">
         <h2 class="section-title">返送QR生成テスト（ゲスト → ホスト）</h2>
+        <p class="field-help">
+          この下のQR（<code>PTB1:...</code>）をホスト側端末の「📷 カメラ読取を開始」でスキャンしてください。
+        </p>
         <div class="field-group">
           <span class="field-label">仮目印名（トレーナー名不要）</span>
           <input id="g-input-nick" class="text-input text-input-sm" type="text" value="RedHat" maxlength="20">
@@ -302,6 +327,7 @@
 
   <script type="module">
     import {
+      RETURN_QR_PREFIX,
       buildHostShareUrl,
       decodeHostPayload,
       encodeGuestReturn,
@@ -317,15 +343,29 @@
     let currentEcc = 'L';
     let lastHostUrl = '';
     let lastReturnPayload = '';
+    let detectedHostToken = '';
     let activeStream = null;
     let scanRaf = null;
+    let lastErrorAt = 0;
 
     function showToast(msg) {
       const el = $('#toast');
       el.textContent = msg;
       el.hidden = false;
       clearTimeout(el._t);
-      el._t = setTimeout(() => { el.hidden = true; }, 2400);
+      el._t = setTimeout(() => { el.hidden = true; }, 2800);
+    }
+
+    function extractHostTokenFromText(text) {
+      try {
+        const u = new URL(text);
+        if (u.searchParams.get('mode') === 'guest' && u.searchParams.get('d')) {
+          return u.searchParams.get('d');
+        }
+      } catch {
+        // Not a URL
+      }
+      return null;
     }
 
     // Generate realistic mixed Want/Offer dataset (Unown, regional, Gmax, BG, notes)
@@ -413,23 +453,72 @@
       $('#btn-stop-scan').disabled = true;
     }
 
-    async function handleDecodedReturn(rawText) {
-      try {
-        const decoded = await decodeGuestReturn(rawText);
-        stopScanner();
+    // Returns true if scan succeeded and scanner should stop
+    async function handleScannedText(rawText) {
+      const trimmed = String(rawText || '').trim();
+      $('#host-qr-detected').hidden = true;
+
+      // Case 1: Guest Return QR (PTB1:...)
+      if (trimmed.startsWith(RETURN_QR_PREFIX)) {
+        try {
+          const decoded = await decodeGuestReturn(trimmed);
+          stopScanner();
+          const out = $('#scan-result');
+          out.hidden = false;
+          out.textContent =
+            `✅ 返送QR復元成功 (${decoded.decodeMs}ms)\n` +
+            `Guest: [${decoded.guestId}] ${decoded.guestNickname || '(無名)'} (${decoded.guestLang})\n` +
+            `欲しいOffer Index: [${decoded.wantOfferIndices.join(', ')}]\n` +
+            `出せるWant Index : [${decoded.haveWantIndices.join(', ')}]\n` +
+            `ゲスト自由提案   : ${decoded.customOffers.length}体\n` +
+            JSON.stringify(decoded.customOffers, null, 2);
+          showToast(`返送QR復元成功: [${decoded.guestId}] (${decoded.decodeMs}ms)`);
+          return true;
+        } catch (err) {
+          showToast(`返送QR復元エラー: ${err.message}`);
+          return false;
+        }
+      }
+
+      // Case 2: Host Share QR URL (?mode=guest&d=...)
+      const hostToken = extractHostTokenFromText(trimmed);
+      if (hostToken) {
+        try {
+          const decoded = await decodeHostPayload(hostToken);
+          stopScanner();
+          detectedHostToken = hostToken;
+          const total = decoded.wants.length + decoded.offers.length;
+          $('#host-qr-detected-msg').textContent =
+            `📌 ホストQRを検出しました（${decoded.nickname} / 合計${total}体 / ${decoded.decodeMs}ms）。ゲスト側として開くには下のボタンを押してください。`;
+          $('#host-qr-detected').hidden = false;
+          const out = $('#scan-result');
+          out.hidden = false;
+          out.textContent =
+            `[ホストQR検出] Host: ${decoded.nickname} (${decoded.hostLang})\n` +
+            `Want: ${decoded.wants.length}体 / Offer: ${decoded.offers.length}体\n` +
+            `※返送QRをテストする場合は、ゲスト画面に表示される「PTB1:...」のQRをスキャンしてください。`;
+          showToast(`ホストQR検出（合計${total}体）`);
+          return true;
+        } catch (err) {
+          showToast(`ホストQR展開エラー: ${err.message}`);
+          return false;
+        }
+      }
+
+      // Case 3: Unrecognized QR (keep scanner running with cooldown)
+      const now = Date.now();
+      if (now - lastErrorAt > 1500) {
+        lastErrorAt = now;
+        const preview = trimmed.slice(0, 64) + (trimmed.length > 64 ? '...' : '');
         const out = $('#scan-result');
         out.hidden = false;
         out.textContent =
-          `✅ 返送QR復元成功 (${decoded.decodeMs}ms)\n` +
-          `Guest: [${decoded.guestId}] ${decoded.guestNickname || '(無名)'} (${decoded.guestLang})\n` +
-          `欲しいOffer Index: [${decoded.wantOfferIndices.join(', ')}]\n` +
-          `出せるWant Index : [${decoded.haveWantIndices.join(', ')}]\n` +
-          `ゲスト自由提案   : ${decoded.customOffers.length}体\n` +
-          JSON.stringify(decoded.customOffers, null, 2);
-        showToast(`復元成功: [${decoded.guestId}] (${decoded.decodeMs}ms)`);
-      } catch (err) {
-        showToast(`読取エラー: ${err.message}`);
+          `⚠️ PokéTrade形式ではないQRを読み取りました\n` +
+          `読取内容: ${preview || '(空)'}\n` +
+          `期待形式: PTB1:...（返送QR）または ?mode=guest&d=...（ホストQR）`;
+        showToast('対象外のQRです（読取内容を下部に表示）');
       }
+      return false;
     }
 
     async function startScanner() {
@@ -463,12 +552,10 @@
           if (!activeStream) return;
           if (video.readyState === video.HAVE_ENOUGH_DATA) {
             try {
+              let rawValue = null;
               if (detector) {
                 const codes = await detector.detect(video);
-                if (codes.length && codes[0].rawValue) {
-                  await handleDecodedReturn(codes[0].rawValue);
-                  return;
-                }
+                if (codes.length && codes[0].rawValue) rawValue = codes[0].rawValue;
               } else if (typeof window.jsQR === 'function') {
                 offCanvas.width = video.videoWidth;
                 offCanvas.height = video.videoHeight;
@@ -477,10 +564,12 @@
                 const code = window.jsQR(imgData.data, imgData.width, imgData.height, {
                   inversionAttempts: 'dontInvert'
                 });
-                if (code?.data) {
-                  await handleDecodedReturn(code.data);
-                  return;
-                }
+                if (code?.data) rawValue = code.data;
+              }
+
+              if (rawValue) {
+                const done = await handleScannedText(rawValue);
+                if (done) return;
               }
             } catch {
               // Ignore single-frame detection errors
@@ -496,6 +585,7 @@
 
     // -------------------- Guest Receiver Mode --------------------
     async function bootGuestLab(token) {
+      stopScanner();
       $('#host-lab').hidden = true;
       $('#guest-lab').hidden = false;
 
@@ -537,7 +627,7 @@
             `返送QR: ${res.stats.payloadChars}文字 · v${qrMeta.qrVersion} (${qrMeta.moduleCount}×${qrMeta.moduleCount}) ECC:M`;
         };
 
-        $('#g-input-nick').addEventListener('input', renderReturn);
+        $('#g-input-nick').oninput = renderReturn;
         await renderReturn();
       } catch (err) {
         $('#guest-decode-banner').textContent = `❌ 復元失敗: ${err.message}`;
@@ -581,6 +671,10 @@
       if (lastHostUrl) window.location.href = lastHostUrl;
     });
 
+    $('#btn-jump-detected-guest').addEventListener('click', () => {
+      if (detectedHostToken) bootGuestLab(detectedHostToken);
+    });
+
     $('#btn-copy-host-url').addEventListener('click', async () => {
       if (!lastHostUrl) return;
       await navigator.clipboard?.writeText(lastHostUrl);
@@ -600,7 +694,7 @@
     $('#btn-start-scan').addEventListener('click', startScanner);
     $('#btn-stop-scan').addEventListener('click', stopScanner);
     $('#btn-decode-paste').addEventListener('click', () => {
-      handleDecodedReturn($('#input-paste-return').value);
+      handleScannedText($('#input-paste-return').value);
     });
 
     // Boot routing

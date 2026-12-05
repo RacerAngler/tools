@@ -231,10 +231,22 @@
     color: #111827;
   }
   .sheet-updated {
-    font-size: 12px;
+    font-size: 11px;
     color: var(--muted);
     font-weight: 600;
+    text-align: right;
   }
+  .next-switch-badge {
+    display: none;
+    margin-right: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #e8f0fe;
+    color: #1557b0;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .next-switch-badge.show { display: inline-block; }
   .sheet-list {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
@@ -250,12 +262,8 @@
   }
   .sheet-row:last-child { border-bottom: none; }
   .sheet-row:active { background: #f3f4f6; }
-  .sheet-row.is-now {
-    background: #eef5ff;
-  }
-  .sheet-row.is-done {
-    opacity: 0.55;
-  }
+  .sheet-row.is-now { background: #eef5ff; }
+  .sheet-row.is-done { opacity: 0.55; }
   .row-badge {
     width: 24px;
     height: 24px;
@@ -275,10 +283,7 @@
     color: #111827;
     flex-shrink: 0;
   }
-  .row-main {
-    min-width: 0;
-    flex: 1;
-  }
+  .row-main { min-width: 0; flex: 1; }
   .row-name {
     font-size: 14px;
     font-weight: 700;
@@ -366,7 +371,10 @@
   <section class="sheet" id="timetable-sheet">
     <div class="sheet-header" id="sheet-toggle">
       <div class="sheet-title">タイムテーブル (<span id="spot-count">0</span>地点)</div>
-      <div class="sheet-updated"><span id="updated-time">更新 --:--:--</span> <span id="toggle-caret">▼</span></div>
+      <div class="sheet-updated">
+        <span class="next-switch-badge" id="next-switch-badge"></span>
+        <span id="updated-time">更新 --:--:--</span> <span id="toggle-caret">▼</span>
+      </div>
     </div>
     <div class="sheet-list" id="timetable-list"></div>
   </section>
@@ -393,11 +401,16 @@
 
   var showRoute = false;
   var spotsData = [];
-  var groupMarkerMap = {}; // index -> marker
+  var groupMarkerMap = {};
   var gpsWatchId = null;
   var userPos = null;
   var hasInitialFit = false;
   var toastTimer = null;
+
+  // 予約自動切替用
+  var nextSwitchMs = null;
+  var switchTimeoutId = null;
+  var isFetching = false;
 
   function showToast(msg, ms) {
     var el = document.getElementById('map-toast');
@@ -452,7 +465,6 @@
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  // 各スポットの開始・終了分（次の時刻ありスポット開始まで、末尾は+10分）を付与
   function computeTimelineStatus(list) {
     var nowMin = getNowMinutes();
     var timedIndices = [];
@@ -483,10 +495,9 @@
     }
   }
 
-  // 同一スポット（距離5m未満、または同座標）をグループ化し、直近の回を前面代表として選出
   function buildSpotGroups(list) {
     var groups = [];
-    list.forEach(function(item, idx) {
+    list.forEach(function(item) {
       var placed = false;
       for (var g = 0; g < groups.length; g++) {
         var rep = groups[g].items[0];
@@ -505,14 +516,11 @@
       }
     });
 
-    // 各グループで「現在進行中 > これから最も近い回 > 最後の完了回 > 参考回」の優先度で代表（直近の回）を選ぶ
     groups.forEach(function(grp) {
       var primary = null;
-      // 1. 現在進行中
       for (var i = 0; i < grp.items.length; i++) {
         if (grp.items[i].status === 'now') { primary = grp.items[i]; break; }
       }
-      // 2. これから始まる最も早い回
       if (!primary) {
         var bestUpcoming = null;
         for (var j = 0; j < grp.items.length; j++) {
@@ -524,7 +532,6 @@
         }
         if (bestUpcoming) primary = bestUpcoming;
       }
-      // 3. すべて終了済みなら最後の回
       if (!primary) {
         var lastDone = null;
         for (var k = 0; k < grp.items.length; k++) {
@@ -532,9 +539,7 @@
         }
         if (lastDone) primary = lastDone;
       }
-      // 4. 時刻なしのみの場合
       if (!primary) primary = grp.items[0];
-
       grp.primary = primary;
     });
 
@@ -550,7 +555,6 @@
     computeTimelineStatus(spotsData);
     var groups = buildSpotGroups(spotsData);
 
-    // 1. 80mサークル（重複スポットも代表色で1枚描画して濁りを防止）
     groups.forEach(function(grp) {
       var p = grp.primary;
       var col = COLORS[p.index % COLORS.length];
@@ -565,7 +569,6 @@
       }).addTo(circlesLayer);
     });
 
-    // 2. ルート矢印（時刻ありスポットのみ順番に繋ぐ）
     var timedSpots = spotsData.filter(function(s) { return s.startMin !== null; });
     if (showRoute && timedSpots.length >= 2) {
       var latlngs = timedSpots.map(function(s) { return [s.lat, s.lng]; });
@@ -593,7 +596,6 @@
       }
     }
 
-    // 3. 番号ピン（複数回スポットは直近回の番号を最前面に表示、ポップアップには全予定回を表示）
     groups.forEach(function(grp) {
       var p = grp.primary;
       var col = COLORS[p.index % COLORS.length];
@@ -609,14 +611,12 @@
         iconAnchor: [size / 2, size / 2]
       });
 
-      // 優先順位に応じた前面Zインデックス（進行中 > 直近予定 > その他）
       var zOffset = isNow ? 1000 : (p.status === 'upcoming' ? 500 - p.index : 100 - p.index);
       var marker = L.marker([grp.lat, grp.lng], {
         icon: pinIcon,
         zIndexOffset: zOffset
       }).addTo(markersLayer);
 
-      // ポップアップ内容（複数回対応）
       var occHtml = grp.items.map(function(it) {
         var c = COLORS[it.index % COLORS.length];
         var isPrimary = (it.index === p.index);
@@ -640,7 +640,6 @@
       });
     });
 
-    // 4. 下部タイムテーブル描画
     document.getElementById('spot-count').textContent = String(spotsData.length);
     var listEl = document.getElementById('timetable-list');
     if (spotsData.length === 0) {
@@ -676,7 +675,51 @@
     map.fitBounds(bounds.pad(0.28), { maxZoom: 17 });
   }
 
-  function applyApiData(data, isManualRefresh) {
+  // 次回自動切替タイマーを設定
+  function scheduleAutoSwitch(nextSwitchAt, nextSwitchLabel) {
+    if (switchTimeoutId !== null) {
+      clearTimeout(switchTimeoutId);
+      switchTimeoutId = null;
+    }
+    nextSwitchMs = null;
+    var badge = document.getElementById('next-switch-badge');
+
+    if (!nextSwitchAt) {
+      if (badge) { badge.textContent = ''; badge.classList.remove('show'); }
+      return;
+    }
+    var ms = Date.parse(nextSwitchAt);
+    if (isNaN(ms)) {
+      if (badge) { badge.textContent = ''; badge.classList.remove('show'); }
+      return;
+    }
+
+    var delay = ms - Date.now();
+    if (delay <= 0) {
+      if (badge) { badge.textContent = ''; badge.classList.remove('show'); }
+      return;
+    }
+
+    nextSwitchMs = ms;
+    if (badge) {
+      var label = nextSwitchLabel || '';
+      if (!label) {
+        var d = new Date(ms);
+        label = (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+      }
+      badge.textContent = '次回 ' + label + ' 自動更新';
+      badge.classList.add('show');
+    }
+
+    // 24時間以内なら setTimeout で自動再取得（サーバー時計とのズレ防止のため +2秒）
+    if (delay < 86400000) {
+      switchTimeoutId = setTimeout(function() {
+        fetchSchedule('auto');
+      }, delay + 2000);
+    }
+  }
+
+  function applyApiData(data, mode) {
     var evName = (data && (data.eventName || data.eventTitle || data.title)) || '志木駅周辺ミートアップ';
     document.getElementById('event-name').textContent = evName;
 
@@ -704,14 +747,25 @@
     }).join(':');
     document.getElementById('updated-time').textContent = '更新 ' + ts;
 
-    var shouldFit = !hasInitialFit || isManualRefresh;
+    scheduleAutoSwitch(data && data.nextSwitchAt, data && data.nextSwitchLabel);
+
+    var shouldFit = !hasInitialFit || mode === 'manual' || mode === 'auto';
     hasInitialFit = true;
     renderMapAndList(shouldFit);
-    if (isManualRefresh) showToast('最新データに更新しました');
+
+    if (mode === 'manual') {
+      showToast('最新データに更新しました');
+    } else if (mode === 'auto') {
+      showToast('予約スケジュールへ自動更新しました', 3000);
+    }
   }
 
-  function fetchSchedule(isManualRefresh) {
-    showToast('読み込み中...', 0);
+  // mode: 'init' | 'manual' | 'auto'
+  function fetchSchedule(mode) {
+    if (isFetching) return;
+    isFetching = true;
+    if (mode !== 'auto') showToast('読み込み中...', 0);
+
     var url = API_URL + (API_URL.indexOf('?') === -1 ? '?' : '&') + '_t=' + Date.now();
     fetch(url, { cache: 'no-store' })
       .then(function(res) {
@@ -719,28 +773,38 @@
         return res.json();
       })
       .then(function(data) {
+        isFetching = false;
         document.getElementById('map-toast').classList.remove('show');
-        applyApiData(data, isManualRefresh);
+        applyApiData(data, mode);
       })
       .catch(function() {
-        // JSONP フォールバック
         var cbName = '_pokegoMapCb_' + Date.now();
         var script = document.createElement('script');
         var timer = setTimeout(function() {
+          isFetching = false;
           delete window[cbName];
           if (script.parentNode) script.parentNode.removeChild(script);
           showToast('データの取得に失敗しました。更新を押してください', 3500);
         }, 12000);
         window[cbName] = function(data) {
           clearTimeout(timer);
+          isFetching = false;
           delete window[cbName];
           if (script.parentNode) script.parentNode.removeChild(script);
           document.getElementById('map-toast').classList.remove('show');
-          applyApiData(data, isManualRefresh);
+          applyApiData(data, mode);
         };
         script.src = url + '&callback=' + cbName;
         document.head.appendChild(script);
       });
+  }
+
+  function checkPendingSwitch() {
+    if (nextSwitchMs !== null && Date.now() >= nextSwitchMs + 1500) {
+      fetchSchedule('auto');
+      return true;
+    }
+    return false;
   }
 
   function toggleGps() {
@@ -816,14 +880,13 @@
     markersLayer = L.layerGroup().addTo(map);
     userLayer = L.layerGroup().addTo(map);
 
-    // ボタンイベント
     document.getElementById('btn-route').addEventListener('click', function() {
       showRoute = !showRoute;
       this.classList.toggle('active', showRoute);
       renderMapAndList(false);
     });
     document.getElementById('btn-refresh').addEventListener('click', function() {
-      fetchSchedule(true);
+      fetchSchedule('manual');
     });
     document.getElementById('btn-fit').addEventListener('click', fitAllSpots);
     document.getElementById('btn-gps').addEventListener('click', toggleGps);
@@ -847,11 +910,19 @@
       if (mk) mk.openPopup();
     });
 
-    fetchSchedule(false);
+    // スマホのスリープ・バックグラウンド復帰時に予約時刻を過ぎていれば即自動切替
+    document.addEventListener('visibilitychange', function() {
+      if (document.visibilityState === 'visible') {
+        if (!checkPendingSwitch() && spotsData.length > 0) {
+          renderMapAndList(false);
+        }
+      }
+    });
 
-    // 30秒ごとに現在時刻を再評価（複数回スポットの前面番号・今ここハイライトを自動切替）
+    fetchSchedule('init');
+
     setInterval(function() {
-      if (spotsData.length > 0) {
+      if (!checkPendingSwitch() && spotsData.length > 0) {
         renderMapAndList(false);
       }
     }, 30000);

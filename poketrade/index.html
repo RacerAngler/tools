@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F4EE">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>PokéTrade Board</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/design.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+
+    <!-- ==================== HOST SHELL (My Language) ==================== -->
+    <div id="host-shell" class="role-shell">
+      <header class="app-header">
+        <div class="header-top">
+          <div class="brand-block">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <h1 class="brand-title">PokéTrade Board</h1>
+          </div>
+          <div class="header-actions">
+            <button id="btn-approach" class="btn btn-primary btn-sm" type="button"></button>
+            <button id="btn-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
+          </div>
+        </div>
+
+        <!-- Dual Language Bar: [My Language] ⇄ [Partner's Language] -->
+        <div class="lang-bar">
+          <label class="lang-select-wrap">
+            <span class="lang-label" data-i18n="langMy"></span>
+            <select id="select-host-lang" class="lang-select"></select>
+          </label>
+          <button id="btn-swap-lang" class="btn-swap" type="button" aria-label="Swap languages">⇄</button>
+          <label class="lang-select-wrap">
+            <span class="lang-label" data-i18n="langPartner"></span>
+            <select id="select-partner-lang" class="lang-select"></select>
+          </label>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- Tab 1: Want (欲しい / LF) -->
+        <section id="panel-want" class="tab-panel is-active" data-tab="want">
+          <div class="guide-banner" data-i18n="guideHostWant"></div>
+          <div class="sticky-bar">
+            <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
+            <button id="btn-bulk-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
+            <div class="qr-meter" id="qr-meter-want"></div>
+          </div>
+          <div id="list-host-want" class="card-grid"></div>
+        </section>
+
+        <!-- Tab 2: Offer (出せる / FT) -->
+        <section id="panel-offer" class="tab-panel" data-tab="offer">
+          <div class="guide-banner" data-i18n="guideHostOffer"></div>
+          <div class="sticky-bar">
+            <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
+            <button id="btn-bulk-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
+            <div class="qr-meter" id="qr-meter-offer"></div>
+          </div>
+          <div id="list-host-offer" class="card-grid"></div>
+        </section>
+
+        <!-- Tab 3: Requests & Matching -->
+        <section id="panel-requests" class="tab-panel" data-tab="requests">
+          <div class="guide-banner" data-i18n="guideHostRequests"></div>
+          <div class="sticky-bar">
+            <button id="btn-scan-guest" class="btn btn-primary btn-sm" type="button" data-i18n="btnScanGuest"></button>
+            <button id="btn-preview-guest" class="btn btn-accent btn-sm" type="button" data-i18n="btnPreviewGuest"></button>
+          </div>
+          <div id="list-requests" class="stack-list"></div>
+        </section>
+
+        <!-- Tab 4: Negotiate & Translate -->
+        <section id="panel-negotiate" class="tab-panel" data-tab="negotiate">
+          <div class="guide-banner" data-i18n="guideHostNegotiate"></div>
+          <div id="list-phrases" class="phrase-list"></div>
+        </section>
+
+        <!-- Tab 5: Settings (Zero GAS) -->
+        <section id="panel-settings" class="tab-panel" data-tab="settings">
+          <div class="guide-banner" data-i18n="guideHostSettings"></div>
+
+          <article class="panel-card">
+            <h2 class="section-title" data-i18n="settingsProfileTitle"></h2>
+            <p class="privacy-note" data-i18n="settingsPrivacyNote"></p>
+
+            <label class="field-group">
+              <span class="field-label" data-i18n="fieldNickname"></span>
+              <input id="input-nickname" class="text-input" type="text" maxlength="24" autocomplete="off">
+            </label>
+            <label class="field-group">
+              <span class="field-label" data-i18n="fieldTrainerName"></span>
+              <input id="input-trainer-name" class="text-input" type="text" maxlength="32" autocomplete="off">
+            </label>
+            <label class="field-group">
+              <span class="field-label" data-i18n="fieldFriendCode"></span>
+              <input id="input-friend-code" class="text-input mono" type="text" inputmode="numeric" maxlength="14" placeholder="0000 0000 0000" autocomplete="off">
+            </label>
+            <button id="btn-save-profile" class="btn btn-primary btn-block" type="button" data-i18n="btnSaveProfile"></button>
+          </article>
+
+          <article class="panel-card">
+            <h2 class="section-title" data-i18n="settingsPokedexTitle"></h2>
+            <div class="meta-row">
+              <span id="pokedex-cache-status" class="mono-badge"></span>
+              <button id="btn-refresh-pokedex" class="btn btn-secondary btn-sm" type="button" data-i18n="btnRefreshPokedex"></button>
+            </div>
+          </article>
+
+          <article class="panel-card">
+            <h2 class="section-title" data-i18n="settingsBackupTitle"></h2>
+            <p class="field-help" data-i18n="settingsBackupTip"></p>
+            <div class="btn-row">
+              <button id="btn-export-json" class="btn btn-secondary" type="button" data-i18n="btnExportJson"></button>
+              <label class="btn btn-secondary file-btn">
+                <span data-i18n="btnImportJson"></span>
+                <input id="input-import-json" type="file" accept="application/json,.json" hidden>
+              </label>
+            </div>
+            <button id="btn-reset-sample" class="btn btn-ghost btn-block" type="button" data-i18n="btnLoadSample"></button>
+          </article>
+        </section>
+      </main>
+
+      <!-- Bottom Navigation (Host 5 Tabs) -->
+      <nav class="bottom-nav" aria-label="Host navigation">
+        <button class="nav-item is-active" data-tab-target="want" type="button">
+          <span class="nav-icon">★</span>
+          <span class="nav-label" data-i18n="tabWant"></span>
+        </button>
+        <button class="nav-item" data-tab-target="offer" type="button">
+          <span class="nav-icon">⇄</span>
+          <span class="nav-label" data-i18n="tabOffer"></span>
+        </button>
+        <button class="nav-item" data-tab-target="requests" type="button">
+          <span class="nav-icon">◎</span>
+          <span class="nav-label" data-i18n="tabRequests"></span>
+        </button>
+        <button class="nav-item" data-tab-target="negotiate" type="button">
+          <span class="nav-icon">💬</span>
+          <span class="nav-label" data-i18n="tabNegotiate"></span>
+        </button>
+        <button class="nav-item" data-tab-target="settings" type="button">
+          <span class="nav-icon">⚙</span>
+          <span class="nav-label" data-i18n="tabSettings"></span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== GUEST SHELL (Partner's Language) ==================== -->
+    <div id="guest-shell" class="role-shell" hidden>
+      <header class="app-header guest-header">
+        <div class="header-top">
+          <div class="guest-id-banner">
+            <span class="guest-id-chip mono" id="guest-id-code">A4</span>
+            <span class="guest-id-name" id="guest-id-name-display"></span>
+          </div>
+          <div class="header-actions">
+            <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
+            <button id="btn-exit-guest-preview" class="btn btn-secondary btn-sm" type="button" hidden></button>
+          </div>
+        </div>
+        <div class="guest-nick-bar">
+          <input id="input-guest-nickname" class="text-input text-input-sm" type="text" maxlength="20" autocomplete="off">
+        </div>
+      </header>
+
+      <main class="main-content">
+        <div class="segmented-tabs">
+          <button class="seg-tab is-active" data-guest-tab="host-offers" id="tab-guest-host-offers" type="button"></button>
+          <button class="seg-tab" data-guest-tab="guest-offers" id="tab-guest-you-offer" type="button"></button>
+        </div>
+
+        <section id="guest-panel-host-offers" class="tab-panel is-active">
+          <div class="guide-banner" id="guide-guest-host-offers"></div>
+          <div id="list-guest-host-offers" class="card-grid"></div>
+        </section>
+
+        <section id="guest-panel-you-offer" class="tab-panel">
+          <div class="guide-banner" id="guide-guest-you-offer"></div>
+          <div class="sticky-bar sticky-bar-subtle">
+            <button id="btn-guest-add-custom" class="btn btn-primary btn-sm" type="button"></button>
+            <div class="subtle-actions">
+              <button id="btn-guest-select-all" class="btn btn-ghost btn-xs" type="button"></button>
+              <button id="btn-guest-clear-all" class="btn btn-ghost btn-xs" type="button"></button>
+            </div>
+          </div>
+          <div id="list-guest-you-offer" class="card-grid"></div>
+        </section>
+      </main>
+
+      <footer class="guest-footer">
+        <button id="btn-generate-return-qr" class="btn btn-primary btn-block" type="button"></button>
+      </footer>
+    </div>
+
+    <!-- ==================== FULLSCREEN PHRASE CARD MODAL ==================== -->
+    <div id="modal-phrase" class="modal-backdrop" hidden>
+      <div class="modal-sheet phrase-modal-card" id="phrase-card-rotatable">
+        <div class="phrase-modal-top">
+          <span class="mono-badge" id="phrase-modal-lang-badge"></span>
+          <button id="btn-close-phrase" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <p class="phrase-partner-text" id="phrase-partner-text"></p>
+        <p class="phrase-host-sub" id="phrase-host-sub"></p>
+        <div class="btn-row">
+          <button id="btn-flip-phrase" class="btn btn-secondary" type="button">↻ 180°</button>
+          <button id="btn-speak-phrase" class="btn btn-accent" type="button">🔊</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <!-- Phase 1 Bootstrap Module -->
+  <script type="module">
+    import {
+      SUPPORTED_LANGS,
+      NEGOTIATION_PHRASES,
+      t,
+      getSpeechLocale
+    } from './js/i18n.js';
+    import { Store } from './js/store.js';
+
+    const store = new Store();
+    let isGuestMode = false;
+    let isPreviewGuest = false;
+    let activeGuestLang = store.getState().prefs.partnerLang;
+    let activePhrase = null;
+    let isPhraseFlipped = false;
+
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    function showToast(msg) {
+      const el = $('#toast');
+      el.textContent = msg;
+      el.hidden = false;
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => { el.hidden = true; }, 2600);
+    }
+
+    function populateLanguageSelects() {
+      const selects = ['#select-host-lang', '#select-partner-lang', '#select-guest-lang'];
+      selects.forEach((selector) => {
+        const sel = $(selector);
+        sel.innerHTML = SUPPORTED_LANGS.map(
+          (l) => `<option value="${l.code}">${l.flag} ${l.nativeName}</option>`
+        ).join('');
+      });
+    }
+
+    function renderQrMeter(el, stats, lang) {
+      const ratio = Math.min(100, Math.round((stats.total / stats.max) * 100));
+      const level = stats.isOverMax ? 'is-danger' : stats.isWarn ? 'is-warn' : '';
+      el.className = `qr-meter ${level}`;
+      el.innerHTML = `
+        <span class="mono">${t('qrTargetLabel', lang)}: ${stats.total}/${stats.max}</span>
+        <span class="qr-meter-track"><span class="qr-meter-fill" style="width:${ratio}%"></span></span>
+      `;
+    }
+
+    function renderHostPlaceholderCards(state) {
+      const lang = state.prefs.hostLang;
+      const renderItems = (items, type) => {
+        if (!items.length) {
+          return `<div class="empty-card">${t('emptyListPhase1', lang)}</div>`;
+        }
+        return items.map((item) => {
+          const isZero = type === 'offer' && item.qty === 0;
+          const isPaused = Boolean(item.paused);
+          const badges = [
+            item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
+            item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
+            item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
+            item.gmax ? `<span class="tag">👑</span>` : '',
+            item.move ? `<span class="tag">⚔️</span>` : ''
+          ].join('');
+
+          return `
+            <article class="poke-card ${isZero ? 'is-zero' : ''} ${isPaused ? 'is-paused' : ''}">
+              <div class="poke-card-head">
+                <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
+                <button class="btn-pause" data-pause-type="${type}" data-id="${item.id}" type="button">
+                  ${isPaused ? t('statusPaused', lang) : t('statusActive', lang)}
+                </button>
+              </div>
+              <div class="poke-name">${item.name[lang] || item.name.en}</div>
+              <div class="poke-meta">${item.formLabel || ''} ${item.note ? `· ${item.note}` : ''}</div>
+              <div class="tag-row">${badges}</div>
+              ${type === 'offer' ? `
+                <div class="stock-row">
+                  <button class="btn-stock btn-stock-minus" data-stock-id="${item.id}" data-delta="-1" type="button">−</button>
+                  <span class="mono stock-count">×${item.qty}</span>
+                  <button class="btn-stock btn-stock-plus" data-stock-id="${item.id}" data-delta="1" type="button">+</button>
+                </div>
+              ` : ''}
+            </article>
+          `;
+        }).join('');
+      };
+
+      $('#list-host-want').innerHTML = renderItems(state.wants, 'want');
+      $('#list-host-offer').innerHTML = renderItems(state.offers, 'offer');
+    }
+
+    function renderPhrases(state) {
+      const hostLang = state.prefs.hostLang;
+      const partnerLang = state.prefs.partnerLang;
+      $('#list-phrases').innerHTML = NEGOTIATION_PHRASES.map((p) => `
+        <button class="phrase-item" data-phrase-id="${p.id}" type="button">
+          <span class="phrase-item-host">${p.text[hostLang]}</span>
+          <span class="phrase-item-partner">${p.text[partnerLang]}</span>
+        </button>
+      `).join('');
+    }
+
+    function renderHostUI() {
+      const state = store.getState();
+      const lang = state.prefs.hostLang;
+      document.documentElement.lang = lang;
+
+      $('#select-host-lang').value = state.prefs.hostLang;
+      $('#select-partner-lang').value = state.prefs.partnerLang;
+      $('#btn-approach').textContent = t('btnApproach', lang);
+
+      $$('#host-shell [data-i18n]').forEach((el) => {
+        el.textContent = t(el.dataset.i18n, lang);
+      });
+
+      $('#input-nickname').value = state.profile.nickname;
+      $('#input-trainer-name').value = state.profile.trainerName;
+      $('#input-friend-code').value = state.profile.friendCode;
+      $('#pokedex-cache-status').textContent = t('pokedexCacheCount', lang, {
+        count: state.meta.pokedexCount
+      });
+
+      const stats = store.getQrTargetStats();
+      renderQrMeter($('#qr-meter-want'), stats, lang);
+      renderQrMeter($('#qr-meter-offer'), stats, lang);
+
+      renderHostPlaceholderCards(state);
+      renderPhrases(state);
+    }
+
+    function renderGuestUI() {
+      const state = store.getState();
+      const lang = activeGuestLang;
+      const hostNick = state.profile.nickname || 'Host';
+      document.documentElement.lang = lang;
+
+      $('#select-guest-lang').value = lang;
+      $('#guest-id-code').textContent = state.guestSession.id;
+      $('#guest-id-name-display').textContent =
+        state.guestSession.nickname || t('guestNoNick', lang);
+      $('#input-guest-nickname').value = state.guestSession.nickname;
+      $('#input-guest-nickname').placeholder = t('guestNickPlaceholder', lang);
+
+      $('#tab-guest-host-offers').textContent = t('guestTabHostOffers', lang, { host: hostNick });
+      $('#tab-guest-you-offer').textContent = t('guestTabYouOffer', lang);
+      $('#guide-guest-host-offers').textContent = t('guideGuestHostOffers', lang, { host: hostNick });
+      $('#guide-guest-you-offer').textContent = t('guideGuestYouOffer', lang);
+      $('#btn-guest-add-custom').textContent = t('btnAdd', lang);
+      $('#btn-guest-select-all').textContent = t('btnSelectAll', lang);
+      $('#btn-guest-clear-all').textContent = t('btnClearAll', lang);
+      $('#btn-generate-return-qr').textContent = t('btnGenerateReturnQr', lang);
+
+      const exitBtn = $('#btn-exit-guest-preview');
+      exitBtn.hidden = !isPreviewGuest;
+      exitBtn.textContent = t('btnBackToHost', lang);
+
+      // Show active offer/want items localized strictly in Partner's Language
+      const activeOffers = state.offers.filter((o) => !o.paused && o.qty >= 1);
+      const activeWants = state.wants.filter((w) => !w.paused);
+
+      $('#list-guest-host-offers').innerHTML = activeOffers.map((item) => `
+        <article class="poke-card">
+          <div class="poke-card-head">
+            <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
+            <span class="mono stock-pill">×${item.qty}</span>
+          </div>
+          <div class="poke-name">${item.name[lang] || item.name.en}</div>
+          <div class="poke-meta">${item.formLabel || ''}</div>
+        </article>
+      `).join('');
+
+      $('#list-guest-you-offer').innerHTML = activeWants.map((item) => `
+        <article class="poke-card">
+          <div class="poke-card-head">
+            <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
+          </div>
+          <div class="poke-name">${item.name[lang] || item.name.en}</div>
+          <div class="poke-meta">${item.formLabel || ''}</div>
+        </article>
+      `).join('');
+    }
+
+    function renderAll() {
+      $('#host-shell').hidden = isGuestMode;
+      $('#guest-shell').hidden = !isGuestMode;
+      if (isGuestMode) {
+        renderGuestUI();
+      } else {
+        renderHostUI();
+      }
+    }
+
+    function openPhraseModal(phraseId) {
+      const state = store.getState();
+      const phrase = NEGOTIATION_PHRASES.find((p) => p.id === phraseId);
+      if (!phrase) return;
+      activePhrase = phrase;
+      isPhraseFlipped = false;
+      const partnerLang = state.prefs.partnerLang;
+      const hostLang = state.prefs.hostLang;
+      const langObj = SUPPORTED_LANGS.find((l) => l.code === partnerLang);
+
+      $('#phrase-card-rotatable').classList.remove('is-flipped');
+      $('#phrase-modal-lang-badge').textContent = `${langObj.flag} ${langObj.nativeName}`;
+      $('#phrase-partner-text').textContent = phrase.text[partnerLang];
+      $('#phrase-host-sub').textContent = phrase.text[hostLang];
+      $('#modal-phrase').hidden = false;
+    }
+
+    // Event Wiring
+    populateLanguageSelects();
+
+    // Check ?mode=guest&lang=...
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'guest') {
+      isGuestMode = true;
+      const qLang = params.get('lang');
+      if (SUPPORTED_LANGS.some((l) => l.code === qLang)) {
+        activeGuestLang = qLang;
+      }
+    }
+
+    // Host Tabs
+    $$('.nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tabTarget;
+        $$('.nav-item').forEach((b) => b.classList.toggle('is-active', b === btn));
+        $$('#host-shell .tab-panel').forEach((p) =>
+          p.classList.toggle('is-active', p.dataset.tab === target)
+        );
+      });
+    });
+
+    // Guest Sub-tabs
+    $$('.seg-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.guestTab;
+        $$('.seg-tab').forEach((b) => b.classList.toggle('is-active', b === btn));
+        $('#guest-panel-host-offers').classList.toggle('is-active', target === 'host-offers');
+        $('#guest-panel-you-offer').classList.toggle('is-active', target === 'guest-offers');
+      });
+    });
+
+    // Language Controls
+    $('#select-host-lang').addEventListener('change', (e) => {
+      store.setLanguages({ hostLang: e.target.value });
+      renderAll();
+    });
+    $('#select-partner-lang').addEventListener('change', (e) => {
+      store.setLanguages({ partnerLang: e.target.value });
+      activeGuestLang = e.target.value;
+      renderAll();
+    });
+    $('#btn-swap-lang').addEventListener('click', () => {
+      const { hostLang, partnerLang } = store.getState().prefs;
+      store.setLanguages({ hostLang: partnerLang, partnerLang: hostLang });
+      activeGuestLang = hostLang;
+      renderAll();
+    });
+    $('#select-guest-lang').addEventListener('change', (e) => {
+      activeGuestLang = e.target.value;
+      renderGuestUI();
+    });
+
+    // Guest Preview Toggle (verifies Host=My Lang vs Guest=Partner Lang)
+    $('#btn-preview-guest').addEventListener('click', () => {
+      isGuestMode = true;
+      isPreviewGuest = true;
+      activeGuestLang = store.getState().prefs.partnerLang;
+      renderAll();
+    });
+    $('#btn-exit-guest-preview').addEventListener('click', () => {
+      isGuestMode = false;
+      isPreviewGuest = false;
+      renderAll();
+    });
+    $('#input-guest-nickname').addEventListener('input', (e) => {
+      store.setGuestNickname(e.target.value);
+      $('#guest-id-name-display').textContent =
+        e.target.value.trim() || t('guestNoNick', activeGuestLang);
+    });
+
+    // Offer Stock +/- & Pause Toggle (verifies stock 0 recovery & auto-QR count)
+    $('#host-shell').addEventListener('click', (e) => {
+      const stockBtn = e.target.closest('.btn-stock');
+      if (stockBtn) {
+        store.adjustOfferQty(stockBtn.dataset.stockId, Number(stockBtn.dataset.delta));
+        renderHostUI();
+        return;
+      }
+      const pauseBtn = e.target.closest('.btn-pause');
+      if (pauseBtn) {
+        store.toggleItemPaused(pauseBtn.dataset.pauseType, pauseBtn.dataset.id);
+        renderHostUI();
+        return;
+      }
+      const phraseBtn = e.target.closest('.phrase-item');
+      if (phraseBtn) {
+        openPhraseModal(phraseBtn.dataset.phraseId);
+      }
+    });
+
+    // Phrase Modal Controls
+    $('#btn-close-phrase').addEventListener('click', () => {
+      $('#modal-phrase').hidden = true;
+    });
+    $('#btn-flip-phrase').addEventListener('click', () => {
+      isPhraseFlipped = !isPhraseFlipped;
+      $('#phrase-card-rotatable').classList.toggle('is-flipped', isPhraseFlipped);
+    });
+    $('#btn-speak-phrase').addEventListener('click', () => {
+      if (!activePhrase || !('speechSynthesis' in window)) return;
+      const partnerLang = store.getState().prefs.partnerLang;
+      const u = new SpeechSynthesisUtterance(activePhrase.text[partnerLang]);
+      u.lang = getSpeechLocale(partnerLang);
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    });
+
+    // Profile & JSON Backup
+    $('#btn-save-profile').addEventListener('click', () => {
+      store.updateProfile({
+        nickname: $('#input-nickname').value.trim(),
+        trainerName: $('#input-trainer-name').value.trim(),
+        friendCode: $('#input-friend-code').value.trim()
+      });
+      showToast(t('toastSaved', store.getState().prefs.hostLang));
+    });
+
+    $('#btn-export-json').addEventListener('click', () => {
+      const blob = new Blob([store.exportBackupJson()], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `poketrade-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(t('toastExported', store.getState().prefs.hostLang));
+    });
+
+    $('#input-import-json').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        store.importBackupJson(text);
+        renderAll();
+        showToast(t('toastImported', store.getState().prefs.hostLang));
+      } catch {
+        showToast(t('toastImportError', store.getState().prefs.hostLang));
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    $('#btn-reset-sample').addEventListener('click', () => {
+      store.resetToSampleData();
+      renderAll();
+      showToast(t('toastSampleLoaded', store.getState().prefs.hostLang));
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

@@ -138,7 +138,7 @@ export class GuestUI {
   render() {
     const lang = this.lang;
     const state = this.store.getState();
-    const hostNick = this.hostPayload?.nickname || state.profile.nickname || 'Host';
+    const hostNick = this.hostPayload?.nickname || t('roleHost', lang);
     const hostLang = this.hostPayload?.hostLang || state.prefs.hostLang || 'ja';
     const wants = this.hostPayload?.wants || [];
     const offers = this.hostPayload?.offers || [];
@@ -304,7 +304,7 @@ export class GuestUI {
 
     this.detailTarget = { kind, idx };
     const lang = this.lang;
-    const hostNick = this.hostPayload?.nickname || this.store.getState().profile.nickname || 'Host';
+    const hostNick = this.hostPayload?.nickname || t('roleHost', lang);
     const isPicked = kind === 'offer' ? this.selectedOfferIdx.has(idx) : this.selectedWantIdx.has(idx);
 
     const view = renderDetailSheetHtml(item, {
@@ -466,9 +466,11 @@ export class GuestUI {
   async _openReturnQrModal() {
     const lang = this.lang;
     const state = this.store.getState();
-    const hostNick = this.hostPayload?.nickname || 'Host';
+    const hostNick = this.hostPayload?.nickname || t('roleHost', lang);
 
     const res = await encodeGuestReturn({
+      hostUid: this.hostPayload?.hostUid || 0,
+      snapId: this.hostPayload?.snapId || 0,
       guestId: state.guestSession.id,
       guestNickname: state.guestSession.nickname,
       guestLang: lang,

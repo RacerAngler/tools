@@ -279,7 +279,11 @@ export class HostUI {
     }
 
     if (!filtered.length) {
-      grid.innerHTML = `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
+      const emptyMsg =
+        items.length === 0
+          ? t(type === 'want' ? 'emptyListInitialWant' : 'emptyListInitialOffer', lang)
+          : t('emptyList', lang);
+      grid.innerHTML = `<div class="empty-card">${escapeHtml(emptyMsg)}</div>`;
       return;
     }
 

@@ -124,7 +124,7 @@ export function renderGroupedPhrasesHtml(hostLang, partnerLang, attrName) {
 }
 
 export class BoardAndToolsUI {
-  constructor({ store, pokedex, showToast, openPhraseCard, onStateChanged, onGoSettings, onContinueTrade, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openPhraseCard, onStateChanged, onGoSettings, onContinueTrade, onOpenCatalog, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -132,6 +132,7 @@ export class BoardAndToolsUI {
     this.onStateChanged = onStateChanged;
     this.onGoSettings = onGoSettings;
     this.onContinueTrade = onContinueTrade || (() => {});
+    this.onOpenCatalog = onOpenCatalog || (() => {});
     this.syncModalLock = syncModalLock || (() => {});
 
     this.board = {
@@ -186,7 +187,7 @@ export class BoardAndToolsUI {
   openActiveBoard(guestEntry, { autoSelectSingle = false, primarySide = 'host' } = {}) {
     const state = this.store.getState();
     const g = guestEntry.guest;
-    const hostNick = state.profile.nickname || 'Host';
+    const hostNick = state.profile.nickname || '';
     const source = g.source || (g.guestId === 'CAT' ? 'catalog' : 'qr');
     const guestLabel =
       source === 'catalog'
@@ -198,10 +199,11 @@ export class BoardAndToolsUI {
     const hostItems = (guestEntry.requestedOffers || []).map((r) => ({
       key: r.item.id,
       item: r.item,
-      available: r.available,
-      outOfStock: r.outOfStock,
-      paused: r.paused,
-      qty: r.item.qty
+      available: Boolean(r.available),
+      outOfStock: Boolean(r.outOfStock),
+      paused: Boolean(r.paused),
+      deleted: Boolean(r.deleted),
+      qty: r.deleted ? null : r.item.qty
     }));
 
     const guestItems = [
@@ -209,18 +211,22 @@ export class BoardAndToolsUI {
         key: `w:${w.item.id}`,
         item: w.item,
         isCustom: false,
-        isSpeciesMatch: false
+        isSpeciesMatch: false,
+        paused: Boolean(w.paused),
+        deleted: Boolean(w.deleted)
       })),
       ...(guestEntry.customOffers || []).map((c) => ({
         key: `c:${c.item.id}`,
         item: c.item,
         isCustom: true,
-        isSpeciesMatch: c.isSpeciesMatch
+        isSpeciesMatch: c.isSpeciesMatch,
+        paused: false,
+        deleted: false
       }))
     ];
 
     // If coming from Trade Catalog with exactly 1 item picked on a side, auto-highlight it
-    const availHostItems = hostItems.filter((x) => !x.outOfStock);
+    const availHostItems = hostItems.filter((x) => x.available);
     const initialHostKey =
       autoSelectSingle && availHostItems.length === 1 ? availHostItems[0].key : null;
     const initialGuestKey =
@@ -278,7 +284,7 @@ export class BoardAndToolsUI {
       selectedGuestKey: record.guestOfferSnap?.isOther ? '__other__' : 'ro_guest',
       hostItems,
       guestItems,
-      hostNick: record.hostNickname || this.store.getState().profile.nickname || 'Host',
+      hostNick: record.hostNickname || this.store.getState().profile.nickname || '',
       guestNickname: record.guestNickname || '',
       guestLabel: record.guestLabel || `[${record.guestId}]`,
       source: record.source || (record.guestId === 'CAT' ? 'catalog' : 'qr'),
@@ -316,8 +322,10 @@ export class BoardAndToolsUI {
       item.gmax ? `<span class="tag">👑</span>` : '',
       item.move ? `<span class="tag">⚔️</span>` : '',
       entry.isCustom ? `<span class="tag tag-custom">${escapeHtml(t('detailTagCustom', pLang))}</span>` : '',
-      entry.outOfStock ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', pLang))}</span>` : '',
-      entry.qty !== null && entry.qty !== undefined && !entry.outOfStock
+      entry.deleted ? `<span class="tag tag-deleted">${escapeHtml(t('badgeDeleted', pLang))}</span>` : '',
+      !entry.deleted && entry.outOfStock ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', pLang))}</span>` : '',
+      !entry.deleted && !entry.outOfStock && entry.paused ? `<span class="tag">${escapeHtml(t('badgePaused', pLang))}</span>` : '',
+      entry.qty !== null && entry.qty !== undefined && !entry.outOfStock && !entry.deleted
         ? `<span class="mono stock-pill">×${entry.qty}</span>`
         : ''
     ].join('');
@@ -406,10 +414,14 @@ export class BoardAndToolsUI {
 
     this._el('#btn-board-theme').textContent = b.darkTheme ? '☀️' : '🌙';
 
-    // Unified top-right EN⇄JP pill toggle (Active & Read-Only)
+    // Unified top-right HOST⇄GUEST / EN⇄JP pill toggle (Always visible on Trade Board so JP⇄JP can unlock Guest mode!)
     const boardLangBtn = this._el('#btn-board-lang-toggle');
-    boardLangBtn.hidden = hLang === pLang;
-    boardLangBtn.textContent = formatLangSwapPill(primaryLang, subLang);
+    boardLangBtn.hidden = false;
+    if (hLang === pLang) {
+      boardLangBtn.textContent = b.primarySide === 'partner' ? 'GUEST ⇄ HOST' : 'HOST ⇄ GUEST';
+    } else {
+      boardLangBtn.textContent = formatLangSwapPill(primaryLang, subLang);
+    }
 
     // Single-language title only (selected display language)
     this._el('#board-title-primary').textContent = t('tradeBoardTitle', primaryLang);
@@ -452,8 +464,10 @@ export class BoardAndToolsUI {
       roMetaBar.innerHTML = '';
     }
 
-    const hostOwnerP = t('boardHostOffers', primaryLang, { name: b.hostNick });
-    const hostOwnerS = primaryLang === subLang ? '' : t('boardHostOffers', subLang, { name: b.hostNick });
+    const hostNameP = b.hostNick || t('roleHost', primaryLang);
+    const hostNameS = b.hostNick || t('roleHost', subLang);
+    const hostOwnerP = t('boardHostOffers', primaryLang, { name: hostNameP });
+    const hostOwnerS = primaryLang === subLang ? '' : t('boardHostOffers', subLang, { name: hostNameS });
     const guestOwnerP = t('boardGuestOffers', primaryLang, { name: b.guestLabel });
     const guestOwnerS = primaryLang === subLang ? '' : t('boardGuestOffers', subLang, { name: b.guestLabel });
 
@@ -469,6 +483,23 @@ export class BoardAndToolsUI {
     hostLockBadge.hidden = !lockHostSelection;
     if (lockHostSelection) {
       hostLockBadge.textContent = t('boardHostLockedBadge', primaryLang);
+    }
+
+    const unavailBanner = this._el('#board-unavailable-banner');
+    const unavailHostCount = b.hostItems.filter((x) => x.outOfStock || x.paused || x.deleted).length;
+    const availHostCount = b.hostItems.filter((x) => !(x.outOfStock || x.paused || x.deleted)).length;
+    const showUnavailBanner = !isRO && unavailHostCount > 0;
+    unavailBanner.hidden = !showUnavailBanner;
+    if (showUnavailBanner) {
+      const isAllUnavail = b.hostItems.length > 0 && availHostCount === 0;
+      unavailBanner.classList.toggle('is-all', isAllUnavail);
+      this._el('#board-unavail-text').textContent = `⚠️ ${
+        isAllUnavail
+          ? t('unavailableBannerAll', primaryLang)
+          : t('unavailableBannerPartial', primaryLang, { count: unavailHostCount })
+      }`;
+      this._el('#btn-board-open-catalog').textContent = t('btnBrowseCatalogOther', primaryLang);
+      this._el('#btn-board-sorry-phrase').textContent = t('btnShowAlreadyTradedCard', primaryLang);
     }
 
     if (isRO) {
@@ -501,7 +532,7 @@ export class BoardAndToolsUI {
           b.selectedHostKey === entry.key,
           primaryLang,
           subLang,
-          entry.outOfStock,
+          Boolean(entry.outOfStock || entry.paused || entry.deleted),
           lockHostSelection
         )
       );
@@ -1062,6 +1093,25 @@ export class BoardAndToolsUI {
       this.openPhraseCard({
         partnerText: entry[this.board.partnerLang] || entry.en,
         hostSubText: entry[this.hostLang] || entry.en,
+        targetLang: this.board.partnerLang,
+        flipped: this.board.flipped
+      });
+    });
+
+    // Unavailable recovery actions inside Trade Board
+    this._el('#btn-board-open-catalog').addEventListener('click', () => {
+      const pLang = this.board.partnerLang || this.partnerLang;
+      this._hideBoardLockNotice();
+      this._el('#modal-trade-board').hidden = true;
+      this.syncModalLock();
+      this.onOpenCatalog(pLang);
+    });
+    this._el('#btn-board-sorry-phrase').addEventListener('click', () => {
+      const phrase = NEGOTIATION_PHRASES.find((p) => p.id === 'already_traded');
+      if (!phrase) return;
+      this.openPhraseCard({
+        partnerText: phrase.text[this.board.partnerLang] || phrase.text.en,
+        hostSubText: phrase.text[this.hostLang] || phrase.text.en,
         targetLang: this.board.partnerLang,
         flipped: this.board.flipped
       });

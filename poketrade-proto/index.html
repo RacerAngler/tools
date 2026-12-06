@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.0.0-Q">
+  <link rel="stylesheet" href="./css/design.css?v=1.0.0-S">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -447,6 +447,13 @@
 
         <div class="board-body">
           <p id="board-hint" class="guide-caption" style="margin-bottom:0;"></p>
+          <div id="board-unavailable-banner" class="board-unavail-box" hidden>
+            <div id="board-unavail-text" class="board-unavail-text"></div>
+            <div class="board-unavail-actions">
+              <button id="btn-board-open-catalog" class="btn btn-accent btn-xs" type="button"></button>
+              <button id="btn-board-sorry-phrase" class="btn btn-secondary btn-xs" type="button"></button>
+            </div>
+          </div>
           <div id="board-ro-meta-bar" class="board-ro-meta-bar" hidden></div>
 
           <section id="board-host-panel" class="board-panel">
@@ -620,10 +627,20 @@
           <select id="select-approach-partner-lang" class="lang-select lang-select-partner" aria-label="Partner Language"></select>
         </div>
 
+        <div id="approach-nick-wrap" class="approach-nick-box" hidden>
+          <div id="approach-nick-hint" class="approach-nick-hint"></div>
+          <div class="approach-nick-row">
+            <input id="input-approach-nick" class="text-input" type="text" maxlength="24" autocomplete="off">
+            <button id="btn-approach-nick-apply" class="btn btn-primary btn-sm" type="button"></button>
+          </div>
+        </div>
+
         <div class="approach-hero">
           <p class="approach-greeting" id="approach-greeting"></p>
           <p class="approach-sub" id="approach-sub"></p>
         </div>
+
+        <div id="approach-empty-warn" class="qr-alert is-warn" style="margin:0 0 8px;" hidden></div>
 
         <div class="qr-stage">
           <canvas id="approach-qr-canvas"></canvas>
@@ -919,7 +936,8 @@
       IS_PROTO,
       APP_DISPLAY_VERSION,
       APP_BUILD_DATE,
-      STATE_SCHEMA_VERSION
+      STATE_SCHEMA_VERSION,
+      formatHostUidHex
     } from './js/store.js';
     import {
       PokedexService,
@@ -952,9 +970,13 @@
     }
 
     // Populate Settings version card dynamically from single-source constants
-    $('#app-version-badge').textContent = APP_DISPLAY_VERSION;
-    $('#app-version-meta').textContent =
-      `Build ${APP_BUILD_DATE} · Env: ${IS_PROTO ? 'PROTO' : 'PROD'} · State v${STATE_SCHEMA_VERSION} · Dex v${POKEDEX_SCHEMA_VERSION} · QR v${FORMAT_VERSION}`;
+    function renderVersionCard() {
+      const hostHex = formatHostUidHex(store.getState().meta?.hostUid);
+      $('#app-version-badge').textContent = APP_DISPLAY_VERSION;
+      $('#app-version-meta').textContent =
+        `Build ${APP_BUILD_DATE} · Env: ${IS_PROTO ? 'PROTO' : 'PROD'} · State v${STATE_SCHEMA_VERSION} · Dex v${POKEDEX_SCHEMA_VERSION} · QR v${FORMAT_VERSION} · HostID ${hostHex}`;
+    }
+    renderVersionCard();
 
     // Lock background scroll whenever any modal/drawer/overlay is open
     function syncModalLock() {
@@ -1058,6 +1080,13 @@
           showToast(t('toastContinueCatalog', store.getState().prefs.hostLang));
         }
       },
+      onOpenCatalog: (partnerLang) => {
+        catalogUI.open({
+          partnerLang: partnerLang || store.getState().prefs.partnerLang,
+          primarySide: 'partner',
+          resetPicks: true
+        });
+      },
       syncModalLock
     });
 
@@ -1075,6 +1104,13 @@
       },
       onOpenTradeBoard: (entry) => boardUI.openActiveBoard(entry),
       onOpenCompletedTrade: (record) => boardUI.openReadOnlyBoard(record),
+      onOpenCatalog: (partnerLang) => {
+        catalogUI.open({
+          partnerLang: partnerLang || store.getState().prefs.partnerLang,
+          primarySide: 'partner',
+          resetPicks: true
+        });
+      },
       onStateChanged: () => renderAll(),
       syncModalLock
     });
@@ -1186,8 +1222,10 @@
       });
 
       $('#input-nickname').value = state.profile.nickname;
+      $('#input-nickname').placeholder = t('placeholderNickname', lang);
       $('#input-trainer-name').value = state.profile.trainerName;
       $('#input-friend-code').value = state.profile.friendCode;
+      renderVersionCard();
 
       const safeRun = (label, fn) => {
         try {

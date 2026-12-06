@@ -34,7 +34,7 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -42,6 +42,7 @@ export class RequestsUI {
     this.onLaunchGuestPreview = onLaunchGuestPreview;
     this.onOpenTradeBoard = onOpenTradeBoard;
     this.onOpenCompletedTrade = onOpenCompletedTrade;
+    this.onOpenCatalog = onOpenCatalog || (() => {});
     this.onStateChanged = onStateChanged;
     this.syncModalLock = syncModalLock || (() => {});
 
@@ -76,11 +77,13 @@ export class RequestsUI {
 
   async _buildCurrentHostQr() {
     const state = this.store.getState();
-    const { activeWants, activeOffers } = this.store.saveQrSnapshot();
+    const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
     const res = await buildHostShareUrl({
       baseUrl,
-      nickname: state.profile.nickname || 'Host',
+      hostUid,
+      snapId,
+      nickname: state.profile.nickname || '',
       hostLang: state.prefs.hostLang,
       partnerLang: state.prefs.partnerLang,
       wants: activeWants,
@@ -111,6 +114,16 @@ export class RequestsUI {
     this._el('#btn-approach-preview').textContent = t('btnPreviewGuest', hLang);
     this._el('#btn-approach-copy').textContent = t('btnCopyUrl', hLang);
 
+    // Inline quick-nickname setup when nickname is blank (for distributed multi-host usage)
+    const nickNow = String(this.store.getState().profile.nickname || '').trim();
+    const nickWrap = this._el('#approach-nick-wrap');
+    nickWrap.hidden = Boolean(nickNow);
+    if (!nickNow) {
+      this._el('#approach-nick-hint').textContent = t('approachNickHint', hLang);
+      this._el('#input-approach-nick').placeholder = t('placeholderNickname', hLang);
+      this._el('#btn-approach-nick-apply').textContent = t('approachNickApply', hLang);
+    }
+
     const res = await this._buildCurrentHostQr();
     const stats = this.store.getQrTargetStats();
     this._el('#approach-stats').textContent = t('approachStats', hLang, {
@@ -120,6 +133,12 @@ export class RequestsUI {
       max: stats.max,
       ecc: DEFAULT_QR_ECC
     });
+
+    const emptyWarn = this._el('#approach-empty-warn');
+    emptyWarn.hidden = res.stats.totalItems > 0;
+    if (res.stats.totalItems === 0) {
+      emptyWarn.textContent = t('approachEmptyWarn', hLang);
+    }
 
     renderQrToCanvas(this._el('#approach-qr-canvas'), res.url, {
       ecc: DEFAULT_QR_ECC,
@@ -230,14 +249,42 @@ export class RequestsUI {
 
     try {
       const decoded = await decodeGuestReturn(trimmed);
-      const guest = this.store.upsertScannedGuest(decoded);
+      const res = this.store.upsertScannedGuest(decoded);
+      if (!res || !res.ok) {
+        const now = Date.now();
+        if (!fromCamera || now - this.lastScanErrorAt > 2400) {
+          this.lastScanErrorAt = now;
+          const errKey =
+            res?.reason === 'snapshot_expired'
+              ? 'toastScanSnapshotExpired'
+              : 'toastScanHostMismatch';
+          this.showToast(t(errKey, this.hostLang), { duration: 4200 });
+        }
+        return false;
+      }
+      const { guest, restoredFromHistory, unavailableCount = 0 } = res;
       this.closeScanModal();
       this.selectedGuestId = guest.guestId;
-      this.showToast(t('toastScanSuccess', this.hostLang, { id: guest.guestId }));
+      let toastMsg;
+      if (unavailableCount > 0) {
+        toastMsg = t('toastScanSuccessUnavailable', this.hostLang, {
+          id: guest.guestId,
+          count: unavailableCount
+        });
+      } else {
+        toastMsg = t(restoredFromHistory ? 'toastScanSuccessHistory' : 'toastScanSuccess', this.hostLang, {
+          id: guest.guestId
+        });
+      }
+      this.showToast(toastMsg, { duration: unavailableCount > 0 || restoredFromHistory ? 4200 : 2600 });
       this.render();
       return true;
     } catch {
-      this.showToast(t('toastScanInvalid', this.hostLang));
+      const now = Date.now();
+      if (!fromCamera || now - this.lastScanErrorAt > 1800) {
+        this.lastScanErrorAt = now;
+        this.showToast(t('toastScanInvalid', this.hostLang));
+      }
       return false;
     }
   }
@@ -306,6 +353,8 @@ export class RequestsUI {
                     ${escapeHtml(t('badgeAvail', lang, { avail: stats.availHostOfferCount, total: stats.totalRequestedCount }))}
                   </span>
                   ${stats.outOfStockCount > 0 ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}: ${stats.outOfStockCount}</span>` : ''}
+                  ${stats.pausedCount > 0 ? `<span class="tag">${escapeHtml(t('badgePaused', lang))}: ${stats.pausedCount}</span>` : ''}
+                  ${stats.deletedCount > 0 ? `<span class="tag tag-deleted">${escapeHtml(t('badgeDeleted', lang))}: ${stats.deletedCount}</span>` : ''}
                   ${stats.customCount > 0 ? `<span class="tag tag-custom">${escapeHtml(t('badgeCustom', lang, { count: stats.customCount }))}</span>` : ''}
                 </div>
               </button>
@@ -393,16 +442,17 @@ export class RequestsUI {
   _renderGuestDetail(container, entry) {
     const lang = this.hostLang;
     const state = this.store.getState();
-    const hostNick = state.profile.nickname || 'Host';
+    const hostNick = state.profile.nickname || t('roleHost', lang);
     const { guest, requestedOffers, matchedWants, customOffers, stats } = entry;
     const guestDisplay = `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
 
     const guestLang = guest.lang || this.partnerLang;
-    const renderMiniItem = (item, { outOfStock = false, paused = false, qty = null, extraTag = '' } = {}) => {
+    const renderMiniItem = (item, { outOfStock = false, paused = false, deleted = false, qty = null, extraTag = '' } = {}) => {
       const rightParts = [];
-      if (outOfStock) rightParts.push(`<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}</span>`);
-      if (paused) rightParts.push(`<span class="tag">${escapeHtml(t('badgePaused', lang))}</span>`);
-      if (qty !== null && !outOfStock) rightParts.push(`<span class="mono slim-qty">×${qty}</span>`);
+      if (deleted) rightParts.push(`<span class="tag tag-deleted">${escapeHtml(t('badgeDeleted', lang))}</span>`);
+      else if (outOfStock) rightParts.push(`<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}</span>`);
+      else if (paused) rightParts.push(`<span class="tag">${escapeHtml(t('badgePaused', lang))}</span>`);
+      if (qty !== null && !outOfStock && !deleted) rightParts.push(`<span class="mono slim-qty">×${qty}</span>`);
 
       return renderSlimCard(item, {
         pokedex: this.pokedex,
@@ -410,7 +460,7 @@ export class RequestsUI {
         subLang: guestLang,
         showSubName: true,
         showNoteIcon: true,
-        isZero: outOfStock,
+        isZero: outOfStock || deleted,
         isPaused: paused,
         extraBottomHtml: extraTag,
         rightHtml: rightParts.join('')
@@ -423,14 +473,34 @@ export class RequestsUI {
             renderMiniItem(r.item, {
               outOfStock: r.outOfStock,
               paused: r.paused,
-              qty: r.item.qty
+              deleted: r.deleted,
+              qty: r.deleted ? null : r.item.qty
             })
           )
           .join('')
       : `<div class="empty-card">${escapeHtml(t('detailNoItems', lang))}</div>`;
 
+    const allRequestedUnavailable = stats.totalRequestedCount > 0 && stats.availHostOfferCount === 0;
+    const detailUnavailHtml =
+      stats.unavailableCount > 0
+        ? `
+          <div class="detail-unavail-box ${allRequestedUnavailable ? 'is-all' : ''}">
+            <div class="detail-unavail-text">
+              ⚠️ ${escapeHtml(
+                allRequestedUnavailable
+                  ? t('unavailableBannerAll', lang)
+                  : t('unavailableBannerPartial', lang, { count: stats.unavailableCount })
+              )}
+            </div>
+            <button class="btn btn-accent btn-sm btn-block" id="btn-detail-open-catalog" type="button">
+              ${escapeHtml(t('btnBrowseCatalogOther', lang))}
+            </button>
+          </div>
+        `
+        : '';
+
     const guestOffersParts = [
-      ...matchedWants.map((w) => renderMiniItem(w.item)),
+      ...matchedWants.map((w) => renderMiniItem(w.item, { paused: w.paused, deleted: w.deleted })),
       ...customOffers.map((c) =>
         renderMiniItem(c.item, {
           extraTag:
@@ -462,6 +532,8 @@ export class RequestsUI {
       <div class="mutual-banner">
         🤝 ${escapeHtml(t('detailMutualBanner', lang, { count: stats.mutualCount }))}
       </div>
+
+      ${detailUnavailHtml}
 
       <button class="btn btn-primary btn-block" id="btn-open-trade-board" type="button" style="margin-bottom:12px;">
         ${escapeHtml(t('btnOpenTradeBoard', lang))}
@@ -514,6 +586,23 @@ export class RequestsUI {
       if (this.lastApproachUrl) this.openFullscreenQr(this.lastApproachUrl, DEFAULT_QR_ECC);
     });
 
+    const applyApproachNick = async () => {
+      const val = this._el('#input-approach-nick').value.trim();
+      if (!val) return;
+      this.store.updateProfile({ nickname: val });
+      this._el('#input-approach-nick').value = '';
+      this.onStateChanged();
+      await this._renderApproachModal();
+      this.showToast(t('toastSaved', this.hostLang));
+    };
+    this._el('#btn-approach-nick-apply').addEventListener('click', applyApproachNick);
+    this._el('#input-approach-nick').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyApproachNick();
+      }
+    });
+
     this._el('#btn-approach-copy').addEventListener('click', async () => {
       if (!this.lastApproachUrl) return;
       await navigator.clipboard?.writeText(this.lastApproachUrl);
@@ -560,6 +649,12 @@ export class RequestsUI {
       if (e.target.closest('#btn-back-guest-list')) {
         this.selectedGuestId = null;
         this.render();
+        return;
+      }
+      if (e.target.closest('#btn-detail-open-catalog')) {
+        const ranked = this.store.getRankedGuests();
+        const entry = ranked.find((r) => r.guest.guestId === this.selectedGuestId);
+        this.onOpenCatalog(entry?.guest?.lang || this.partnerLang);
         return;
       }
       if (e.target.closest('#btn-open-trade-board')) {

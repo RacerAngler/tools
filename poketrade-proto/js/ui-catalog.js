@@ -96,7 +96,7 @@ export class CatalogUI {
   _render() {
     const state = this.store.getState();
     const { hLang, pLang, primaryLang, subLang } = this._getDisplayLangs();
-    const hostNick = state.profile.nickname || 'Host';
+    const hostNick = state.profile.nickname || t('roleHost', primaryLang);
 
     this._el('#catalog-rotatable').classList.toggle('is-flipped', this.flipped);
 
@@ -284,7 +284,7 @@ export class CatalogUI {
 
   _renderDetailModal(item) {
     const { primaryLang: pLang, subLang: hLang } = this._getDisplayLangs();
-    const hostNick = this.store.getState().profile.nickname || 'Host';
+    const hostNick = this.store.getState().profile.nickname || t('roleHost', pLang);
     const tab = this.detailTarget?.tab || this.activeTab;
     const pickedSet = tab === 'offers' ? this.pickedOfferIds : this.pickedWantIds;
     const isPicked = pickedSet.has(item.id);

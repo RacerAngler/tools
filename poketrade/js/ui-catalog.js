@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board [PROTO] — Trade Catalog (交換カタログ / Phase H Unified)
+// PokéTrade Board v1.0.0 — Trade Catalog (交換カタログ / Phase H Unified)
 // Pinned top controls + Unified Slim Cards (body=detail, check=instant)
 // ==========================================================================
 

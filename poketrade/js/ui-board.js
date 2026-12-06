@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board [PROTO] — Dark Trade Board, Quick Replies, 3-Cat Phrases,
+// PokéTrade Board v1.0.0 — Dark Trade Board, Quick Replies, 3-Cat Phrases,
 // Large Mic Interpreter + Recent 5 History, Friend Exchange & Tutorial
 // ==========================================================================
 

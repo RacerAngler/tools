@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board [PROTO] — Shared Pokémon Card & Detail Renderer (Phase K Unified)
+// PokéTrade Board v1.0.0 — Shared Pokémon Card & Detail Renderer (Phase K Unified)
 // Single source of truth for attribute order, shiny frame, Unown badge,
 // dual-language naming, Slim List Cards, and Detail Sheets.
 // ==========================================================================

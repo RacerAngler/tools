@@ -3,7 +3,8 @@
 // Read-only GET fetch (zero user data sent). Full offline fallback included.
 // ==========================================================================
 
-const POKEDEX_CACHE_KEY = 'poketrade_board_pokedex_v2';
+export const POKEDEX_SCHEMA_VERSION = 2;
+const POKEDEX_CACHE_KEY = `poketrade_board_pokedex_v${POKEDEX_SCHEMA_VERSION}`;
 const POKEAPI_CSV_URL =
   'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv';
 const POKEAPI_SPECIES_CSV_URL =

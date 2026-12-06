@@ -346,8 +346,12 @@ export class BoardAndToolsUI {
     `;
   }
 
-  // Vivid, full-contrast large detail card for Completed / Read-Only Trade Board (NO gray-out)
-  _renderReadOnlyDetailCard(snap, side, pLang, hLang) {
+  // Vivid, 1-screen-fit large detail card for Completed / Read-Only Trade Board (NO gray-out)
+  _renderReadOnlyDetailCard(snap, side, ownerP, ownerH, pLang, hLang) {
+    const ownerSubHtml =
+      ownerH && ownerH !== ownerP
+        ? `<span class="board-ro-owner-h">${escapeHtml(ownerH)}</span>`
+        : '';
     const confirmedBadge = `<span class="board-ro-confirmed-pill">${escapeHtml(t('boardRoConfirmedTag', pLang))}</span>`;
 
     if (!snap || snap.isOther) {
@@ -356,12 +360,17 @@ export class BoardAndToolsUI {
       return `
         <article class="board-ro-card board-ro-card-other" data-ro-side="${side}">
           <div class="board-ro-card-top">
-            <span class="mono board-ro-dex">—</span>
-            ${confirmedBadge}
+            <div class="board-ro-owner-wrap">
+              <span class="board-ro-owner-p">${escapeHtml(ownerP)}</span>
+              ${ownerSubHtml}
+            </div>
+            <div class="board-ro-top-right">
+              ${confirmedBadge}
+            </div>
           </div>
-          <div class="board-ro-hero">
+          <div class="board-ro-body-row">
             <div class="board-ro-other-box">＋</div>
-            <div class="board-ro-titles">
+            <div class="board-ro-detail-col">
               <div class="board-ro-name-p">${escapeHtml(pText)}</div>
               ${hLang !== pLang ? `<div class="board-ro-name-h">${escapeHtml(hText)}</div>` : ''}
             </div>
@@ -387,19 +396,19 @@ export class BoardAndToolsUI {
     if (cls.legendary) pills.push(`<span class="board-ro-pill is-leg">${escapeHtml(t('filterLegendary', pLang))}</span>`);
     if (cls.ub) pills.push(`<span class="board-ro-pill is-ub">${escapeHtml(t('filterUb', pLang))}</span>`);
 
-    const metaRows = [];
-    if (formP) {
+    const metaChips = [];
+    if (formP && !isUnown) {
       const formVal = hLang !== pLang && formH && formH !== formP ? `${formP} / ${formH}` : formP;
-      metaRows.push(`
-        <div class="board-ro-meta-row">
-          <span class="board-ro-meta-lbl">${escapeHtml(t('catalogDetailFormLabel', pLang))}</span>
+      metaChips.push(`
+        <div class="board-ro-meta-item">
+          <span class="board-ro-meta-lbl">${escapeHtml(t('catalogDetailFormLabel', pLang))}:</span>
           <strong class="board-ro-meta-val">${escapeHtml(formVal)}</strong>
         </div>`);
     }
     if (snap.note) {
-      metaRows.push(`
-        <div class="board-ro-meta-row">
-          <span class="board-ro-meta-lbl">${escapeHtml(t('catalogDetailNoteLabel', pLang))}</span>
+      metaChips.push(`
+        <div class="board-ro-meta-item">
+          <span class="board-ro-meta-lbl">${escapeHtml(t('catalogDetailNoteLabel', pLang))}:</span>
           <strong class="board-ro-meta-val">${escapeHtml(snap.note)}</strong>
         </div>`);
     }
@@ -407,25 +416,33 @@ export class BoardAndToolsUI {
     return `
       <article class="board-ro-card ${snap.shiny ? 'is-shiny-card' : ''}" data-ro-side="${side}">
         <div class="board-ro-card-top">
-          <span class="mono board-ro-dex">#${String(snap.dex).padStart(4, '0')}</span>
-          ${confirmedBadge}
+          <div class="board-ro-owner-wrap">
+            <span class="board-ro-owner-p">${escapeHtml(ownerP)}</span>
+            ${ownerSubHtml}
+          </div>
+          <div class="board-ro-top-right">
+            <span class="mono board-ro-dex">#${String(snap.dex).padStart(4, '0')}</span>
+            ${confirmedBadge}
+          </div>
         </div>
-        <div class="board-ro-hero">
+        <div class="board-ro-body-row">
           <div class="board-ro-art-wrap ${snap.shiny ? 'is-shiny' : ''}">
             <img class="board-ro-art" src="${artUrl}" alt="${escapeHtml(pName)}"
                  onerror="window.__pokeImgFallback(this, ${Number(snap.dex) || 0});">
             <span class="sprite-fallback mono" hidden>#${snap.dex}</span>
             ${isUnown ? `<span class="unown-badge mono">${escapeHtml(snap.form)}</span>` : ''}
           </div>
-          <div class="board-ro-titles">
-            <div class="board-ro-name-p">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(snap.form)})` : ''}</div>
-            ${hLang !== pLang ? `<div class="board-ro-name-h">${escapeHtml(hName)}${isUnown ? ` (${escapeHtml(snap.form)})` : ''}</div>` : ''}
+          <div class="board-ro-detail-col">
+            <div class="board-ro-titles">
+              <div class="board-ro-name-p">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(snap.form)})` : ''}</div>
+              ${hLang !== pLang ? `<div class="board-ro-name-h">${escapeHtml(hName)}${isUnown ? ` (${escapeHtml(snap.form)})` : ''}</div>` : ''}
+            </div>
+            <div class="board-ro-pills">
+              ${pills.length ? pills.join('') : `<span class="board-ro-no-attrs">${escapeHtml(t('catalogDetailNoAttrs', pLang))}</span>`}
+            </div>
+            ${metaChips.length ? `<div class="board-ro-meta-inline">${metaChips.join('')}</div>` : ''}
           </div>
         </div>
-        <div class="board-ro-pills">
-          ${pills.length ? pills.join('') : `<span class="board-ro-no-attrs">${escapeHtml(t('catalogDetailNoAttrs', pLang))}</span>`}
-        </div>
-        ${metaRows.length ? `<div class="board-ro-meta">${metaRows.join('')}</div>` : ''}
       </article>
     `;
   }
@@ -488,17 +505,26 @@ export class BoardAndToolsUI {
     this._el('#board-guest-head-h').textContent =
       pLang === hLang ? '' : t('boardGuestOffers', hLang, { name: b.guestLabel });
 
+    const hostOwnerP = t('boardHostOffers', pLang, { name: b.hostNick });
+    const hostOwnerH = pLang === hLang ? '' : t('boardHostOffers', hLang, { name: b.hostNick });
+    const guestOwnerP = t('boardGuestOffers', pLang, { name: b.guestLabel });
+    const guestOwnerH = pLang === hLang ? '' : t('boardGuestOffers', hLang, { name: b.guestLabel });
+
     if (isRO) {
-      // Top & Bottom large vivid detail cards (ZERO graying-out)
+      // Top & Bottom 1-screen-fit large vivid detail cards (ZERO graying-out)
       this._el('#board-host-list').innerHTML = this._renderReadOnlyDetailCard(
         b.record?.hostOfferSnap,
         'host',
+        hostOwnerP,
+        hostOwnerH,
         pLang,
         hLang
       );
       this._el('#board-guest-list').innerHTML = this._renderReadOnlyDetailCard(
         b.record?.guestOfferSnap,
         'guest',
+        guestOwnerP,
+        guestOwnerH,
         pLang,
         hLang
       );
@@ -573,28 +599,143 @@ export class BoardAndToolsUI {
     this.syncModalLock();
   }
 
-  // -------------------- Confirm & Handshake Deal Flow --------------------
+  // -------------------- Confirm & Handshake Deal Flow (Rich 1-Screen Cards) --------------------
+  _renderDealSummaryCard(item, { ownerPrimary, ownerSub = '', primaryLang, subLang, confirmed = false }) {
+    const isOther = !item || item.isOther;
+    const ownerSubHtml =
+      ownerSub && ownerSub !== ownerPrimary
+        ? `<span class="deal-card-owner-sub">${escapeHtml(ownerSub)}</span>`
+        : '';
+    const statusBadge = confirmed
+      ? `<span class="deal-card-agreed-pill">${escapeHtml(t('boardRoConfirmedTag', primaryLang))}</span>`
+      : '';
+
+    if (isOther) {
+      const pName = t('otherAnyLabel', primaryLang);
+      const sName = t('otherAnyLabel', subLang);
+      return `
+        <article class="deal-poke-card deal-poke-card-other ${confirmed ? 'is-agreed' : ''}">
+          <div class="deal-card-top">
+            <div class="deal-card-owner-wrap">
+              <span class="deal-card-owner">${escapeHtml(ownerPrimary)}</span>
+              ${ownerSubHtml}
+            </div>
+            <div class="deal-card-top-right">${statusBadge}</div>
+          </div>
+          <div class="deal-card-main">
+            <div class="deal-other-box">＋</div>
+            <div class="deal-card-info">
+              <div class="deal-card-name-row">
+                <span class="deal-card-name">${escapeHtml(pName)}</span>
+                ${subLang !== primaryLang ? `<span class="deal-card-sub">${escapeHtml(sName)}</span>` : ''}
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    const pName = this._formatItemName(item, primaryLang);
+    const sName = this._formatItemName(item, subLang);
+    const formP = resolveDisplayForm(item, primaryLang);
+    const formS = resolveDisplayForm(item, subLang);
+    const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
+    const artUrl = getArtworkUrl(item.dex, item.shiny);
+    const cls = this.pokedex.getClassification(item.dex);
+
+    const pills = [];
+    if (item.shiny) pills.push(`<span class="deal-pill is-shiny">${escapeHtml(t('attrShiny', primaryLang))}</span>`);
+    if (item.bg === 'location') pills.push(`<span class="deal-pill">${escapeHtml(t('attrBgLoc', primaryLang))}</span>`);
+    if (item.bg === 'special') pills.push(`<span class="deal-pill">${escapeHtml(t('attrBgSp', primaryLang))}</span>`);
+    if (item.gmax) pills.push(`<span class="deal-pill">${escapeHtml(t('attrGmax', primaryLang))}</span>`);
+    if (item.move) pills.push(`<span class="deal-pill">${escapeHtml(t('attrMove', primaryLang))}</span>`);
+    if (cls.legendary) pills.push(`<span class="deal-pill is-leg">${escapeHtml(t('filterLegendary', primaryLang))}</span>`);
+    if (cls.ub) pills.push(`<span class="deal-pill is-ub">${escapeHtml(t('filterUb', primaryLang))}</span>`);
+
+    const metaBits = [];
+    if (formP && !isUnown) {
+      const formVal = subLang !== primaryLang && formS && formS !== formP ? `${formP} / ${formS}` : formP;
+      metaBits.push(`<span class="deal-meta-bit"><strong>${escapeHtml(t('catalogDetailFormLabel', primaryLang))}:</strong> ${escapeHtml(formVal)}</span>`);
+    }
+    if (item.note) {
+      metaBits.push(`<span class="deal-meta-bit"><strong>${escapeHtml(t('catalogDetailNoteLabel', primaryLang))}:</strong> ${escapeHtml(item.note)}</span>`);
+    }
+
+    return `
+      <article class="deal-poke-card ${item.shiny ? 'is-shiny-card' : ''} ${confirmed ? 'is-agreed' : ''}">
+        <div class="deal-card-top">
+          <div class="deal-card-owner-wrap">
+            <span class="deal-card-owner">${escapeHtml(ownerPrimary)}</span>
+            ${ownerSubHtml}
+          </div>
+          <div class="deal-card-top-right">
+            <span class="mono deal-card-dex">#${String(item.dex).padStart(4, '0')}</span>
+            ${statusBadge}
+          </div>
+        </div>
+        <div class="deal-card-main">
+          <div class="deal-art-wrap ${item.shiny ? 'is-shiny' : ''}">
+            <img class="deal-art" src="${artUrl}" alt="${escapeHtml(pName)}"
+                 onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
+            <span class="sprite-fallback mono" hidden>#${item.dex}</span>
+            ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
+          </div>
+          <div class="deal-card-info">
+            <div class="deal-card-name-row">
+              <span class="deal-card-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>
+              ${subLang !== primaryLang ? `<span class="deal-card-sub">${escapeHtml(sName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>` : ''}
+            </div>
+            <div class="deal-pill-row">
+              ${pills.length ? pills.join('') : `<span class="deal-no-attrs">${escapeHtml(t('catalogDetailNoAttrs', primaryLang))}</span>`}
+            </div>
+            ${metaBits.length ? `<div class="deal-meta-line">${metaBits.join('')}</div>` : ''}
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  _renderDealPairHtml({ hostItem, guestItem, hostNick, guestLabel, primaryLang, subLang, confirmed = false }) {
+    const hostCard = this._renderDealSummaryCard(hostItem, {
+      ownerPrimary: t('boardHostOffers', primaryLang, { name: hostNick }),
+      ownerSub: subLang !== primaryLang ? t('boardHostOffers', subLang, { name: hostNick }) : '',
+      primaryLang,
+      subLang,
+      confirmed
+    });
+    const guestCard = this._renderDealSummaryCard(guestItem, {
+      ownerPrimary: t('boardGuestOffers', primaryLang, { name: guestLabel }),
+      ownerSub: subLang !== primaryLang ? t('boardGuestOffers', subLang, { name: guestLabel }) : '',
+      primaryLang,
+      subLang,
+      confirmed
+    });
+    return `
+      ${hostCard}
+      <div class="deal-pair-divider" aria-hidden="true">⇄</div>
+      ${guestCard}
+    `;
+  }
+
   _openAgreeConfirm() {
     const b = this.board;
     const hLang = this.hostLang;
+    const pLang = b.partnerLang;
     const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
     const guestEntry = b.guestItems.find((x) => x.key === b.selectedGuestKey);
 
     const hostPokeName = hostEntry ? this._formatItemName(hostEntry.item, hLang) : t('otherAnyLabel', hLang);
-    const guestPokeName = guestEntry ? this._formatItemName(guestEntry.item, hLang) : t('otherAnyLabel', hLang);
 
     this._el('#confirm-trade-title').textContent = t('boardConfirmTitle', hLang);
-    this._el('#confirm-trade-pair').innerHTML = `
-      <div class="confirm-side">
-        <span class="field-label">${escapeHtml(t('boardHostOffers', hLang, { name: b.hostNick }))}</span>
-        <strong>${escapeHtml(hostPokeName)}</strong>
-      </div>
-      <div class="confirm-arrow">⇄</div>
-      <div class="confirm-side">
-        <span class="field-label">${escapeHtml(t('boardGuestOffers', hLang, { name: b.guestLabel }))}</span>
-        <strong>${escapeHtml(guestPokeName)}</strong>
-      </div>
-    `;
+    this._el('#confirm-trade-pair').innerHTML = this._renderDealPairHtml({
+      hostItem: hostEntry ? hostEntry.item : { isOther: true },
+      guestItem: guestEntry ? guestEntry.item : { isOther: true },
+      hostNick: b.hostNick,
+      guestLabel: b.guestLabel,
+      primaryLang: hLang,
+      subLang: pLang,
+      confirmed: false
+    });
 
     const stockEl = this._el('#confirm-trade-stock');
     if (hostEntry && typeof hostEntry.item.qty === 'number') {
@@ -618,6 +759,7 @@ export class BoardAndToolsUI {
   _executeTradeCompletion() {
     const b = this.board;
     const hLang = this.hostLang;
+    const pLang = b.partnerLang;
     const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
     const guestEntry = b.guestItems.find((x) => x.key === b.selectedGuestKey);
 
@@ -641,7 +783,7 @@ export class BoardAndToolsUI {
     const record = this.store.completeTrade({
       guestId: b.guestId,
       guestLabel: b.guestLabel,
-      guestLang: b.partnerLang,
+      guestLang: pLang,
       hostNickname: b.hostNick,
       hostOfferId: hostEntry ? hostEntry.item.id : '__other__',
       hostOfferSnap: makeSnap(hostEntry),
@@ -652,9 +794,23 @@ export class BoardAndToolsUI {
     this.onStateChanged();
 
     this._el('#handshake-title').textContent = t('boardHandshakeTitle', hLang);
+    const stockPillText =
+      record.stockDecremented && record.stockBefore !== null && record.stockAfter !== null
+        ? t('boardRoStockDelta', hLang, { before: record.stockBefore, after: record.stockAfter })
+        : t('historyNoStockChange', hLang);
+    this._el('#handshake-stock-pill').textContent = stockPillText;
+
+    this._el('#handshake-pair-cards').innerHTML = this._renderDealPairHtml({
+      hostItem: record.hostOfferSnap,
+      guestItem: record.guestOfferSnap,
+      hostNick: record.hostNickname,
+      guestLabel: record.guestLabel,
+      primaryLang: hLang,
+      subLang: pLang,
+      confirmed: true
+    });
+
     this._el('#handshake-sub').textContent = t('boardHandshakeSub', hLang);
-    this._el('#handshake-pair-badge').textContent =
-      `${this._formatItemName(record.hostOfferSnap, hLang)} ⇄ ${this._formatItemName(record.guestOfferSnap, hLang)}`;
     this._el('#btn-handshake-friend').textContent = t('boardHandshakeBtnFriend', hLang);
     this._el('#btn-handshake-close').textContent = t('boardHandshakeBtnClose', hLang);
     this._el('#modal-handshake').hidden = false;

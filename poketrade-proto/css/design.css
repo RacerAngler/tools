@@ -2334,3 +2334,705 @@ body.modal-open {
     font-size: 1.12rem;
   }
 }
+
+
+/* ==================== Phase E: Clean Guest Marker Row & Catalog No-QR Banner ==================== */
+.guest-id-banner {
+  flex-shrink: 0;
+}
+
+.guest-nick-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 7px;
+}
+
+.guest-nick-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  line-height: 1.2;
+}
+
+.catalog-noqr-banner {
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+  color: #064E3B;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+}
+
+
+/* ==================== Phase F: Read-Only Trade Board 1-Screen Fit Layout ==================== */
+.board-shell.is-readonly {
+  height: min(96dvh, 780px);
+}
+
+.board-shell.is-readonly .board-header {
+  padding: 7px 10px;
+}
+
+.board-shell.is-readonly .board-title-wrap {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.board-shell.is-readonly .board-ro-badge {
+  align-self: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.board-shell.is-readonly .board-body {
+  padding: 8px 10px;
+  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow-y: auto;
+}
+
+.board-shell.is-readonly .board-ro-meta-bar {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  font-size: 0.72rem;
+}
+
+/* Collapse redundant outer .board-panel chrome so cards expand cleanly to fill 1 screen */
+.board-shell.is-readonly .board-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.board-shell.is-readonly .board-panel-head {
+  display: none;
+}
+
+.board-shell.is-readonly .board-card-stack {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.board-shell.is-readonly .board-divider {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 0;
+}
+
+.board-shell.is-readonly .board-divider::before,
+.board-shell.is-readonly .board-divider::after {
+  content: '';
+  flex: 1;
+  height: 1.5px;
+  background: rgba(20, 23, 31, 0.2);
+}
+
+.board-shell.is-readonly.is-dark .board-divider::before,
+.board-shell.is-readonly.is-dark .board-divider::after {
+  background: rgba(148, 163, 184, 0.35);
+}
+
+.board-shell.is-readonly .board-footer {
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+}
+
+/* 1-Screen-Fit Large Vivid Card */
+.board-shell.is-readonly .board-ro-card {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 11px;
+  gap: 8px;
+  justify-content: center;
+}
+
+.board-shell.is-readonly .board-ro-card-top {
+  padding-bottom: 6px;
+  border-bottom: 1.5px dashed rgba(20, 23, 31, 0.22);
+  align-items: center;
+}
+
+.board-shell.is-readonly.is-dark .board-ro-card-top {
+  border-bottom-color: rgba(148, 163, 184, 0.3);
+}
+
+.board-ro-owner-wrap {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+
+.board-ro-owner-p {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: var(--confirm-teal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.board-ro-owner-h {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.board-shell.is-dark .board-ro-owner-p {
+  color: var(--dark-emerald);
+}
+
+.board-shell.is-dark .board-ro-owner-h {
+  color: #CBD5E1;
+}
+
+.board-ro-top-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.board-ro-body-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.board-shell.is-readonly .board-ro-art-wrap {
+  width: clamp(78px, 12.5dvh, 102px);
+  height: clamp(78px, 12.5dvh, 102px);
+  padding: 5px;
+}
+
+.board-ro-detail-col {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.board-shell.is-readonly .board-ro-name-p {
+  font-size: clamp(1.06rem, 3.6vw, 1.26rem);
+  line-height: 1.18;
+}
+
+.board-shell.is-readonly .board-ro-name-h {
+  margin-top: 2px;
+  font-size: 0.8rem;
+}
+
+.board-shell.is-readonly .board-ro-pills {
+  gap: 4px;
+}
+
+.board-shell.is-readonly .board-ro-pill {
+  font-size: 0.72rem;
+  padding: 3px 7px;
+}
+
+.board-ro-meta-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--bg-canvas);
+  border: 1px solid rgba(20, 23, 31, 0.18);
+  font-size: 0.76rem;
+  line-height: 1.3;
+}
+
+.board-shell.is-dark .board-ro-meta-inline {
+  background: #1E293B;
+  border-color: #334155;
+  color: #F8FAFC;
+}
+
+.board-ro-meta-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.board-ro-meta-item .board-ro-meta-val {
+  text-align: left;
+  font-size: 0.78rem;
+}
+
+/* Compact Vertical Rhythm for Short Viewports (iPhone SE / <= 700px height) */
+@media (max-height: 700px) {
+  .board-shell.is-readonly {
+    height: 98dvh;
+  }
+  .board-shell.is-readonly .board-body {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .board-shell.is-readonly .board-ro-card {
+    padding: 8px 9px;
+    gap: 6px;
+  }
+  .board-shell.is-readonly .board-ro-art-wrap {
+    width: 72px;
+    height: 72px;
+  }
+  .board-shell.is-readonly .board-ro-detail-col {
+    gap: 4px;
+  }
+  .board-shell.is-readonly .board-ro-pill {
+    font-size: 0.68rem;
+    padding: 2px 6px;
+  }
+  .board-ro-meta-inline {
+    padding: 4px 7px;
+    font-size: 0.72rem;
+  }
+}
+
+
+/* ==================== Phase G: Rich 1-Screen Confirm & Handshake Modals ==================== */
+.deal-modal-sheet {
+  padding: 12px 13px;
+  max-height: 94dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deal-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deal-modal-head .modal-title {
+  font-size: 0.98rem;
+  line-height: 1.25;
+}
+
+.deal-pair-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.deal-pair-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--signal-red);
+  line-height: 1;
+}
+
+.deal-pair-divider::before,
+.deal-pair-divider::after {
+  content: '';
+  flex: 1;
+  height: 1.5px;
+  background: rgba(20, 23, 31, 0.18);
+}
+
+.deal-poke-card {
+  text-align: left;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  box-shadow: 2px 2px 0 var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.deal-poke-card.is-shiny-card {
+  background: linear-gradient(180deg, #FFFBEF 0%, #FFFFFF 55%);
+  border-color: var(--shiny-gold);
+  box-shadow: 2px 2px 0 var(--shiny-gold);
+}
+
+.deal-poke-card.is-agreed {
+  border: 2px solid var(--confirm-teal);
+  box-shadow: 2px 2px 0 var(--confirm-teal);
+}
+
+.deal-poke-card.is-agreed.is-shiny-card {
+  border-color: var(--shiny-gold);
+  box-shadow: 2px 2px 0 var(--shiny-gold);
+}
+
+.deal-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba(20, 23, 31, 0.22);
+}
+
+.deal-card-owner-wrap {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+
+.deal-card-owner {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: var(--confirm-teal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.deal-card-owner-sub {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.deal-card-top-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.deal-card-dex {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--ink-secondary);
+}
+
+.deal-card-agreed-pill {
+  font-size: 0.66rem;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--confirm-teal);
+  color: #FFFFFF;
+}
+
+.deal-card-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.deal-art-wrap {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  flex-shrink: 0;
+}
+
+.deal-art-wrap.is-shiny {
+  background: var(--shiny-gold-soft);
+  border-color: var(--shiny-gold);
+}
+
+.deal-art {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.deal-other-box {
+  width: 54px;
+  height: 54px;
+  border-radius: var(--radius-sm);
+  border: 1.5px dashed var(--confirm-teal);
+  background: var(--confirm-teal-soft);
+  color: var(--confirm-teal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.deal-card-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.deal-card-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+
+.deal-card-name {
+  font-size: 1.04rem;
+  font-weight: 900;
+  line-height: 1.18;
+  color: var(--ink-primary);
+  word-break: break-word;
+}
+
+.deal-card-sub {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--confirm-teal);
+  word-break: break-word;
+}
+
+.deal-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.deal-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-color);
+  line-height: 1.25;
+}
+
+.deal-pill.is-shiny {
+  background: var(--shiny-gold-soft);
+  border-color: var(--shiny-gold);
+}
+
+.deal-pill.is-leg {
+  background: #FEF3C7;
+  border-color: #B45309;
+  color: #78350F;
+}
+
+.deal-pill.is-ub {
+  background: #EDE9FE;
+  border-color: #6D28D9;
+  color: #4C1D95;
+}
+
+.deal-no-attrs {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.deal-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(20, 23, 31, 0.16);
+  font-size: 0.72rem;
+  line-height: 1.28;
+  color: var(--ink-primary);
+}
+
+.deal-meta-bit {
+  word-break: break-word;
+}
+
+.deal-stock-banner {
+  padding: 6px 10px;
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #064E3B;
+  text-align: center;
+}
+
+.deal-actions-row {
+  margin-bottom: 0;
+  gap: 8px;
+}
+
+/* Compact Handshake Celebration Header & Actions */
+.handshake-card {
+  text-align: left;
+  padding: 12px 13px;
+}
+
+.handshake-hero-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+}
+
+.handshake-emoji-compact {
+  font-size: 1.75rem;
+  line-height: 1;
+  flex-shrink: 0;
+  display: inline-block;
+  animation: handshakeBounce 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.handshake-title-main {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.12rem;
+  font-weight: 900;
+  color: #064E3B;
+}
+
+.deal-stock-pill {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: var(--confirm-teal);
+  color: #FFFFFF;
+}
+
+.handshake-sub-compact {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  line-height: 1.32;
+  text-align: center;
+}
+
+.handshake-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Extra-tight rhythm on short viewports (iPhone SE / <= 700px height) so zero scroll is needed */
+@media (max-height: 700px) {
+  .deal-modal-sheet {
+    padding: 10px 11px;
+    gap: 6px;
+  }
+  .deal-poke-card {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .deal-art-wrap {
+    width: 56px;
+    height: 56px;
+    padding: 3px;
+  }
+  .deal-card-name {
+    font-size: 0.95rem;
+  }
+  .deal-card-sub {
+    font-size: 0.72rem;
+  }
+  .deal-pill {
+    font-size: 0.65rem;
+    padding: 1px 5px;
+  }
+  .deal-meta-line {
+    font-size: 0.68rem;
+    padding: 2px 5px;
+  }
+  .handshake-hero-bar {
+    padding: 4px 8px;
+  }
+  .handshake-emoji-compact {
+    font-size: 1.45rem;
+  }
+  .handshake-title-main {
+    font-size: 1rem;
+  }
+  .handshake-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+}
+
+
+/* ==================== App Version Card (Settings Footer) ==================== */
+.version-card {
+  padding: 10px 14px;
+  background: var(--bg-subtle);
+  box-shadow: none;
+  border-style: dashed;
+}
+
+.version-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.version-badge {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-weight: 800;
+}
+
+.version-meta {
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+  word-break: break-word;
+}

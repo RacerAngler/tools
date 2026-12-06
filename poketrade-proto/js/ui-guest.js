@@ -108,11 +108,10 @@ export class GuestUI {
 
     document.documentElement.lang = lang;
 
-    // Header: always-visible Guest ID + optional marker nickname
+    // Header: Row 1 = Guest ID + controls, Row 2 = Marker / Nickname label + input (no duplication)
     this._el('#select-guest-lang').value = lang;
     this._el('#guest-id-code').textContent = state.guestSession.id;
-    this._el('#guest-id-name-display').textContent =
-      state.guestSession.nickname || t('guestNoNick', lang);
+    this._el('#lbl-guest-nickname').textContent = t('guestNickLabel', lang);
     const nickInput = this._el('#input-guest-nickname');
     if (nickInput.value !== state.guestSession.nickname) {
       nickInput.value = state.guestSession.nickname;
@@ -416,8 +415,6 @@ export class GuestUI {
 
     this._el('#input-guest-nickname').addEventListener('input', (e) => {
       this.store.setGuestNickname(e.target.value);
-      this._el('#guest-id-name-display').textContent =
-        e.target.value.trim() || t('guestNoNick', this.lang);
     });
 
     // Card toggle clicks (Want / Offer selection + Custom remove)

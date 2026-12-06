@@ -199,15 +199,14 @@ export class HostUI {
     const clearBtn = bar.querySelector('.btn-clear-search');
     if (clearBtn) clearBtn.hidden = !f.q;
 
-    // Multi-Select AND Chips (Legendary & UB separated; Meltan/Melmetal kept separate)
+    // Multi-Select AND Chips (Order: All, Shiny, BG, Legendary, UB, G-Max [+ In Stock for Offer])
     const chips = [
       { key: 'all', label: t('filterAll', lang) },
       { key: 'shiny', label: t('filterShiny', lang) },
       { key: 'bg', label: t('filterBg', lang) },
-      { key: 'gmax', label: t('filterGmax', lang) },
-      { key: 'move', label: t('filterMove', lang) },
       { key: 'legendary', label: t('filterLegendary', lang) },
       { key: 'ub', label: t('filterUb', lang) },
+      { key: 'gmax', label: t('filterGmax', lang) },
       ...(type === 'offer' ? [{ key: 'instock', label: t('filterInStock', lang) }] : [])
     ];
     const chipRow = bar.querySelector('.filter-chips');
@@ -251,7 +250,6 @@ export class HostUI {
       if (tags.has('shiny') && !item.shiny) return false;
       if (tags.has('bg') && item.bg === 'none') return false;
       if (tags.has('gmax') && !item.gmax) return false;
-      if (tags.has('move') && !item.move) return false;
       if (tags.has('legendary') && !this.pokedex.isLegendary(item.dex)) return false;
       if (tags.has('ub') && !this.pokedex.isUltraBeast(item.dex)) return false;
       if (tags.has('instock') && (Number(item.qty) || 0) < 1) return false;

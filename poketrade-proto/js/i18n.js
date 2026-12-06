@@ -66,7 +66,7 @@ export const UI_STRINGS = {
     guestTabHostOffers: '{host}が出せる',
     guestTabYouOffer: 'あなたが出せる',
     guestNoNick: '目印/ニックネームなし',
-    guestNickPlaceholder: '任意の目印/ニックネーム（例: 赤い帽子 / Mike・トレーナー名不要）',
+    guestNickPlaceholder: '例: 赤い帽子 / Mike',
     qrTargetLabel: 'QR対象',
     qrWarnMsg: 'QR対象が{total}体です（推奨上限{max}体・ECC:M）。多い場合は「一時OFF」で調整してください。',
     qrOverMsg: 'QR対象が上限({max}体)を超えています（現在{total}体）。読み取り安定のため不要な項目を「一時OFF」にしてください。',
@@ -312,7 +312,10 @@ export const UI_STRINGS = {
     catalogToastUnchecked: 'チェックを外しました',
     boardRoCompletedAt: '成立日時: {time}',
     boardRoStockDelta: '在庫: ×{before} → ×{after}',
-    boardRoConfirmedTag: '✓ 成立済み'
+    boardRoConfirmedTag: '✓ 成立済み',
+    guestNickLabel: '目印/ニックネーム（任意・トレーナー名不要）',
+    catalogNoQrBanner: '👆 QR読取不要・この画面のまま選べます',
+    settingsVersionTitle: 'アプリバージョン・内部仕様'
   },
   en: {
     langMy: 'My Language',
@@ -356,7 +359,7 @@ export const UI_STRINGS = {
     guestTabHostOffers: '{host} Can Offer',
     guestTabYouOffer: 'You Can Offer',
     guestNoNick: 'No marker / nickname',
-    guestNickPlaceholder: 'Optional marker / nickname (e.g. Red Hat / Mike — no Trainer Name needed)',
+    guestNickPlaceholder: 'e.g. Red Hat / Mike',
     qrTargetLabel: 'QR',
     qrWarnMsg: '{total} items in QR (recommended max {max}, ECC:M). Pause unused items if needed.',
     qrOverMsg: 'Over QR limit ({total}/{max}). Please pause some items to keep scanning fast.',
@@ -602,7 +605,10 @@ export const UI_STRINGS = {
     catalogToastUnchecked: 'Unchecked',
     boardRoCompletedAt: 'Completed: {time}',
     boardRoStockDelta: 'Stock: ×{before} → ×{after}',
-    boardRoConfirmedTag: '✓ Agreed'
+    boardRoConfirmedTag: '✓ Agreed',
+    guestNickLabel: 'Marker / Nickname (Optional · No Trainer Name)',
+    catalogNoQrBanner: '👆 No QR scan needed — pick right on this screen!',
+    settingsVersionTitle: 'App Version & Build Info'
   },
   'zh-TW': {
     langMy: '我的語言', langPartner: '對方語言', btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增', btnFilter: '篩選',
@@ -620,7 +626,7 @@ export const UI_STRINGS = {
     guideGuestHostOffers: '請從 {host} 可提供的列表中選擇你想要的寶可夢。',
     guideGuestYouOffer: '請選擇你可以拿來交換的寶可夢。',
     guestTabHostOffers: '{host} 可提供', guestTabYouOffer: '你可提供', guestNoNick: '未填標記／暱稱',
-    guestNickPlaceholder: '選填標記／暱稱（例：紅帽 / Mike，不需填訓練家名稱）',
+    guestNickPlaceholder: '例：紅帽 / Mike',
     qrTargetLabel: 'QR項目', qrWarnMsg: 'QR 項目已達 {total} 隻（建議上限 {max} 隻）。', qrOverMsg: '已超過 QR 上限（{total}/{max}），請將部分項目設為暫停。',
     statusActive: '納入QR', statusPaused: '暫停', tradeBoardTitle: '交換看板', otherAnyLabel: '其他 / 皆可',
     searchPlaceholder: '搜尋寶可夢名稱或圖鑑編號...', filterAll: '全部', filterShiny: '✨異色', filterBg: '🗺️背景', filterGmax: '👑超極巨', filterMove: '⚔️限定招', filterInStock: '有庫存',
@@ -809,7 +815,10 @@ export const UI_STRINGS = {
     catalogToastUnchecked: '已取消勾選',
     boardRoCompletedAt: '成交時間：{time}',
     boardRoStockDelta: '庫存：×{before} → ×{after}',
-    boardRoConfirmedTag: '✓ 已成交'
+    boardRoConfirmedTag: '✓ 已成交',
+    guestNickLabel: '標記／暱稱（選填・不需訓練家名稱）',
+    catalogNoQrBanner: '👆 免掃 QR 碼・直接在此畫面挑選！',
+    settingsVersionTitle: '應用程式版本與內部資訊'
   },
   'zh-CN': {
     langMy: '我的语言', langPartner: '对方语言', btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加', btnFilter: '筛选',
@@ -827,7 +836,7 @@ export const UI_STRINGS = {
     guideGuestHostOffers: '请从 {host} 可提供的列表中选择你想要的宝可梦。',
     guideGuestYouOffer: '请选择你可以用于交换的宝可梦。',
     guestTabHostOffers: '{host} 可提供', guestTabYouOffer: '你可提供', guestNoNick: '未填写标记／昵称',
-    guestNickPlaceholder: '选填标记／昵称（如：红帽子 / Mike，无需填训练家名）',
+    guestNickPlaceholder: '例：红帽子 / Mike',
     qrTargetLabel: 'QR项', qrWarnMsg: 'QR 项已达 {total} 只（建议上限 {max} 只）。', qrOverMsg: '超过 QR 上限（{total}/{max}），请将部分项目设为暂停。',
     statusActive: '在QR中', statusPaused: '暂停', tradeBoardTitle: '交换看板', otherAnyLabel: '其他 / 任意',
     searchPlaceholder: '搜索宝可梦名称或图鉴编号...', filterAll: '全部', filterShiny: '✨闪光', filterBg: '🗺️背景', filterGmax: '👑超极巨', filterMove: '⚔️限定招', filterInStock: '有库存',
@@ -1016,7 +1025,10 @@ export const UI_STRINGS = {
     catalogToastUnchecked: '已取消勾选',
     boardRoCompletedAt: '成交时间：{time}',
     boardRoStockDelta: '库存：×{before} → ×{after}',
-    boardRoConfirmedTag: '✓ 已成交'
+    boardRoConfirmedTag: '✓ 已成交',
+    guestNickLabel: '标记／昵称（选填・无需训练家名称）',
+    catalogNoQrBanner: '👆 无需扫二维码・直接在此画面挑选！',
+    settingsVersionTitle: '应用版本与内部信息'
   },
   ko: {
     langMy: '내 언어', langPartner: '상대 언어', btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가', btnFilter: '필터',
@@ -1034,7 +1046,7 @@ export const UI_STRINGS = {
     guideGuestHostOffers: '{host}님이 교환 가능한 포켓몬 중 원하는 것을 선택하세요.',
     guideGuestYouOffer: '교환으로 내놓을 수 있는 포켓몬을 선택하세요.',
     guestTabHostOffers: '{host}님 보유', guestTabYouOffer: '내 교환 가능', guestNoNick: '표시명/닉네임 없음',
-    guestNickPlaceholder: '선택 표시명/닉네임 (예: 빨간 모자 / Mike · 트레이너명 불필요)',
+    guestNickPlaceholder: '예: 빨간 모자 / Mike',
     qrTargetLabel: 'QR대상', qrWarnMsg: 'QR 대상 {total}마리 (권장 최대 {max}마리).', qrOverMsg: 'QR 상한 초과 ({total}/{max}). 일부 항목을 일시OFF 하세요.',
     statusActive: 'QR포함', statusPaused: '일시OFF', tradeBoardTitle: '교환 보드', otherAnyLabel: '기타 / 협의',
     searchPlaceholder: '포켓몬 이름 또는 도감 번호...', filterAll: '전체', filterShiny: '✨이로치', filterBg: '🗺️배경', filterGmax: '👑거다이', filterMove: '⚔️특별기', filterInStock: '재고있음',
@@ -1223,7 +1235,10 @@ export const UI_STRINGS = {
     catalogToastUnchecked: '체크를 해제했습니다',
     boardRoCompletedAt: '완료 시각: {time}',
     boardRoStockDelta: '재고: ×{before} → ×{after}',
-    boardRoConfirmedTag: '✓ 교환 완료'
+    boardRoConfirmedTag: '✓ 교환 완료',
+    guestNickLabel: '표시명/닉네임 (선택 · 트레이너명 불필요)',
+    catalogNoQrBanner: '👆 QR 스캔 불필요 · 이 화면에서 바로 선택!',
+    settingsVersionTitle: '앱 버전 및 빌드 정보'
   },
   th: {
     langMy: 'ภาษาของฉัน', langPartner: 'ภาษาคู่แลก', btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว', btnFilter: 'กรอง',
@@ -1241,7 +1256,7 @@ export const UI_STRINGS = {
     guideGuestHostOffers: 'เลือกโปเกมอนที่คุณอยากได้จาก {host}',
     guideGuestYouOffer: 'เลือกโปเกมอนที่คุณสามารถนำมาแลกได้',
     guestTabHostOffers: '{host} มีแลก', guestTabYouOffer: 'คุณมีแลก', guestNoNick: 'ไม่ระบุชื่อสังเกต/ชื่อเล่น',
-    guestNickPlaceholder: 'ชื่อสังเกต/ชื่อเล่น (ไม่บังคับ เช่น หมวกแดง / Mike ไม่ต้องใช้ชื่อเทรนเนอร์)',
+    guestNickPlaceholder: 'เช่น หมวกแดง / Mike',
     qrTargetLabel: 'QR', qrWarnMsg: 'รายการใน QR: {total} ตัว (แนะนำไม่เกิน {max})', qrOverMsg: 'เกินขีดจำกัด QR ({total}/{max}) กรุณาพักบางรายการชั่วคราว',
     statusActive: 'ใน QR', statusPaused: 'พักชั่วคราว', tradeBoardTitle: 'บอร์ดแลกเปลี่ยน', otherAnyLabel: 'อื่นๆ / ตัวไหนก็ได้',
     searchPlaceholder: 'ค้นหาชื่อหรือเลขสมุดภาพ...', filterAll: 'ทั้งหมด', filterShiny: '✨ไชนี่', filterBg: '🗺️พื้นหลัง', filterGmax: '👑G-Max', filterMove: '⚔️ท่าพิเศษ', filterInStock: 'มีของ',
@@ -1430,7 +1445,10 @@ export const UI_STRINGS = {
     catalogToastUnchecked: 'ยกเลิกการติ๊กแล้ว',
     boardRoCompletedAt: 'เวลาที่ตกลง: {time}',
     boardRoStockDelta: 'สต็อก: ×{before} → ×{after}',
-    boardRoConfirmedTag: '✓ ตกลงแล้ว'
+    boardRoConfirmedTag: '✓ ตกลงแล้ว',
+    guestNickLabel: 'ชื่อสังเกต/ชื่อเล่น (ไม่บังคับ · ไม่ต้องใส่ชื่อเทรนเนอร์)',
+    catalogNoQrBanner: '👆 ไม่ต้องสแกน QR — เลือกบนหน้าจอนี้ได้เลย!',
+    settingsVersionTitle: 'เวอร์ชันแอปและข้อมูลบิลด์'
   },
   de: {
     langMy: 'Meine Sprache', langPartner: 'Partner', btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import', btnFilter: 'Filter',
@@ -1448,7 +1466,7 @@ export const UI_STRINGS = {
     guideGuestHostOffers: 'Wähle Pokémon aus, die du von {host} möchtest.',
     guideGuestYouOffer: 'Wähle die Pokémon aus, die du zum Tausch anbieten kannst.',
     guestTabHostOffers: '{host} bietet', guestTabYouOffer: 'Du bietest', guestNoNick: 'Kein Merkmal / Spitzname',
-    guestNickPlaceholder: 'Optionales Merkmal / Spitzname (z. B. Rote Kappe / Mike – kein Trainername nötig)',
+    guestNickPlaceholder: 'z. B. Rote Kappe / Mike',
     qrTargetLabel: 'QR', qrWarnMsg: '{total} Einträge im QR (Empfohlen max. {max}, ECC:M).', qrOverMsg: 'QR-Limit überschritten ({total}/{max}). Bitte einzelne Einträge pausieren.',
     statusActive: 'Im QR', statusPaused: 'Pausiert', tradeBoardTitle: 'Trade Board', otherAnyLabel: 'Sonstige / Egal',
     searchPlaceholder: 'Name oder Pokédex-Nr. suchen...', filterAll: 'Alle', filterShiny: '✨Shiny', filterBg: '🗺️BG', filterGmax: '👑G-Max', filterMove: '⚔️Attacke', filterInStock: 'Vorrätig',
@@ -1637,7 +1655,10 @@ export const UI_STRINGS = {
     catalogToastUnchecked: 'Markierung aufgehoben',
     boardRoCompletedAt: 'Abgeschlossen: {time}',
     boardRoStockDelta: 'Bestand: ×{before} → ×{after}',
-    boardRoConfirmedTag: '✓ Vereinbart'
+    boardRoConfirmedTag: '✓ Vereinbart',
+    guestNickLabel: 'Merkmal / Spitzname (Optional · Kein Trainername)',
+    catalogNoQrBanner: '👆 Kein QR-Scan nötig – direkt auf diesem Bildschirm wählen!',
+    settingsVersionTitle: 'App-Version & Build-Infos'
   }
 };
 

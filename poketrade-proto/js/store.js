@@ -6,6 +6,15 @@
 // Auto-detect prototype environment from URL path (e.g., /poketrade-proto/)
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
+// Centralized App & Schema Version Metadata
+export const APP_VERSION = '1.0.0';
+export const APP_PROTO_TAG = 'proto.G';
+export const APP_BUILD_DATE = '2026-12-06';
+export const STATE_SCHEMA_VERSION = 1;
+export const APP_DISPLAY_VERSION = IS_PROTO
+  ? `v${APP_VERSION}-${APP_PROTO_TAG}`
+  : `v${APP_VERSION}`;
+
 export const STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_v1_state'
   : 'poketrade_board_v1_state';
@@ -49,7 +58,7 @@ function uid(prefix) {
 
 function createSampleData() {
   return {
-    version: 1,
+    version: STATE_SCHEMA_VERSION,
     prefs: {
       hostLang: 'ja',
       partnerLang: 'en',
@@ -617,6 +626,9 @@ export class Store {
     return JSON.stringify(
       {
         app: 'PokeTradeBoard',
+        appVersion: APP_DISPLAY_VERSION,
+        buildDate: APP_BUILD_DATE,
+        schemaVersion: STATE_SCHEMA_VERSION,
         env: IS_PROTO ? 'proto' : 'prod',
         exportedAt: new Date().toISOString(),
         data: this.state

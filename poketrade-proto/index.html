@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css">
+  <link rel="stylesheet" href="./css/design.css?v=1.0.0-G">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -181,6 +181,14 @@
             </div>
             <button id="btn-reset-sample" class="btn btn-ghost btn-block" type="button" data-i18n="btnLoadSample"></button>
           </article>
+
+          <article class="panel-card version-card">
+            <div class="version-card-top">
+              <span class="field-label" data-i18n="settingsVersionTitle"></span>
+              <span id="app-version-badge" class="mono-badge version-badge"></span>
+            </div>
+            <div id="app-version-meta" class="version-meta mono"></div>
+          </article>
         </section>
       </main>
 
@@ -215,7 +223,6 @@
           <div class="guest-id-banner">
             <span class="guest-id-chip mono" id="guest-id-code">A4</span>
             <span class="proto-badge proto-only" hidden>PROTO</span>
-            <span class="guest-id-name" id="guest-id-name-display"></span>
           </div>
           <div class="header-actions">
             <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
@@ -223,9 +230,10 @@
             <button id="btn-exit-guest-preview" class="btn btn-secondary btn-sm" type="button" hidden></button>
           </div>
         </div>
-        <div class="guest-nick-bar">
+        <label class="guest-nick-bar">
+          <span class="guest-nick-label" id="lbl-guest-nickname"></span>
           <input id="input-guest-nickname" class="text-input" type="text" maxlength="20" autocomplete="off">
-        </div>
+        </label>
       </header>
 
       <main class="main-content">
@@ -274,8 +282,9 @@
           </div>
         </header>
 
-        <!-- Pinned Controls: Always visible while scrolling (Tabs -> Search/Sort -> AND Filter Chips) -->
+        <!-- Pinned Controls: Always visible while scrolling (No-QR Banner -> Tabs -> Search/Sort -> AND Filter Chips) -->
         <div class="catalog-controls-pinned">
+          <div id="catalog-noqr-banner" class="catalog-noqr-banner"></div>
           <div class="segmented-tabs catalog-tabs-tight">
             <button id="tab-catalog-offers" class="seg-tab is-active" type="button"></button>
             <button id="tab-catalog-wants" class="seg-tab" type="button"></button>
@@ -418,28 +427,35 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL: TRADE CONFIRMATION ==================== -->
+    <!-- ==================== MODAL: TRADE CONFIRMATION (Rich 1-Screen) ==================== -->
     <div id="modal-trade-confirm" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
-      <div class="modal-sheet">
-        <h2 class="modal-title" id="confirm-trade-title" style="margin-bottom:12px;"></h2>
-        <div id="confirm-trade-pair" class="confirm-pair-box"></div>
-        <p class="privacy-note" id="confirm-trade-stock"></p>
-        <div class="btn-row" style="margin-bottom:0;">
-          <button id="btn-confirm-trade-cancel" class="btn btn-secondary" type="button"></button>
-          <button id="btn-confirm-trade-go" class="btn btn-primary" type="button"></button>
+      <div class="modal-sheet deal-modal-sheet">
+        <div class="deal-modal-head">
+          <h2 class="modal-title" id="confirm-trade-title"></h2>
+        </div>
+        <div id="confirm-trade-pair" class="deal-pair-stack"></div>
+        <div class="deal-stock-banner" id="confirm-trade-stock"></div>
+        <div class="btn-row deal-actions-row">
+          <button id="btn-confirm-trade-cancel" class="btn btn-secondary btn-sm" type="button"></button>
+          <button id="btn-confirm-trade-go" class="btn btn-primary btn-sm" type="button"></button>
         </div>
       </div>
     </div>
 
-    <!-- ==================== MODAL: HANDSHAKE CELEBRATION ==================== -->
+    <!-- ==================== MODAL: HANDSHAKE CELEBRATION (Rich 1-Screen) ==================== -->
     <div id="modal-handshake" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
-      <div class="modal-sheet handshake-card">
-        <div class="handshake-emoji" aria-hidden="true">🤝</div>
-        <h2 class="modal-title" id="handshake-title" style="font-size:1.35rem;margin-bottom:8px;"></h2>
-        <div class="mono-badge" id="handshake-pair-badge" style="display:inline-block;margin-bottom:10px;"></div>
-        <p class="field-help" id="handshake-sub" style="margin-bottom:16px;"></p>
-        <button id="btn-handshake-friend" class="btn btn-primary btn-block" type="button" style="margin-bottom:8px;"></button>
-        <button id="btn-handshake-close" class="btn btn-secondary btn-block" type="button"></button>
+      <div class="modal-sheet deal-modal-sheet handshake-card">
+        <div class="handshake-hero-bar">
+          <span class="handshake-emoji-compact" aria-hidden="true">🤝</span>
+          <h2 class="modal-title handshake-title-main" id="handshake-title"></h2>
+          <span class="deal-stock-pill mono" id="handshake-stock-pill"></span>
+        </div>
+        <div id="handshake-pair-cards" class="deal-pair-stack"></div>
+        <p class="handshake-sub-compact" id="handshake-sub"></p>
+        <div class="handshake-actions">
+          <button id="btn-handshake-friend" class="btn btn-primary btn-block" type="button"></button>
+          <button id="btn-handshake-close" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+        </div>
       </div>
     </div>
 
@@ -798,9 +814,19 @@
       NEGOTIATION_PHRASES,
       t
     } from './js/i18n.js';
-    import { Store, IS_PROTO } from './js/store.js';
-    import { PokedexService, installPokeImgFallback } from './js/pokedex.js';
-    import { renderQrToCanvas } from './js/qr.js';
+    import {
+      Store,
+      IS_PROTO,
+      APP_DISPLAY_VERSION,
+      APP_BUILD_DATE,
+      STATE_SCHEMA_VERSION
+    } from './js/store.js';
+    import {
+      PokedexService,
+      POKEDEX_SCHEMA_VERSION,
+      installPokeImgFallback
+    } from './js/pokedex.js';
+    import { renderQrToCanvas, FORMAT_VERSION } from './js/qr.js';
     import { HostUI } from './js/ui-host.js';
     import { CatalogUI } from './js/ui-catalog.js';
     import { GuestUI } from './js/ui-guest.js';
@@ -821,9 +847,14 @@
 
     // Auto-enable PROTO visual indicators only when hosted under a *-proto path
     if (IS_PROTO) {
-      document.title = 'PokéTrade Board [PROTO]';
+      document.title = `PokéTrade Board [${APP_DISPLAY_VERSION}]`;
       $$('.proto-only').forEach((el) => { el.hidden = false; });
     }
+
+    // Populate Settings version card dynamically from single-source constants
+    $('#app-version-badge').textContent = APP_DISPLAY_VERSION;
+    $('#app-version-meta').textContent =
+      `Build ${APP_BUILD_DATE} · Env: ${IS_PROTO ? 'PROTO' : 'PROD'} · State v${STATE_SCHEMA_VERSION} · Dex v${POKEDEX_SCHEMA_VERSION} · QR v${FORMAT_VERSION}`;
 
     // Lock background scroll whenever any modal/drawer/overlay is open
     function syncModalLock() {

@@ -113,6 +113,7 @@ export class CatalogUI {
     const hTitle = t('catalogTitle', hLang);
     this._el('#catalog-title').textContent = pLang === hLang ? pTitle : `${pTitle} / ${hTitle}`;
     this._el('#btn-catalog-qr').textContent = t('catalogBtnQr', pLang);
+    this._el('#catalog-noqr-banner').textContent = t('catalogNoQrBanner', pLang);
     this._el('#catalog-guide').textContent = t('catalogGuideSlim', pLang);
 
     const { activeOffers, activeWants } = this._getActivePools();
@@ -155,15 +156,14 @@ export class CatalogUI {
       .join('');
     sortSel.value = sortOpts.some((o) => o.val === currentSort) ? currentSort : 'recent';
 
-    // Pinned Multi-Select AND Filter Chips
+    // Pinned Multi-Select AND Filter Chips (Order: All, Shiny, BG, Legendary, UB, G-Max)
     const chips = [
       { key: 'all', label: t('filterAll', pLang) },
       { key: 'shiny', label: t('filterShiny', pLang) },
       { key: 'bg', label: t('filterBg', pLang) },
-      { key: 'gmax', label: t('filterGmax', pLang) },
-      { key: 'move', label: t('filterMove', pLang) },
       { key: 'legendary', label: t('filterLegendary', pLang) },
-      { key: 'ub', label: t('filterUb', pLang) }
+      { key: 'ub', label: t('filterUb', pLang) },
+      { key: 'gmax', label: t('filterGmax', pLang) }
     ];
     this._el('#catalog-filter-chips').innerHTML = chips
       .map((c) => {
@@ -181,7 +181,6 @@ export class CatalogUI {
       if (tags.has('shiny') && !item.shiny) return false;
       if (tags.has('bg') && item.bg === 'none') return false;
       if (tags.has('gmax') && !item.gmax) return false;
-      if (tags.has('move') && !item.move) return false;
       if (tags.has('legendary') && !this.pokedex.isLegendary(item.dex)) return false;
       if (tags.has('ub') && !this.pokedex.isUltraBeast(item.dex)) return false;
       if (qNorm) {

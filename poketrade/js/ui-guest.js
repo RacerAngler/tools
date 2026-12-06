@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board v1.0.0 — Guest Mode & Offline Return QR (Phase H Unified)
+// PokéTrade Board v1.1.0 — Guest Mode & Offline Return QR (Phase H Unified)
 // Pinned top controls + Unified Slim Cards (body=detail, check=instant)
 // Strictly rendered in Partner's Language. Zero personal info collected/sent.
 // ==========================================================================

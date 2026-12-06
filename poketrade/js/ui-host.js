@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board v1.0.0 — Host Inventory, AND Filters, Sort & Smart Bulk (Phase B)
+// PokéTrade Board v1.1.0 — Host Inventory, AND Filters, Sort & Smart Bulk (Phase B)
 // ==========================================================================
 
 import { t, getFormLabel, getAiCsvPrompt, getSpeechLocale } from './i18n.js';

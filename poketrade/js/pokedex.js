@@ -4,7 +4,9 @@
 // ==========================================================================
 
 export const POKEDEX_SCHEMA_VERSION = 2;
+export const SPRITE_CACHE_NAME = 'poketrade-sprites-v1';
 const POKEDEX_CACHE_KEY = `poketrade_board_pokedex_v${POKEDEX_SCHEMA_VERSION}`;
+const BUNDLED_POKEDEX_URL = './data/pokedex-bundle.json';
 const POKEAPI_CSV_URL =
   'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv';
 const POKEAPI_SPECIES_CSV_URL =
@@ -522,6 +524,38 @@ export class PokedexService {
       if (dex2) return this.getByDex(dex2);
     }
     return null;
+  }
+
+  // Load bundled offline Pokédex JSON (Priority: newer localStorage API > bundled JSON > built-in seed)
+  async loadBundledJson(url = BUNDLED_POKEDEX_URL) {
+    try {
+      const res = await fetch(url, { method: 'GET' });
+      if (!res || !res.ok) return false;
+      const data = await res.json();
+      if (!Array.isArray(data?.rows) || data.rows.length === 0) return false;
+
+      // Preserve newer/larger user-refreshed PokeAPI localStorage cache when present
+      if (this.source === 'api' && this.list.length >= data.rows.length) {
+        return false;
+      }
+      // Keep current list if bundle is only a smaller seed
+      if (data.rows.length <= this.list.length && this.source !== 'builtin') {
+        return false;
+      }
+
+      if (Array.isArray(data.legendaryIds) && data.legendaryIds.length > 0) {
+        this.legendarySet = new Set(data.legendaryIds.map(Number));
+      }
+      if (Array.isArray(data.mythicalIds) && data.mythicalIds.length > 0) {
+        this.mythicalSet = new Set(data.mythicalIds.map(Number));
+      }
+      this.source = data.rows.length >= 500 ? 'bundle' : 'builtin';
+      this.updatedAt = data.generatedAt || null;
+      this._buildIndex(data.rows.map(rowToEntry));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // One-way parallel GET download of PokeAPI species names + classification CSVs

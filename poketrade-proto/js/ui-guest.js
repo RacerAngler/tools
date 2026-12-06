@@ -354,14 +354,19 @@ export class GuestUI {
     const q = this._el('#input-guest-add-search').value;
     const hits = this.pokedex.search(q, lang, 16);
     this._el('#guest-add-search-results').innerHTML = hits
-      .map(
-        (entry) => `
-        <button class="search-hit ${this.customDraft.dex === entry.dex ? 'is-active' : ''}" data-gpick-dex="${entry.dex}" type="button">
+      .map((entry) => {
+        const untradable = this.pokedex.isUntradableMythical(entry.dex);
+        const active = !untradable && this.customDraft.dex === entry.dex;
+        return `
+        <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
+                data-gpick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
           <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy" onerror="this.style.display='none'">
           <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
-          <span class="mono search-hit-dex">#${entry.dex}</span>
-        </button>`
-      )
+          ${untradable
+            ? `<span class="tag tag-out">🚫 ${escapeHtml(t('badgeUntradable', lang))}</span>`
+            : `<span class="mono search-hit-dex">#${entry.dex}</span>`}
+        </button>`;
+      })
       .join('');
   }
 
@@ -479,6 +484,10 @@ export class GuestUI {
       const btn = e.target.closest('[data-gpick-dex]');
       if (!btn) return;
       const dex = Number(btn.dataset.gpickDex);
+      if (this.pokedex.isUntradableMythical(dex)) {
+        this.showToast(t('toastMythicalExcluded', this.lang));
+        return;
+      }
       this.customDraft.dex = dex;
       const picker = getSpecialPickerForDex(dex);
       this.customDraft.form = picker ? picker.items[0].code : 'normal';
@@ -528,6 +537,10 @@ export class GuestUI {
     this._el('#btn-save-guest-add').addEventListener('click', () => {
       if (!this.customDraft.dex) {
         this.showToast(t('toastSelectPokemonFirst', this.lang));
+        return;
+      }
+      if (this.pokedex.isUntradableMythical(this.customDraft.dex)) {
+        this.showToast(t('toastMythicalExcluded', this.lang));
         return;
       }
       const d = this.customDraft;

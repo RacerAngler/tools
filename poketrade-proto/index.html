@@ -59,6 +59,10 @@
               <button class="btn btn-icon btn-voice-filter" type="button" aria-label="Voice Search">🎤</button>
             </div>
             <div class="filter-chips filter-chips-scroll"></div>
+            <div class="sort-bar">
+              <select id="sort-select-want" class="sort-select" aria-label="Sort Want"></select>
+              <span id="filter-count-want" class="filter-count-pill mono"></span>
+            </div>
           </div>
           <div id="list-host-want" class="card-grid"></div>
         </section>
@@ -81,6 +85,10 @@
               <button class="btn btn-icon btn-voice-filter" type="button" aria-label="Voice Search">🎤</button>
             </div>
             <div class="filter-chips filter-chips-scroll"></div>
+            <div class="sort-bar">
+              <select id="sort-select-offer" class="sort-select" aria-label="Sort Offer"></select>
+              <span id="filter-count-offer" class="filter-count-pill mono"></span>
+            </div>
           </div>
           <div id="list-host-offer" class="card-grid"></div>
         </section>
@@ -158,6 +166,7 @@
               <span id="pokedex-cache-status" class="mono-badge"></span>
               <button id="btn-refresh-pokedex" class="btn btn-secondary btn-sm" type="button" data-i18n="btnRefreshPokedex"></button>
             </div>
+            <p id="pokedex-class-status" class="field-help mono" style="margin:8px 0 0;"></p>
           </article>
 
           <article class="panel-card">
@@ -312,7 +321,6 @@
           <div class="header-actions">
             <button id="btn-board-theme" class="btn btn-icon" type="button" aria-label="Toggle theme">☀️</button>
             <button id="btn-board-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
-            <button id="btn-board-speak" class="btn btn-accent btn-icon" type="button" aria-label="Read aloud">🔊</button>
             <button id="btn-close-board" class="btn btn-icon" type="button" aria-label="Close">✕</button>
           </div>
         </header>
@@ -679,6 +687,15 @@
             </select>
           </label>
 
+          <div class="field-group">
+            <span class="field-label" id="lbl-bulk-mode"></span>
+            <div class="segmented-tabs" style="margin-bottom:4px;">
+              <button id="btn-bulk-mode-append" class="seg-tab is-active" type="button"></button>
+              <button id="btn-bulk-mode-replace" class="seg-tab" type="button"></button>
+            </div>
+            <p id="bulk-replace-warning" class="qr-alert is-danger" style="margin:4px 0 0;" hidden></p>
+          </div>
+
           <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
           <button id="btn-preview-csv" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:10px;"></button>
           <div id="bulk-csv-preview"></div>
@@ -716,10 +733,7 @@
         </div>
         <p class="phrase-partner-text" id="phrase-partner-text"></p>
         <p class="phrase-host-sub" id="phrase-host-sub"></p>
-        <div class="btn-row" style="margin-bottom:0;">
-          <button id="btn-flip-phrase" class="btn btn-secondary" type="button">↻ 180°</button>
-          <button id="btn-speak-phrase" class="btn btn-accent" type="button">🔊</button>
-        </div>
+        <button id="btn-flip-phrase" class="btn btn-secondary btn-block" type="button">↻ 180°</button>
       </div>
     </div>
 
@@ -745,8 +759,7 @@
     import {
       SUPPORTED_LANGS,
       NEGOTIATION_PHRASES,
-      t,
-      getSpeechLocale
+      t
     } from './js/i18n.js';
     import { Store, IS_PROTO } from './js/store.js';
     import { PokedexService, installPokeImgFallback } from './js/pokedex.js';
@@ -929,6 +942,12 @@
         count: st.count,
         source: sourceLabel
       });
+      $('#pokedex-class-status').textContent = t('pokedexClassSummary', lang, {
+        leg: st.legendaryCount,
+        ub: st.ubCount,
+        myth: st.mythicalCount,
+        trad: st.tradableMythicalCount
+      });
     }
 
     async function refreshPokedex(silent = false) {
@@ -1067,13 +1086,6 @@
     $('#btn-flip-phrase').addEventListener('click', () => {
       isPhraseFlipped = !isPhraseFlipped;
       $('#phrase-card-rotatable').classList.toggle('is-flipped', isPhraseFlipped);
-    });
-    $('#btn-speak-phrase').addEventListener('click', () => {
-      if (!activeCardPayload || !('speechSynthesis' in window)) return;
-      const u = new SpeechSynthesisUtterance(activeCardPayload.partnerText);
-      u.lang = getSpeechLocale(activeCardPayload.targetLang);
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(u);
     });
     $('#btn-close-qr-fullscreen').addEventListener('click', () => {
       $('#qr-fullscreen').hidden = true;

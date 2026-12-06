@@ -432,31 +432,6 @@ export class BoardAndToolsUI {
     }
   }
 
-  _speakHighlightedPair() {
-    const b = this.board;
-    if (!('speechSynthesis' in window)) return;
-    if (!b.selectedHostKey || !b.selectedGuestKey) {
-      this.showToast(t('boardSpeakNeedPick', this.hostLang));
-      return;
-    }
-    const pLang = b.partnerLang;
-    const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
-    const guestEntry = b.guestItems.find((x) => x.key === b.selectedGuestKey);
-    const hostPoke = hostEntry ? this._formatItemName(hostEntry.item, pLang) : t('otherAnyLabel', pLang);
-    const guestPoke = guestEntry ? this._formatItemName(guestEntry.item, pLang) : t('otherAnyLabel', pLang);
-
-    const sentence = t('boardSpeakPair', pLang, {
-      host: b.hostNick,
-      hostPoke,
-      guest: b.guestLabel,
-      guestPoke
-    });
-    const u = new SpeechSynthesisUtterance(sentence);
-    u.lang = getSpeechLocale(pLang);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-  }
-
   // -------------------- In-Board Negotiation Drawer (3 Categories) --------------------
   _openNegotiationDrawer() {
     const hLang = this.hostLang;
@@ -647,7 +622,6 @@ export class BoardAndToolsUI {
             <div class="trans-hist-src">${escapeHtml(h.src)}</div>
           </div>
           <div class="trans-hist-actions">
-            <button class="btn btn-secondary btn-icon" data-hist-speak="${i}" type="button" aria-label="Speak">🔊</button>
             <button class="btn btn-accent btn-icon" data-hist-show="${i}" type="button" aria-label="Show Large">⛶</button>
           </div>
         </div>`
@@ -801,7 +775,6 @@ export class BoardAndToolsUI {
       this.board.flipped = !this.board.flipped;
       this._el('#trade-board-rotatable').classList.toggle('is-flipped', this.board.flipped);
     });
-    this._el('#btn-board-speak').addEventListener('click', () => this._speakHighlightedPair());
 
     this._el('#trade-board-rotatable').addEventListener('click', (e) => {
       if (this.board.mode === 'readonly') return;
@@ -925,17 +898,6 @@ export class BoardAndToolsUI {
 
     this._el('#trans-history-list').addEventListener('click', (e) => {
       const list = this.store.getState().translationHistory || [];
-      const sp = e.target.closest('[data-hist-speak]');
-      if (sp) {
-        const item = list[Number(sp.dataset.histSpeak)];
-        if (item && 'speechSynthesis' in window) {
-          const u = new SpeechSynthesisUtterance(item.out);
-          u.lang = getSpeechLocale(item.outLang);
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(u);
-        }
-        return;
-      }
       const sh = e.target.closest('[data-hist-show]');
       if (sh) {
         const item = list[Number(sh.dataset.histShow)];

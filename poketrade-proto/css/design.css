@@ -1599,3 +1599,73 @@ body.modal-open {
   .rapid-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .quick-reply-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+/* ==================== Phase B: Sort Bar, Category Badges & Exclusion States ==================== */
+.sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sort-select {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  background: var(--bg-surface);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.filter-count-pill {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 99px;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--border-color);
+}
+
+.filter-count-pill.is-filtered {
+  background: var(--confirm-teal-soft);
+  border-color: var(--confirm-teal);
+  color: #064E3B;
+}
+
+.tag-leg {
+  background: #FEF3C7;
+  border-color: #B45309;
+  color: #78350F;
+}
+
+.tag-ub {
+  background: #EDE9FE;
+  border-color: #6D28D9;
+  color: #4C1D95;
+}
+
+.csv-row.is-excluded {
+  background: var(--warn-amber-soft);
+  border-color: var(--warn-amber);
+  color: var(--ink-primary);
+}
+
+.mono-pill-merge {
+  background: var(--confirm-teal);
+}
+
+.search-hit.is-disabled,
+.rapid-tile.is-disabled {
+  opacity: 0.5;
+  background: #E5E3DC;
+  border-style: dashed;
+  cursor: not-allowed;
+}

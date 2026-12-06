@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board [PROTO] — Host Inventory, Artwork Cards & Always-On Filter
+// PokéTrade Board [PROTO] — Host Inventory, AND Filters, Sort & Smart Bulk (Phase B)
 // ==========================================================================
 
 import { t, getFormLabel, getAiCsvPrompt, getSpeechLocale } from './i18n.js';
@@ -9,8 +9,10 @@ import {
   getSpecialFormLabel,
   getArtworkUrl,
   getSpriteUrl,
-  normalizeQuery
+  normalizeQuery,
+  sortPokemonItems
 } from './pokedex.js';
+import { makeItemDedupKey } from './store.js';
 
 const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
 
@@ -84,10 +86,10 @@ export class HostUI {
     this.onStateChanged = onStateChanged;
     this.syncModalLock = syncModalLock || (() => {});
 
-    // Always-visible filter state per tab
+    // Always-visible filter state per tab (Multi-Select AND tags)
     this.filters = {
-      want: { q: '', tag: 'all' },
-      offer: { q: '', tag: 'all' }
+      want: { q: '', tags: new Set() },
+      offer: { q: '', tags: new Set() }
     };
 
     // Add/Edit modal state
@@ -107,9 +109,10 @@ export class HostUI {
       note: ''
     };
 
-    // Bulk modal state
+    // Bulk modal state (Append default / Replace selectable)
     this.bulk = {
       activeTab: 'csv',
+      importMode: 'append', // 'append' | 'replace'
       defaultType: 'offer',
       csvParsed: [],
       rapidTarget: 'offer',
@@ -129,6 +132,17 @@ export class HostUI {
 
   _el(sel) {
     return document.querySelector(sel);
+  }
+
+  _notifyImportResult({ added, merged }) {
+    const lang = this.lang;
+    if (added > 0 && merged > 0) {
+      this.showToast(t('toastAddedMerged', lang, { added, merged }));
+    } else if (merged > 0) {
+      this.showToast(t('toastMergedOnly', lang, { merged }));
+    } else {
+      this.showToast(t('toastAdded', lang, { count: added }));
+    }
   }
 
   // -------------------- Render Want & Offer Lists --------------------
@@ -185,34 +199,62 @@ export class HostUI {
     const clearBtn = bar.querySelector('.btn-clear-search');
     if (clearBtn) clearBtn.hidden = !f.q;
 
+    // Multi-Select AND Chips (Legendary & UB separated; Meltan/Melmetal kept separate)
     const chips = [
       { key: 'all', label: t('filterAll', lang) },
       { key: 'shiny', label: t('filterShiny', lang) },
       { key: 'bg', label: t('filterBg', lang) },
       { key: 'gmax', label: t('filterGmax', lang) },
       { key: 'move', label: t('filterMove', lang) },
+      { key: 'legendary', label: t('filterLegendary', lang) },
+      { key: 'ub', label: t('filterUb', lang) },
       ...(type === 'offer' ? [{ key: 'instock', label: t('filterInStock', lang) }] : [])
     ];
     const chipRow = bar.querySelector('.filter-chips');
     if (chipRow) {
       chipRow.innerHTML = chips
-        .map(
-          (c) =>
-            `<button class="chip ${f.tag === c.key ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button">${escapeHtml(c.label)}</button>`
-        )
+        .map((c) => {
+          const isActive = c.key === 'all' ? f.tags.size === 0 : f.tags.has(c.key);
+          return `<button class="chip ${isActive ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+        })
         .join('');
+    }
+
+    // Sort Selector (Display-language Name Sort included)
+    const sortSel = this._el(`#sort-select-${type}`);
+    if (sortSel) {
+      const currentSort =
+        type === 'want'
+          ? (this.store.getState().prefs.sortWant || 'recent')
+          : (this.store.getState().prefs.sortOffer || 'recent');
+      const opts = [
+        { val: 'recent', label: t('sortRecent', lang) },
+        { val: 'dex', label: t('sortDex', lang) },
+        { val: 'name', label: t('sortName', lang) },
+        { val: 'rare', label: t('sortRare', lang) },
+        ...(type === 'offer' ? [{ val: 'qty', label: t('sortQty', lang) }] : [])
+      ];
+      sortSel.innerHTML = opts
+        .map((o) => `<option value="${o.val}">⇅ ${escapeHtml(o.label)}</option>`)
+        .join('');
+      sortSel.value = opts.some((o) => o.val === currentSort) ? currentSort : 'recent';
     }
   }
 
   _applyFilters(items, type) {
     const f = this.filters[type];
     const qNorm = normalizeQuery(f.q);
-    return items.filter((item) => {
-      if (f.tag === 'shiny' && !item.shiny) return false;
-      if (f.tag === 'bg' && item.bg === 'none') return false;
-      if (f.tag === 'gmax' && !item.gmax) return false;
-      if (f.tag === 'move' && !item.move) return false;
-      if (f.tag === 'instock' && (Number(item.qty) || 0) < 1) return false;
+    const tags = f.tags;
+
+    const filtered = items.filter((item) => {
+      // Strict AND condition across all selected attribute/category chips
+      if (tags.has('shiny') && !item.shiny) return false;
+      if (tags.has('bg') && item.bg === 'none') return false;
+      if (tags.has('gmax') && !item.gmax) return false;
+      if (tags.has('move') && !item.move) return false;
+      if (tags.has('legendary') && !this.pokedex.isLegendary(item.dex)) return false;
+      if (tags.has('ub') && !this.pokedex.isUltraBeast(item.dex)) return false;
+      if (tags.has('instock') && (Number(item.qty) || 0) < 1) return false;
 
       if (qNorm) {
         const names = item.name || this.pokedex.getNames(item.dex);
@@ -227,6 +269,18 @@ export class HostUI {
       }
       return true;
     });
+
+    const sortKey =
+      type === 'want'
+        ? (this.store.getState().prefs.sortWant || 'recent')
+        : (this.store.getState().prefs.sortOffer || 'recent');
+
+    return sortPokemonItems(filtered, {
+      sortKey,
+      lang: this.lang,
+      pokedex: this.pokedex,
+      type
+    });
   }
 
   _renderCardGrid(gridSel, items, type, lang) {
@@ -234,6 +288,12 @@ export class HostUI {
     if (!grid) return;
     const pLang = this.partnerLang;
     const filtered = this._applyFilters(items, type);
+
+    const countEl = this._el(`#filter-count-${type}`);
+    if (countEl) {
+      countEl.textContent = `${filtered.length} / ${items.length}`;
+      countEl.classList.toggle('is-filtered', filtered.length !== items.length);
+    }
 
     if (!filtered.length) {
       grid.innerHTML = `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
@@ -251,13 +311,16 @@ export class HostUI {
         const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
         const metaLine = [isUnown ? '' : formText, item.note].filter(Boolean).join(' · ');
         const artUrl = getArtworkUrl(item.dex, item.shiny);
+        const cls = this.pokedex.getClassification(item.dex);
 
         const badges = [
           item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
           item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
           item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
           item.gmax ? `<span class="tag">👑</span>` : '',
-          item.move ? `<span class="tag">⚔️</span>` : ''
+          item.move ? `<span class="tag">⚔️</span>` : '',
+          cls.legendary ? `<span class="tag tag-leg">🌟</span>` : '',
+          cls.ub ? `<span class="tag tag-ub">👾</span>` : ''
         ].join('');
 
         return `
@@ -348,8 +411,13 @@ export class HostUI {
   }
 
   _selectDexInEditor(dex) {
-    this.editor.selectedDex = Number(dex);
-    const picker = getSpecialPickerForDex(dex);
+    const id = Number(dex);
+    if (this.pokedex.isUntradableMythical(id)) {
+      this.showToast(t('toastMythicalExcluded', this.lang));
+      return;
+    }
+    this.editor.selectedDex = id;
+    const picker = getSpecialPickerForDex(id);
     if (picker && !picker.multi) {
       this.editor.form = picker.items[0].code;
     } else if (picker?.multi) {
@@ -478,13 +546,17 @@ export class HostUI {
 
     listEl.innerHTML = hits
       .map((entry) => {
-        const active = this.editor.selectedDex === entry.dex;
+        const untradable = this.pokedex.isUntradableMythical(entry.dex);
+        const active = !untradable && this.editor.selectedDex === entry.dex;
         return `
-          <button class="search-hit ${active ? 'is-active' : ''}" data-pick-dex="${entry.dex}" type="button">
+          <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
+                  data-pick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
             <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy"
                  onerror="this.style.display='none'">
             <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
-            <span class="mono search-hit-dex">#${entry.dex}</span>
+            ${untradable
+              ? `<span class="tag tag-out">🚫 ${escapeHtml(t('badgeUntradable', lang))}</span>`
+              : `<span class="mono search-hit-dex">#${entry.dex}</span>`}
           </button>
         `;
       })
@@ -496,6 +568,10 @@ export class HostUI {
     const lang = this.lang;
     if (!ed.selectedDex) {
       this.showToast(t('toastSelectPokemonFirst', lang));
+      return;
+    }
+    if (this.pokedex.isUntradableMythical(ed.selectedDex)) {
+      this.showToast(t('toastMythicalExcluded', lang));
       return;
     }
 
@@ -541,8 +617,8 @@ export class HostUI {
           note
         }
       }));
-      const added = this.store.addItemsBatch(batch);
-      this.showToast(t('toastAdded', lang, { count: added }));
+      const res = this.store.addItemsBatch(batch, { mode: 'append' });
+      this._notifyImportResult(res);
     } else {
       const formLabel =
         ed.form === 'costume'
@@ -550,7 +626,7 @@ export class HostUI {
           : picker
             ? getSpecialFormLabel(ed.selectedDex, ed.form)
             : '';
-      this.store.addItem(ed.type, {
+      const { merged } = this.store.addItem(ed.type, {
         dex: ed.selectedDex,
         name: names,
         form: ed.form,
@@ -562,7 +638,7 @@ export class HostUI {
         qty: ed.qty,
         note
       });
-      this.showToast(t('toastAdded', lang, { count: 1 }));
+      this._notifyImportResult({ added: merged ? 0 : 1, merged: merged ? 1 : 0 });
     }
 
     this._el('#modal-add').hidden = true;
@@ -570,9 +646,10 @@ export class HostUI {
     this.onStateChanged();
   }
 
-  // -------------------- Bulk Add Modal (CSV + Rapid Tap) --------------------
+  // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
+    this.bulk.importMode = 'append'; // Default to Append
     this.bulk.rapidTarget = defaultType;
     this.bulk.csvParsed = [];
     this.bulk.rapidQueue = [];
@@ -599,12 +676,23 @@ export class HostUI {
     this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
     this._el('#bulk-csv-step-2').textContent = t('bulkCsvStep2', lang);
     this._el('#bulk-csv-step-3').textContent = t('bulkCsvStep3', lang);
-    this._el('#btn-copy-ai-prompt').textContent = t('btnCopyPrompt', lang);
+    this._el('#btn-copy-ai-prompt').textContent = t('btnCopyPromptEn', lang);
+
     this._el('#lbl-bulk-override').textContent = t('bulkOverrideLabel', lang);
     this._el('#opt-override-auto').textContent = t('bulkOverrideAuto', lang);
     this._el('#opt-override-want').textContent = t('bulkOverrideWant', lang);
     this._el('#opt-override-offer').textContent = t('bulkOverrideOffer', lang);
-    this._el('#input-bulk-csv').placeholder = t('bulkCsvPlaceholder', lang);
+
+    this._el('#lbl-bulk-mode').textContent = t('bulkModeLabel', lang);
+    this._el('#btn-bulk-mode-append').textContent = t('bulkModeAppend', lang);
+    this._el('#btn-bulk-mode-replace').textContent = t('bulkModeReplace', lang);
+    this._el('#btn-bulk-mode-append').classList.toggle('is-active', this.bulk.importMode === 'append');
+    this._el('#btn-bulk-mode-replace').classList.toggle('is-active', this.bulk.importMode === 'replace');
+    const warnEl = this._el('#bulk-replace-warning');
+    warnEl.textContent = t('bulkReplaceWarning', lang);
+    warnEl.hidden = this.bulk.importMode !== 'replace';
+
+    this._el('#input-bulk-csv').placeholder = t('bulkCsvPlaceholderEn', lang);
     this._el('#btn-preview-csv').textContent = t('btnPreviewCsv', lang);
 
     this._el('#bulk-rapid-guide').textContent = t('bulkRapidGuide', lang);
@@ -619,19 +707,40 @@ export class HostUI {
     this._renderRapidQueueBar();
   }
 
+  _getReplaceTargets(validRows) {
+    const override = this._el('#select-bulk-override').value;
+    if (override === 'want') return ['want'];
+    if (override === 'offer') return ['offer'];
+    const targets = new Set(validRows.map((r) => r.type));
+    return Array.from(targets);
+  }
+
   _parseAndPreviewCsv() {
     const lang = this.lang;
     const rawText = this._el('#input-bulk-csv').value;
     const override = this._el('#select-bulk-override').value;
+    const isReplace = this.bulk.importMode === 'replace';
 
     const cleaned = rawText.replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '');
     const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
+    // Seed seen keys from existing store ONLY in Append mode
+    const state = this.store.getState();
+    const seenKeys = {
+      want: isReplace ? new Set() : new Set(state.wants.map((x) => makeItemDedupKey(x))),
+      offer: isReplace ? new Set() : new Set(state.offers.map((x) => makeItemDedupKey(x)))
+    };
+
     const parsed = [];
+    let dupCount = 0;
+    let mythCount = 0;
+    let errCount = 0;
+
     for (const line of lines) {
       const cols = line.split(/[,\t]/).map((c) => c.trim());
       if (cols.length < 2) {
         parsed.push({ ok: false, raw: line, reason: 'Columns < 2' });
+        errCount++;
         continue;
       }
 
@@ -644,6 +753,20 @@ export class HostUI {
       const entry = this.pokedex.resolveByNameOrDex(cols[1]);
       if (!entry) {
         parsed.push({ ok: false, raw: line, reason: `Unknown: ${cols[1]}` });
+        errCount++;
+        continue;
+      }
+
+      // Exclude untradable Mythical Pokémon (Meltan #808 & Melmetal #809 are allowed)
+      if (this.pokedex.isUntradableMythical(entry.dex)) {
+        parsed.push({
+          ok: false,
+          excludedMythical: true,
+          dex: entry.dex,
+          name: entry.names[lang] || entry.names.en,
+          raw: line
+        });
+        mythCount++;
         continue;
       }
 
@@ -655,36 +778,46 @@ export class HostUI {
       const qty = Math.max(1, parseInt(cols[7], 10) || 1);
       const note = (cols[8] || '').slice(0, 24);
 
+      const data = {
+        dex: entry.dex,
+        name: { ...entry.names },
+        form,
+        formLabel,
+        shiny,
+        bg,
+        gmax,
+        move,
+        qty,
+        note
+      };
+
+      const dedupKey = makeItemDedupKey(data);
+      const willMerge = seenKeys[targetType].has(dedupKey);
+      if (willMerge) dupCount++;
+      else seenKeys[targetType].add(dedupKey);
+
       parsed.push({
         ok: true,
         type: targetType,
-        data: {
-          dex: entry.dex,
-          name: { ...entry.names },
-          form,
-          formLabel,
-          shiny,
-          bg,
-          gmax,
-          move,
-          qty,
-          note
-        }
+        willMerge,
+        data
       });
     }
 
     this.bulk.csvParsed = parsed;
     const okList = parsed.filter((p) => p.ok);
-    const errCount = parsed.length - okList.length;
 
     const previewEl = this._el('#bulk-csv-preview');
     previewEl.innerHTML = `
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
-        ${escapeHtml(t('bulkPreviewSummary', lang, { ok: okList.length, err: errCount }))}
+        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}
       </div>
       <div class="csv-preview-list">
         ${parsed
           .map((row) => {
+            if (row.excludedMythical) {
+              return `<div class="csv-row is-excluded">🚫 ${escapeHtml(t('csvTagMythicalExcluded', lang))} — <strong>${escapeHtml(row.name)}</strong> <span class="mono">#${row.dex}</span></div>`;
+            }
             if (!row.ok) {
               return `<div class="csv-row is-error">✕ ${escapeHtml(row.reason)} — <code>${escapeHtml(row.raw)}</code></div>`;
             }
@@ -698,6 +831,7 @@ export class HostUI {
             return `
               <div class="csv-row is-ok">
                 <span class="mono-pill">${row.type === 'want' ? 'LF' : 'FT'}</span>
+                ${row.willMerge ? `<span class="mono-pill mono-pill-merge">${escapeHtml(t('csvTagMerged', lang))}</span>` : ''}
                 <strong>${escapeHtml(d.name[lang] || d.name.en)}</strong>
                 <span class="mono">#${d.dex}</span>
                 <span>${escapeHtml(resolveDisplayForm(d, lang))}</span>
@@ -727,12 +861,16 @@ export class HostUI {
     const shinyOn = this._el('#chk-rapid-shiny').checked;
     this._el('#rapid-tap-grid').innerHTML = hits
       .map((entry) => {
-        const queuedCount = this.bulk.rapidQueue.filter(
-          (qItem) => qItem.dex === entry.dex && qItem.shiny === shinyOn
-        ).length;
+        const untradable = this.pokedex.isUntradableMythical(entry.dex);
+        const queuedCount = untradable
+          ? 0
+          : this.bulk.rapidQueue.filter(
+              (qItem) => qItem.dex === entry.dex && qItem.shiny === shinyOn
+            ).length;
         return `
-          <button class="rapid-tile ${queuedCount ? 'has-count' : ''}" data-rapid-dex="${entry.dex}" type="button">
-            ${queuedCount ? `<span class="rapid-badge mono">+${queuedCount}</span>` : ''}
+          <button class="rapid-tile ${queuedCount ? 'has-count' : ''} ${untradable ? 'is-disabled' : ''}"
+                  data-rapid-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
+            ${untradable ? `<span class="rapid-badge">🚫</span>` : queuedCount ? `<span class="rapid-badge mono">+${queuedCount}</span>` : ''}
             <img class="poke-sprite-sm" src="${getArtworkUrl(entry.dex, shinyOn)}" alt="" loading="lazy"
                  onerror="window.__pokeImgFallback(this, ${entry.dex});">
             <span class="sprite-fallback mono" hidden>#${entry.dex}</span>
@@ -780,12 +918,13 @@ export class HostUI {
     this._el('#btn-bulk-want').addEventListener('click', () => this.openBulkModal('want'));
     this._el('#btn-bulk-offer').addEventListener('click', () => this.openBulkModal('offer'));
 
-    // Always-visible search, clear & voice buttons for Want / Offer
+    // Always-visible search, clear, voice & sort controls for Want / Offer
     ['want', 'offer'].forEach((type) => {
       const bar = this._el(`#filter-bar-${type}`);
       const input = bar.querySelector('.filter-search-input');
       const clearBtn = bar.querySelector('.btn-clear-search');
       const voiceBtn = bar.querySelector('.btn-voice-filter');
+      const sortSel = this._el(`#sort-select-${type}`);
 
       const updateSearch = (val) => {
         this.filters[type].q = val;
@@ -806,13 +945,30 @@ export class HostUI {
       voiceBtn.addEventListener('click', () => {
         this._startVoiceSearch(input, (txt) => updateSearch(txt));
       });
+      sortSel.addEventListener('change', (e) => {
+        this.store.setSort(type, e.target.value);
+        this._renderCardGrid(
+          `#list-host-${type}`,
+          this.store.getState()[type === 'want' ? 'wants' : 'offers'],
+          type,
+          this.lang
+        );
+      });
     });
 
     this._el('#host-shell').addEventListener('click', (e) => {
       const filterChip = e.target.closest('[data-filter-tag]');
       if (filterChip) {
         const type = filterChip.dataset.filterType;
-        this.filters[type].tag = filterChip.dataset.filterTag;
+        const tag = filterChip.dataset.filterTag;
+        const set = this.filters[type].tags;
+        if (tag === 'all') {
+          set.clear();
+        } else if (set.has(tag)) {
+          set.delete(tag);
+        } else {
+          set.add(tag);
+        }
         this.renderLists();
         return;
       }
@@ -924,8 +1080,20 @@ export class HostUI {
       this._renderBulkModal();
     });
 
+    // Append / Replace mode switcher (re-runs preview live if CSV is already entered)
+    const setBulkMode = (mode) => {
+      this.bulk.importMode = mode;
+      this._renderBulkModal();
+      if (this._el('#input-bulk-csv').value.trim()) this._parseAndPreviewCsv();
+    };
+    this._el('#btn-bulk-mode-append').addEventListener('click', () => setBulkMode('append'));
+    this._el('#btn-bulk-mode-replace').addEventListener('click', () => setBulkMode('replace'));
+    this._el('#select-bulk-override').addEventListener('change', () => {
+      if (this._el('#input-bulk-csv').value.trim()) this._parseAndPreviewCsv();
+    });
+
     this._el('#btn-copy-ai-prompt').addEventListener('click', async () => {
-      const prompt = getAiCsvPrompt(this.lang);
+      const prompt = getAiCsvPrompt();
       try {
         await navigator.clipboard.writeText(prompt);
         this.showToast(t('toastPromptCopied', this.lang));
@@ -938,10 +1106,26 @@ export class HostUI {
     this._el('#btn-import-csv').addEventListener('click', () => {
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
       if (!valid.length) return;
-      const count = this.store.addItemsBatch(valid.map((r) => ({ type: r.type, data: r.data })));
+
+      const mode = this.bulk.importMode;
+      const replaceTargets = mode === 'replace' ? this._getReplaceTargets(valid) : [];
+      if (mode === 'replace') {
+        const state = this.store.getState();
+        const existingCount =
+          (replaceTargets.includes('want') ? state.wants.length : 0) +
+          (replaceTargets.includes('offer') ? state.offers.length : 0);
+        if (existingCount > 0 && !window.confirm(t('bulkReplaceConfirm', this.lang, { count: existingCount }))) {
+          return;
+        }
+      }
+
+      const res = this.store.addItemsBatch(
+        valid.map((r) => ({ type: r.type, data: r.data })),
+        { mode, replaceTargets }
+      );
       this._el('#modal-bulk').hidden = true;
       this.syncModalLock();
-      this.showToast(t('toastAdded', this.lang, { count }));
+      this._notifyImportResult(res);
       this.onStateChanged();
     });
 
@@ -960,6 +1144,10 @@ export class HostUI {
       const tile = e.target.closest('[data-rapid-dex]');
       if (!tile) return;
       const dex = Number(tile.dataset.rapidDex);
+      if (this.pokedex.isUntradableMythical(dex)) {
+        this.showToast(t('toastMythicalExcluded', this.lang));
+        return;
+      }
       const shiny = this._el('#chk-rapid-shiny').checked;
       this.bulk.rapidQueue.push({ dex, name: this.pokedex.getNames(dex), shiny });
       this._renderRapidGrid();
@@ -974,37 +1162,21 @@ export class HostUI {
 
     this._el('#btn-commit-queue').addEventListener('click', () => {
       if (!this.bulk.rapidQueue.length) return;
-      const entries = [];
-      if (this.bulk.rapidTarget === 'offer') {
-        const grouped = new Map();
-        for (const q of this.bulk.rapidQueue) {
-          const key = `${q.dex}_${q.shiny ? 1 : 0}`;
-          const prev = grouped.get(key);
-          if (prev) prev.qty += 1;
-          else grouped.set(key, { ...q, qty: 1 });
+      const entries = this.bulk.rapidQueue.map((q) => ({
+        type: this.bulk.rapidTarget,
+        data: {
+          dex: q.dex,
+          name: q.name,
+          form: 'normal',
+          shiny: q.shiny,
+          bg: 'none',
+          qty: 1
         }
-        for (const g of grouped.values()) {
-          entries.push({
-            type: 'offer',
-            data: { dex: g.dex, name: g.name, form: 'normal', shiny: g.shiny, bg: 'none', qty: g.qty }
-          });
-        }
-      } else {
-        const seen = new Set();
-        for (const q of this.bulk.rapidQueue) {
-          const key = `${q.dex}_${q.shiny ? 1 : 0}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          entries.push({
-            type: 'want',
-            data: { dex: q.dex, name: q.name, form: 'normal', shiny: q.shiny, bg: 'none' }
-          });
-        }
-      }
-      const count = this.store.addItemsBatch(entries);
+      }));
+      const res = this.store.addItemsBatch(entries, { mode: 'append' });
       this._el('#modal-bulk').hidden = true;
       this.syncModalLock();
-      this.showToast(t('toastAdded', this.lang, { count }));
+      this._notifyImportResult(res);
       this.onStateChanged();
     });
   }

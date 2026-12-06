@@ -65,8 +65,8 @@ export const UI_STRINGS = {
     guideGuestYouOffer: 'あなたが交換に出せるポケモンを選んでください。',
     guestTabHostOffers: '{host}が出せる',
     guestTabYouOffer: 'あなたが出せる',
-    guestNoNick: '目印名なし',
-    guestNickPlaceholder: '任意の目印名（例: 赤い帽子 / Mike・トレーナー名不要）',
+    guestNoNick: '目印/ニックネームなし',
+    guestNickPlaceholder: '任意の目印/ニックネーム（例: 赤い帽子 / Mike・トレーナー名不要）',
     qrTargetLabel: 'QR対象',
     qrWarnMsg: 'QR対象が{total}体です（推奨上限{max}体・ECC:M）。多い場合は「一時OFF」で調整してください。',
     qrOverMsg: 'QR対象が上限({max}体)を超えています（現在{total}体）。読み取り安定のため不要な項目を「一時OFF」にしてください。',
@@ -207,8 +207,6 @@ export const UI_STRINGS = {
     boardBtnAgree: '🤝 合意して交換成立',
     boardBtnFriendScreen: '🆔 フレンド交換画面',
     boardBtnUndoTrade: '↩ 取り消し（在庫+1）',
-    boardSpeakPair: '{host}は{hostPoke}、{guest}は{guestPoke}で交換します。',
-    boardSpeakNeedPick: '双方のポケモンを1体ずつ選ぶと読み上げます',
     boardDrawerTitle: '交渉フレーズ（タップで大きく表示）',
     boardConfirmTitle: 'この内容で交換を成立しますか？',
     boardConfirmStockChange: '在庫変動: {name}（×{before} → ×{after}）',
@@ -238,7 +236,7 @@ export const UI_STRINGS = {
     transPlaceholder: '短いフレーズを入力または🎤音声入力...',
     btnTranslate: '翻訳する',
     btnOpenGoogleTrans: 'Google翻訳で開く ↗',
-    btnShowLargeCard: '相手に見せる（180°/読上）',
+    btnShowLargeCard: '相手に見せる（180°反転）',
     transLoading: '翻訳中...',
     transError: 'オフラインまたは翻訳APIが応答しません。Google翻訳リンクをご利用ください。',
     transEmptyError: '翻訳する文章を入力してください',
@@ -279,7 +277,30 @@ export const UI_STRINGS = {
     catDetails: '個体の詳細確認',
     catReplies: '返答・合意・お礼',
     protoNoticeBadge: 'PROTO',
-    protoSettingsBanner: 'これは検証用プロトタイプ（poketrade-proto）です。保存領域は本番と完全に分離されています。'
+    protoSettingsBanner: 'これは検証用プロトタイプ（poketrade-proto）です。保存領域は本番と完全に分離されています。',
+    pokedexClassSummary: '分類データ: 🌟伝説 {leg} · 👾UB {ub} · 幻 {myth}（交換可 {trad}）',
+    filterLegendary: '🌟伝説',
+    filterUb: '👾UB',
+    sortLabel: '並び替え',
+    sortRecent: '登録順（新しい順）',
+    sortDex: '図鑑番号順（#1→）',
+    sortName: '名前順（表示言語）',
+    sortRare: 'レア・特徴優先',
+    sortQty: '在庫数順（多い順）',
+    bulkModeLabel: '取り込み方法',
+    bulkModeAppend: '追加（デフォルト）',
+    bulkModeReplace: '差替え（上書き）',
+    bulkReplaceWarning: '※「差替え」は対象リストの既存データをすべて消去してから取り込みます。',
+    bulkReplaceConfirm: '対象リストの既存データ（{count}件）を消去して差替えますか？',
+    bulkPreviewSummaryV2: '認識OK: {ok}件（重複合算 {dup}件） / 除外(幻): {myth}件 / エラー: {err}件',
+    csvTagMerged: '+合算',
+    csvTagMythicalExcluded: '除外(幻・交換不可)',
+    badgeUntradable: '交換不可',
+    toastMythicalExcluded: 'まぼろしのポケモンは交換不可のため追加できません（メルタン・メルメタルを除く）',
+    toastAddedMerged: '新規 {added}件 / 重複合算 {merged}件 を反映しました',
+    toastMergedOnly: '既存レコードと重複した {merged}件 を合算しました',
+    btnCopyPromptEn: '📋 AI変換プロンプト（英語）をコピー',
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
   },
   en: {
     langMy: 'My Language',
@@ -322,8 +343,8 @@ export const UI_STRINGS = {
     guideGuestYouOffer: 'Select the Pokémon you can offer for trade.',
     guestTabHostOffers: '{host} Can Offer',
     guestTabYouOffer: 'You Can Offer',
-    guestNoNick: 'No marker name',
-    guestNickPlaceholder: 'Optional marker (e.g. Red Hat / Mike — no Trainer Name needed)',
+    guestNoNick: 'No marker / nickname',
+    guestNickPlaceholder: 'Optional marker / nickname (e.g. Red Hat / Mike — no Trainer Name needed)',
     qrTargetLabel: 'QR',
     qrWarnMsg: '{total} items in QR (recommended max {max}, ECC:M). Pause unused items if needed.',
     qrOverMsg: 'Over QR limit ({total}/{max}). Please pause some items to keep scanning fast.',
@@ -464,8 +485,6 @@ export const UI_STRINGS = {
     boardBtnAgree: '🤝 Agree & Complete Trade',
     boardBtnFriendScreen: '🆔 Friend Exchange Screen',
     boardBtnUndoTrade: '↩ Undo Trade (+1)',
-    boardSpeakPair: '{host} offers {hostPoke}, and {guest} offers {guestPoke}.',
-    boardSpeakNeedPick: 'Highlight 1 item on each side to read aloud',
     boardDrawerTitle: 'Negotiation Phrases (Tap for Large Card)',
     boardConfirmTitle: 'Confirm & Complete This Trade?',
     boardConfirmStockChange: 'Stock update: {name} (×{before} → ×{after})',
@@ -495,7 +514,7 @@ export const UI_STRINGS = {
     transPlaceholder: 'Type a short phrase or tap 🎤...',
     btnTranslate: 'Translate',
     btnOpenGoogleTrans: 'Google Translate ↗',
-    btnShowLargeCard: 'Show Partner (180° / Speak)',
+    btnShowLargeCard: 'Show Partner (180° Flip)',
     transLoading: 'Translating...',
     transError: 'Offline or API unavailable. Use the Google Translate link.',
     transEmptyError: 'Enter text to translate',
@@ -536,7 +555,30 @@ export const UI_STRINGS = {
     catDetails: 'Pokémon Details',
     catReplies: 'Replies & Thanks',
     protoNoticeBadge: 'PROTO',
-    protoSettingsBanner: 'Prototype sandbox (poketrade-proto). Storage is fully isolated from production.'
+    protoSettingsBanner: 'Prototype sandbox (poketrade-proto). Storage is fully isolated from production.',
+    pokedexClassSummary: 'Categories: 🌟Legendary {leg} · 👾UB {ub} · Mythical {myth} (Tradable {trad})',
+    filterLegendary: '🌟Legendary',
+    filterUb: '👾UB',
+    sortLabel: 'Sort',
+    sortRecent: 'Recently Added',
+    sortDex: 'Pokédex # (#1→)',
+    sortName: 'Name (Display Lang)',
+    sortRare: 'Rarity / Features',
+    sortQty: 'Stock Qty (High→Low)',
+    bulkModeLabel: 'Import Mode',
+    bulkModeAppend: 'Append (Default)',
+    bulkModeReplace: 'Replace (Overwrite)',
+    bulkReplaceWarning: 'Replace clears existing entries in the target list(s) before importing.',
+    bulkReplaceConfirm: 'Clear {count} existing item(s) in the target list(s) and replace with this CSV?',
+    bulkPreviewSummaryV2: 'Valid: {ok} (Merged {dup}) / Excluded Mythical: {myth} / Errors: {err}',
+    csvTagMerged: '+Merge',
+    csvTagMythicalExcluded: 'Excluded (Untradable Mythical)',
+    badgeUntradable: 'Untradable',
+    toastMythicalExcluded: 'Mythical Pokémon cannot be traded (except Meltan & Melmetal)',
+    toastAddedMerged: 'Added {added} new · Merged {merged} duplicate(s)',
+    toastMergedOnly: 'Merged {merged} duplicate(s) into existing entries',
+    btnCopyPromptEn: '📋 Copy AI Prompt (English)',
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
   },
   'zh-TW': {
     langMy: '我的語言', langPartner: '對方語言', btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增', btnFilter: '篩選',
@@ -553,8 +595,8 @@ export const UI_STRINGS = {
     guideHostSettings: '所有資料僅保存在本機瀏覽器中，不傳送至外部伺服器。',
     guideGuestHostOffers: '請從 {host} 可提供的列表中選擇你想要的寶可夢。',
     guideGuestYouOffer: '請選擇你可以拿來交換的寶可夢。',
-    guestTabHostOffers: '{host} 可提供', guestTabYouOffer: '你可提供', guestNoNick: '未填標記名稱',
-    guestNickPlaceholder: '選填標記名稱（例：紅帽 / Mike，不需填訓練家名稱）',
+    guestTabHostOffers: '{host} 可提供', guestTabYouOffer: '你可提供', guestNoNick: '未填標記／暱稱',
+    guestNickPlaceholder: '選填標記／暱稱（例：紅帽 / Mike，不需填訓練家名稱）',
     qrTargetLabel: 'QR項目', qrWarnMsg: 'QR 項目已達 {total} 隻（建議上限 {max} 隻）。', qrOverMsg: '已超過 QR 上限（{total}/{max}），請將部分項目設為暫停。',
     statusActive: '納入QR', statusPaused: '暫停', tradeBoardTitle: '交換看板', otherAnyLabel: '其他 / 皆可',
     searchPlaceholder: '搜尋寶可夢名稱或圖鑑編號...', filterAll: '全部', filterShiny: '✨異色', filterBg: '🗺️背景', filterGmax: '👑超極巨', filterMove: '⚔️限定招', filterInStock: '有庫存',
@@ -638,8 +680,6 @@ export const UI_STRINGS = {
     boardBtnAgree: '🤝 同意並完成交換',
     boardBtnFriendScreen: '🆔 交換好友畫面',
     boardBtnUndoTrade: '↩ 撤銷（庫存+1）',
-    boardSpeakPair: '{host} 提供 {hostPoke}，{guest} 提供 {guestPoke}。',
-    boardSpeakNeedPick: '請先在雙方各選 1 隻寶可夢再朗讀',
     boardDrawerTitle: '協商短語（點擊放大顯示）',
     boardConfirmTitle: '確認以此條件完成交換？',
     boardConfirmStockChange: '庫存變動：{name}（×{before} → ×{after}）',
@@ -669,7 +709,7 @@ export const UI_STRINGS = {
     transPlaceholder: '輸入短句或點擊 🎤 語音輸入...',
     btnTranslate: '翻譯',
     btnOpenGoogleTrans: '開啟 Google 翻譯 ↗',
-    btnShowLargeCard: '給對方看（180°／朗讀）',
+    btnShowLargeCard: '給對方看（180°翻轉）',
     transLoading: '翻譯中...',
     transError: '離線或翻譯服務暫無回應，請改用 Google 翻譯連結。',
     transEmptyError: '請輸入欲翻譯的文字',
@@ -710,7 +750,30 @@ export const UI_STRINGS = {
     catDetails: '寶可夢細節確認',
     catReplies: '回覆與感謝',
     protoNoticeBadge: 'PROTO',
-    protoSettingsBanner: '此為測試原型（poketrade-proto），資料儲存與正式版完全隔離。'
+    protoSettingsBanner: '此為測試原型（poketrade-proto），資料儲存與正式版完全隔離。',
+    pokedexClassSummary: '分類資料：🌟傳說 {leg} · 👾UB {ub} · 幻之 {myth}（可換 {trad}）',
+    filterLegendary: '🌟傳說',
+    filterUb: '👾UB',
+    sortLabel: '排序',
+    sortRecent: '登錄順序（最新）',
+    sortDex: '圖鑑編號（#1→）',
+    sortName: '名稱排序（顯示語言）',
+    sortRare: '稀有／特徵優先',
+    sortQty: '庫存數量（多→少）',
+    bulkModeLabel: '匯入方式',
+    bulkModeAppend: '追加（預設）',
+    bulkModeReplace: '取代（覆寫）',
+    bulkReplaceWarning: '※「取代」會先清空目標清單的現有資料再匯入。',
+    bulkReplaceConfirm: '確定清空目標清單現有的 {count} 筆資料並取代嗎？',
+    bulkPreviewSummaryV2: '辨識成功：{ok}（重複合併 {dup}）／排除幻之：{myth}／錯誤：{err}',
+    csvTagMerged: '+合併',
+    csvTagMythicalExcluded: '排除（不可交換幻之）',
+    badgeUntradable: '不可交換',
+    toastMythicalExcluded: '幻之寶可夢無法交換，已排除（美錄坦・美錄梅塔除外）',
+    toastAddedMerged: '新增 {added} 筆／重複合併 {merged} 筆',
+    toastMergedOnly: '已將 {merged} 筆重複項目合併至現有資料',
+    btnCopyPromptEn: '📋 複製 AI 轉換提示詞（英文固定）',
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
   },
   'zh-CN': {
     langMy: '我的语言', langPartner: '对方语言', btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加', btnFilter: '筛选',
@@ -727,8 +790,8 @@ export const UI_STRINGS = {
     guideHostSettings: '所有数据仅保存在本机浏览器中，绝不上传服务器。',
     guideGuestHostOffers: '请从 {host} 可提供的列表中选择你想要的宝可梦。',
     guideGuestYouOffer: '请选择你可以用于交换的宝可梦。',
-    guestTabHostOffers: '{host} 可提供', guestTabYouOffer: '你可提供', guestNoNick: '未填写标记名',
-    guestNickPlaceholder: '选填标记名（如：红帽子 / Mike，无需填训练家名）',
+    guestTabHostOffers: '{host} 可提供', guestTabYouOffer: '你可提供', guestNoNick: '未填写标记／昵称',
+    guestNickPlaceholder: '选填标记／昵称（如：红帽子 / Mike，无需填训练家名）',
     qrTargetLabel: 'QR项', qrWarnMsg: 'QR 项已达 {total} 只（建议上限 {max} 只）。', qrOverMsg: '超过 QR 上限（{total}/{max}），请将部分项目设为暂停。',
     statusActive: '在QR中', statusPaused: '暂停', tradeBoardTitle: '交换看板', otherAnyLabel: '其他 / 任意',
     searchPlaceholder: '搜索宝可梦名称或图鉴编号...', filterAll: '全部', filterShiny: '✨闪光', filterBg: '🗺️背景', filterGmax: '👑超极巨', filterMove: '⚔️限定招', filterInStock: '有库存',
@@ -812,8 +875,6 @@ export const UI_STRINGS = {
     boardBtnAgree: '🤝 同意并完成交换',
     boardBtnFriendScreen: '🆔 好友交换界面',
     boardBtnUndoTrade: '↩ 撤销（库存+1）',
-    boardSpeakPair: '{host} 提供 {hostPoke}，{guest} 提供 {guestPoke}。',
-    boardSpeakNeedPick: '请先在双方各选 1 只宝可梦再朗读',
     boardDrawerTitle: '协商短语（点击放大显示）',
     boardConfirmTitle: '确认以此条件完成交换？',
     boardConfirmStockChange: '库存变动：{name}（×{before} → ×{after}）',
@@ -843,7 +904,7 @@ export const UI_STRINGS = {
     transPlaceholder: '输入短句或点击 🎤 语音输入...',
     btnTranslate: '翻译',
     btnOpenGoogleTrans: '打开 Google 翻译 ↗',
-    btnShowLargeCard: '给对方看（180°／朗读）',
+    btnShowLargeCard: '给对方看（180°翻转）',
     transLoading: '翻译中...',
     transError: '离线或翻译服务无响应，请使用 Google 翻译链接。',
     transEmptyError: '请输入要翻译的内容',
@@ -884,7 +945,30 @@ export const UI_STRINGS = {
     catDetails: '宝可梦细节确认',
     catReplies: '回复与感谢',
     protoNoticeBadge: 'PROTO',
-    protoSettingsBanner: '当前为测试原型（poketrade-proto），存储空间与正式版完全隔离。'
+    protoSettingsBanner: '当前为测试原型（poketrade-proto），存储空间与正式版完全隔离。',
+    pokedexClassSummary: '分类数据：🌟传说 {leg} · 👾UB {ub} · 幻之 {myth}（可换 {trad}）',
+    filterLegendary: '🌟传说',
+    filterUb: '👾UB',
+    sortLabel: '排序',
+    sortRecent: '登记顺序（最新）',
+    sortDex: '图鉴编号（#1→）',
+    sortName: '名称排序（显示语言）',
+    sortRare: '稀有／特征优先',
+    sortQty: '库存数量（多→少）',
+    bulkModeLabel: '导入方式',
+    bulkModeAppend: '追加（默认）',
+    bulkModeReplace: '替换（覆盖）',
+    bulkReplaceWarning: '※“替换”会先清空目标列表的现有数据后再导入。',
+    bulkReplaceConfirm: '确定清空目标列表现有的 {count} 条数据并替换吗？',
+    bulkPreviewSummaryV2: '识别成功：{ok}（重复合并 {dup}）／排除幻之：{myth}／错误：{err}',
+    csvTagMerged: '+合并',
+    csvTagMythicalExcluded: '排除（不可交换幻之）',
+    badgeUntradable: '不可交换',
+    toastMythicalExcluded: '幻之宝可梦无法交换，已排除（美录坦・美录梅塔除外）',
+    toastAddedMerged: '新增 {added} 条／重复合并 {merged} 条',
+    toastMergedOnly: '已将 {merged} 条重复项目合并至现有数据',
+    btnCopyPromptEn: '📋 复制 AI 转换提示词（英文固定）',
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
   },
   ko: {
     langMy: '내 언어', langPartner: '상대 언어', btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가', btnFilter: '필터',
@@ -901,8 +985,8 @@ export const UI_STRINGS = {
     guideHostSettings: '모든 데이터는 이 기기에만 저장되며 외부로 전송되지 않습니다.',
     guideGuestHostOffers: '{host}님이 교환 가능한 포켓몬 중 원하는 것을 선택하세요.',
     guideGuestYouOffer: '교환으로 내놓을 수 있는 포켓몬을 선택하세요.',
-    guestTabHostOffers: '{host}님 보유', guestTabYouOffer: '내 교환 가능', guestNoNick: '표시 이름 없음',
-    guestNickPlaceholder: '선택 표시 이름 (예: 빨간 모자 / Mike · 트레이너명 불필요)',
+    guestTabHostOffers: '{host}님 보유', guestTabYouOffer: '내 교환 가능', guestNoNick: '표시명/닉네임 없음',
+    guestNickPlaceholder: '선택 표시명/닉네임 (예: 빨간 모자 / Mike · 트레이너명 불필요)',
     qrTargetLabel: 'QR대상', qrWarnMsg: 'QR 대상 {total}마리 (권장 최대 {max}마리).', qrOverMsg: 'QR 상한 초과 ({total}/{max}). 일부 항목을 일시OFF 하세요.',
     statusActive: 'QR포함', statusPaused: '일시OFF', tradeBoardTitle: '교환 보드', otherAnyLabel: '기타 / 협의',
     searchPlaceholder: '포켓몬 이름 또는 도감 번호...', filterAll: '전체', filterShiny: '✨이로치', filterBg: '🗺️배경', filterGmax: '👑거다이', filterMove: '⚔️특별기', filterInStock: '재고있음',
@@ -986,8 +1070,6 @@ export const UI_STRINGS = {
     boardBtnAgree: '🤝 합의 및 교환 완료',
     boardBtnFriendScreen: '🆔 친구 교환 화면',
     boardBtnUndoTrade: '↩ 취소 (재고+1)',
-    boardSpeakPair: '{host}님은 {hostPoke}, {guest}님은 {guestPoke}로 교환합니다.',
-    boardSpeakNeedPick: '양쪽에서 1마리씩 선택하면 읽어드립니다',
     boardDrawerTitle: '협상 문구 (탭하여 크게 표시)',
     boardConfirmTitle: '이 조건으로 교환을 완료할까요?',
     boardConfirmStockChange: '재고 변동: {name} (×{before} → ×{after})',
@@ -1017,7 +1099,7 @@ export const UI_STRINGS = {
     transPlaceholder: '짧은 문장 입력 또는 🎤 음성 입력...',
     btnTranslate: '번역하기',
     btnOpenGoogleTrans: 'Google 번역 열기 ↗',
-    btnShowLargeCard: '상대에게 보여주기 (180°/음성)',
+    btnShowLargeCard: '상대에게 보여주기 (180° 회전)',
     transLoading: '번역 중...',
     transError: '오프라인이거나 번역 API 응답이 없습니다. Google 번역 링크를 이용하세요.',
     transEmptyError: '번역할 문장을 입력하세요',
@@ -1058,7 +1140,30 @@ export const UI_STRINGS = {
     catDetails: '포켓몬 상세 확인',
     catReplies: '답변 및 감사',
     protoNoticeBadge: 'PROTO',
-    protoSettingsBanner: '검증용 프로토타입(poketrade-proto)입니다. 저장 공간은 정식 버전과 완전히 분리됩니다.'
+    protoSettingsBanner: '검증용 프로토타입(poketrade-proto)입니다. 저장 공간은 정식 버전과 완전히 분리됩니다.',
+    pokedexClassSummary: '분류 데이터: 🌟전설 {leg} · 👾UB {ub} · 환상 {myth} (교환가능 {trad})',
+    filterLegendary: '🌟전설',
+    filterUb: '👾UB',
+    sortLabel: '정렬',
+    sortRecent: '등록순 (최신)',
+    sortDex: '도감 번호순 (#1→)',
+    sortName: '이름순 (표시 언어)',
+    sortRare: '희귀/특징 우선',
+    sortQty: '재고 수량순 (많은순)',
+    bulkModeLabel: '가져오기 방식',
+    bulkModeAppend: '추가 (기본)',
+    bulkModeReplace: '교체 (덮어쓰기)',
+    bulkReplaceWarning: '※ "교체"는 대상 목록의 기존 데이터를 모두 삭제한 뒤 가져옵니다.',
+    bulkReplaceConfirm: '대상 목록의 기존 {count}건을 삭제하고 교체할까요?',
+    bulkPreviewSummaryV2: '인식 성공: {ok} (중복 합산 {dup}) / 제외(환상): {myth} / 오류: {err}',
+    csvTagMerged: '+합산',
+    csvTagMythicalExcluded: '제외(교환불가 환상)',
+    badgeUntradable: '교환불가',
+    toastMythicalExcluded: '환상의 포켓몬은 교환 불가로 제외됩니다 (멜탄·멜메탈 제외)',
+    toastAddedMerged: '신규 {added}건 / 중복 합산 {merged}건 반영',
+    toastMergedOnly: '기존 항목과 중복된 {merged}건을 합산했습니다',
+    btnCopyPromptEn: '📋 AI 변환 프롬프트 복사 (영어 고정)',
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
   },
   th: {
     langMy: 'ภาษาของฉัน', langPartner: 'ภาษาคู่แลก', btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว', btnFilter: 'กรอง',
@@ -1075,8 +1180,8 @@ export const UI_STRINGS = {
     guideHostSettings: 'ข้อมูลทั้งหมดเก็บในเครื่องนี้เท่านั้น ไม่ส่งออกเซิร์ฟเวอร์ภายนอก',
     guideGuestHostOffers: 'เลือกโปเกมอนที่คุณอยากได้จาก {host}',
     guideGuestYouOffer: 'เลือกโปเกมอนที่คุณสามารถนำมาแลกได้',
-    guestTabHostOffers: '{host} มีแลก', guestTabYouOffer: 'คุณมีแลก', guestNoNick: 'ไม่ระบุชื่อเรียก',
-    guestNickPlaceholder: 'ชื่อสังเกต (ไม่บังคับ เช่น หมวกแดง / Mike ไม่ต้องใช้ชื่อเทรนเนอร์)',
+    guestTabHostOffers: '{host} มีแลก', guestTabYouOffer: 'คุณมีแลก', guestNoNick: 'ไม่ระบุชื่อสังเกต/ชื่อเล่น',
+    guestNickPlaceholder: 'ชื่อสังเกต/ชื่อเล่น (ไม่บังคับ เช่น หมวกแดง / Mike ไม่ต้องใช้ชื่อเทรนเนอร์)',
     qrTargetLabel: 'QR', qrWarnMsg: 'รายการใน QR: {total} ตัว (แนะนำไม่เกิน {max})', qrOverMsg: 'เกินขีดจำกัด QR ({total}/{max}) กรุณาพักบางรายการชั่วคราว',
     statusActive: 'ใน QR', statusPaused: 'พักชั่วคราว', tradeBoardTitle: 'บอร์ดแลกเปลี่ยน', otherAnyLabel: 'อื่นๆ / ตัวไหนก็ได้',
     searchPlaceholder: 'ค้นหาชื่อหรือเลขสมุดภาพ...', filterAll: 'ทั้งหมด', filterShiny: '✨ไชนี่', filterBg: '🗺️พื้นหลัง', filterGmax: '👑G-Max', filterMove: '⚔️ท่าพิเศษ', filterInStock: 'มีของ',
@@ -1160,8 +1265,6 @@ export const UI_STRINGS = {
     boardBtnAgree: '🤝 ตกลงและยืนยันแลก',
     boardBtnFriendScreen: '🆔 หน้าแลกรหัสเพื่อน',
     boardBtnUndoTrade: '↩ ยกเลิก (คืนสต็อก+1)',
-    boardSpeakPair: '{host} ให้ {hostPoke} และ {guest} ให้ {guestPoke}',
-    boardSpeakNeedPick: 'กรุณาเลือกฝั่งละ 1 ตัวก่อนกดอ่านออกเสียง',
     boardDrawerTitle: 'ประโยคเจรจา (แตะเพื่อแสดงตัวใหญ่)',
     boardConfirmTitle: 'ยืนยันการแลกเปลี่ยนนี้ไหม?',
     boardConfirmStockChange: 'อัปเดตสต็อก: {name} (×{before} → ×{after})',
@@ -1191,7 +1294,7 @@ export const UI_STRINGS = {
     transPlaceholder: 'พิมพ์ประโยคสั้นๆ หรือกด 🎤 พูด...',
     btnTranslate: 'แปลภาษา',
     btnOpenGoogleTrans: 'เปิดใน Google แปลภาษา ↗',
-    btnShowLargeCard: 'แสดงให้คู่แลกดู (180°/เสียง)',
+    btnShowLargeCard: 'แสดงให้คู่แลกดู (หมุน 180°)',
     transLoading: 'กำลังแปล...',
     transError: 'ออฟไลน์หรือระบบแปลไม่ตอบสนอง กรุณาใช้ลิงก์ Google แปลภาษา',
     transEmptyError: 'กรุณาพิมพ์ข้อความที่ต้องการแปล',
@@ -1232,7 +1335,30 @@ export const UI_STRINGS = {
     catDetails: 'รายละเอียดโปเกมอน',
     catReplies: 'ตอบกลับและขอบคุณ',
     protoNoticeBadge: 'PROTO',
-    protoSettingsBanner: 'เวอร์ชันทดสอบ (poketrade-proto) แยกพื้นที่เก็บข้อมูลจากเวอร์ชันจริงอย่างสมบูรณ์'
+    protoSettingsBanner: 'เวอร์ชันทดสอบ (poketrade-proto) แยกพื้นที่เก็บข้อมูลจากเวอร์ชันจริงอย่างสมบูรณ์',
+    pokedexClassSummary: 'ข้อมูลหมวดหมู่: 🌟ตำนาน {leg} · 👾UB {ub} · มายา {myth} (แลกได้ {trad})',
+    filterLegendary: '🌟ตำนาน',
+    filterUb: '👾UB',
+    sortLabel: 'เรียงลำดับ',
+    sortRecent: 'เพิ่มล่าสุด',
+    sortDex: 'เลขสมุดภาพ (#1→)',
+    sortName: 'เรียงตามชื่อ (ภาษาที่แสดง)',
+    sortRare: 'ความหายาก/คุณสมบัติ',
+    sortQty: 'จำนวนคงเหลือ (มาก→น้อย)',
+    bulkModeLabel: 'วิธีนำเข้า',
+    bulkModeAppend: 'เพิ่มต่อท้าย (ค่าเริ่มต้น)',
+    bulkModeReplace: 'แทนที่ทั้งหมด',
+    bulkReplaceWarning: '※ "แทนที่" จะลบรายการเดิมในกลุ่มเป้าหมายออกทั้งหมดก่อนนำเข้า',
+    bulkReplaceConfirm: 'ต้องการลบรายการเดิม {count} รายการแล้วแทนที่ใช่ไหม?',
+    bulkPreviewSummaryV2: 'สำเร็จ: {ok} (รวมซ้ำ {dup}) / ตัดออก(มายา): {myth} / ผิดพลาด: {err}',
+    csvTagMerged: '+รวมยอด',
+    csvTagMythicalExcluded: 'ตัดออก (มายาแลกไม่ได้)',
+    badgeUntradable: 'แลกไม่ได้',
+    toastMythicalExcluded: 'โปเกมอนมายาไม่สามารถแลกเปลี่ยนได้ (ยกเว้นเมลตันและเมลเมทัล)',
+    toastAddedMerged: 'เพิ่มใหม่ {added} / รวมรายการซ้ำ {merged} รายการ',
+    toastMergedOnly: 'รวมรายการซ้ำ {merged} รายการเข้ากับข้อมูลเดิมแล้ว',
+    btnCopyPromptEn: '📋 คัดลอกคำสั่ง AI (ภาษาอังกฤษ)',
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
   },
   de: {
     langMy: 'Meine Sprache', langPartner: 'Partner', btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import', btnFilter: 'Filter',
@@ -1249,8 +1375,8 @@ export const UI_STRINGS = {
     guideHostSettings: 'Alle Daten bleiben ausschließlich lokal auf diesem Gerät (kein Server).',
     guideGuestHostOffers: 'Wähle Pokémon aus, die du von {host} möchtest.',
     guideGuestYouOffer: 'Wähle die Pokémon aus, die du zum Tausch anbieten kannst.',
-    guestTabHostOffers: '{host} bietet', guestTabYouOffer: 'Du bietest', guestNoNick: 'Kein Spitzname',
-    guestNickPlaceholder: 'Optionales Merkmal (z. B. Rote Kappe / Mike – kein Trainername nötig)',
+    guestTabHostOffers: '{host} bietet', guestTabYouOffer: 'Du bietest', guestNoNick: 'Kein Merkmal / Spitzname',
+    guestNickPlaceholder: 'Optionales Merkmal / Spitzname (z. B. Rote Kappe / Mike – kein Trainername nötig)',
     qrTargetLabel: 'QR', qrWarnMsg: '{total} Einträge im QR (Empfohlen max. {max}, ECC:M).', qrOverMsg: 'QR-Limit überschritten ({total}/{max}). Bitte einzelne Einträge pausieren.',
     statusActive: 'Im QR', statusPaused: 'Pausiert', tradeBoardTitle: 'Trade Board', otherAnyLabel: 'Sonstige / Egal',
     searchPlaceholder: 'Name oder Pokédex-Nr. suchen...', filterAll: 'Alle', filterShiny: '✨Shiny', filterBg: '🗺️BG', filterGmax: '👑G-Max', filterMove: '⚔️Attacke', filterInStock: 'Vorrätig',
@@ -1334,8 +1460,6 @@ export const UI_STRINGS = {
     boardBtnAgree: '🤝 Tausch bestätigen',
     boardBtnFriendScreen: '🆔 Freundescode-Ansicht',
     boardBtnUndoTrade: '↩ Rückgängig (+1)',
-    boardSpeakPair: '{host} bietet {hostPoke}, und {guest} bietet {guestPoke}.',
-    boardSpeakNeedPick: 'Bitte auf beiden Seiten je 1 Eintrag auswählen',
     boardDrawerTitle: 'Verhandlungssätze (Antippen für Großansicht)',
     boardConfirmTitle: 'Diesen Tausch verbindlich abschließen?',
     boardConfirmStockChange: 'Bestand: {name} (×{before} → ×{after})',
@@ -1365,7 +1489,7 @@ export const UI_STRINGS = {
     transPlaceholder: 'Kurzen Satz eingeben oder 🎤 sprechen...',
     btnTranslate: 'Übersetzen',
     btnOpenGoogleTrans: 'Google Übersetzer ↗',
-    btnShowLargeCard: 'Partner zeigen (180° / Vorlesen)',
+    btnShowLargeCard: 'Partner zeigen (180° drehen)',
     transLoading: 'Übersetze...',
     transError: 'Offline oder API nicht erreichbar. Nutze den Google-Übersetzer-Link.',
     transEmptyError: 'Bitte Text zum Übersetzen eingeben',
@@ -1406,57 +1530,59 @@ export const UI_STRINGS = {
     catDetails: 'Pokémon-Details',
     catReplies: 'Antworten & Dank',
     protoNoticeBadge: 'PROTO',
-    protoSettingsBanner: 'Prototyp-Umgebung (poketrade-proto). Lokaler Speicher ist strikt von der Produktion getrennt.'
+    protoSettingsBanner: 'Prototyp-Umgebung (poketrade-proto). Lokaler Speicher ist strikt von der Produktion getrennt.',
+    pokedexClassSummary: 'Kategorien: 🌟Legendär {leg} · 👾UB {ub} · Mysteriös {myth} (Tauschbar {trad})',
+    filterLegendary: '🌟Legendär',
+    filterUb: '👾UB',
+    sortLabel: 'Sortieren',
+    sortRecent: 'Zuletzt hinzugefügt',
+    sortDex: 'Pokédex-Nr. (#1→)',
+    sortName: 'Name (Anzeigesprache)',
+    sortRare: 'Seltenheit / Merkmale',
+    sortQty: 'Bestand (hoch→niedrig)',
+    bulkModeLabel: 'Import-Modus',
+    bulkModeAppend: 'Hinzufügen (Standard)',
+    bulkModeReplace: 'Ersetzen (Überschreiben)',
+    bulkReplaceWarning: '„Ersetzen“ löscht alle vorhandenen Einträge der Zielliste vor dem Import.',
+    bulkReplaceConfirm: '{count} vorhandene Einträge in der Zielliste löschen und ersetzen?',
+    bulkPreviewSummaryV2: 'Gültig: {ok} (Zusammengeführt {dup}) / Ausgeschlossen (Mysteriös): {myth} / Fehler: {err}',
+    csvTagMerged: '+Summe',
+    csvTagMythicalExcluded: 'Ausgeschlossen (Mysteriös)',
+    badgeUntradable: 'Nicht tauschbar',
+    toastMythicalExcluded: 'Mysteriöse Pokémon sind nicht tauschbar (außer Meltan & Melmetal)',
+    toastAddedMerged: '{added} neu · {merged} Duplikat(e) summiert',
+    toastMergedOnly: '{merged} Duplikat(e) mit bestehenden Einträgen summiert',
+    btnCopyPromptEn: '📋 KI-Prompt kopieren (Englisch)',
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
   }
 };
 
-export const AI_CSV_PROMPT = {
-  ja: `添付したポケモンGOのスクリーンショットから、トレード用のポケモン一覧を読み取り、以下のCSV形式（1行1体・ヘッダーなし・コードブロック内のみ出力）に変換してください。
-
-【出力形式】
-区分,ポケモン名,フォルム,色違い,背景,キョダイマックス,特別技,数量,メモ
-
-【各列のルール】
-- 区分: 欲しい場合は「LF」、出せる場合は「FT」（今回は「FT」としてください）
-- ポケモン名: 正式な日本語名（例: レックウザ、サンダー、アンノーン）
-- フォルム: 通常 / アローラ / ガラル / ヒスイ / パルデア / オリジン / 衣装 / アンノーン文字(A-Z,!,?) / ビビヨン模様 など。通常なら「通常」
-- 色違い: あり / なし（色違いマーク✨がある場合のみ「あり」）
-- 背景: ロケ背景 / スペシャル背景 / なし（判別できない場合は「なし」）
-- キョダイマックス: あり / なし
-- 特別技: あり / なし（画像から不明な場合は「なし」）
-- 数量: 半角数字（同じ条件のポケモンが複数写っている場合は合算。通常は 1）
-- メモ: 衣装名や背景の都市名など短い補足（なければ空欄。トレーナー名や個人情報・位置情報は絶対に含めないこと）
-
-【出力例】
-FT,レックウザ,通常,あり,ロケ背景,なし,あり,2,大阪背景
-FT,サンダー,ガラル,なし,なし,なし,なし,1,
-FT,アンノーン,G,あり,なし,なし,なし,1,
-FT,ピカチュウ,衣装,あり,なし,なし,なし,1,サファリ帽`,
-  en: `Read the Pokémon GO screenshot and convert the visible trade Pokémon into headerless CSV rows inside a single code block (1 Pokémon per line).
+export const AI_CSV_PROMPT_EN = `Read the Pokémon GO screenshot(s) and convert the visible trade Pokémon into headerless CSV rows inside a single code block (1 Pokémon per line).
 
 Format:
 Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note
 
 Rules:
 - Type: LF (Looking For) or FT (For Trade; default FT)
-- PokemonName: Official English name (e.g., Rayquaza, Zapdos, Unown)
-- Form: Normal / Alola / Galar / Hisui / Paldea / Origin / Costume / Unown letter (A-Z,!,?) / Vivillon pattern
+- PokemonName: Official English Pokémon name (e.g., Rayquaza, Zapdos, Unown, Kartana)
+- Form: Normal / Alola / Galar / Hisui / Paldea / Origin / Costume / Unown letter (A-Z,!,?) / Vivillon pattern / Furfrou trim / Spinda pattern / Oricorio style
 - Shiny: Yes / No (Yes only if shiny sparkles are visible)
 - Background: Location BG / Special BG / No
 - Gigantamax: Yes / No
 - SpecialMove: Yes / No (No if unknown)
-- Qty: Integer count (default 1)
-- Note: Short costume or city note only (NEVER include Trainer Name or personal info)
+- Qty: Integer count (sum identical Pokémon if multiple appear; default 1)
+- Note: Short costume or city note only (NEVER include Trainer Name, GPS location, or personal info)
+- IMPORTANT: Exclude untradable Mythical Pokémon (such as Mew, Celebi, Jirachi, Deoxys, Darkrai, Genesect, Hoopa, Zarude). Meltan and Melmetal ARE tradable and may be included.
 
 Example:
 FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG
 FT,Zapdos,Galar,No,No,No,No,1,
 FT,Unown,G,Yes,No,No,No,1,
-FT,Pikachu,Costume,Yes,No,No,No,1,Safari Hat`
-};
+FT,Pikachu,Costume,Yes,No,No,No,1,Safari Hat`;
 
-export function getAiCsvPrompt(lang = 'ja') {
-  return lang === 'ja' ? AI_CSV_PROMPT.ja : AI_CSV_PROMPT.en;
+// Always returns the English prompt for highest cross-language accuracy
+export function getAiCsvPrompt() {
+  return AI_CSV_PROMPT_EN;
 }
 
 // 16 Offline Pokémon GO Negotiation Phrases

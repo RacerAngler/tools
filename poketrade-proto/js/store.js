@@ -17,6 +17,23 @@ export const QR_LIMITS = {
   ecc: 'M'
 };
 
+function normalizeTextKey(str) {
+  return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function makeItemDedupKey(item) {
+  return [
+    Number(item?.dex) || 0,
+    normalizeTextKey(item?.form || 'normal'),
+    normalizeTextKey(item?.formLabel || ''),
+    item?.shiny ? '1' : '0',
+    item?.bg === 'location' || item?.bg === 'special' ? item.bg : 'none',
+    item?.gmax ? '1' : '0',
+    item?.move ? '1' : '0',
+    normalizeTextKey(item?.note || '')
+  ].join('|');
+}
+
 function generateGuestId() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const digits = '23456789';
@@ -35,7 +52,9 @@ function createSampleData() {
     version: 1,
     prefs: {
       hostLang: 'ja',
-      partnerLang: 'en'
+      partnerLang: 'en',
+      sortWant: 'recent',
+      sortOffer: 'recent'
     },
     profile: {
       nickname: 'ShikiTrainer',
@@ -190,6 +209,12 @@ export class Store {
     this._save();
   }
 
+  setSort(type, sortKey) {
+    if (type === 'want') this.state.prefs.sortWant = sortKey || 'recent';
+    else if (type === 'offer') this.state.prefs.sortOffer = sortKey || 'recent';
+    this._save();
+  }
+
   updateProfile({ nickname, trainerName, friendCode }) {
     this.state.profile = {
       nickname: nickname ?? this.state.profile.nickname,
@@ -246,8 +271,7 @@ export class Store {
 
   addItem(type, data) {
     const list = type === 'want' ? this.state.wants : this.state.offers;
-    const item = {
-      id: uid(type === 'want' ? 'w' : 'o'),
+    const normalized = {
       dex: Number(data.dex),
       name: data.name,
       form: data.form || 'normal',
@@ -257,20 +281,48 @@ export class Store {
       gmax: Boolean(data.gmax),
       move: Boolean(data.move),
       note: String(data.note || '').trim().slice(0, 24),
-      paused: false,
       ...(type === 'offer' ? { qty: Math.max(0, Number(data.qty) || 1) } : {})
+    };
+    const key = makeItemDedupKey(normalized);
+    const existing = list.find((x) => makeItemDedupKey(x) === key);
+
+    if (existing) {
+      if (type === 'offer') {
+        existing.qty = (Number(existing.qty) || 0) + Math.max(0, Number(normalized.qty) || 1);
+      }
+      this._save();
+      return { item: existing, merged: true };
+    }
+
+    const item = {
+      id: uid(type === 'want' ? 'w' : 'o'),
+      ...normalized,
+      paused: false
     };
     list.unshift(item);
     this._save();
-    return item;
+    return { item, merged: false };
   }
 
-  addItemsBatch(entries) {
+  addItemsBatch(entries, { mode = 'append', replaceTargets = [] } = {}) {
+    if (mode === 'replace') {
+      const targetSet = new Set(replaceTargets);
+      if (targetSet.has('want')) this.state.wants = [];
+      if (targetSet.has('offer')) this.state.offers = [];
+    }
+
+    const indexByType = {
+      want: new Map(this.state.wants.map((x) => [makeItemDedupKey(x), x])),
+      offer: new Map(this.state.offers.map((x) => [makeItemDedupKey(x), x]))
+    };
+
     let added = 0;
+    let merged = 0;
+
     for (const { type, data } of entries) {
       const list = type === 'want' ? this.state.wants : this.state.offers;
-      list.unshift({
-        id: uid(type === 'want' ? 'w' : 'o'),
+      const map = indexByType[type];
+      const normalized = {
         dex: Number(data.dex),
         name: data.name,
         form: data.form || 'normal',
@@ -280,13 +332,30 @@ export class Store {
         gmax: Boolean(data.gmax),
         move: Boolean(data.move),
         note: String(data.note || '').trim().slice(0, 24),
-        paused: false,
         ...(type === 'offer' ? { qty: Math.max(1, Number(data.qty) || 1) } : {})
-      });
-      added++;
+      };
+      const key = makeItemDedupKey(normalized);
+      const existing = map.get(key);
+
+      if (existing) {
+        if (type === 'offer') {
+          existing.qty = (Number(existing.qty) || 0) + normalized.qty;
+        }
+        merged++;
+      } else {
+        const item = {
+          id: uid(type === 'want' ? 'w' : 'o'),
+          ...normalized,
+          paused: false
+        };
+        list.unshift(item);
+        map.set(key, item);
+        added++;
+      }
     }
+
     this._save();
-    return added;
+    return { added, merged, total: added + merged };
   }
 
   updateItem(type, id, patch) {

@@ -1,0 +1,491 @@
+// ==========================================================================
+// PokéTrade Board — PokeAPI 1,025 Species Cache, Multilingual Search & Forms
+// Read-only GET fetch (zero user data sent). Full offline fallback included.
+// ==========================================================================
+
+const POKEDEX_CACHE_KEY = 'poketrade_board_pokedex_v1';
+const POKEAPI_CSV_URL =
+  'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv';
+
+// Popular trade Pokémon IDs for Rapid-Tap mode
+export const POPULAR_TRADE_DEX = [
+  25, 131, 144, 145, 146, 150, 201, 249, 250, 382, 383, 384,
+  448, 483, 484, 487, 643, 644, 666, 676, 716, 717, 800, 888, 889, 892
+];
+
+// Built-in Thai names (PokeAPI CSV omits Thai) + offline boot dictionary
+// Compact format: [dex, ja, en, zhTW, zhCN, ko, de, th]
+const BUILTIN_ROWS = [
+  [1, 'フシギダネ', 'Bulbasaur', '妙蛙種子', '妙蛙种子', '이상해씨', 'Bisasam', 'ฟุชิกิดาเนะ'],
+  [3, 'フシギバナ', 'Venusaur', '妙蛙花', '妙蛙花', '이상해꽃', 'Bisaflor', 'ฟุชิกิบานะ'],
+  [4, 'ヒトカゲ', 'Charmander', '小火龍', '小火龙', '파이리', 'Glumanda', 'ฮิโตคาเงะ'],
+  [6, 'リザードン', 'Charizard', '噴火龍', '喷火龙', '리자몽', 'Glurak', 'ลิซาร์ดอน'],
+  [7, 'ゼニガメ', 'Squirtle', '傑尼龜', '杰尼龟', '꼬부기', 'Schiggy', 'เซนิกาเมะ'],
+  [9, 'カメックス', 'Blastoise', '水箭龜', '水箭龟', '거북왕', 'Turtok', 'คาเม็กซ์'],
+  [25, 'ピカチュウ', 'Pikachu', '皮卡丘', '皮卡丘', '피카츄', 'Pikachu', 'พิคาชู'],
+  [94, 'ゲンガー', 'Gengar', '耿鬼', '耿鬼', '팬텀', 'Gengar', 'เก็งกา'],
+  [115, 'ガルーラ', 'Kangaskhan', '袋獸', '袋兽', '캥카', 'Kangama', 'การูรา'],
+  [122, 'バリヤード', 'Mr. Mime', '魔牆人偶', '魔墙人偶', '마임맨', 'Pantimos', 'บาร์เรียด'],
+  [128, 'ケンタロス', 'Tauros', '肯泰羅', '肯泰罗', '켄타로스', 'Tauros', 'เคนทารอส'],
+  [130, 'ギャラドス', 'Gyarados', '暴鯉龍', '暴鲤龙', '갸라도스', 'Garados', 'เกียราดอส'],
+  [131, 'ラプラス', 'Lapras', '拉普拉斯', '拉普拉斯', '라프라스', 'Lapras', 'ลาพลาส'],
+  [133, 'イーブイ', 'Eevee', '伊布', '伊布', '이브이', 'Evoli', 'อีวุย'],
+  [143, 'カビゴン', 'Snorlax', '卡比獸', '卡比兽', '잠만보', 'Relaxo', 'คาบิกอน'],
+  [144, 'フリーザー', 'Articuno', '急凍鳥', '急冻鸟', '프리져', 'Arktos', 'ฟรีซเซอร์'],
+  [145, 'サンダー', 'Zapdos', '閃電鳥', '闪电鸟', '썬더', 'Zapdos', 'ธันเดอร์'],
+  [146, 'ファイヤー', 'Moltres', '火焰鳥', '火焰鸟', '파이어', 'Lavados', 'ไฟเยอร์'],
+  [149, 'カイリュー', 'Dragonite', '快龍', '快龙', '망나뇽', 'Dragoran', 'ไคริว'],
+  [150, 'ミュウツー', 'Mewtwo', '超夢', '超梦', '뮤츠', 'Mewtu', 'มิวทู'],
+  [201, 'アンノーン', 'Unown', '未知圖騰', '未知图腾', '안농', 'Icognito', 'อันโนน'],
+  [214, 'ヘラクロス', 'Heracross', '赫拉克羅斯', '赫拉克罗斯', '헤라크로스', 'Skaraborn', 'เฮราครอส'],
+  [222, 'サニーゴ', 'Corsola', '太陽珊瑚', '太阳珊瑚', '코산호', 'Corasonn', 'ซานีโก'],
+  [243, 'ライコウ', 'Raikou', '雷公', '雷公', '라이코', 'Raikou', 'ไรโค'],
+  [244, 'エンテイ', 'Entei', '炎帝', '炎帝', '앤테이', 'Entei', 'เอ็นเต'],
+  [245, 'スイクン', 'Suicune', '水君', '水君', '스이쿤', 'Suicune', 'ซุยคุน'],
+  [248, 'バンギラス', 'Tyranitar', '班基拉斯', '班基拉斯', '마기라스', 'Despotar', 'บันกิรัส'],
+  [249, 'ルギア', 'Lugia', '洛奇亞', '洛奇亚', '루기아', 'Lugia', 'ลูเกีย'],
+  [250, 'ホウオウ', 'Ho-Oh', '鳳王', '凤王', '칠색조', 'Ho-Oh', 'โฮโอ'],
+  [282, 'サーナイト', 'Gardevoir', '沙奈朵', '沙奈朵', '가디안', 'Guardevoir', 'เซอไนท์'],
+  [324, 'コータス', 'Torkoal', '煤炭龜', '煤炭龟', '코터스', 'Qurtel', 'โคตัส'],
+  [327, 'パッチール', 'Spinda', '晃晃斑', '晃晃斑', '얼루기', 'Pandir', 'พัตชีล'],
+  [357, 'トロピウス', 'Tropius', '熱帶龍', '热带龙', '트로피우스', 'Tropius', 'โทรเปียส'],
+  [369, 'ジーランス', 'Relicanth', '古空棘魚', '古空棘鱼', '시라칸', 'Relicanth', 'จีแรนธ์'],
+  [376, 'メタグロス', 'Metagross', '巨金怪', '巨金怪', '메타그로스', 'Metagross', 'เมทากรอส'],
+  [380, 'ラティアス', 'Latias', '拉帝亞斯', '拉帝亚斯', '라티아스', 'Latias', 'ลาติอาส'],
+  [381, 'ラティオス', 'Latios', '拉帝歐斯', '拉帝欧斯', '라티오스', 'Latios', 'ลาติโอส'],
+  [382, 'カイオーガ', 'Kyogre', '蓋歐卡', '盖欧卡', '가이오가', 'Kyogre', 'ไคออกา'],
+  [383, 'グラードン', 'Groudon', '固拉多', '固拉多', '그란돈', 'Groudon', 'กราดอน'],
+  [384, 'レックウザ', 'Rayquaza', '烈空坐', '烈空坐', '레쿠쟈', 'Rayquaza', 'เร็คควอซา'],
+  [417, 'パチリス', 'Pachirisu', '帕奇利茲', '帕奇利兹', '파치리스', 'Pachirisu', 'พาจิริสุ'],
+  [441, 'ペラップ', 'Chatot', '聒噪鳥', '聒噪鸟', '페라페', 'Plaudagei', 'เพรัป'],
+  [445, 'ガブリアス', 'Garchomp', '烈咬陸鯊', '烈咬陆鲨', '한카리아스', 'Knakrack', 'กาเบรียส'],
+  [448, 'ルカリオ', 'Lucario', '路卡利歐', '路卡利欧', '루카리오', 'Lucario', 'ลูคาริโอ'],
+  [455, 'マスキッパ', 'Carnivine', '尖牙籠', '尖牙笼', '무스틈니', 'Venuflibis', 'มาสคิปปา'],
+  [483, 'ディアルガ', 'Dialga', '帝牙盧卡', '帝牙卢卡', '디아루가', 'Dialga', 'ดิอัลกา'],
+  [484, 'パルキア', 'Palkia', '帕路奇亞', '帕路奇亚', '펄기아', 'Palkia', 'พัลเกีย'],
+  [487, 'ギラティナ', 'Giratina', '騎拉帝納', '骑拉帝纳', '기라티나', 'Giratina', 'กิราตินา'],
+  [488, 'クレセリア', 'Cresselia', '克雷色利亞', '克雷色利亚', '크레세리아', 'Cresselia', 'เครสเซเลีย'],
+  [561, 'シンボラー', 'Sigilyph', '象徵鳥', '象征鸟', '심보러', 'Symvolara', 'ซิมโบลาร์'],
+  [626, 'バッフロン', 'Bouffalant', '爆炸頭水牛', '爆炸头水牛', '버프론', 'Bisofank', 'บัฟฟรอน'],
+  [643, 'レシラム', 'Reshiram', '萊希拉姆', '莱希拉姆', '레시라무', 'Reshiram', 'เรชิรัม'],
+  [644, 'ゼクロム', 'Zekrom', '捷克羅姆', '捷克罗姆', '제크로무', 'Zekrom', 'เซครอม'],
+  [646, 'キュレム', 'Kyurem', '酋雷姆', '酋雷姆', '큐레무', 'Kyurem', 'คิวเรม'],
+  [666, 'ビビヨン', 'Vivillon', '彩粉蝶', '彩粉蝶', '비비용', 'Vivillon', 'วิวิยอง'],
+  [669, 'フラベベ', 'Flabébé', '花蓓蓓', '花蓓蓓', '플라베베', 'Flabébé', 'ฟลาเบเบ'],
+  [676, 'トリミアン', 'Furfrou', '多麗米亞', '多丽米亚', '트리미앙', 'Coiffwaff', 'ทริเมียน'],
+  [701, 'ルチャブル', 'Hawlucha', '摔角鷹人', '摔角鹰人', '루차불', 'Resladero', 'ลูชาบูล'],
+  [707, 'クレッフィ', 'Klefki', '鑰圈兒', '钥圈儿', '클레피', 'Clavion', 'เคลฟฟี'],
+  [716, 'ゼルネアス', 'Xerneas', '哲爾尼亞斯', '哲尔尼亚斯', '제르네아스', 'Xerneas', 'เซอร์เนียส'],
+  [717, 'イベルタル', 'Yveltal', '伊裴爾塔爾', '伊裴尔塔尔', '이벨타르', 'Yveltal', 'อิเวลทอล'],
+  [741, 'オドリドリ', 'Oricorio', '花舞鳥', '花舞鸟', '춤추새', 'Choreogel', 'โอโดริโดริ'],
+  [764, 'キュワワー', 'Comfey', '花療環環', '花疗环环', '큐아링', 'Curelei', 'คิววาวา'],
+  [791, 'ソルガレオ', 'Solgaleo', '索爾迦雷歐', '索尔迦雷欧', '솔가레오', 'Solgaleo', 'โซลกาเลโอ'],
+  [792, 'ルナアーラ', 'Lunala', '露奈雅拉', '露奈雅拉', '루나아라', 'Lunala', 'ลูนาอาลา'],
+  [800, 'ネクロズマ', 'Necrozma', '奈克洛茲瑪', '奈克洛兹玛', '네크로즈마', 'Necrozma', 'เนครอสมา'],
+  [812, 'ゴリランダー', 'Rillaboom', '轟擂金剛猩', '轰擂金刚猩', '고릴타', 'Gortrom', 'กอริลแลนเดอร์'],
+  [815, 'エースバーン', 'Cinderace', '閃焰王牌', '闪焰王牌', '에이스번', 'Liberlo', 'เอซเบิร์น'],
+  [818, 'インテレオン', 'Inteleon', '千面避役', '千面避役', '인텔리레온', 'Intelleon', 'อินเทเลออน'],
+  [874, 'イシヘンジン', 'Stonjourner', '巨石丁', '巨石丁', '돌헨진', 'Humanolith', 'อิชิเฮ็นจิน'],
+  [888, 'ザシアン', 'Zacian', '蒼響', '苍响', '자시안', 'Zacian', 'ซาเชียน'],
+  [889, 'ザマゼンタ', 'Zamazenta', '藏瑪然特', '藏玛然特', '자마젠타', 'Zamazenta', 'ซามาเซนตา'],
+  [892, 'ウーラオス', 'Urshifu', '武道熊師', '武道熊师', '우라오스', 'Wulaosu', 'อูลาออส'],
+  [901, 'ガチグマ', 'Ursaluna', '月月熊', '月月熊', '다투곰', 'Ursaluna', 'กาชิกุมะ']
+];
+
+const THAI_BY_DEX = new Map(BUILTIN_ROWS.map((r) => [r[0], r[7]]));
+
+// Dedicated Visual Pickers for Special Species (Q6 Option 1)
+export const SPECIAL_PICKERS = {
+  201: {
+    multi: true,
+    items: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ!?'.split('').map((ch) => ({
+      code: ch,
+      label: ch,
+      swatch: '#14171F'
+    }))
+  },
+  666: {
+    multi: false,
+    items: [
+      { code: 'viv_icy', label: '雪原 / Icy Snow', swatch: '#E2F1F8' },
+      { code: 'viv_polar', label: '雪国 / Polar', swatch: '#3B5998' },
+      { code: 'viv_tundra', label: '氷雪 / Tundra', swatch: '#89CFF0' },
+      { code: 'viv_continental', label: '大陸 / Continental', swatch: '#EAB308' },
+      { code: 'viv_garden', label: '庭園 / Garden', swatch: '#16A34A' },
+      { code: 'viv_elegant', label: '雅 / Elegant', swatch: '#7C3AED' },
+      { code: 'viv_meadow', label: '花園 / Meadow', swatch: '#EC4899' },
+      { code: 'viv_modern', label: 'モダン / Modern', swatch: '#EF4444' },
+      { code: 'viv_marine', label: 'マリン / Marine', swatch: '#2563EB' },
+      { code: 'viv_archipelago', label: '群島 / Archipelago', swatch: '#B45309' },
+      { code: 'viv_highplains', label: '荒野 / High Plains', swatch: '#D97706' },
+      { code: 'viv_sandstorm', label: '砂塵 / Sandstorm', swatch: '#D6B88D' },
+      { code: 'viv_river', label: '大河 / River', swatch: '#92400E' },
+      { code: 'viv_monsoon', label: 'スコール / Monsoon', swatch: '#475569' },
+      { code: 'viv_savanna', label: 'サバンナ / Savanna', swatch: '#0EA5E9' },
+      { code: 'viv_sun', label: '太陽 / Sun', swatch: '#F97316' },
+      { code: 'viv_ocean', label: 'オーシャン / Ocean', swatch: '#F43F5E' },
+      { code: 'viv_jungle', label: 'ジャングル / Jungle', swatch: '#15803D' }
+    ]
+  },
+  676: {
+    multi: false,
+    items: [
+      { code: 'fur_natural', label: 'やせい / Natural', swatch: '#F3F4F6' },
+      { code: 'fur_heart', label: 'ハート / Heart', swatch: '#F472B6' },
+      { code: 'fur_star', label: 'スター / Star', swatch: '#60A5FA' },
+      { code: 'fur_diamond', label: 'ダイヤ / Diamond', swatch: '#FACC15' },
+      { code: 'fur_debutante', label: 'レディ / Debutante', swatch: '#FBBF24' },
+      { code: 'fur_matron', label: 'マダム / Matron', swatch: '#A855F7' },
+      { code: 'fur_dandy', label: 'ジェントル / Dandy', swatch: '#22C55E' },
+      { code: 'fur_lareine', label: 'クイーン / La Reine', swatch: '#3B82F6' },
+      { code: 'fur_kabuki', label: 'カブキ / Kabuki', swatch: '#DC2626' },
+      { code: 'fur_pharaoh', label: 'キングダム / Pharaoh', swatch: '#CA8A04' }
+    ]
+  },
+  327: {
+    multi: false,
+    items: [
+      ...Array.from({ length: 9 }, (_, i) => ({
+        code: `spinda_${i + 1}`,
+        label: `#${i + 1}`,
+        swatch: '#F87171'
+      })),
+      { code: 'spinda_heart', label: 'Heart ❤️', swatch: '#EC4899' }
+    ]
+  },
+  741: {
+    multi: false,
+    items: [
+      { code: 'ori_baile', label: 'めらめら / Baile', swatch: '#DC2626' },
+      { code: 'ori_pompom', label: 'ぱちぱち / Pom-Pom', swatch: '#FACC15' },
+      { code: 'ori_pau', label: 'ふらふら / Pa’u', swatch: '#F472B6' },
+      { code: 'ori_sensu', label: 'まいまい / Sensu', swatch: '#7C3AED' }
+    ]
+  },
+  669: {
+    multi: false,
+    items: [
+      { code: 'fla_red', label: '赤 / Red', swatch: '#EF4444' },
+      { code: 'fla_yellow', label: '黄 / Yellow', swatch: '#EAB308' },
+      { code: 'fla_orange', label: '橙 / Orange', swatch: '#F97316' },
+      { code: 'fla_blue', label: '青 / Blue', swatch: '#3B82F6' },
+      { code: 'fla_white', label: '白 / White', swatch: '#F8FAFC' }
+    ]
+  }
+};
+
+export function getSpecialPickerForDex(dex) {
+  return SPECIAL_PICKERS[Number(dex)] || null;
+}
+
+export function getSpecialFormLabel(dex, code) {
+  const picker = SPECIAL_PICKERS[Number(dex)];
+  if (!picker) return '';
+  return picker.items.find((it) => it.code === code)?.label || code;
+}
+
+export function getArtworkUrl(dex, shiny = false) {
+  const id = Number(dex) || 0;
+  if (!id) return '';
+  return shiny
+    ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${id}.png`
+    : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+}
+
+export function getNormalArtworkUrl(dex) {
+  const id = Number(dex) || 0;
+  if (!id) return '';
+  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+}
+
+export function getSpriteUrl(dex, shiny = false) {
+  const id = Number(dex) || 0;
+  if (!id) return '';
+  return shiny
+    ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${id}.png`
+    : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+}
+
+// 3-Stage Artwork Fallback: Shiny Artwork -> Normal Artwork -> Standard Sprite -> #Dex Badge
+export function installPokeImgFallback() {
+  window.__pokeImgFallback = function (img, dex) {
+    const step = Number(img.dataset.fbStep || '0');
+    if (step === 0) {
+      img.dataset.fbStep = '1';
+      img.src = getNormalArtworkUrl(dex);
+    } else if (step === 1) {
+      img.dataset.fbStep = '2';
+      img.src = getSpriteUrl(dex, false);
+    } else {
+      img.onerror = null;
+      img.style.display = 'none';
+      if (img.nextElementSibling) img.nextElementSibling.hidden = false;
+    }
+  };
+}
+
+export const QUICK_SPECIAL_SPECIES = [
+  { dex: 201, icon: '🔤', label: 'Unown (A–Z,!,?)' },
+  { dex: 666, icon: '🦋', label: 'Vivillon (18)' },
+  { dex: 676, icon: '🐩', label: 'Furfrou (10)' },
+  { dex: 327, icon: '🐼', label: 'Spinda (#1–9+❤️)' },
+  { dex: 741, icon: '🐦', label: 'Oricorio (4)' }
+];
+
+// Normalize Hiragana -> Katakana, remove diacritics/umlauts, lowercase
+export function normalizeQuery(str) {
+  if (!str) return '';
+  let s = String(str).trim().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  // Convert Hiragana (U+3041..U+3096) to Katakana (U+30A1..U+30F6)
+  s = s.replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+  // Handle German Eszett
+  s = s.replace(/ß/g, 'ss');
+  return s.toLowerCase().replace(/[\s\-_.'’]/g, '');
+}
+
+function rowToEntry(row) {
+  const [dex, ja, en, zhTW, zhCN, ko, de, th] = row;
+  const resolvedEn = en || ja || `#${dex}`;
+  return {
+    dex: Number(dex),
+    names: {
+      ja: ja || resolvedEn,
+      en: resolvedEn,
+      'zh-TW': zhTW || zhCN || resolvedEn,
+      'zh-CN': zhCN || zhTW || resolvedEn,
+      ko: ko || resolvedEn,
+      de: de || resolvedEn,
+      th: th || THAI_BY_DEX.get(Number(dex)) || resolvedEn
+    }
+  };
+}
+
+// Lightweight CSV line parser supporting quoted fields
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+export class PokedexService {
+  constructor() {
+    this.byDex = new Map();
+    this.list = [];
+    this.nameIndex = new Map(); // normalizedName -> dex
+    this.source = 'builtin';
+    this.updatedAt = null;
+    this._loadInitial();
+  }
+
+  _buildIndex(entries) {
+    this.byDex.clear();
+    this.nameIndex.clear();
+    this.list = entries.sort((a, b) => a.dex - b.dex);
+
+    for (const entry of this.list) {
+      this.byDex.set(entry.dex, entry);
+      for (const name of Object.values(entry.names)) {
+        const key = normalizeQuery(name);
+        if (key && !this.nameIndex.has(key)) {
+          this.nameIndex.set(key, entry.dex);
+        }
+      }
+    }
+  }
+
+  _loadInitial() {
+    try {
+      const raw = window.localStorage.getItem(POKEDEX_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.rows) && parsed.rows.length > 0) {
+          this.source = parsed.source || 'api';
+          this.updatedAt = parsed.updatedAt || null;
+          this._buildIndex(parsed.rows.map(rowToEntry));
+          return;
+        }
+      }
+    } catch {
+      // Fall back to built-in
+    }
+    this.source = 'builtin';
+    this._buildIndex(BUILTIN_ROWS.map(rowToEntry));
+  }
+
+  getStatus() {
+    return {
+      count: this.list.length,
+      source: this.source,
+      updatedAt: this.updatedAt
+    };
+  }
+
+  getByDex(dex) {
+    return this.byDex.get(Number(dex)) || null;
+  }
+
+  getNames(dex) {
+    const entry = this.getByDex(dex);
+    if (entry) return { ...entry.names };
+    const fallback = `#${dex}`;
+    return { ja: fallback, en: fallback, 'zh-TW': fallback, 'zh-CN': fallback, ko: fallback, th: fallback, de: fallback };
+  }
+
+  getPopularList() {
+    return POPULAR_TRADE_DEX.map((d) => this.getByDex(d)).filter(Boolean);
+  }
+
+  // Fuzzy multilingual search (supports #, Hiragana/Katakana, umlauts, all 7 langs)
+  search(query, lang = 'ja', limit = 40) {
+    const raw = String(query || '').trim();
+    if (!raw) return this.getPopularList();
+
+    const numMatch = raw.match(/^#?(\d{1,4})$/);
+    if (numMatch) {
+      const exactDex = Number(numMatch[1]);
+      const exact = this.getByDex(exactDex);
+      const prefixMatches = this.list.filter(
+        (e) => e.dex !== exactDex && String(e.dex).startsWith(numMatch[1])
+      );
+      return [...(exact ? [exact] : []), ...prefixMatches].slice(0, limit);
+    }
+
+    const q = normalizeQuery(raw);
+    if (!q) return this.getPopularList();
+
+    const exactHits = [];
+    const prefixHits = [];
+    const partialHits = [];
+
+    for (const entry of this.list) {
+      const primary = normalizeQuery(entry.names[lang] || '');
+      const en = normalizeQuery(entry.names.en || '');
+      const ja = normalizeQuery(entry.names.ja || '');
+
+      if (primary === q || en === q || ja === q) {
+        exactHits.push(entry);
+        continue;
+      }
+      if (primary.startsWith(q) || en.startsWith(q) || ja.startsWith(q)) {
+        prefixHits.push(entry);
+        continue;
+      }
+      // Search across all 7 languages for partial match
+      const allMatch = Object.values(entry.names).some((n) => normalizeQuery(n).includes(q));
+      if (allMatch) {
+        partialHits.push(entry);
+      }
+    }
+
+    return [...exactHits, ...prefixHits, ...partialHits].slice(0, limit);
+  }
+
+  // Resolve Pokémon name (any language / hiragana / dex#) to entry (for CSV bulk import)
+  resolveByNameOrDex(input) {
+    const raw = String(input || '').trim();
+    if (!raw) return null;
+    const num = raw.match(/^#?(\d{1,4})$/);
+    if (num) return this.getByDex(Number(num[1]));
+
+    const norm = normalizeQuery(raw);
+    const exactDex = this.nameIndex.get(norm);
+    if (exactDex) return this.getByDex(exactDex);
+
+    // Try stripping common region prefixes (e.g., "ガラルサンダー", "Galarian Zapdos")
+    const stripped = norm
+      .replace(/^(アローラ|ガラル|ヒスイ|パルデア|オリジン|alolan|galarian|hisuian|paldean|origin)/, '');
+    if (stripped && stripped !== norm) {
+      const dex2 = this.nameIndex.get(stripped);
+      if (dex2) return this.getByDex(dex2);
+    }
+    return null;
+  }
+
+  // One-way GET download of PokeAPI pokemon_species_names.csv -> localStorage cache
+  async fetchAndCacheFromPokeApi() {
+    const res = await fetch(POKEAPI_CSV_URL, { method: 'GET', mode: 'cors' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    const lines = text.split(/\r?\n/);
+
+    // Map: dex -> { ja, jaHrkt, en, zhTW, zhCN, ko, de }
+    const map = new Map();
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line) continue;
+      const cols = parseCsvLine(line);
+      if (cols.length < 3) continue;
+      const dex = Number(cols[0]);
+      const langId = Number(cols[1]);
+      const name = cols[2];
+      if (!dex || !name) continue;
+
+      let rec = map.get(dex);
+      if (!rec) {
+        rec = {};
+        map.set(dex, rec);
+      }
+      if (langId === 11) rec.ja = name;
+      else if (langId === 1) rec.jaHrkt = name;
+      else if (langId === 9) rec.en = name;
+      else if (langId === 4) rec.zhTW = name;
+      else if (langId === 12) rec.zhCN = name;
+      else if (langId === 3) rec.ko = name;
+      else if (langId === 6) rec.de = name;
+    }
+
+    const rows = [];
+    for (const [dex, r] of map.entries()) {
+      const ja = r.ja || r.jaHrkt || r.en || `#${dex}`;
+      const en = r.en || ja;
+      rows.push([
+        dex,
+        ja,
+        en,
+        r.zhTW || r.zhCN || en,
+        r.zhCN || r.zhTW || en,
+        r.ko || en,
+        r.de || en
+      ]);
+    }
+
+    if (rows.length < 500) {
+      throw new Error('Incomplete Pokédex CSV');
+    }
+
+    rows.sort((a, b) => a[0] - b[0]);
+    const updatedAt = new Date().toISOString();
+    this.source = 'api';
+    this.updatedAt = updatedAt;
+    this._buildIndex(rows.map(rowToEntry));
+
+    try {
+      window.localStorage.setItem(
+        POKEDEX_CACHE_KEY,
+        JSON.stringify({ source: 'api', updatedAt, rows })
+      );
+    } catch (err) {
+      console.warn('Could not persist Pokédex cache to localStorage:', err);
+    }
+
+    return this.getStatus();
+  }
+}

@@ -329,7 +329,10 @@ export const UI_STRINGS = {
     toastContinueNegotiation: '同じ相手との次の交渉を開きました',
     toastContinueCatalog: '交換カタログを開きました（次の候補を選べます）',
     transSameLang: '自分と相手の言語が同じです（上部で相手言語を変更してください）',
-    toastVoiceError: '音声入力に失敗しました（マイク許可や環境を確認してください）'
+    toastVoiceError: '音声入力に失敗しました（マイク許可や環境を確認してください）',
+    boardGuestLockAgree: 'ゲスト操作中は確定できません。ホストの言語に変えてください。',
+    boardGuestLockHostOffer: 'ホストが出せるポケモンはゲスト操作中に変更できません。ホストの言語に変えてください。',
+    boardHostLockedBadge: '🔒 ホスト専用'
   },
   en: {
     langMy: 'My Language',
@@ -636,7 +639,10 @@ export const UI_STRINGS = {
     toastContinueNegotiation: 'Reopened negotiation with the same partner',
     toastContinueCatalog: 'Opened Trade Catalog for the next trade',
     transSameLang: 'Host and Guest languages are identical (change partner language at top)',
-    toastVoiceError: 'Voice input failed (check microphone permission)'
+    toastVoiceError: 'Voice input failed (check microphone permission)',
+    boardGuestLockAgree: 'Cannot finalize in Guest view. Please switch to Host language.',
+    boardGuestLockHostOffer: 'Host’s offers cannot be changed in Guest view. Please switch to Host language.',
+    boardHostLockedBadge: '🔒 Host only'
   },
   'zh-TW': {
     langMy: '我的語言', langPartner: '對方語言', btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增', btnFilter: '篩選',
@@ -860,7 +866,10 @@ export const UI_STRINGS = {
     toastContinueNegotiation: '已與同一位夥伴開啟下一筆協商',
     toastContinueCatalog: '已開啟交換目錄以挑選下一隻',
     transSameLang: '雙方語言相同（請於頂部變更對方語言）',
-    toastVoiceError: '語音輸入失敗（請確認麥克風權限）'
+    toastVoiceError: '語音輸入失敗（請確認麥克風權限）',
+    boardGuestLockAgree: '訪客操作中無法確認成交，請切換為主辦方語言。',
+    boardGuestLockHostOffer: '訪客操作中無法變更主辦方提供的寶可夢，請切換為主辦方語言。',
+    boardHostLockedBadge: '🔒 僅主辦方'
   },
   'zh-CN': {
     langMy: '我的语言', langPartner: '对方语言', btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加', btnFilter: '筛选',
@@ -1084,7 +1093,10 @@ export const UI_STRINGS = {
     toastContinueNegotiation: '已与同一位伙伴开启下一笔协商',
     toastContinueCatalog: '已打开交换目录以挑选下一只',
     transSameLang: '双方语言相同（请在顶部更改对方语言）',
-    toastVoiceError: '语音输入失败（请检查麦克风权限）'
+    toastVoiceError: '语音输入失败（请检查麦克风权限）',
+    boardGuestLockAgree: '访客操作中无法确认成交，请切换为主机语言。',
+    boardGuestLockHostOffer: '访客操作中无法更改主机提供的宝可梦，请切换为主机语言。',
+    boardHostLockedBadge: '🔒 仅主机'
   },
   ko: {
     langMy: '내 언어', langPartner: '상대 언어', btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가', btnFilter: '필터',
@@ -1308,7 +1320,10 @@ export const UI_STRINGS = {
     toastContinueNegotiation: '같은 상대와의 다음 협상을 열었습니다',
     toastContinueCatalog: '다음 교환을 위해 교환 카탈로그를 열었습니다',
     transSameLang: '호스트와 상대 언어가 같습니다 (상단에서 상대 언어를 변경하세요)',
-    toastVoiceError: '음성 입력에 실패했습니다 (마이크 권한을 확인하세요)'
+    toastVoiceError: '음성 입력에 실패했습니다 (마이크 권한을 확인하세요)',
+    boardGuestLockAgree: '게스트 조작 중에는 확정할 수 없습니다. 호스트 언어로 변경해 주세요.',
+    boardGuestLockHostOffer: '게스트 조작 중에는 호스트가 내놓을 포켓몬을 선택할 수 없습니다. 호스트 언어로 변경해 주세요.',
+    boardHostLockedBadge: '🔒 호스트 전용'
   },
   th: {
     langMy: 'ภาษาของฉัน', langPartner: 'ภาษาคู่แลก', btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว', btnFilter: 'กรอง',
@@ -1532,7 +1547,10 @@ export const UI_STRINGS = {
     toastContinueNegotiation: 'เปิดการเจรจาตัวต่อไปกับคู่แลกเดิมแล้ว',
     toastContinueCatalog: 'เปิดแคตตาล็อกเพื่อเลือกตัวต่อไปแล้ว',
     transSameLang: 'ภาษาของคุณและคู่แลกเหมือนกัน (กรุณาเปลี่ยนภาษาคู่แลกด้านบน)',
-    toastVoiceError: 'การป้อนด้วยเสียงล้มเหลว (โปรดตรวจสอบสิทธิ์ไมโครโฟน)'
+    toastVoiceError: 'การป้อนด้วยเสียงล้มเหลว (โปรดตรวจสอบสิทธิ์ไมโครโฟน)',
+    boardGuestLockAgree: 'ไม่สามารถยืนยันในโหมดผู้ร่วมแลกได้ กรุณาเปลี่ยนเป็นภาษาของเจ้าบ้าน',
+    boardGuestLockHostOffer: 'ไม่สามารถเลือกโปเกมอนของเจ้าบ้านในโหมดผู้ร่วมแลกได้ กรุณาเปลี่ยนเป็นภาษาของเจ้าบ้าน',
+    boardHostLockedBadge: '🔒 เฉพาะเจ้าบ้าน'
   },
   de: {
     langMy: 'Meine Sprache', langPartner: 'Partner', btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import', btnFilter: 'Filter',
@@ -1756,7 +1774,10 @@ export const UI_STRINGS = {
     toastContinueNegotiation: 'Nächste Verhandlung mit demselben Partner geöffnet',
     toastContinueCatalog: 'Tausch-Katalog für den nächsten Tausch geöffnet',
     transSameLang: 'Host- und Gastsprache sind identisch (Sprache oben ändern)',
-    toastVoiceError: 'Spracheingabe fehlgeschlagen (Mikrofonberechtigung prüfen)'
+    toastVoiceError: 'Spracheingabe fehlgeschlagen (Mikrofonberechtigung prüfen)',
+    boardGuestLockAgree: 'Im Gast-Modus nicht möglich. Bitte zur Host-Sprache wechseln.',
+    boardGuestLockHostOffer: 'Angebote des Hosts sind im Gast-Modus gesperrt. Bitte zur Host-Sprache wechseln.',
+    boardHostLockedBadge: '🔒 Nur Host'
   }
 };
 

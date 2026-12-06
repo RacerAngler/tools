@@ -252,6 +252,7 @@ export class BoardAndToolsUI {
       primarySide
     };
 
+    this._hideBoardLockNotice();
     this._renderBoard();
     this._el('#modal-trade-board').hidden = false;
     this.syncModalLock();
@@ -286,6 +287,7 @@ export class BoardAndToolsUI {
       primarySide: 'host'
     };
 
+    this._hideBoardLockNotice();
     this._renderBoard();
     this._el('#modal-trade-board').hidden = false;
     this.syncModalLock();
@@ -295,7 +297,7 @@ export class BoardAndToolsUI {
     return formatPokeDisplayName(item, this.pokedex, lang);
   }
 
-  _renderBoardCard(entry, side, isSelected, pLang, hLang, disabled) {
+  _renderBoardCard(entry, side, isSelected, pLang, hLang, disabled, guestLocked = false) {
     const item = entry.item;
     const pName = this._formatItemName(item, pLang);
     const hName = this._formatItemName(item, hLang);
@@ -321,9 +323,9 @@ export class BoardAndToolsUI {
     ].join('');
 
     return `
-      <button class="board-card ${isSelected ? 'is-highlighted' : ''} ${disabled ? 'is-disabled' : ''}"
+      <button class="board-card ${isSelected ? 'is-highlighted' : ''} ${disabled ? 'is-disabled' : ''} ${guestLocked ? 'is-guest-locked' : ''}"
               data-board-side="${side}" data-board-key="${escapeHtml(entry.key)}"
-              type="button" ${disabled ? 'disabled' : ''}>
+              type="button" ${disabled ? 'disabled' : ''} ${guestLocked ? 'aria-disabled="true"' : ''}>
         <div class="sprite-wrap sprite-wrap-lg ${item.shiny ? 'is-shiny' : ''}">
           <img class="poke-sprite" src="${artUrl}" alt="${escapeHtml(pName)}" loading="lazy"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
@@ -341,13 +343,13 @@ export class BoardAndToolsUI {
     `;
   }
 
-  _renderOtherCard(side, isSelected, pLang, hLang, isReadOnly) {
+  _renderOtherCard(side, isSelected, pLang, hLang, isReadOnly, guestLocked = false) {
     const pText = t('otherAnyLabel', pLang);
     const hText = t('otherAnyLabel', hLang);
     return `
-      <button class="board-card board-card-other ${isSelected ? 'is-highlighted' : ''}"
+      <button class="board-card board-card-other ${isSelected ? 'is-highlighted' : ''} ${guestLocked ? 'is-guest-locked' : ''}"
               data-board-side="${side}" data-board-key="__other__"
-              type="button" ${isReadOnly ? 'disabled' : ''}>
+              type="button" ${isReadOnly ? 'disabled' : ''} ${guestLocked ? 'aria-disabled="true"' : ''}>
         <div class="board-other-icon">＋</div>
         <div class="board-card-body">
           <div class="board-card-primary">${escapeHtml(pText)}</div>
@@ -372,6 +374,26 @@ export class BoardAndToolsUI {
     return formatLangSwapPill(primary, sub);
   }
 
+  _showBoardLockNotice(message) {
+    const el = this._el('#board-lock-notice');
+    if (!el) return;
+    el.textContent = `🔒 ${message}`;
+    el.hidden = false;
+    el.classList.remove('is-pop');
+    void el.offsetWidth;
+    el.classList.add('is-pop');
+    clearTimeout(this._boardLockTimer);
+    this._boardLockTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 3400);
+  }
+
+  _hideBoardLockNotice() {
+    clearTimeout(this._boardLockTimer);
+    const el = this._el('#board-lock-notice');
+    if (el) el.hidden = true;
+  }
+
   _renderBoard() {
     const b = this.board;
     const { hLang, pLang, primaryLang, subLang } = this._getBoardLangs();
@@ -389,17 +411,18 @@ export class BoardAndToolsUI {
     boardLangBtn.hidden = hLang === pLang;
     boardLangBtn.textContent = formatLangSwapPill(primaryLang, subLang);
 
-    const pTitle = t('tradeBoardTitle', primaryLang);
-    const sTitle = t('tradeBoardTitle', subLang);
-    this._el('#board-title-primary').textContent =
-      primaryLang === subLang ? pTitle : `${pTitle} / ${sTitle}`;
+    // Single-language title only (selected display language)
+    this._el('#board-title-primary').textContent = t('tradeBoardTitle', primaryLang);
 
-    const isGuestFacing = Boolean(b.flipped || b.primarySide === 'partner');
-    this._el('#board-guest-badge').hidden = !isGuestFacing;
+    // Guest operation mode = partner language primary (auto-linked with 180° flip)
+    const isGuestOp = b.primarySide === 'partner';
+    this._el('#board-guest-badge').hidden = !isGuestOp;
 
     const roBadge = this._el('#board-readonly-badge');
     roBadge.hidden = !isRO;
     roBadge.textContent = t('boardReadOnlyBadge', primaryLang);
+
+    this._el('#board-badge-row').hidden = !(isGuestOp || isRO);
 
     const hintEl = this._el('#board-hint');
     hintEl.hidden = isRO;
@@ -439,6 +462,15 @@ export class BoardAndToolsUI {
     this._el('#board-guest-head-p').textContent = guestOwnerP;
     this._el('#board-guest-head-h').textContent = guestOwnerS;
 
+    const hostPanelEl = this._el('#board-host-panel');
+    const hostLockBadge = this._el('#board-host-lock-badge');
+    const lockHostSelection = !isRO && isGuestOp;
+    hostPanelEl.classList.toggle('is-host-locked', lockHostSelection);
+    hostLockBadge.hidden = !lockHostSelection;
+    if (lockHostSelection) {
+      hostLockBadge.textContent = t('boardHostLockedBadge', primaryLang);
+    }
+
     if (isRO) {
       // Top & Bottom 1-screen-fit unified confirmed cards (ZERO graying-out)
       this._el('#board-host-list').innerHTML = renderConfirmedCard(b.record?.hostOfferSnap, {
@@ -469,11 +501,12 @@ export class BoardAndToolsUI {
           b.selectedHostKey === entry.key,
           primaryLang,
           subLang,
-          entry.outOfStock
+          entry.outOfStock,
+          lockHostSelection
         )
       );
       hostCards.push(
-        this._renderOtherCard('host', b.selectedHostKey === '__other__', primaryLang, subLang, false)
+        this._renderOtherCard('host', b.selectedHostKey === '__other__', primaryLang, subLang, false, lockHostSelection)
       );
       this._el('#board-host-list').innerHTML = hostCards.join('');
 
@@ -510,8 +543,17 @@ export class BoardAndToolsUI {
     if (!isRO) {
       this._el('#btn-board-phrases').textContent = t('boardBtnPhrases', primaryLang);
       const agreeBtn = this._el('#btn-board-agree');
-      agreeBtn.textContent = t('boardBtnAgree', primaryLang);
-      agreeBtn.disabled = !(b.selectedHostKey && b.selectedGuestKey);
+      if (isGuestOp) {
+        agreeBtn.textContent = `🔒 ${t('boardBtnAgree', primaryLang)}`;
+        agreeBtn.disabled = false;
+        agreeBtn.classList.add('is-guest-locked');
+        agreeBtn.setAttribute('aria-disabled', 'true');
+      } else {
+        agreeBtn.textContent = t('boardBtnAgree', primaryLang);
+        agreeBtn.classList.remove('is-guest-locked');
+        agreeBtn.removeAttribute('aria-disabled');
+        agreeBtn.disabled = !(b.selectedHostKey && b.selectedGuestKey);
+      }
     } else {
       this._el('#btn-board-ro-undo').textContent = t('boardBtnUndoShort', primaryLang);
       this._el('#btn-board-ro-continue').textContent = t('btnContinueTradeShort', primaryLang);
@@ -555,12 +597,10 @@ export class BoardAndToolsUI {
       ? this._formatItemName(hostEntry.item, primaryLang)
       : t('otherAnyLabel', primaryLang);
 
-    const titleP = t('boardConfirmTitle', primaryLang);
-    const titleS = primaryLang !== subLang ? t('boardConfirmTitle', subLang) : '';
-    this._el('#confirm-trade-title').textContent = titleP;
+    this._el('#confirm-trade-title').textContent = t('boardConfirmTitle', primaryLang);
     const subTitleEl = this._el('#confirm-trade-title-sub');
-    subTitleEl.hidden = !titleS;
-    subTitleEl.textContent = titleS;
+    subTitleEl.hidden = true;
+    subTitleEl.textContent = '';
 
     const confLangBtn = this._el('#btn-confirm-lang-toggle');
     confLangBtn.hidden = hLang === pLang;
@@ -657,9 +697,7 @@ export class BoardAndToolsUI {
     const b = this.board;
     const { hLang, pLang, primaryLang, subLang } = this._getBoardLangs();
 
-    const titleP = t('boardHandshakeTitle', primaryLang);
-    const titleS = primaryLang !== subLang ? t('boardHandshakeTitle', subLang) : '';
-    this._el('#handshake-title').textContent = titleS ? `${titleP} / ${titleS}` : titleP;
+    this._el('#handshake-title').textContent = t('boardHandshakeTitle', primaryLang);
     const hsLangBtn = this._el('#btn-handshake-lang-toggle');
     hsLangBtn.hidden = hLang === pLang;
     hsLangBtn.textContent = this._formatToggleBadge(b.primarySide, hLang, pLang);
@@ -716,18 +754,10 @@ export class BoardAndToolsUI {
     const digits = String(profile.friendCode || '').replace(/\D/g, '');
     const formatted = formatFriendCode(digits);
 
-    const titleP = t('friendModalTitle', primaryLang);
-    const titleS = primaryLang !== subLang ? t('friendModalTitle', subLang) : '';
-    this._el('#friend-modal-title').textContent = titleS ? `${titleP} / ${titleS}` : titleP;
+    this._el('#friend-modal-title').textContent = t('friendModalTitle', primaryLang);
     this._el('#friend-privacy-banner').textContent = t('friendPrivacyBanner', primaryLang);
-
-    const lblTrP = t('friendTrainerLabel', primaryLang);
-    const lblTrS = primaryLang !== subLang ? ` / ${t('friendTrainerLabel', subLang)}` : '';
-    this._el('#lbl-friend-trainer').textContent = lblTrP + lblTrS;
-
-    const lblFcP = t('friendCodeLabel', primaryLang);
-    const lblFcS = primaryLang !== subLang ? ` / ${t('friendCodeLabel', subLang)}` : '';
-    this._el('#lbl-friend-code').textContent = lblFcP + lblFcS;
+    this._el('#lbl-friend-trainer').textContent = t('friendTrainerLabel', primaryLang);
+    this._el('#lbl-friend-code').textContent = t('friendCodeLabel', primaryLang);
 
     this._el('#val-friend-trainer').textContent = profile.trainerName || t('friendNotSet', primaryLang);
     this._el('#val-friend-code').textContent = formatted || t('friendNotSet', primaryLang);
@@ -970,6 +1000,7 @@ export class BoardAndToolsUI {
   // ==========================================================================
   _bindEvents() {
     this._el('#btn-close-board').addEventListener('click', () => {
+      this._hideBoardLockNotice();
       this._el('#modal-trade-board').hidden = true;
       this.syncModalLock();
     });
@@ -980,12 +1011,14 @@ export class BoardAndToolsUI {
     this._el('#btn-board-flip').addEventListener('click', () => {
       this.board.flipped = !this.board.flipped;
       this.board.primarySide = this.board.flipped ? 'partner' : 'host';
+      this._hideBoardLockNotice();
       this._renderBoard();
     });
 
     // Unified top-right EN⇄JP toggle inside Trade Board (Active & Read-Only)
     this._el('#btn-board-lang-toggle').addEventListener('click', () => {
       this.board.primarySide = this.board.primarySide === 'partner' ? 'host' : 'partner';
+      this._hideBoardLockNotice();
       this._renderBoard();
     });
 
@@ -1008,6 +1041,11 @@ export class BoardAndToolsUI {
       const key = card.dataset.boardKey;
 
       if (side === 'host') {
+        if (this.board.primarySide === 'partner') {
+          const { primaryLang } = this._getBoardLangs();
+          this._showBoardLockNotice(t('boardGuestLockHostOffer', primaryLang));
+          return;
+        }
         this.board.selectedHostKey = this.board.selectedHostKey === key ? null : key;
       } else {
         this.board.selectedGuestKey = this.board.selectedGuestKey === key ? null : key;
@@ -1050,7 +1088,15 @@ export class BoardAndToolsUI {
     });
 
     // Agree -> Confirm -> Handshake
-    this._el('#btn-board-agree').addEventListener('click', () => this._openAgreeConfirm());
+    this._el('#btn-board-agree').addEventListener('click', () => {
+      if (this.board.primarySide === 'partner') {
+        const { primaryLang } = this._getBoardLangs();
+        this._showBoardLockNotice(t('boardGuestLockAgree', primaryLang));
+        return;
+      }
+      if (!(this.board.selectedHostKey && this.board.selectedGuestKey)) return;
+      this._openAgreeConfirm();
+    });
     this._el('#btn-confirm-trade-cancel').addEventListener('click', () => {
       this._el('#modal-trade-confirm').hidden = true;
       this.syncModalLock();

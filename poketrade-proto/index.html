@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.0.0-P">
+  <link rel="stylesheet" href="./css/design.css?v=1.0.0-Q">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -310,14 +310,16 @@
     <div id="modal-catalog" class="catalog-backdrop" data-close-backdrop hidden>
       <div id="catalog-rotatable" class="catalog-shell">
         <header class="catalog-header">
-          <div class="board-title-wrap">
+          <div class="header-badge-row">
             <span class="guest-role-badge">👤 GUEST</span>
-            <h2 class="board-title" id="catalog-title"></h2>
           </div>
-          <div class="header-actions">
-            <button id="btn-catalog-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
-            <button id="btn-catalog-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
-            <button id="btn-close-catalog" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div class="header-main-row">
+            <h2 class="board-title" id="catalog-title"></h2>
+            <div class="header-actions">
+              <button id="btn-catalog-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+              <button id="btn-catalog-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
+              <button id="btn-close-catalog" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+            </div>
           </div>
         </header>
 
@@ -428,16 +430,18 @@
     <div id="modal-trade-board" class="board-backdrop" data-close-backdrop hidden>
       <div id="trade-board-rotatable" class="board-shell is-dark">
         <header class="board-header">
-          <div class="board-title-wrap">
+          <div id="board-badge-row" class="header-badge-row" hidden>
             <span id="board-guest-badge" class="guest-role-badge" hidden>👤 GUEST</span>
-            <h2 class="board-title" id="board-title-primary"></h2>
             <span id="board-readonly-badge" class="board-ro-badge" hidden></span>
           </div>
-          <div class="header-actions">
-            <button id="btn-board-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
-            <button id="btn-board-theme" class="btn btn-icon" type="button" aria-label="Toggle theme">☀️</button>
-            <button id="btn-board-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
-            <button id="btn-close-board" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div class="header-main-row">
+            <h2 class="board-title" id="board-title-primary"></h2>
+            <div class="header-actions">
+              <button id="btn-board-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+              <button id="btn-board-theme" class="btn btn-icon" type="button" aria-label="Toggle theme">☀️</button>
+              <button id="btn-board-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
+              <button id="btn-close-board" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+            </div>
           </div>
         </header>
 
@@ -445,9 +449,12 @@
           <p id="board-hint" class="guide-caption" style="margin-bottom:0;"></p>
           <div id="board-ro-meta-bar" class="board-ro-meta-bar" hidden></div>
 
-          <section class="board-panel">
+          <section id="board-host-panel" class="board-panel">
             <div class="board-panel-head">
-              <div class="board-panel-head-p" id="board-host-head-p"></div>
+              <div class="board-panel-head-row">
+                <div class="board-panel-head-p" id="board-host-head-p"></div>
+                <span id="board-host-lock-badge" class="board-lock-pill" hidden></span>
+              </div>
               <div class="board-panel-head-h" id="board-host-head-h"></div>
             </div>
             <div id="board-host-list" class="board-card-stack"></div>
@@ -474,6 +481,8 @@
             <button id="btn-qreply-pass" class="btn-qreply btn-qreply-pass" data-qreply="pass" type="button"></button>
           </div>
         </div>
+
+        <div id="board-lock-notice" class="board-lock-notice" role="status" aria-live="polite" hidden></div>
 
         <footer id="board-footer-active" class="board-footer">
           <button id="btn-board-phrases" class="btn btn-secondary btn-sm" type="button"></button>
@@ -522,10 +531,16 @@
     <div id="modal-handshake" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
       <div class="modal-sheet deal-modal-sheet handshake-card">
         <div class="handshake-hero-bar">
-          <span class="handshake-emoji-compact" aria-hidden="true">🤝</span>
-          <h2 class="modal-title handshake-title-main" id="handshake-title"></h2>
-          <span class="deal-stock-pill mono" id="handshake-stock-pill"></span>
-          <button id="btn-handshake-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+          <div class="header-badge-row">
+            <span class="deal-stock-pill mono" id="handshake-stock-pill"></span>
+          </div>
+          <div class="header-main-row">
+            <div class="handshake-title-group">
+              <span class="handshake-emoji-compact" aria-hidden="true">🤝</span>
+              <h2 class="modal-title handshake-title-main" id="handshake-title"></h2>
+            </div>
+            <button id="btn-handshake-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+          </div>
         </div>
         <div id="handshake-pair-cards" class="deal-pair-stack"></div>
         <p class="handshake-sub-compact" id="handshake-sub"></p>

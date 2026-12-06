@@ -100,10 +100,8 @@ export class CatalogUI {
 
     this._el('#catalog-rotatable').classList.toggle('is-flipped', this.flipped);
 
-    // Header (Primary / Sub bilingual title + unified top-right EN⇄JP pill)
-    const pTitle = t('catalogTitle', primaryLang);
-    const sTitle = t('catalogTitle', subLang);
-    this._el('#catalog-title').textContent = primaryLang === subLang ? pTitle : `${pTitle} / ${sTitle}`;
+    // Header (Selected language title only + unified top-right EN⇄JP pill)
+    this._el('#catalog-title').textContent = t('catalogTitle', primaryLang);
     this._el('#btn-catalog-qr').textContent = t('catalogBtnQr', primaryLang);
     this._el('#catalog-noqr-banner').textContent = t('catalogNoQrBanner', primaryLang);
     this._el('#catalog-guide').textContent =

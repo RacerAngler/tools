@@ -4142,3 +4142,231 @@ html, body {
     padding: 2px 5px;
   }
 }
+
+
+/* ==================== Phase Q: 2-Row Badge Headers, Compact Guest ID & Guest Operation Locks ==================== */
+/* Match Guest ID chip (e.g. F7) size to 👤 GUEST & PROTO badges */
+.guest-id-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.guest-id-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  border: 1.5px solid var(--ink-primary);
+  font-weight: 800;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  padding: 2px 7px;
+  border-radius: 99px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.guest-header .header-top {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+/* 2-Row Header Structure (Row 1 = Badges, Row 2 = Title + Actions) */
+.catalog-header,
+.board-header {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 8px 12px;
+}
+
+.header-badge-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.header-main-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.header-main-row .board-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.98rem;
+  line-height: 1.25;
+}
+
+.board-ro-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.25;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--shiny-gold-soft);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--shiny-gold);
+  white-space: nowrap;
+}
+
+/* 2-Row Handshake Hero Bar (Badge Top, Title + EN⇄JP Bottom) */
+.handshake-hero-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 7px 10px;
+}
+
+.handshake-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.handshake-title-main {
+  font-size: 1.08rem;
+  line-height: 1.2;
+}
+
+/* Guest Operation Lock Styling on Active Trade Board */
+.board-shell {
+  position: relative;
+}
+
+.board-panel-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.board-lock-pill {
+  flex-shrink: 0;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.board-shell.is-dark .board-lock-pill {
+  background: #1E293B;
+  color: #CBD5E1;
+  border-color: #475569;
+}
+
+.board-panel.is-host-locked {
+  border-style: dashed;
+}
+
+.board-card.is-guest-locked {
+  cursor: not-allowed;
+}
+
+.board-card.is-guest-locked:not(.is-highlighted) {
+  opacity: 0.78;
+}
+
+.board-card.is-guest-locked:active {
+  transform: none;
+}
+
+/* Locked Agree button (still clickable to display reason) */
+.btn.is-guest-locked {
+  background: #475569;
+  color: #F8FAFC;
+  border-color: #334155;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.board-shell.is-dark .btn.is-guest-locked {
+  background: #334155;
+  color: #E2E8F0;
+  border-color: #64748B;
+}
+
+/* In-Board Floating Lock Notice (rotates 180° WITH the board!) */
+.board-lock-notice {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 20;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: #78350F;
+  color: #FFFBEB;
+  border: 2px solid #F59E0B;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.45);
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+
+.board-lock-notice.is-pop {
+  animation: lockNoticePop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lockNoticePop {
+  0% { opacity: 0; transform: translateY(6px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 390px) {
+  .guest-id-chip,
+  .board-ro-badge {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+  }
+  .catalog-header,
+  .board-header {
+    padding: 7px 10px;
+  }
+}
+
+@media (max-height: 700px) {
+  .catalog-header,
+  .board-header {
+    padding: 6px 10px;
+    gap: 4px;
+  }
+  .handshake-hero-bar {
+    padding: 5px 9px;
+    gap: 3px;
+  }
+  .handshake-emoji-compact {
+    font-size: 1.45rem;
+  }
+  .handshake-title-main {
+    font-size: 0.98rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-lock-notice.is-pop {
+    animation: none !important;
+  }
+}

@@ -95,9 +95,7 @@ export class RequestsUI {
     const hLang = this.hostLang;
     const pLang = this.partnerLang;
 
-    const titleP = t('approachTitle', pLang);
-    const titleH = t('approachTitle', hLang);
-    this._el('#approach-modal-title').textContent = pLang === hLang ? titleP : `${titleP} / ${titleH}`;
+    this._el('#approach-modal-title').textContent = t('approachTitle', hLang);
 
     // Unified Host ⇄ Partner dual language dropdown bar (matches Host Header)
     this._el('#select-approach-host-lang').value = hLang;

@@ -113,6 +113,7 @@ jobs:
           TARGET: ${{ github.event.inputs.target }}
         run: |
           set -euo pipefail
+          TARGET="${TARGET:-poketrade-proto}"
           TARGETS=()
           if [ "$TARGET" = "both" ]; then
             TARGETS=("poketrade-proto" "poketrade")
@@ -134,12 +135,27 @@ jobs:
 
       - name: Commit and push updated offline assets
         shell: bash
+        env:
+          TARGET: ${{ github.event.inputs.target }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -A poketrade-proto/lib poketrade-proto/data poketrade/lib poketrade/data 2>/dev/null || true
+          TARGET="${TARGET:-poketrade-proto}"
+          if [ "$TARGET" = "both" ]; then
+            PATHS=("poketrade-proto/lib" "poketrade-proto/data" "poketrade/lib" "poketrade/data")
+          else
+            PATHS=("$TARGET/lib" "$TARGET/data")
+          fi
+
+          for p in "${PATHS[@]}"; do
+            if [ -e "$p" ]; then
+              git add -A -- "$p"
+            fi
+          done
+
+          git status --short
 
           if git diff --staged --quiet; then
             echo "No changes to commit (offline assets already up to date)."
@@ -151,15 +167,18 @@ jobs:
 
       - name: Write workflow summary
         shell: bash
+        env:
+          TARGET: ${{ github.event.inputs.target }}
         run: |
           python3 - << 'PYEOF' >> "$GITHUB_STEP_SUMMARY"
           import json, os
+          target = os.environ.get('TARGET') or 'poketrade-proto'
           d = json.load(open('/tmp/pt-assets/data/pokedex-bundle.json'))
           qr_kb = os.path.getsize('/tmp/pt-assets/lib/qrcode.min.js') / 1024
           jsqr_kb = os.path.getsize('/tmp/pt-assets/lib/jsQR.min.js') / 1024
           dex_kb = os.path.getsize('/tmp/pt-assets/data/pokedex-bundle.json') / 1024
           print("## PokéTrade Board Offline Assets Updated")
-          print(f"- **Target:** `${{ github.event.inputs.target }}`")
+          print(f"- **Target:** `{target}`")
           print(f"- **Pokédex species:** {len(d['rows'])} species (`pokedex-bundle.json`: {dex_kb:.1f} KB)")
           print(f"- **QR generator:** `lib/qrcode.min.js` ({qr_kb:.1f} KB)")
           print(f"- **QR scanner:** `lib/jsQR.min.js` ({jsqr_kb:.1f} KB)")

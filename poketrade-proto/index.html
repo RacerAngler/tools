@@ -262,7 +262,7 @@
       </footer>
     </div>
 
-    <!-- ==================== MODAL: TRADE CATALOG (交換カタログ / 60-80 Scale) ==================== -->
+    <!-- ==================== MODAL: TRADE CATALOG (交換カタログ / Phase C) ==================== -->
     <div id="modal-catalog" class="catalog-backdrop" data-close-backdrop hidden>
       <div id="catalog-rotatable" class="catalog-shell">
         <header class="catalog-header">
@@ -274,23 +274,31 @@
           </div>
         </header>
 
-        <div class="catalog-body">
-          <p id="catalog-guide" class="guide-caption"></p>
-
-          <div class="segmented-tabs">
+        <!-- Pinned Controls: Always visible while scrolling (Tabs -> Search/Sort -> AND Filter Chips) -->
+        <div class="catalog-controls-pinned">
+          <div class="segmented-tabs catalog-tabs-tight">
             <button id="tab-catalog-offers" class="seg-tab is-active" type="button"></button>
             <button id="tab-catalog-wants" class="seg-tab" type="button"></button>
           </div>
 
-          <div class="filter-strip">
+          <div class="catalog-search-sort-row">
             <div class="search-box-wrap">
               <input id="input-catalog-search" class="text-input" type="search" autocomplete="off">
               <button id="btn-catalog-clear-search" class="btn-clear-search" type="button" aria-label="Clear" hidden>✕</button>
             </div>
-            <div id="catalog-filter-chips" class="filter-chips-scroll"></div>
+            <select id="select-catalog-sort" class="sort-select catalog-sort-select" aria-label="Sort Catalog"></select>
           </div>
 
-          <div id="catalog-card-grid" class="card-grid"></div>
+          <div class="catalog-chips-row">
+            <div id="catalog-filter-chips" class="filter-chips-scroll"></div>
+            <span id="catalog-filter-count" class="filter-count-pill mono"></span>
+          </div>
+        </div>
+
+        <!-- Independent Scrollable Slim Card List -->
+        <div id="catalog-scroll-body" class="catalog-scroll-body">
+          <p id="catalog-guide" class="guide-caption" style="margin-bottom:8px;"></p>
+          <div id="catalog-card-grid" class="catalog-slim-list"></div>
         </div>
 
         <footer class="catalog-footer">
@@ -307,6 +315,34 @@
           </div>
           <button id="btn-catalog-to-board" class="btn btn-primary btn-sm" type="button"></button>
         </footer>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: CATALOG ITEM DETAIL SHEET ==================== -->
+    <div id="modal-catalog-detail" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
+      <div id="catalog-detail-sheet" class="modal-sheet catalog-detail-sheet">
+        <div class="modal-header" style="margin-bottom:10px;">
+          <div class="catalog-detail-head-tags">
+            <span id="catalog-detail-dex" class="mono-badge"></span>
+            <span id="catalog-detail-owner" class="detail-owner-badge"></span>
+          </div>
+          <button id="btn-close-catalog-detail" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <div id="catalog-detail-art-wrap" class="catalog-detail-art-wrap"></div>
+
+        <div class="catalog-detail-titles">
+          <h3 id="catalog-detail-name-p" class="catalog-detail-name-p"></h3>
+          <div id="catalog-detail-name-h" class="catalog-detail-name-h" hidden></div>
+        </div>
+
+        <div id="catalog-detail-attrs" class="catalog-detail-attrs"></div>
+        <div id="catalog-detail-meta" class="catalog-detail-meta" hidden></div>
+
+        <div class="catalog-detail-actions">
+          <button id="btn-catalog-detail-toggle" class="btn btn-accent btn-block" type="button"></button>
+          <button id="btn-catalog-detail-close-bottom" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+        </div>
       </div>
     </div>
 
@@ -327,6 +363,7 @@
 
         <div class="board-body">
           <p id="board-hint" class="guide-caption" style="margin-bottom:0;"></p>
+          <div id="board-ro-meta-bar" class="board-ro-meta-bar" hidden></div>
 
           <section class="board-panel">
             <div class="board-panel-head">

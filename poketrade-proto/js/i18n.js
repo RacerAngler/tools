@@ -300,7 +300,19 @@ export const UI_STRINGS = {
     toastAddedMerged: '新規 {added}件 / 重複合算 {merged}件 を反映しました',
     toastMergedOnly: '既存レコードと重複した {merged}件 を合算しました',
     btnCopyPromptEn: '📋 AI変換プロンプト（英語）をコピー',
-    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,',
+    catalogGuideSlim: 'カードをタップして詳細確認＆チェック → 下から交換ボードへ',
+    catalogDetailCheck: '✓ チェックする（候補に追加）',
+    catalogDetailUncheck: '✕ チェックを外す',
+    catalogDetailNoAttrs: '通常個体（特別な条件なし）',
+    catalogDetailNoteLabel: 'メモ',
+    catalogDetailStockLabel: '在庫数',
+    catalogDetailFormLabel: 'フォルム',
+    catalogToastChecked: '候補にチェックしました',
+    catalogToastUnchecked: 'チェックを外しました',
+    boardRoCompletedAt: '成立日時: {time}',
+    boardRoStockDelta: '在庫: ×{before} → ×{after}',
+    boardRoConfirmedTag: '✓ 成立済み'
   },
   en: {
     langMy: 'My Language',
@@ -578,7 +590,19 @@ export const UI_STRINGS = {
     toastAddedMerged: 'Added {added} new · Merged {merged} duplicate(s)',
     toastMergedOnly: 'Merged {merged} duplicate(s) into existing entries',
     btnCopyPromptEn: '📋 Copy AI Prompt (English)',
-    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,',
+    catalogGuideSlim: 'Tap any row to view details & check → Open Trade Board below',
+    catalogDetailCheck: '✓ Check (Add Candidate)',
+    catalogDetailUncheck: '✕ Uncheck',
+    catalogDetailNoAttrs: 'Standard (no special attributes)',
+    catalogDetailNoteLabel: 'Note',
+    catalogDetailStockLabel: 'Stock',
+    catalogDetailFormLabel: 'Form',
+    catalogToastChecked: 'Checked as candidate',
+    catalogToastUnchecked: 'Unchecked',
+    boardRoCompletedAt: 'Completed: {time}',
+    boardRoStockDelta: 'Stock: ×{before} → ×{after}',
+    boardRoConfirmedTag: '✓ Agreed'
   },
   'zh-TW': {
     langMy: '我的語言', langPartner: '對方語言', btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增', btnFilter: '篩選',
@@ -773,7 +797,19 @@ export const UI_STRINGS = {
     toastAddedMerged: '新增 {added} 筆／重複合併 {merged} 筆',
     toastMergedOnly: '已將 {merged} 筆重複項目合併至現有資料',
     btnCopyPromptEn: '📋 複製 AI 轉換提示詞（英文固定）',
-    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,',
+    catalogGuideSlim: '點擊列表查看詳情並勾選 → 由下方進入交換看板',
+    catalogDetailCheck: '✓ 勾選（加入候選）',
+    catalogDetailUncheck: '✕ 取消勾選',
+    catalogDetailNoAttrs: '一般個體（無特殊條件）',
+    catalogDetailNoteLabel: '備註',
+    catalogDetailStockLabel: '庫存',
+    catalogDetailFormLabel: '形態',
+    catalogToastChecked: '已勾選為候選',
+    catalogToastUnchecked: '已取消勾選',
+    boardRoCompletedAt: '成交時間：{time}',
+    boardRoStockDelta: '庫存：×{before} → ×{after}',
+    boardRoConfirmedTag: '✓ 已成交'
   },
   'zh-CN': {
     langMy: '我的语言', langPartner: '对方语言', btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加', btnFilter: '筛选',
@@ -968,7 +1004,19 @@ export const UI_STRINGS = {
     toastAddedMerged: '新增 {added} 条／重复合并 {merged} 条',
     toastMergedOnly: '已将 {merged} 条重复项目合并至现有数据',
     btnCopyPromptEn: '📋 复制 AI 转换提示词（英文固定）',
-    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,',
+    catalogGuideSlim: '点击列表查看详情并勾选 → 从下方进入交换看板',
+    catalogDetailCheck: '✓ 勾选（加入候选）',
+    catalogDetailUncheck: '✕ 取消勾选',
+    catalogDetailNoAttrs: '普通个体（无特殊条件）',
+    catalogDetailNoteLabel: '备注',
+    catalogDetailStockLabel: '库存',
+    catalogDetailFormLabel: '形态',
+    catalogToastChecked: '已勾选为候选',
+    catalogToastUnchecked: '已取消勾选',
+    boardRoCompletedAt: '成交时间：{time}',
+    boardRoStockDelta: '库存：×{before} → ×{after}',
+    boardRoConfirmedTag: '✓ 已成交'
   },
   ko: {
     langMy: '내 언어', langPartner: '상대 언어', btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가', btnFilter: '필터',
@@ -1163,7 +1211,19 @@ export const UI_STRINGS = {
     toastAddedMerged: '신규 {added}건 / 중복 합산 {merged}건 반영',
     toastMergedOnly: '기존 항목과 중복된 {merged}건을 합산했습니다',
     btnCopyPromptEn: '📋 AI 변환 프롬프트 복사 (영어 고정)',
-    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,',
+    catalogGuideSlim: '항목을 탭해 상세 확인 및 체크 → 아래에서 교환 보드로 이동',
+    catalogDetailCheck: '✓ 체크하기 (후보 추가)',
+    catalogDetailUncheck: '✕ 체크 해제',
+    catalogDetailNoAttrs: '일반 개체 (특별 조건 없음)',
+    catalogDetailNoteLabel: '메모',
+    catalogDetailStockLabel: '재고',
+    catalogDetailFormLabel: '폼',
+    catalogToastChecked: '후보로 체크했습니다',
+    catalogToastUnchecked: '체크를 해제했습니다',
+    boardRoCompletedAt: '완료 시각: {time}',
+    boardRoStockDelta: '재고: ×{before} → ×{after}',
+    boardRoConfirmedTag: '✓ 교환 완료'
   },
   th: {
     langMy: 'ภาษาของฉัน', langPartner: 'ภาษาคู่แลก', btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว', btnFilter: 'กรอง',
@@ -1358,7 +1418,19 @@ export const UI_STRINGS = {
     toastAddedMerged: 'เพิ่มใหม่ {added} / รวมรายการซ้ำ {merged} รายการ',
     toastMergedOnly: 'รวมรายการซ้ำ {merged} รายการเข้ากับข้อมูลเดิมแล้ว',
     btnCopyPromptEn: '📋 คัดลอกคำสั่ง AI (ภาษาอังกฤษ)',
-    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,',
+    catalogGuideSlim: 'แตะรายการเพื่อดูรายละเอียดและติ๊กเลือก → เปิดบอร์ดด้านล่าง',
+    catalogDetailCheck: '✓ ติ๊กเลือก (เพิ่มเป็นตัวเลือก)',
+    catalogDetailUncheck: '✕ ยกเลิกการติ๊ก',
+    catalogDetailNoAttrs: 'ตัวปกติ (ไม่มีเงื่อนไขพิเศษ)',
+    catalogDetailNoteLabel: 'โน้ต',
+    catalogDetailStockLabel: 'คงเหลือ',
+    catalogDetailFormLabel: 'ร่าง',
+    catalogToastChecked: 'ติ๊กเลือกเป็นตัวเลือกแล้ว',
+    catalogToastUnchecked: 'ยกเลิกการติ๊กแล้ว',
+    boardRoCompletedAt: 'เวลาที่ตกลง: {time}',
+    boardRoStockDelta: 'สต็อก: ×{before} → ×{after}',
+    boardRoConfirmedTag: '✓ ตกลงแล้ว'
   },
   de: {
     langMy: 'Meine Sprache', langPartner: 'Partner', btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import', btnFilter: 'Filter',
@@ -1553,7 +1625,19 @@ export const UI_STRINGS = {
     toastAddedMerged: '{added} neu · {merged} Duplikat(e) summiert',
     toastMergedOnly: '{merged} Duplikat(e) mit bestehenden Einträgen summiert',
     btnCopyPromptEn: '📋 KI-Prompt kopieren (Englisch)',
-    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,'
+    bulkCsvPlaceholderEn: 'FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG\nLF,Unown,G,Yes,No,No,No,1,',
+    catalogGuideSlim: 'Eintrag antippen für Details & Auswahl → Unten zum Trade Board',
+    catalogDetailCheck: '✓ Auswählen (Kandidat)',
+    catalogDetailUncheck: '✕ Auswahl aufheben',
+    catalogDetailNoAttrs: 'Standard (keine besonderen Merkmale)',
+    catalogDetailNoteLabel: 'Notiz',
+    catalogDetailStockLabel: 'Bestand',
+    catalogDetailFormLabel: 'Form',
+    catalogToastChecked: 'Als Kandidat markiert',
+    catalogToastUnchecked: 'Markierung aufgehoben',
+    boardRoCompletedAt: 'Abgeschlossen: {time}',
+    boardRoStockDelta: 'Bestand: ×{before} → ×{after}',
+    boardRoConfirmedTag: '✓ Vereinbart'
   }
 };
 

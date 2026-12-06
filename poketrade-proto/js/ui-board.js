@@ -151,6 +151,7 @@ export class BoardAndToolsUI {
       mode: 'active',
       guestId: null,
       tradeRecordId: null,
+      record: null,
       flipped: false,
       darkTheme: true, // Default Dark High-Contrast for outdoor glare
       selectedHostKey: null,
@@ -230,6 +231,7 @@ export class BoardAndToolsUI {
       mode: 'active',
       guestId: g.guestId,
       tradeRecordId: null,
+      record: null,
       flipped: false,
       selectedHostKey: initialHostKey,
       selectedGuestKey: initialGuestKey,
@@ -259,6 +261,7 @@ export class BoardAndToolsUI {
       mode: 'readonly',
       guestId: record.guestId,
       tradeRecordId: record.id,
+      record,
       flipped: false,
       selectedHostKey: record.hostOfferSnap?.isOther ? '__other__' : record.hostOfferId,
       selectedGuestKey: record.guestOfferSnap?.isOther ? '__other__' : 'ro_guest',
@@ -288,6 +291,7 @@ export class BoardAndToolsUI {
     const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
     const meta = [isUnown ? '' : formP, item.note].filter(Boolean).join(' · ');
     const artUrl = getArtworkUrl(item.dex, item.shiny);
+    const cls = this.pokedex.getClassification(item.dex);
 
     const badges = [
       item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
@@ -295,6 +299,8 @@ export class BoardAndToolsUI {
       item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
       item.gmax ? `<span class="tag">👑</span>` : '',
       item.move ? `<span class="tag">⚔️</span>` : '',
+      cls.legendary ? `<span class="tag tag-leg">🌟</span>` : '',
+      cls.ub ? `<span class="tag tag-ub">👾</span>` : '',
       entry.isCustom ? `<span class="tag tag-custom">${escapeHtml(t('detailTagCustom', pLang))}</span>` : '',
       entry.outOfStock ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', pLang))}</span>` : '',
       entry.qty !== null && entry.qty !== undefined && !entry.outOfStock
@@ -340,6 +346,90 @@ export class BoardAndToolsUI {
     `;
   }
 
+  // Vivid, full-contrast large detail card for Completed / Read-Only Trade Board (NO gray-out)
+  _renderReadOnlyDetailCard(snap, side, pLang, hLang) {
+    const confirmedBadge = `<span class="board-ro-confirmed-pill">${escapeHtml(t('boardRoConfirmedTag', pLang))}</span>`;
+
+    if (!snap || snap.isOther) {
+      const pText = t('otherAnyLabel', pLang);
+      const hText = t('otherAnyLabel', hLang);
+      return `
+        <article class="board-ro-card board-ro-card-other" data-ro-side="${side}">
+          <div class="board-ro-card-top">
+            <span class="mono board-ro-dex">—</span>
+            ${confirmedBadge}
+          </div>
+          <div class="board-ro-hero">
+            <div class="board-ro-other-box">＋</div>
+            <div class="board-ro-titles">
+              <div class="board-ro-name-p">${escapeHtml(pText)}</div>
+              ${hLang !== pLang ? `<div class="board-ro-name-h">${escapeHtml(hText)}</div>` : ''}
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    const pName = this._formatItemName(snap, pLang);
+    const hName = this._formatItemName(snap, hLang);
+    const formP = resolveDisplayForm(snap, pLang);
+    const formH = resolveDisplayForm(snap, hLang);
+    const isUnown = Number(snap.dex) === 201 && snap.form && snap.form !== 'normal';
+    const artUrl = getArtworkUrl(snap.dex, snap.shiny);
+    const cls = this.pokedex.getClassification(snap.dex);
+
+    const pills = [];
+    if (snap.shiny) pills.push(`<span class="board-ro-pill is-shiny">${escapeHtml(t('attrShiny', pLang))}</span>`);
+    if (snap.bg === 'location') pills.push(`<span class="board-ro-pill">${escapeHtml(t('attrBgLoc', pLang))}</span>`);
+    if (snap.bg === 'special') pills.push(`<span class="board-ro-pill">${escapeHtml(t('attrBgSp', pLang))}</span>`);
+    if (snap.gmax) pills.push(`<span class="board-ro-pill">${escapeHtml(t('attrGmax', pLang))}</span>`);
+    if (snap.move) pills.push(`<span class="board-ro-pill">${escapeHtml(t('attrMove', pLang))}</span>`);
+    if (cls.legendary) pills.push(`<span class="board-ro-pill is-leg">${escapeHtml(t('filterLegendary', pLang))}</span>`);
+    if (cls.ub) pills.push(`<span class="board-ro-pill is-ub">${escapeHtml(t('filterUb', pLang))}</span>`);
+
+    const metaRows = [];
+    if (formP) {
+      const formVal = hLang !== pLang && formH && formH !== formP ? `${formP} / ${formH}` : formP;
+      metaRows.push(`
+        <div class="board-ro-meta-row">
+          <span class="board-ro-meta-lbl">${escapeHtml(t('catalogDetailFormLabel', pLang))}</span>
+          <strong class="board-ro-meta-val">${escapeHtml(formVal)}</strong>
+        </div>`);
+    }
+    if (snap.note) {
+      metaRows.push(`
+        <div class="board-ro-meta-row">
+          <span class="board-ro-meta-lbl">${escapeHtml(t('catalogDetailNoteLabel', pLang))}</span>
+          <strong class="board-ro-meta-val">${escapeHtml(snap.note)}</strong>
+        </div>`);
+    }
+
+    return `
+      <article class="board-ro-card ${snap.shiny ? 'is-shiny-card' : ''}" data-ro-side="${side}">
+        <div class="board-ro-card-top">
+          <span class="mono board-ro-dex">#${String(snap.dex).padStart(4, '0')}</span>
+          ${confirmedBadge}
+        </div>
+        <div class="board-ro-hero">
+          <div class="board-ro-art-wrap ${snap.shiny ? 'is-shiny' : ''}">
+            <img class="board-ro-art" src="${artUrl}" alt="${escapeHtml(pName)}"
+                 onerror="window.__pokeImgFallback(this, ${Number(snap.dex) || 0});">
+            <span class="sprite-fallback mono" hidden>#${snap.dex}</span>
+            ${isUnown ? `<span class="unown-badge mono">${escapeHtml(snap.form)}</span>` : ''}
+          </div>
+          <div class="board-ro-titles">
+            <div class="board-ro-name-p">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(snap.form)})` : ''}</div>
+            ${hLang !== pLang ? `<div class="board-ro-name-h">${escapeHtml(hName)}${isUnown ? ` (${escapeHtml(snap.form)})` : ''}</div>` : ''}
+          </div>
+        </div>
+        <div class="board-ro-pills">
+          ${pills.length ? pills.join('') : `<span class="board-ro-no-attrs">${escapeHtml(t('catalogDetailNoAttrs', pLang))}</span>`}
+        </div>
+        ${metaRows.length ? `<div class="board-ro-meta">${metaRows.join('')}</div>` : ''}
+      </article>
+    `;
+  }
+
   _renderBoard() {
     const b = this.board;
     const hLang = this.hostLang;
@@ -349,6 +439,7 @@ export class BoardAndToolsUI {
     const surface = this._el('#trade-board-rotatable');
     surface.classList.toggle('is-flipped', b.flipped);
     surface.classList.toggle('is-dark', b.darkTheme);
+    surface.classList.toggle('is-readonly', isRO);
 
     this._el('#btn-board-theme').textContent = b.darkTheme ? '☀️' : '🌙';
 
@@ -365,6 +456,30 @@ export class BoardAndToolsUI {
     hintEl.hidden = isRO;
     hintEl.textContent = t('boardHintSelect', hLang);
 
+    const roMetaBar = this._el('#board-ro-meta-bar');
+    roMetaBar.hidden = !isRO;
+    if (isRO && b.record) {
+      const rec = b.record;
+      const dtStr = rec.completedAt
+        ? new Date(rec.completedAt).toLocaleString([], {
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+          })
+        : '';
+      const stockBadgeText =
+        rec.stockDecremented && rec.stockBefore !== null && rec.stockAfter !== null
+          ? t('boardRoStockDelta', hLang, { before: rec.stockBefore, after: rec.stockAfter })
+          : t('historyNoStockChange', hLang);
+      roMetaBar.innerHTML = `
+        <span class="mono">${escapeHtml(t('boardRoCompletedAt', hLang, { time: dtStr }))}</span>
+        <span class="board-ro-stock-pill mono">${escapeHtml(stockBadgeText)}</span>
+      `;
+    } else {
+      roMetaBar.innerHTML = '';
+    }
+
     this._el('#board-host-head-p').textContent = t('boardHostOffers', pLang, { name: b.hostNick });
     this._el('#board-host-head-h').textContent =
       pLang === hLang ? '' : t('boardHostOffers', hLang, { name: b.hostNick });
@@ -373,39 +488,51 @@ export class BoardAndToolsUI {
     this._el('#board-guest-head-h').textContent =
       pLang === hLang ? '' : t('boardGuestOffers', hLang, { name: b.guestLabel });
 
-    const hostCards = b.hostItems.map((entry) =>
-      this._renderBoardCard(
-        entry,
+    if (isRO) {
+      // Top & Bottom large vivid detail cards (ZERO graying-out)
+      this._el('#board-host-list').innerHTML = this._renderReadOnlyDetailCard(
+        b.record?.hostOfferSnap,
         'host',
-        b.selectedHostKey === entry.key,
         pLang,
-        hLang,
-        isRO || entry.outOfStock
-      )
-    );
-    if (!isRO || b.selectedHostKey === '__other__') {
-      hostCards.push(
-        this._renderOtherCard('host', b.selectedHostKey === '__other__', pLang, hLang, isRO)
+        hLang
       );
-    }
-    this._el('#board-host-list').innerHTML = hostCards.join('');
-
-    const guestCards = b.guestItems.map((entry) =>
-      this._renderBoardCard(
-        entry,
+      this._el('#board-guest-list').innerHTML = this._renderReadOnlyDetailCard(
+        b.record?.guestOfferSnap,
         'guest',
-        b.selectedGuestKey === entry.key,
         pLang,
-        hLang,
-        isRO
-      )
-    );
-    if (!isRO || b.selectedGuestKey === '__other__') {
-      guestCards.push(
-        this._renderOtherCard('guest', b.selectedGuestKey === '__other__', pLang, hLang, isRO)
+        hLang
       );
+    } else {
+      const hostCards = b.hostItems.map((entry) =>
+        this._renderBoardCard(
+          entry,
+          'host',
+          b.selectedHostKey === entry.key,
+          pLang,
+          hLang,
+          entry.outOfStock
+        )
+      );
+      hostCards.push(
+        this._renderOtherCard('host', b.selectedHostKey === '__other__', pLang, hLang, false)
+      );
+      this._el('#board-host-list').innerHTML = hostCards.join('');
+
+      const guestCards = b.guestItems.map((entry) =>
+        this._renderBoardCard(
+          entry,
+          'guest',
+          b.selectedGuestKey === entry.key,
+          pLang,
+          hLang,
+          false
+        )
+      );
+      guestCards.push(
+        this._renderOtherCard('guest', b.selectedGuestKey === '__other__', pLang, hLang, false)
+      );
+      this._el('#board-guest-list').innerHTML = guestCards.join('');
     }
-    this._el('#board-guest-list').innerHTML = guestCards.join('');
 
     // Quick Reply 4 buttons (Partner taps 1-finger response in Partner's Language)
     const qrWrap = this._el('#board-quick-reply-bar');

@@ -4,13 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F6F4EE">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="PokéTrade">
   <title>PokéTrade Board</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.0.0-S">
+  <link rel="stylesheet" href="./css/design.css?v=1.1.0-T">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -181,6 +186,26 @@
                 <button id="btn-refresh-pokedex" class="btn btn-secondary btn-sm" type="button" data-i18n="btnRefreshPokedex"></button>
               </div>
               <p id="pokedex-class-status" class="field-help mono" style="margin:8px 0 0;"></p>
+            </article>
+
+            <article class="panel-card">
+              <h2 class="section-title" data-i18n="settingsOfflineTitle"></h2>
+              <p class="field-help" data-i18n="settingsOfflineTip"></p>
+              <div class="offline-status-pills">
+                <span id="offline-net-badge" class="mono-badge"></span>
+                <span id="offline-pwa-badge" class="mono-badge"></span>
+                <span id="offline-sw-badge" class="mono-badge"></span>
+                <span id="offline-qrlib-badge" class="mono-badge"></span>
+                <span id="offline-sprite-badge" class="mono-badge"></span>
+              </div>
+              <div id="precache-progress-wrap" class="precache-progress-wrap" hidden>
+                <div class="precache-bar-track"><div id="precache-bar-fill" class="precache-bar-fill"></div></div>
+                <span id="precache-progress-text" class="mono precache-progress-text"></span>
+              </div>
+              <div class="offline-actions-stack">
+                <button id="btn-precache-images" class="btn btn-accent btn-sm btn-block" type="button" data-i18n="btnPrecacheImages"></button>
+                <button id="btn-force-refresh-cache" class="btn btn-secondary btn-sm btn-block" type="button" data-i18n="btnForceRefreshCache"></button>
+              </div>
             </article>
 
             <article class="panel-card">
@@ -920,9 +945,13 @@
     </div>
   </div>
 
-  <!-- QR generator & camera decoder fallback (for iOS Safari) -->
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <!-- Local offline-bundled QR libraries (auto-fallback to jsDelivr CDN before Actions runs) -->
+  <script src="./lib/qrcode.min.js"
+          onload="window.__ptQrLibStatus = Object.assign(window.__ptQrLibStatus || {}, { qr: 'local' });"
+          onerror="window.__ptQrLibStatus = Object.assign(window.__ptQrLibStatus || {}, { qr: 'cdn' }); var s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; document.head.appendChild(s);"></script>
+  <script src="./lib/jsQR.min.js"
+          onload="window.__ptQrLibStatus = Object.assign(window.__ptQrLibStatus || {}, { jsqr: 'local' });"
+          onerror="window.__ptQrLibStatus = Object.assign(window.__ptQrLibStatus || {}, { jsqr: 'cdn' }); var s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'; document.head.appendChild(s);"></script>
 
   <!-- PokéTrade Board Application Bootstrap (Auto-detects -proto) -->
   <script type="module">
@@ -942,6 +971,8 @@
     import {
       PokedexService,
       POKEDEX_SCHEMA_VERSION,
+      SPRITE_CACHE_NAME,
+      getArtworkUrl,
       installPokeImgFallback
     } from './js/pokedex.js';
     import { renderQrToCanvas, FORMAT_VERSION } from './js/qr.js';
@@ -1166,7 +1197,9 @@
       store.updatePokedexMeta(st);
       const sourceLabel = st.source === 'api'
         ? t('pokedexSourceApi', lang)
-        : t('pokedexSourceBuiltin', lang);
+        : st.source === 'bundle'
+          ? t('pokedexSourceBundle', lang)
+          : t('pokedexSourceBuiltin', lang);
       $('#pokedex-cache-status').textContent = t('pokedexCacheCount', lang, {
         count: st.count,
         source: sourceLabel
@@ -1235,6 +1268,7 @@
         }
       };
       safeRun('pokedex', () => renderPokedexStatus());
+      safeRun('offline', () => renderOfflineReadiness());
       safeRun('host', () => hostUI.renderLists());
       safeRun('requests', () => requestsUI.render());
       safeRun('interpreter', () => boardUI.renderInterpreter());
@@ -1371,6 +1405,200 @@
       showToast(t('toastSampleLoaded', store.getState().prefs.hostLang));
     });
 
+    // -------------------- Offline Readiness, Sprite Precache & PWA Service Worker --------------------
+    let swRegistration = null;
+
+    function isStandalonePwa() {
+      return Boolean(
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true
+      );
+    }
+
+    async function countCachedSprites() {
+      if (!('caches' in window)) return 0;
+      try {
+        const cache = await window.caches.open(SPRITE_CACHE_NAME);
+        const keys = await cache.keys();
+        return keys.length;
+      } catch {
+        return 0;
+      }
+    }
+
+    async function renderOfflineReadiness() {
+      const lang = store.getState().prefs.hostLang;
+      const netEl = $('#offline-net-badge');
+      const pwaEl = $('#offline-pwa-badge');
+      const swEl = $('#offline-sw-badge');
+      const qrEl = $('#offline-qrlib-badge');
+      const spEl = $('#offline-sprite-badge');
+      if (!netEl) return;
+
+      const online = navigator.onLine !== false;
+      netEl.textContent = `${online ? '🟢' : '🟠'} ${t(online ? 'offlineStatusOnline' : 'offlineStatusOffline', lang)}`;
+      netEl.classList.toggle('is-ok', online);
+      netEl.classList.toggle('is-offline', !online);
+
+      pwaEl.textContent = isStandalonePwa()
+        ? `📱 ${t('offlineModePwa', lang)}`
+        : `🌐 ${t('offlineModeBrowser', lang)}`;
+
+      const swReady = Boolean('serviceWorker' in navigator && (navigator.serviceWorker.controller || swRegistration));
+      swEl.textContent = swReady
+        ? `⚡ ${t('offlineSwActive', lang)}`
+        : `⏳ ${t('offlineSwUnsupported', lang)}`;
+
+      const libSt = window.__ptQrLibStatus || {};
+      const qrLocal = libSt.qr === 'local' && libSt.jsqr === 'local';
+      qrEl.textContent = qrLocal ? `✅ ${t('offlineQrLocal', lang)}` : `☁️ ${t('offlineQrCdn', lang)}`;
+
+      const spriteCount = await countCachedSprites();
+      spEl.textContent = `🖼️ ${t('offlineSpriteCount', lang, { count: spriteCount })}`;
+    }
+
+    async function precacheRegisteredImages() {
+      const lang = store.getState().prefs.hostLang;
+      if (!('caches' in window)) {
+        showToast(t('precacheUnsupported', lang), { duration: 3600 });
+        return;
+      }
+      const st = store.getState();
+      const urlSet = new Set();
+      for (const item of [...(st.wants || []), ...(st.offers || [])]) {
+        const u = getArtworkUrl(item.dex, Boolean(item.shiny));
+        if (u) urlSet.add(u);
+      }
+      const urls = Array.from(urlSet);
+      if (!urls.length) {
+        showToast(t('precacheEmpty', lang));
+        return;
+      }
+
+      const btn = $('#btn-precache-images');
+      const wrap = $('#precache-progress-wrap');
+      const fill = $('#precache-bar-fill');
+      const txt = $('#precache-progress-text');
+      btn.disabled = true;
+      wrap.hidden = false;
+
+      let done = 0;
+      let failed = 0;
+      const total = urls.length;
+      const updateBar = () => {
+        const pct = Math.round(((done + failed) / total) * 100);
+        fill.style.width = `${pct}%`;
+        txt.textContent = t('precacheProgress', lang, { done: done + failed, total });
+      };
+      updateBar();
+
+      try {
+        const cache = await window.caches.open(SPRITE_CACHE_NAME);
+        const batchSize = 4;
+        for (let i = 0; i < urls.length; i += batchSize) {
+          const batch = urls.slice(i, i + batchSize);
+          await Promise.all(
+            batch.map(async (u) => {
+              try {
+                const hit = await cache.match(u);
+                if (hit) {
+                  done += 1;
+                  return;
+                }
+                const res = await fetch(u, { mode: 'cors' });
+                if (res && res.ok) {
+                  await cache.put(u, res.clone());
+                  done += 1;
+                } else {
+                  failed += 1;
+                }
+              } catch {
+                failed += 1;
+              }
+            })
+          );
+          updateBar();
+        }
+        if (failed === 0) {
+          showToast(t('precacheDone', lang, { done, total }), { duration: 3400 });
+        } else {
+          showToast(t('precachePartial', lang, { done, total, failed }), { duration: 4000 });
+        }
+      } finally {
+        btn.disabled = false;
+        setTimeout(() => { wrap.hidden = true; }, 1600);
+        renderOfflineReadiness();
+      }
+    }
+
+    async function forceRefreshAppCache() {
+      const lang = store.getState().prefs.hostLang;
+      showToast(t('toastForceRefreshing', lang));
+      try {
+        if ('caches' in window) {
+          const keys = await window.caches.keys();
+          await Promise.all(
+            keys
+              .filter((k) => k.startsWith('poketrade-app-') || k.startsWith('poketrade-data-'))
+              .map((k) => window.caches.delete(k))
+          );
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+      } catch (err) {
+        console.warn('Force cache refresh warning:', err);
+      }
+      window.location.reload();
+    }
+
+    function promptSwUpdate(worker) {
+      if (!worker) return;
+      const lang = isGuestMode ? guestUI.lang : store.getState().prefs.hostLang;
+      showToast(t('toastSwUpdateReady', lang), {
+        actionLabel: t('btnSwReload', lang),
+        duration: 12000,
+        onAction: () => {
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        }
+      });
+    }
+
+    async function registerPwaServiceWorker() {
+      if (!('serviceWorker' in navigator)) return;
+      if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') return;
+      try {
+        swRegistration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+        if (swRegistration.waiting) {
+          promptSwUpdate(swRegistration.waiting);
+        }
+        swRegistration.addEventListener('updatefound', () => {
+          const nw = swRegistration.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              promptSwUpdate(nw);
+            }
+          });
+        });
+        let swReloading = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (swReloading) return;
+          swReloading = true;
+          window.location.reload();
+        });
+        renderOfflineReadiness();
+      } catch (err) {
+        console.warn('SW registration skipped:', err);
+      }
+    }
+
+    $('#btn-precache-images').addEventListener('click', () => precacheRegisteredImages());
+    $('#btn-force-refresh-cache').addEventListener('click', () => forceRefreshAppCache());
+    window.addEventListener('online', () => renderOfflineReadiness());
+    window.addEventListener('offline', () => renderOfflineReadiness());
+
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'guest' && params.get('d')) {
       const qLang = params.get('l') || params.get('lang') || 'en';
@@ -1386,9 +1614,23 @@
       }
     }
 
-    if (pokedex.getStatus().source !== 'api') {
-      refreshPokedex(true);
-    }
+    registerPwaServiceWorker();
+
+    // Hybrid Pokédex boot: load local offline bundle first; only auto-fetch PokeAPI if < 500 species
+    (async () => {
+      const upgraded = await pokedex.loadBundledJson();
+      if (upgraded) {
+        if (isGuestMode) guestUI.render();
+        else {
+          renderPokedexStatus();
+          hostUI.renderLists();
+          requestsUI.render();
+        }
+      }
+      if (pokedex.getStatus().count < 500 && navigator.onLine !== false) {
+        refreshPokedex(true);
+      }
+    })();
   </script>
 </body>
 </html>

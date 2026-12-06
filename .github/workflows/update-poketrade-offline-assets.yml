@@ -1,0 +1,167 @@
+name: Update PokéTrade Offline Assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target directory to populate offline QR libs & full 7-language Pokédex JSON'
+        required: true
+        default: 'poketrade-proto'
+        type: choice
+        options:
+          - poketrade-proto
+          - poketrade
+          - both
+
+permissions:
+  contents: write
+
+jobs:
+  build-offline-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download QR libraries & build full 7-language Pokédex bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pt-assets/lib /tmp/pt-assets/data
+
+          echo "Downloading qrcode-generator@1.4.4 & jsQR@1.4.0..."
+          curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" -o /tmp/pt-assets/lib/qrcode.min.js
+          curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" -o /tmp/pt-assets/lib/jsQR.min.js
+
+          # Verify non-empty JS libraries
+          test "$(wc -c < /tmp/pt-assets/lib/qrcode.min.js)" -gt 10000
+          test "$(wc -c < /tmp/pt-assets/lib/jsQR.min.js)" -gt 50000
+
+          echo "Downloading PokeAPI species & names CSVs..."
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv" -o /tmp/pokemon_species_names.csv
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species.csv" -o /tmp/pokemon_species.csv
+
+          python3 - << 'PYEOF'
+          import csv, json
+          from datetime import datetime, timezone
+
+          leg_ids = []
+          myth_ids = []
+          with open('/tmp/pokemon_species.csv', encoding='utf-8', newline='') as f:
+              reader = csv.DictReader(f)
+              for row in reader:
+                  pid = int(row['id'])
+                  if row.get('is_legendary') == '1':
+                      leg_ids.append(pid)
+                  if row.get('is_mythical') == '1':
+                      myth_ids.append(pid)
+
+          names_map = {}
+          with open('/tmp/pokemon_species_names.csv', encoding='utf-8', newline='') as f:
+              reader = csv.reader(f)
+              next(reader, None)
+              for cols in reader:
+                  if len(cols) < 3:
+                      continue
+                  dex = int(cols[0])
+                  lang_id = int(cols[1])
+                  name = cols[2].strip()
+                  if not dex or not name:
+                      continue
+                  rec = names_map.setdefault(dex, {})
+                  if lang_id == 11: rec['ja'] = name
+                  elif lang_id == 1: rec['jaHrkt'] = name
+                  elif lang_id == 9: rec['en'] = name
+                  elif lang_id == 4: rec['zhTW'] = name
+                  elif lang_id == 12: rec['zhCN'] = name
+                  elif lang_id == 3: rec['ko'] = name
+                  elif lang_id == 6: rec['de'] = name
+
+          rows = []
+          for dex in sorted(names_map.keys()):
+              r = names_map[dex]
+              ja = r.get('ja') or r.get('jaHrkt') or r.get('en') or f'#{dex}'
+              en = r.get('en') or ja
+              rows.append([
+                  dex,
+                  ja,
+                  en,
+                  r.get('zhTW') or r.get('zhCN') or en,
+                  r.get('zhCN') or r.get('zhTW') or en,
+                  r.get('ko') or en,
+                  r.get('de') or en
+              ])
+
+          assert len(rows) >= 1000, f'Expected >= 1000 species, got {len(rows)}'
+          bundle = {
+              'schemaVersion': 2,
+              'source': 'bundle',
+              'generatedAt': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+              'rows': rows,
+              'legendaryIds': sorted(set(leg_ids)),
+              'mythicalIds': sorted(set(myth_ids))
+          }
+          out_path = '/tmp/pt-assets/data/pokedex-bundle.json'
+          with open(out_path, 'w', encoding='utf-8') as out:
+              json.dump(bundle, out, ensure_ascii=False, separators=(',', ':'))
+          print(f'Built pokedex-bundle.json: {len(rows)} species, {len(leg_ids)} legendary, {len(myth_ids)} mythical')
+          PYEOF
+
+      - name: Copy offline assets into selected target folder(s)
+        shell: bash
+        env:
+          TARGET: ${{ github.event.inputs.target }}
+        run: |
+          set -euo pipefail
+          TARGETS=()
+          if [ "$TARGET" = "both" ]; then
+            TARGETS=("poketrade-proto" "poketrade")
+          else
+            TARGETS=("$TARGET")
+          fi
+
+          for dir in "${TARGETS[@]}"; do
+            if [ ! -d "$dir" ]; then
+              echo "::warning::Directory '$dir' does not exist in this repository; skipping."
+              continue
+            fi
+            mkdir -p "$dir/lib" "$dir/data"
+            cp /tmp/pt-assets/lib/qrcode.min.js "$dir/lib/qrcode.min.js"
+            cp /tmp/pt-assets/lib/jsQR.min.js "$dir/lib/jsQR.min.js"
+            cp /tmp/pt-assets/data/pokedex-bundle.json "$dir/data/pokedex-bundle.json"
+            echo "Updated $dir/lib/ and $dir/data/pokedex-bundle.json"
+          done
+
+      - name: Commit and push updated offline assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A poketrade-proto/lib poketrade-proto/data poketrade/lib poketrade/data 2>/dev/null || true
+
+          if git diff --staged --quiet; then
+            echo "No changes to commit (offline assets already up to date)."
+          else
+            COUNT=$(python3 -c "import json; d=json.load(open('/tmp/pt-assets/data/pokedex-bundle.json')); print(len(d['rows']))")
+            git commit -m "chore(poketrade): update offline QR libs & ${COUNT}-species Pokédex bundle"
+            git push
+          fi
+
+      - name: Write workflow summary
+        shell: bash
+        run: |
+          python3 - << 'PYEOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          d = json.load(open('/tmp/pt-assets/data/pokedex-bundle.json'))
+          qr_kb = os.path.getsize('/tmp/pt-assets/lib/qrcode.min.js') / 1024
+          jsqr_kb = os.path.getsize('/tmp/pt-assets/lib/jsQR.min.js') / 1024
+          dex_kb = os.path.getsize('/tmp/pt-assets/data/pokedex-bundle.json') / 1024
+          print("## PokéTrade Board Offline Assets Updated")
+          print(f"- **Target:** `${{ github.event.inputs.target }}`")
+          print(f"- **Pokédex species:** {len(d['rows'])} species (`pokedex-bundle.json`: {dex_kb:.1f} KB)")
+          print(f"- **QR generator:** `lib/qrcode.min.js` ({qr_kb:.1f} KB)")
+          print(f"- **QR scanner:** `lib/jsQR.min.js` ({jsqr_kb:.1f} KB)")
+          print(f"- **Generated at (UTC):** {d['generatedAt']}")
+          PYEOF

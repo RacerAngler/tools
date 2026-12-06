@@ -4498,3 +4498,60 @@ html, body {
 .board-shell.is-dark .board-unavail-box.is-all .board-unavail-text {
   color: #FEE2E2;
 }
+
+
+/* ==================== Phase T: Offline Readiness & PWA Card ==================== */
+.offline-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.offline-status-pills .mono-badge.is-ok {
+  background: var(--confirm-teal-soft);
+  color: #064E3B;
+  border-color: var(--confirm-teal);
+}
+
+.offline-status-pills .mono-badge.is-offline {
+  background: var(--shiny-gold-soft);
+  color: #78350F;
+  border-color: var(--shiny-gold);
+}
+
+.precache-progress-wrap {
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.precache-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+}
+
+.precache-bar-fill {
+  width: 0%;
+  height: 100%;
+  background: var(--confirm-teal);
+  transition: width 0.2s ease;
+}
+
+.precache-progress-text {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  text-align: right;
+}
+
+.offline-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

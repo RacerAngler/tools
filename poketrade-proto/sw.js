@@ -1,0 +1,178 @@
+// ==========================================================================
+// PokéTrade Board — Offline-First PWA Service Worker (v1.1.0-proto.T)
+// Cache-First App Shell + Stale-While-Revalidate Data/Libs + Sprite Auto-Cache
+// Works identically under /poketrade-proto/ and /poketrade/ via relative URLs.
+// ==========================================================================
+
+const SW_VERSION = 'v1.1.0-proto.T';
+const APP_CACHE = `poketrade-app-${SW_VERSION}`;
+const DATA_CACHE = `poketrade-data-${SW_VERSION}`;
+const SPRITE_CACHE = 'poketrade-sprites-v1';
+
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './css/design.css?v=1.1.0-T',
+  './js/i18n.js',
+  './js/pokedex.js',
+  './js/qr.js',
+  './js/store.js',
+  './js/ui-board.js',
+  './js/ui-cards.js',
+  './js/ui-catalog.js',
+  './js/ui-guest.js',
+  './js/ui-host.js',
+  './js/ui-requests.js',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png'
+];
+
+// Optional offline-bundled assets (populated by GitHub Actions; never fail install if missing)
+const OPTIONAL_ASSETS = [
+  './lib/qrcode.min.js',
+  './lib/jsQR.min.js',
+  './data/pokedex-bundle.json'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    (async () => {
+      const appCache = await caches.open(APP_CACHE);
+      await appCache.addAll(CORE_ASSETS);
+
+      const dataCache = await caches.open(DATA_CACHE);
+      await Promise.allSettled(
+        OPTIONAL_ASSETS.map(async (assetUrl) => {
+          const res = await fetch(assetUrl, { cache: 'no-cache' });
+          if (res && res.ok) {
+            await dataCache.put(assetUrl, res.clone());
+          }
+        })
+      );
+    })()
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.map((key) => {
+          if (key === APP_CACHE || key === DATA_CACHE || key === SPRITE_CACHE) return null;
+          if (key.startsWith('poketrade-app-') || key.startsWith('poketrade-data-')) {
+            return caches.delete(key);
+          }
+          return null;
+        })
+      );
+      await self.clients.claim();
+    })()
+  );
+});
+
+self.addEventListener('message', (event) => {
+  if (!event.data) return;
+  if (event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+
+  // 1. PokeAPI sprites & official artwork: Cache-First persistent sprite cache
+  if (
+    url.origin === 'https://raw.githubusercontent.com' &&
+    url.pathname.startsWith('/PokeAPI/sprites/')
+  ) {
+    event.respondWith(
+      caches.open(SPRITE_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        try {
+          const res = await fetch(request);
+          if (res && (res.ok || res.type === 'opaque')) {
+            cache.put(request, res.clone());
+          }
+          return res;
+        } catch {
+          return new Response('', { status: 504, statusText: 'Offline' });
+        }
+      })
+    );
+    return;
+  }
+
+  // 2. Same-origin app navigations (supports ?mode=guest&l=...&d=... fully offline!)
+  if (url.origin === self.location.origin && request.mode === 'navigate') {
+    event.respondWith(
+      (async () => {
+        const appCache = await caches.open(APP_CACHE);
+        const cached =
+          (await appCache.match('./index.html', { ignoreSearch: true })) ||
+          (await appCache.match('./', { ignoreSearch: true }));
+        if (cached) return cached;
+        try {
+          const res = await fetch(request);
+          if (res && res.ok) appCache.put('./index.html', res.clone());
+          return res;
+        } catch {
+          return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+        }
+      })()
+    );
+    return;
+  }
+
+  // 3. Same-origin bundled libs & Pokédex JSON: Stale-While-Revalidate (picks up Actions updates)
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.includes('/lib/') || url.pathname.includes('/data/'))
+  ) {
+    event.respondWith(
+      caches.open(DATA_CACHE).then(async (cache) => {
+        const cached = await cache.match(request, { ignoreSearch: true });
+        const networkPromise = fetch(request)
+          .then((res) => {
+            if (res && res.ok) cache.put(request, res.clone());
+            return res;
+          })
+          .catch(() => null);
+
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
+        }
+        const net = await networkPromise;
+        return net || new Response('', { status: 404, statusText: 'Not Found' });
+      })
+    );
+    return;
+  }
+
+  // 4. Same-origin core app shell assets: Cache-First with network fallback
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.open(APP_CACHE).then(async (cache) => {
+        const cached =
+          (await cache.match(request)) ||
+          (await cache.match(request, { ignoreSearch: true }));
+        if (cached) return cached;
+        try {
+          const res = await fetch(request);
+          if (res && res.ok) cache.put(request, res.clone());
+          return res;
+        } catch {
+          return new Response('', { status: 504, statusText: 'Offline' });
+        }
+      })
+    );
+  }
+});

@@ -1,48 +1,24 @@
 // ==========================================================================
-// PokéTrade Board [PROTO] — Trade Catalog (交換カタログ / Phase C)
-// Pinned top controls (Tabs -> Search/Sort -> AND Filters) + Slim Cards +
-// Tap-to-Open Detail Sheet for Checking Candidates -> Trade Board
+// PokéTrade Board [PROTO] — Trade Catalog (交換カタログ / Phase H Unified)
+// Pinned top controls + Unified Slim Cards (body=detail, check=instant)
 // ==========================================================================
 
-import { t, getFormLabel } from './i18n.js';
-import {
-  getSpecialFormLabel,
-  getArtworkUrl,
-  normalizeQuery,
-  sortPokemonItems
-} from './pokedex.js';
-
-const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function resolveDisplayForm(item, lang) {
-  if (!item.form || item.form === 'normal') return '';
-  if (BASE_FORMS.includes(item.form)) {
-    if (item.form === 'costume' && item.formLabel) return item.formLabel;
-    return getFormLabel(item.form, lang);
-  }
-  const sp = getSpecialFormLabel(item.dex, item.form);
-  if (sp) return sp;
-  return item.formLabel || item.form;
-}
+import { SUPPORTED_LANGS, t } from './i18n.js';
+import { normalizeQuery, sortPokemonItems } from './pokedex.js';
+import { escapeHtml, renderSlimCard, renderDetailSheetHtml } from './ui-cards.js';
 
 export class CatalogUI {
-  constructor({ store, pokedex, showToast, onOpenQrModal, onLaunchBoardFromCatalog, syncModalLock }) {
+  constructor({ store, pokedex, showToast, onOpenQrModal, onLaunchBoardFromCatalog, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.onOpenQrModal = onOpenQrModal;
     this.onLaunchBoardFromCatalog = onLaunchBoardFromCatalog;
+    this.onStateChanged = onStateChanged || (() => {});
     this.syncModalLock = syncModalLock || (() => {});
 
     this.activeTab = 'offers'; // 'offers' ([Host] Offers) | 'wants' ([Host] Wants)
+    this.primarySide = 'partner'; // Default: Partner/Guest language primary
     this.flipped = false;
     this.filterQ = '';
     this.filterTags = new Set(); // Multi-select AND filters
@@ -69,11 +45,20 @@ export class CatalogUI {
     return document.querySelector(sel);
   }
 
-  open() {
+  open({ partnerLang = null, primarySide = 'partner', resetPicks = false } = {}) {
+    if (partnerLang && partnerLang !== this.partnerLang) {
+      this.store.setLanguages({ partnerLang });
+      this.onStateChanged();
+    }
     const prefs = this.store.getState().prefs;
+    this.primarySide = primarySide || 'partner';
     this.flipped = false;
     this.filterQ = '';
     this.filterTags.clear();
+    if (resetPicks) {
+      this.pickedOfferIds.clear();
+      this.pickedWantIds.clear();
+    }
     this.sortBy.offers = prefs.sortOffer || 'recent';
     this.sortBy.wants = prefs.sortWant || 'recent';
     this.detailTarget = null;
@@ -100,21 +85,42 @@ export class CatalogUI {
     return { activeOffers, activeWants };
   }
 
-  _render() {
-    const state = this.store.getState();
+  _getDisplayLangs() {
     const hLang = this.hostLang;
     const pLang = this.partnerLang;
+    const primaryLang = this.primarySide === 'host' ? hLang : pLang;
+    const subLang = this.primarySide === 'host' ? pLang : hLang;
+    return { hLang, pLang, primaryLang, subLang };
+  }
+
+  _render() {
+    const state = this.store.getState();
+    const { hLang, pLang, primaryLang, subLang } = this._getDisplayLangs();
     const hostNick = state.profile.nickname || 'Host';
+
+    const hObj = SUPPORTED_LANGS.find((l) => l.code === hLang) || SUPPORTED_LANGS[0];
+    const pObj = SUPPORTED_LANGS.find((l) => l.code === pLang) || SUPPORTED_LANGS[1];
 
     this._el('#catalog-rotatable').classList.toggle('is-flipped', this.flipped);
 
-    // Header
-    const pTitle = t('catalogTitle', pLang);
-    const hTitle = t('catalogTitle', hLang);
-    this._el('#catalog-title').textContent = pLang === hLang ? pTitle : `${pTitle} / ${hTitle}`;
-    this._el('#btn-catalog-qr').textContent = t('catalogBtnQr', pLang);
-    this._el('#catalog-noqr-banner').textContent = t('catalogNoQrBanner', pLang);
-    this._el('#catalog-guide').textContent = t('catalogGuideSlim', pLang);
+    // Header (Primary / Sub bilingual title)
+    const pTitle = t('catalogTitle', primaryLang);
+    const sTitle = t('catalogTitle', subLang);
+    this._el('#catalog-title').textContent = primaryLang === subLang ? pTitle : `${pTitle} / ${sTitle}`;
+    this._el('#btn-catalog-qr').textContent = t('catalogBtnQr', primaryLang);
+    this._el('#catalog-noqr-banner').textContent = t('catalogNoQrBanner', primaryLang);
+    this._el('#catalog-guide').textContent = t('catalogGuideSlim', primaryLang);
+
+    // Unified Host/Guest Language Switcher Bar
+    const btnHost = this._el('#btn-catalog-primary-host');
+    const btnGuest = this._el('#btn-catalog-primary-guest');
+    btnHost.textContent = `${hObj.flag} ${t('roleHost', primaryLang)}`;
+    btnGuest.textContent = `${pObj.flag} ${t('roleGuest', primaryLang)}`;
+    btnHost.classList.toggle('is-active', this.primarySide === 'host');
+    btnGuest.classList.toggle('is-active', this.primarySide === 'partner');
+    btnHost.setAttribute('aria-pressed', String(this.primarySide === 'host'));
+    btnGuest.setAttribute('aria-pressed', String(this.primarySide === 'partner'));
+    this._el('#select-catalog-partner-lang').value = pLang;
 
     const { activeOffers, activeWants } = this._getActivePools();
 
@@ -128,27 +134,27 @@ export class CatalogUI {
       if (!wantIdSet.has(id)) this.pickedWantIds.delete(id);
     }
 
-    // Pinned Tabs (Explicit Named Ownership)
+    // Pinned Tabs (Explicit Named Ownership in primaryLang)
     const offersPickBadge = this.pickedOfferIds.size ? ` ✓${this.pickedOfferIds.size}` : '';
     const wantsPickBadge = this.pickedWantIds.size ? ` ✓${this.pickedWantIds.size}` : '';
     this._el('#tab-catalog-offers').textContent =
-      `${t('catalogTabHostOffers', pLang, { host: hostNick })} (${activeOffers.length})${offersPickBadge}`;
+      `${t('catalogTabHostOffers', primaryLang, { host: hostNick })} (${activeOffers.length})${offersPickBadge}`;
     this._el('#tab-catalog-wants').textContent =
-      `${t('catalogTabHostWants', pLang, { host: hostNick })} (${activeWants.length})${wantsPickBadge}`;
+      `${t('catalogTabHostWants', primaryLang, { host: hostNick })} (${activeWants.length})${wantsPickBadge}`;
     this._el('#tab-catalog-offers').classList.toggle('is-active', this.activeTab === 'offers');
     this._el('#tab-catalog-wants').classList.toggle('is-active', this.activeTab === 'wants');
 
-    // Pinned Search + Sort (Partner Language Name Sort)
-    this._el('#input-catalog-search').placeholder = t('searchPlaceholder', pLang);
+    // Pinned Search + Sort (Name Sort follows primaryLang)
+    this._el('#input-catalog-search').placeholder = t('searchPlaceholder', primaryLang);
     this._el('#btn-catalog-clear-search').hidden = !this.filterQ;
 
     const sortSel = this._el('#select-catalog-sort');
     const sortOpts = [
-      { val: 'recent', label: t('sortRecent', pLang) },
-      { val: 'dex', label: t('sortDex', pLang) },
-      { val: 'name', label: t('sortName', pLang) },
-      { val: 'rare', label: t('sortRare', pLang) },
-      ...(this.activeTab === 'offers' ? [{ val: 'qty', label: t('sortQty', pLang) }] : [])
+      { val: 'recent', label: t('sortRecent', primaryLang) },
+      { val: 'dex', label: t('sortDex', primaryLang) },
+      { val: 'name', label: t('sortName', primaryLang) },
+      { val: 'rare', label: t('sortRare', primaryLang) },
+      ...(this.activeTab === 'offers' ? [{ val: 'qty', label: t('sortQty', primaryLang) }] : [])
     ];
     const currentSort = this.sortBy[this.activeTab] || 'recent';
     sortSel.innerHTML = sortOpts
@@ -156,14 +162,14 @@ export class CatalogUI {
       .join('');
     sortSel.value = sortOpts.some((o) => o.val === currentSort) ? currentSort : 'recent';
 
-    // Pinned Multi-Select AND Filter Chips (Order: All, Shiny, BG, Legendary, UB, G-Max)
+    // Pinned Multi-Select AND Filter Chips (Unified Order)
     const chips = [
-      { key: 'all', label: t('filterAll', pLang) },
-      { key: 'shiny', label: t('filterShiny', pLang) },
-      { key: 'bg', label: t('filterBg', pLang) },
-      { key: 'legendary', label: t('filterLegendary', pLang) },
-      { key: 'ub', label: t('filterUb', pLang) },
-      { key: 'gmax', label: t('filterGmax', pLang) }
+      { key: 'all', label: t('filterAll', primaryLang) },
+      { key: 'shiny', label: t('filterShiny', primaryLang) },
+      { key: 'bg', label: t('filterBg', primaryLang) },
+      { key: 'legendary', label: t('filterLegendary', primaryLang) },
+      { key: 'ub', label: t('filterUb', primaryLang) },
+      { key: 'gmax', label: t('filterGmax', primaryLang) }
     ];
     this._el('#catalog-filter-chips').innerHTML = chips
       .map((c) => {
@@ -172,7 +178,7 @@ export class CatalogUI {
       })
       .join('');
 
-    // Apply AND filters + display-only sort (in Partner's Language!)
+    // Apply AND filters + display-only sort (in primaryLang)
     const sourceList = this.activeTab === 'offers' ? activeOffers : activeWants;
     const qNorm = normalizeQuery(this.filterQ);
     const tags = this.filterTags;
@@ -199,87 +205,74 @@ export class CatalogUI {
 
     const filtered = sortPokemonItems(filteredRaw, {
       sortKey: sortSel.value,
-      lang: pLang,
+      lang: primaryLang,
       pokedex: this.pokedex,
       type: this.activeTab === 'offers' ? 'offer' : 'want'
     });
 
-    // Filtered count badge
     const countEl = this._el('#catalog-filter-count');
     countEl.textContent = `${filtered.length}/${sourceList.length}`;
     countEl.classList.toggle('is-filtered', filtered.length !== sourceList.length);
 
-    // Render Slim Horizontal Cards (tap to open detail sheet & check)
+    // Render Unified Slim Cards
     const listEl = this._el('#catalog-card-grid');
     if (!filtered.length) {
-      listEl.innerHTML = `<div class="empty-card">${escapeHtml(t('emptyList', pLang))}</div>`;
+      listEl.innerHTML = `<div class="empty-card">${escapeHtml(t('emptyList', primaryLang))}</div>`;
     } else {
       const pickedSet = this.activeTab === 'offers' ? this.pickedOfferIds : this.pickedWantIds;
       listEl.innerHTML = filtered
         .map((item) => {
           const isPicked = pickedSet.has(item.id);
-          const names = item.name || this.pokedex.getNames(item.dex);
-          const pName = names[pLang] || names.en || `#${item.dex}`;
-          const hName = names[hLang] || names.en || '';
-          const formP = resolveDisplayForm(item, pLang);
-          const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
-          const cls = this.pokedex.getClassification(item.dex);
-
-          const icons = [
-            item.shiny ? `<span class="slim-ico slim-ico-shiny" title="Shiny">✨</span>` : '',
-            item.bg === 'location' ? `<span class="slim-ico" title="Location BG">🗺️</span>` : '',
-            item.bg === 'special' ? `<span class="slim-ico" title="Special BG">🎆</span>` : '',
-            item.gmax ? `<span class="slim-ico" title="Gigantamax">👑</span>` : '',
-            item.move ? `<span class="slim-ico" title="Special Move">⚔️</span>` : '',
-            cls.legendary ? `<span class="slim-ico slim-ico-leg" title="Legendary">🌟</span>` : '',
-            cls.ub ? `<span class="slim-ico slim-ico-ub" title="Ultra Beast">👾</span>` : '',
-            item.note ? `<span class="slim-ico" title="Note">📝</span>` : ''
-          ].join('');
-
-          const formInline = isUnown ? ` (${item.form})` : formP ? ` · ${formP}` : '';
-
-          return `
-            <button class="catalog-slim-card ${item.shiny ? 'is-shiny-card' : ''} ${isPicked ? 'is-selected' : ''}"
-                    data-cat-detail="${escapeHtml(item.id)}" type="button">
-              <div class="slim-icon-wrap ${item.shiny ? 'is-shiny' : ''}">
-                <img class="slim-artwork" src="${getArtworkUrl(item.dex, item.shiny)}" alt="" loading="lazy"
-                     onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
-                <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-                ${isUnown ? `<span class="unown-badge unown-badge-xs mono">${escapeHtml(item.form)}</span>` : ''}
-              </div>
-
-              <div class="slim-main">
-                <div class="slim-line-top">
-                  <span class="slim-name">${escapeHtml(pName)}</span>
-                  ${formInline ? `<span class="slim-form">${escapeHtml(formInline)}</span>` : ''}
-                </div>
-                <div class="slim-line-bottom">
-                  ${hLang !== pLang && hName ? `<span class="slim-sub-name">${escapeHtml(hName)}</span>` : ''}
-                  <span class="slim-icons">${icons}</span>
-                </div>
-              </div>
-
-              <div class="slim-right">
-                ${this.activeTab === 'offers' && item.qty ? `<span class="mono slim-qty">×${item.qty}</span>` : ''}
-                <span class="select-check ${isPicked ? 'is-on' : ''}">${isPicked ? '✓' : ''}</span>
-              </div>
+          const rightHtml = `
+            ${this.activeTab === 'offers' && item.qty ? `<span class="mono slim-qty">×${item.qty}</span>` : ''}
+            <button class="slim-check-btn ${isPicked ? 'is-on' : ''}" data-cat-quick-pick="${escapeHtml(item.id)}" type="button" aria-pressed="${isPicked}" aria-label="Toggle">
+              <span class="select-check ${isPicked ? 'is-on' : ''}">${isPicked ? '✓' : ''}</span>
             </button>
           `;
+          return renderSlimCard(item, {
+            pokedex: this.pokedex,
+            primaryLang,
+            subLang,
+            showSubName: true,
+            showNoteIcon: true,
+            isSelected: isPicked,
+            bodyAttrs: `data-cat-detail="${escapeHtml(item.id)}"`,
+            rightHtml
+          });
         })
         .join('');
     }
 
-    // Sticky footer counts & CTA
-    this._el('#catalog-picked-offers-lbl').textContent = t('catalogPickedOffers', hLang);
+    // Sticky footer counts & CTA (now fully localized to primaryLang!)
+    this._el('#catalog-picked-offers-lbl').textContent = t('catalogPickedOffers', primaryLang);
     this._el('#catalog-picked-offers-val').textContent = String(this.pickedOfferIds.size);
-    this._el('#catalog-picked-wants-lbl').textContent = t('catalogPickedWants', hLang);
+    this._el('#catalog-picked-wants-lbl').textContent = t('catalogPickedWants', primaryLang);
     this._el('#catalog-picked-wants-val').textContent = String(this.pickedWantIds.size);
     this._el('#btn-catalog-clear-picks').hidden =
       this.pickedOfferIds.size === 0 && this.pickedWantIds.size === 0;
-    this._el('#btn-catalog-to-board').textContent = t('catalogBtnToBoard', hLang);
+    this._el('#btn-catalog-to-board').textContent = t('catalogBtnToBoard', primaryLang);
   }
 
-  // -------------------- Tap Slim Card -> Detail Sheet Modal --------------------
+  _togglePick(tab, itemId, { silent = false } = {}) {
+    const set = tab === 'offers' ? this.pickedOfferIds : this.pickedWantIds;
+    let checked = false;
+    if (set.has(itemId)) {
+      set.delete(itemId);
+      checked = false;
+    } else {
+      set.add(itemId);
+      checked = true;
+    }
+    this._render();
+    if (!silent) {
+      this.showToast(
+        checked ? t('catalogToastChecked', this.partnerLang) : t('catalogToastUnchecked', this.partnerLang),
+        { duration: 1300 }
+      );
+    }
+  }
+
+  // -------------------- Tap Slim Card -> Shared Detail Sheet --------------------
   _openDetailModal(itemId) {
     const { activeOffers, activeWants } = this._getActivePools();
     const list = this.activeTab === 'offers' ? activeOffers : activeWants;
@@ -299,117 +292,51 @@ export class CatalogUI {
   }
 
   _renderDetailModal(item) {
-    const hLang = this.hostLang;
-    const pLang = this.partnerLang;
+    const { primaryLang: pLang, subLang: hLang } = this._getDisplayLangs();
     const hostNick = this.store.getState().profile.nickname || 'Host';
     const tab = this.detailTarget?.tab || this.activeTab;
     const pickedSet = tab === 'offers' ? this.pickedOfferIds : this.pickedWantIds;
     const isPicked = pickedSet.has(item.id);
 
-    // Match 180° flip orientation of the catalog so partner sees detail right-side-up
     this._el('#catalog-detail-sheet').classList.toggle('is-flipped', this.flipped);
 
-    const names = item.name || this.pokedex.getNames(item.dex);
-    const pName = names[pLang] || names.en || `#${item.dex}`;
-    const hName = names[hLang] || names.en || '';
-    const formP = resolveDisplayForm(item, pLang);
-    const formH = resolveDisplayForm(item, hLang);
-    const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
-    const cls = this.pokedex.getClassification(item.dex);
+    const view = renderDetailSheetHtml(item, {
+      pokedex: this.pokedex,
+      primaryLang: pLang,
+      subLang: hLang,
+      ownerLabel:
+        tab === 'offers'
+          ? t('catalogTabHostOffers', pLang, { host: hostNick })
+          : t('catalogTabHostWants', pLang, { host: hostNick }),
+      showQty: tab === 'offers',
+      isPicked
+    });
 
-    this._el('#catalog-detail-owner').textContent =
-      tab === 'offers'
-        ? t('catalogTabHostOffers', pLang, { host: hostNick })
-        : t('catalogTabHostWants', pLang, { host: hostNick });
-    this._el('#catalog-detail-dex').textContent = `#${String(item.dex).padStart(4, '0')}`;
-
+    this._el('#catalog-detail-dex').textContent = view.dexText;
+    this._el('#catalog-detail-owner').textContent = view.ownerText;
     const artWrap = this._el('#catalog-detail-art-wrap');
-    artWrap.className = `catalog-detail-art-wrap ${item.shiny ? 'is-shiny' : ''}`;
-    artWrap.innerHTML = `
-      <img class="catalog-detail-art" src="${getArtworkUrl(item.dex, item.shiny)}" alt="${escapeHtml(pName)}"
-           onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
-      <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-      ${isUnown ? `<span class="unown-badge unown-badge-lg mono">${escapeHtml(item.form)}</span>` : ''}
-    `;
-
-    this._el('#catalog-detail-name-p').textContent =
-      `${pName}${isUnown ? ` (${item.form})` : ''}`;
+    artWrap.className = view.artWrapClass;
+    artWrap.innerHTML = view.artHtml;
+    this._el('#catalog-detail-name-p').textContent = view.namePrimary;
     const subEl = this._el('#catalog-detail-name-h');
-    subEl.hidden = hLang === pLang || !hName;
-    subEl.textContent = `${hName}${isUnown ? ` (${item.form})` : ''}`;
-
-    // Full descriptive attribute badges
-    const detailPills = [];
-    if (item.shiny) detailPills.push(`<span class="detail-pill tag-shiny">${escapeHtml(t('attrShiny', pLang))}</span>`);
-    if (item.bg === 'location') detailPills.push(`<span class="detail-pill">${escapeHtml(t('attrBgLoc', pLang))}</span>`);
-    if (item.bg === 'special') detailPills.push(`<span class="detail-pill">${escapeHtml(t('attrBgSp', pLang))}</span>`);
-    if (item.gmax) detailPills.push(`<span class="detail-pill">${escapeHtml(t('attrGmax', pLang))}</span>`);
-    if (item.move) detailPills.push(`<span class="detail-pill">${escapeHtml(t('attrMove', pLang))}</span>`);
-    if (cls.legendary) detailPills.push(`<span class="detail-pill tag-leg">${escapeHtml(t('filterLegendary', pLang))}</span>`);
-    if (cls.ub) detailPills.push(`<span class="detail-pill tag-ub">${escapeHtml(t('filterUb', pLang))}</span>`);
-
-    this._el('#catalog-detail-attrs').innerHTML = detailPills.length
-      ? detailPills.join('')
-      : `<span class="field-help" style="margin:0;">${escapeHtml(t('catalogDetailNoAttrs', pLang))}</span>`;
-
-    // Structured meta rows (Form, Stock, Note)
-    const metaRows = [];
-    if (formP) {
-      const formVal = hLang !== pLang && formH && formH !== formP ? `${formP} / ${formH}` : formP;
-      metaRows.push(`
-        <div class="detail-meta-row">
-          <span class="field-label">${escapeHtml(t('catalogDetailFormLabel', pLang))}</span>
-          <strong>${escapeHtml(formVal)}</strong>
-        </div>`);
-    }
-    if (tab === 'offers' && item.qty !== undefined) {
-      metaRows.push(`
-        <div class="detail-meta-row">
-          <span class="field-label">${escapeHtml(t('catalogDetailStockLabel', pLang))}</span>
-          <strong class="mono">×${item.qty}</strong>
-        </div>`);
-    }
-    if (item.note) {
-      metaRows.push(`
-        <div class="detail-meta-row">
-          <span class="field-label">${escapeHtml(t('catalogDetailNoteLabel', pLang))}</span>
-          <strong>${escapeHtml(item.note)}</strong>
-        </div>`);
-    }
+    subEl.hidden = !view.nameSub;
+    subEl.textContent = view.nameSub;
+    this._el('#catalog-detail-attrs').innerHTML = view.attrsHtml;
     const metaBox = this._el('#catalog-detail-meta');
-    metaBox.hidden = metaRows.length === 0;
-    metaBox.innerHTML = metaRows.join('');
+    metaBox.hidden = !view.hasMeta;
+    metaBox.innerHTML = view.metaHtml;
 
-    // Primary Check / Uncheck button
     const toggleBtn = this._el('#btn-catalog-detail-toggle');
-    toggleBtn.className = isPicked
-      ? 'btn btn-danger-outline btn-block'
-      : 'btn btn-accent btn-block';
-    toggleBtn.textContent = isPicked
-      ? t('catalogDetailUncheck', pLang)
-      : t('catalogDetailCheck', pLang);
-
-    this._el('#btn-catalog-detail-close-bottom').textContent = t('btnClose', pLang);
+    toggleBtn.className = view.toggleClass;
+    toggleBtn.textContent = view.toggleText;
+    this._el('#btn-catalog-detail-close-bottom').textContent = view.closeText;
   }
 
   _toggleCurrentDetailPick() {
     if (!this.detailTarget) return;
     const { tab, itemId } = this.detailTarget;
-    const set = tab === 'offers' ? this.pickedOfferIds : this.pickedWantIds;
-    let checked = false;
-    if (set.has(itemId)) {
-      set.delete(itemId);
-      checked = false;
-    } else {
-      set.add(itemId);
-      checked = true;
-    }
     this._closeDetailModal();
-    this._render();
-    this.showToast(
-      checked ? t('catalogToastChecked', this.partnerLang) : t('catalogToastUnchecked', this.partnerLang),
-      { duration: 1500 }
-    );
+    this._togglePick(tab, itemId, { silent: false });
   }
 
   _launchTradeBoard() {
@@ -430,7 +357,10 @@ export class CatalogUI {
       guest: {
         guestId: 'CAT',
         nickname: t('catalogDirectPartner', this.partnerLang),
-        lang: this.partnerLang
+        lang: this.partnerLang,
+        source: 'catalog',
+        requestedOfferIds: chosenOffers.map((o) => o.id),
+        matchedWantIds: chosenWants.map((w) => w.id)
       },
       requestedOffers: chosenOffers.map((item) => ({
         item,
@@ -445,9 +375,11 @@ export class CatalogUI {
       customOffers: []
     };
 
+    const initialPrimarySide = this.primarySide;
     this.close();
     this.onLaunchBoardFromCatalog(syntheticEntry, {
-      autoSelectSingle: true
+      autoSelectSingle: true,
+      primarySide: initialPrimarySide
     });
   }
 
@@ -463,6 +395,20 @@ export class CatalogUI {
     this._el('#btn-catalog-qr').addEventListener('click', () => {
       this.close();
       this.onOpenQrModal();
+    });
+
+    this._el('#btn-catalog-primary-host').addEventListener('click', () => {
+      this.primarySide = 'host';
+      this._render();
+    });
+    this._el('#btn-catalog-primary-guest').addEventListener('click', () => {
+      this.primarySide = 'partner';
+      this._render();
+    });
+    this._el('#select-catalog-partner-lang').addEventListener('change', (e) => {
+      this.store.setLanguages({ partnerLang: e.target.value });
+      this.onStateChanged();
+      this._render();
     });
 
     const switchTab = (tab) => {
@@ -489,7 +435,6 @@ export class CatalogUI {
       this._render();
     });
 
-    // Multi-select AND filter chips
     this._el('#catalog-filter-chips').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cat-filter]');
       if (!chip) return;
@@ -504,14 +449,18 @@ export class CatalogUI {
       this._render();
     });
 
-    // Tap slim card -> open Detail Sheet
     this._el('#catalog-card-grid').addEventListener('click', (e) => {
-      const card = e.target.closest('[data-cat-detail]');
-      if (!card) return;
-      this._openDetailModal(card.dataset.catDetail);
+      const quickBtn = e.target.closest('[data-cat-quick-pick]');
+      if (quickBtn) {
+        this._togglePick(this.activeTab, quickBtn.dataset.catQuickPick, { silent: true });
+        return;
+      }
+      const detailBtn = e.target.closest('[data-cat-detail]');
+      if (detailBtn) {
+        this._openDetailModal(detailBtn.dataset.catDetail);
+      }
     });
 
-    // Detail Sheet actions
     this._el('#btn-close-catalog-detail').addEventListener('click', () => this._closeDetailModal());
     this._el('#btn-catalog-detail-close-bottom').addEventListener('click', () => this._closeDetailModal());
     this._el('#btn-catalog-detail-toggle').addEventListener('click', () => this._toggleCurrentDetailPick());

@@ -8,7 +8,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.0.0';
-export const APP_PROTO_TAG = 'proto.G';
+export const APP_PROTO_TAG = 'proto.K';
 export const APP_BUILD_DATE = '2026-12-06';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -439,6 +439,7 @@ export class Store {
       guestId: String(decodedReturn.guestId || 'A1').trim(),
       nickname: String(decodedReturn.guestNickname || '').trim(),
       lang: decodedReturn.guestLang || 'en',
+      source: 'qr',
       scannedAt: new Date().toISOString(),
       requestedOfferIds: Array.from(new Set(requestedOfferIds)),
       matchedWantIds: Array.from(new Set(matchedWantIds)),
@@ -549,15 +550,18 @@ export class Store {
       });
   }
 
-  // -------------------- Completed Trade History & Undo --------------------
+  // -------------------- Completed Trade History, Migration & Undo --------------------
   completeTrade({
     guestId,
+    guestNickname = '',
     guestLabel,
     guestLang,
     hostNickname,
     hostOfferId,
     hostOfferSnap,
-    guestOfferSnap
+    guestOfferSnap,
+    source = 'qr',
+    catalogSnapshot = null
   }) {
     let stockDecremented = false;
     let stockBefore = null;
@@ -573,10 +577,43 @@ export class Store {
       }
     }
 
+    // Automatically migrate active guest from state.guests -> completedTrades
+    let archivedGuest = null;
+    let migratedFromActive = false;
+    let resolvedSource = source || 'qr';
+    let resolvedNickname = String(guestNickname || '').trim();
+
+    const activeIdx = this.state.guests.findIndex((g) => g.guestId === guestId);
+    if (activeIdx >= 0) {
+      const [removed] = this.state.guests.splice(activeIdx, 1);
+      archivedGuest = JSON.parse(JSON.stringify(removed));
+      migratedFromActive = true;
+      resolvedSource = removed.source || resolvedSource || 'qr';
+      if (!resolvedNickname && removed.nickname) resolvedNickname = removed.nickname;
+    } else if (catalogSnapshot) {
+      resolvedSource = 'catalog';
+      archivedGuest = {
+        guestId: guestId || 'CAT',
+        nickname: resolvedNickname,
+        lang: guestLang || this.state.prefs.partnerLang || 'en',
+        source: 'catalog',
+        scannedAt: new Date().toISOString(),
+        requestedOfferIds: Array.isArray(catalogSnapshot.requestedOfferIds)
+          ? [...catalogSnapshot.requestedOfferIds]
+          : [],
+        matchedWantIds: Array.isArray(catalogSnapshot.matchedWantIds)
+          ? [...catalogSnapshot.matchedWantIds]
+          : [],
+        customOffers: []
+      };
+    }
+
     const record = {
       id: uid('tr'),
       completedAt: new Date().toISOString(),
+      source: resolvedSource,
       guestId,
+      guestNickname: resolvedNickname,
       guestLabel,
       guestLang: guestLang || this.state.prefs.partnerLang || 'en',
       hostNickname: hostNickname || this.state.profile.nickname || 'Host',
@@ -585,7 +622,9 @@ export class Store {
       guestOfferSnap: guestOfferSnap || { isOther: true },
       stockDecremented,
       stockBefore,
-      stockAfter
+      stockAfter,
+      migratedFromActive,
+      archivedGuest
     };
 
     this.state.completedTrades.unshift(record);
@@ -595,14 +634,70 @@ export class Store {
 
   undoCompletedTrade(tradeId) {
     const idx = this.state.completedTrades.findIndex((tr) => tr.id === tradeId);
-    if (idx === -1) return false;
+    if (idx === -1) return { ok: false, restoredGuest: false };
+
     const [record] = this.state.completedTrades.splice(idx, 1);
     if (record.stockDecremented && record.hostOfferId !== '__other__') {
       const offer = this.state.offers.find((o) => o.id === record.hostOfferId);
       if (offer) offer.qty += 1;
     }
+
+    // Fully reversible: restore migrated guest back into Active Negotiations
+    let restoredGuest = false;
+    if (record.migratedFromActive && record.archivedGuest) {
+      const alreadyExists = this.state.guests.some(
+        (g) => g.guestId === record.archivedGuest.guestId
+      );
+      if (!alreadyExists) {
+        this.state.guests.unshift(JSON.parse(JSON.stringify(record.archivedGuest)));
+        restoredGuest = true;
+      }
+    }
+
     this._save();
-    return true;
+    return { ok: true, restoredGuest };
+  }
+
+  // Reopen negotiation with the same partner for a 2nd+ trade
+  reopenNegotiationFromTrade(tradeId) {
+    const record = this.state.completedTrades.find((tr) => tr.id === tradeId);
+    if (!record) return null;
+
+    const partnerLang = record.guestLang || this.state.prefs.partnerLang || 'en';
+    const source = record.source || (record.guestId === 'CAT' ? 'catalog' : 'qr');
+
+    // Catalog-origin trades: if multiple candidates remain open Board, otherwise launch Trade Catalog
+    if (source === 'catalog') {
+      if (record.archivedGuest) {
+        const evalEntry = this.evaluateGuestMatch(record.archivedGuest);
+        const remainingOffers = evalEntry.requestedOffers.filter((r) => r.available);
+        const hasMultipleChoices =
+          remainingOffers.length >= 2 ||
+          (remainingOffers.length >= 1 && evalEntry.matchedWants.length >= 2);
+        if (hasMultipleChoices) {
+          return { action: 'board', entry: evalEntry, partnerLang };
+        }
+      }
+      return { action: 'catalog', partnerLang };
+    }
+
+    // QR-origin trades: restore guest into Active Negotiations (if migrated) & evaluate with live stock
+    let guest = this.state.guests.find((g) => g.guestId === record.guestId);
+    if (!guest && record.archivedGuest) {
+      guest = JSON.parse(JSON.stringify(record.archivedGuest));
+      guest.source = guest.source || 'qr';
+      this.state.guests.unshift(guest);
+      this._save();
+    }
+    if (guest) {
+      return {
+        action: 'board',
+        entry: this.evaluateGuestMatch(guest),
+        partnerLang: guest.lang || partnerLang
+      };
+    }
+
+    return { action: 'catalog', partnerLang };
   }
 
   addTranslationHistory(entry) {

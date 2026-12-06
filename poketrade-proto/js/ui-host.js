@@ -13,16 +13,12 @@ import {
   sortPokemonItems
 } from './pokedex.js';
 import { makeItemDedupKey } from './store.js';
-
-const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import {
+  BASE_FORMS,
+  escapeHtml,
+  resolveDisplayForm,
+  renderSlimCard
+} from './ui-cards.js';
 
 function parseBoolToken(val) {
   const s = normalizeQuery(val);
@@ -65,17 +61,6 @@ function parseFormToken(val, dex) {
   }
 
   return { form: 'costume', formLabel: raw.slice(0, 24) };
-}
-
-function resolveDisplayForm(item, lang) {
-  if (!item.form || item.form === 'normal') return '';
-  if (BASE_FORMS.includes(item.form)) {
-    if (item.form === 'costume' && item.formLabel) return item.formLabel;
-    return getFormLabel(item.form, lang);
-  }
-  const sp = getSpecialFormLabel(item.dex, item.form);
-  if (sp) return sp;
-  return item.formLabel || item.form;
 }
 
 export class HostUI {
@@ -214,7 +199,7 @@ export class HostUI {
       chipRow.innerHTML = chips
         .map((c) => {
           const isActive = c.key === 'all' ? f.tags.size === 0 : f.tags.has(c.key);
-          return `<button class="chip ${isActive ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+          return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
         })
         .join('');
     }
@@ -289,7 +274,7 @@ export class HostUI {
 
     const countEl = this._el(`#filter-count-${type}`);
     if (countEl) {
-      countEl.textContent = `${filtered.length} / ${items.length}`;
+      countEl.textContent = `${filtered.length}/${items.length}`;
       countEl.classList.toggle('is-filtered', filtered.length !== items.length);
     }
 
@@ -302,59 +287,38 @@ export class HostUI {
       .map((item) => {
         const isZero = type === 'offer' && (Number(item.qty) || 0) === 0;
         const isPaused = Boolean(item.paused);
-        const names = item.name || this.pokedex.getNames(item.dex);
-        const displayName = names[lang] || names.en || `#${item.dex}`;
-        const partnerName = names[pLang] || names.en || '';
-        const formText = resolveDisplayForm(item, lang);
-        const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
-        const metaLine = [isUnown ? '' : formText, item.note].filter(Boolean).join(' · ');
-        const artUrl = getArtworkUrl(item.dex, item.shiny);
-        const cls = this.pokedex.getClassification(item.dex);
-
-        const badges = [
-          item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
-          item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
-          item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
-          item.gmax ? `<span class="tag">👑</span>` : '',
-          item.move ? `<span class="tag">⚔️</span>` : '',
-          cls.legendary ? `<span class="tag tag-leg">🌟</span>` : '',
-          cls.ub ? `<span class="tag tag-ub">👾</span>` : ''
-        ].join('');
-
-        return `
-          <article class="poke-card ${item.shiny ? 'is-shiny-card' : ''} ${isZero ? 'is-zero' : ''} ${isPaused ? 'is-paused' : ''}">
-            <div class="poke-card-head">
-              <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
-              <button class="btn-pause ${isPaused ? 'is-off' : ''}" data-pause-type="${type}" data-id="${item.id}" type="button">
-                ${escapeHtml(isPaused ? t('statusPaused', lang) : t('statusActive', lang))}
-              </button>
-            </div>
-
-            <div class="artwork-stage ${item.shiny ? 'is-shiny' : ''}">
-              <img class="poke-artwork" src="${artUrl}" alt="${escapeHtml(displayName)}" loading="lazy"
-                   onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
-              <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-              ${isUnown ? `<span class="unown-badge mono">${escapeHtml(item.form)}</span>` : ''}
-              <button class="btn-card-edit" data-edit-type="${type}" data-id="${item.id}" type="button" aria-label="${escapeHtml(t('btnEdit', lang))}">✎</button>
-            </div>
-
-            <div class="poke-title-col">
-              <div class="poke-name">${escapeHtml(displayName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</div>
-              ${pLang !== lang && partnerName ? `<div class="poke-partner-sub">${escapeHtml(partnerName)}</div>` : ''}
-              ${metaLine ? `<div class="poke-meta">${escapeHtml(metaLine)}</div>` : ''}
-            </div>
-
-            <div class="tag-row">${badges}</div>
-
-            ${type === 'offer' ? `
-              <div class="stock-row">
-                <button class="btn-stock btn-stock-minus" data-stock-id="${item.id}" data-delta="-1" type="button" aria-label="Decrease">−</button>
-                <span class="mono stock-count">×${item.qty}</span>
-                <button class="btn-stock btn-stock-plus" data-stock-id="${item.id}" data-delta="1" type="button" aria-label="Increase">+</button>
-              </div>
-            ` : ''}
-          </article>
+        const pauseBtnHtml = `
+          <button class="btn-pause btn-pause-slim ${isPaused ? 'is-off' : ''}"
+                  data-pause-type="${type}" data-id="${escapeHtml(item.id)}" type="button">
+            ${escapeHtml(isPaused ? t('statusPaused', lang) : t('statusActive', lang))}
+          </button>
         `;
+
+        const rightHtml =
+          type === 'offer'
+            ? `
+              <div class="slim-offer-controls">
+                ${pauseBtnHtml}
+                <div class="slim-stock-stepper">
+                  <button class="btn-stock-slim btn-stock btn-stock-minus" data-stock-id="${escapeHtml(item.id)}" data-delta="-1" type="button" aria-label="Decrease">−</button>
+                  <span class="mono slim-stock-val">×${item.qty}</span>
+                  <button class="btn-stock-slim btn-stock btn-stock-plus" data-stock-id="${escapeHtml(item.id)}" data-delta="1" type="button" aria-label="Increase">+</button>
+                </div>
+              </div>
+            `
+            : pauseBtnHtml;
+
+        return renderSlimCard(item, {
+          pokedex: this.pokedex,
+          primaryLang: lang,
+          subLang: pLang,
+          showSubName: true,
+          showNoteIcon: true,
+          isZero,
+          isPaused,
+          bodyAttrs: `data-edit-type="${type}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('btnEdit', lang))}"`,
+          rightHtml
+        });
       })
       .join('');
   }
@@ -970,9 +934,9 @@ export class HostUI {
         this.renderLists();
         return;
       }
-      const editBtn = e.target.closest('.btn-card-edit');
-      if (editBtn) {
-        this.openEditModal(editBtn.dataset.editType, editBtn.dataset.id);
+      const editTarget = e.target.closest('[data-edit-type]');
+      if (editTarget) {
+        this.openEditModal(editTarget.dataset.editType, editTarget.dataset.id);
       }
     });
 

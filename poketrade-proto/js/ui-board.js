@@ -9,13 +9,17 @@ import {
   PHRASE_CATEGORY_ORDER,
   QUICK_REPLIES,
   t,
-  getFormLabel,
   getSpeechLocale
 } from './i18n.js';
-import { getSpecialFormLabel, getArtworkUrl } from './pokedex.js';
+import { getArtworkUrl } from './pokedex.js';
 import { renderQrToCanvas } from './qr.js';
-
-const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
+import {
+  escapeHtml,
+  resolveDisplayForm,
+  formatPokeDisplayName,
+  renderConfirmedCard,
+  renderConfirmedPairHtml
+} from './ui-cards.js';
 
 const MYMEMORY_LANG_MAP = {
   ja: 'ja-JP',
@@ -36,25 +40,6 @@ const GOOGLE_TRANSLATE_LANG_MAP = {
   th: 'th',
   de: 'de'
 };
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function resolveDisplayForm(item, lang) {
-  if (!item || !item.form || item.form === 'normal') return '';
-  if (BASE_FORMS.includes(item.form)) {
-    if (item.form === 'costume' && item.formLabel) return item.formLabel;
-    return getFormLabel(item.form, lang);
-  }
-  const sp = getSpecialFormLabel(item.dex, item.form);
-  if (sp) return sp;
-  return item.formLabel || item.form;
-}
 
 function formatFriendCode(raw) {
   const digits = String(raw || '').replace(/\D/g, '').slice(0, 12);
@@ -138,13 +123,14 @@ export function renderGroupedPhrasesHtml(hostLang, partnerLang, attrName) {
 }
 
 export class BoardAndToolsUI {
-  constructor({ store, pokedex, showToast, openPhraseCard, onStateChanged, onGoSettings, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openPhraseCard, onStateChanged, onGoSettings, onContinueTrade, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.openPhraseCard = openPhraseCard;
     this.onStateChanged = onStateChanged;
     this.onGoSettings = onGoSettings;
+    this.onContinueTrade = onContinueTrade || (() => {});
     this.syncModalLock = syncModalLock || (() => {});
 
     this.board = {
@@ -159,11 +145,18 @@ export class BoardAndToolsUI {
       hostItems: [],
       guestItems: [],
       hostNick: 'Host',
+      guestNickname: '',
       guestLabel: '',
-      partnerLang: 'en'
+      source: 'qr',
+      catalogSnapshot: null,
+      partnerLang: 'en',
+      primarySide: 'partner' // Default: Partner/Guest language primary for facing board
     };
 
+    this.lastHandshakeRecord = null;
     this.friendFlipped = false;
+    this.friendPrimarySide = 'partner';
+    this.friendPartnerLang = 'en';
     this.transReverse = false;
     this.lastTranslation = { src: '', out: '', outLang: 'en', srcLang: 'ja' };
     this.activeSpeechRec = null;
@@ -189,11 +182,17 @@ export class BoardAndToolsUI {
   // ==========================================================================
   // 1. TRADE BOARD (Dark High-Contrast + Quick Replies + Read-Only)
   // ==========================================================================
-  openActiveBoard(guestEntry, { autoSelectSingle = false } = {}) {
+  openActiveBoard(guestEntry, { autoSelectSingle = false, primarySide = 'partner' } = {}) {
     const state = this.store.getState();
     const g = guestEntry.guest;
     const hostNick = state.profile.nickname || 'Host';
-    const guestLabel = g.nickname ? `[${g.guestId}] ${g.nickname}` : `[${g.guestId}]`;
+    const source = g.source || (g.guestId === 'CAT' ? 'catalog' : 'qr');
+    const guestLabel =
+      source === 'catalog'
+        ? (g.nickname || t('catalogDirectPartner', g.lang || state.prefs.partnerLang || 'en'))
+        : g.nickname
+          ? `[${g.guestId}] ${g.nickname}`
+          : `[${g.guestId}]`;
 
     const hostItems = (guestEntry.requestedOffers || []).map((r) => ({
       key: r.item.id,
@@ -238,8 +237,18 @@ export class BoardAndToolsUI {
       hostItems,
       guestItems,
       hostNick,
+      guestNickname: g.nickname || '',
       guestLabel,
-      partnerLang: g.lang || state.prefs.partnerLang || 'en'
+      source,
+      catalogSnapshot:
+        source === 'catalog'
+          ? {
+              requestedOfferIds: g.requestedOfferIds || hostItems.map((h) => h.item.id),
+              matchedWantIds: g.matchedWantIds || guestItems.map((gi) => gi.item.id)
+            }
+          : null,
+      partnerLang: g.lang || state.prefs.partnerLang || 'en',
+      primarySide
     };
 
     this._renderBoard();
@@ -268,8 +277,12 @@ export class BoardAndToolsUI {
       hostItems,
       guestItems,
       hostNick: record.hostNickname || this.store.getState().profile.nickname || 'Host',
+      guestNickname: record.guestNickname || '',
       guestLabel: record.guestLabel || `[${record.guestId}]`,
-      partnerLang: record.guestLang || this.partnerLang
+      source: record.source || (record.guestId === 'CAT' ? 'catalog' : 'qr'),
+      catalogSnapshot: null,
+      partnerLang: record.guestLang || this.partnerLang,
+      primarySide: 'partner'
     };
 
     this._renderBoard();
@@ -278,9 +291,7 @@ export class BoardAndToolsUI {
   }
 
   _formatItemName(item, lang) {
-    if (!item || item.isOther) return t('otherAnyLabel', lang);
-    const names = item.name || this.pokedex.getNames(item.dex);
-    return names[lang] || names.en || `#${item.dex}`;
+    return formatPokeDisplayName(item, this.pokedex, lang);
   }
 
   _renderBoardCard(entry, side, isSelected, pLang, hLang, disabled) {
@@ -297,10 +308,10 @@ export class BoardAndToolsUI {
       item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
       item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
       item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
-      item.gmax ? `<span class="tag">👑</span>` : '',
-      item.move ? `<span class="tag">⚔️</span>` : '',
       cls.legendary ? `<span class="tag tag-leg">🌟</span>` : '',
       cls.ub ? `<span class="tag tag-ub">👾</span>` : '',
+      item.gmax ? `<span class="tag">👑</span>` : '',
+      item.move ? `<span class="tag">⚔️</span>` : '',
       entry.isCustom ? `<span class="tag tag-custom">${escapeHtml(t('detailTagCustom', pLang))}</span>` : '',
       entry.outOfStock ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', pLang))}</span>` : '',
       entry.qty !== null && entry.qty !== undefined && !entry.outOfStock
@@ -346,112 +357,29 @@ export class BoardAndToolsUI {
     `;
   }
 
-  // Vivid, 1-screen-fit large detail card for Completed / Read-Only Trade Board (NO gray-out)
-  _renderReadOnlyDetailCard(snap, side, ownerP, ownerH, pLang, hLang) {
-    const ownerSubHtml =
-      ownerH && ownerH !== ownerP
-        ? `<span class="board-ro-owner-h">${escapeHtml(ownerH)}</span>`
-        : '';
-    const confirmedBadge = `<span class="board-ro-confirmed-pill">${escapeHtml(t('boardRoConfirmedTag', pLang))}</span>`;
+  _getBoardLangs() {
+    const hLang = this.hostLang;
+    const pLang = this.board.partnerLang || this.partnerLang || 'en';
+    const primaryLang = this.board.primarySide === 'host' ? hLang : pLang;
+    const subLang = this.board.primarySide === 'host' ? pLang : hLang;
+    return { hLang, pLang, primaryLang, subLang };
+  }
 
-    if (!snap || snap.isOther) {
-      const pText = t('otherAnyLabel', pLang);
-      const hText = t('otherAnyLabel', hLang);
-      return `
-        <article class="board-ro-card board-ro-card-other" data-ro-side="${side}">
-          <div class="board-ro-card-top">
-            <div class="board-ro-owner-wrap">
-              <span class="board-ro-owner-p">${escapeHtml(ownerP)}</span>
-              ${ownerSubHtml}
-            </div>
-            <div class="board-ro-top-right">
-              ${confirmedBadge}
-            </div>
-          </div>
-          <div class="board-ro-body-row">
-            <div class="board-ro-other-box">＋</div>
-            <div class="board-ro-detail-col">
-              <div class="board-ro-name-p">${escapeHtml(pText)}</div>
-              ${hLang !== pLang ? `<div class="board-ro-name-h">${escapeHtml(hText)}</div>` : ''}
-            </div>
-          </div>
-        </article>
-      `;
-    }
-
-    const pName = this._formatItemName(snap, pLang);
-    const hName = this._formatItemName(snap, hLang);
-    const formP = resolveDisplayForm(snap, pLang);
-    const formH = resolveDisplayForm(snap, hLang);
-    const isUnown = Number(snap.dex) === 201 && snap.form && snap.form !== 'normal';
-    const artUrl = getArtworkUrl(snap.dex, snap.shiny);
-    const cls = this.pokedex.getClassification(snap.dex);
-
-    const pills = [];
-    if (snap.shiny) pills.push(`<span class="board-ro-pill is-shiny">${escapeHtml(t('attrShiny', pLang))}</span>`);
-    if (snap.bg === 'location') pills.push(`<span class="board-ro-pill">${escapeHtml(t('attrBgLoc', pLang))}</span>`);
-    if (snap.bg === 'special') pills.push(`<span class="board-ro-pill">${escapeHtml(t('attrBgSp', pLang))}</span>`);
-    if (snap.gmax) pills.push(`<span class="board-ro-pill">${escapeHtml(t('attrGmax', pLang))}</span>`);
-    if (snap.move) pills.push(`<span class="board-ro-pill">${escapeHtml(t('attrMove', pLang))}</span>`);
-    if (cls.legendary) pills.push(`<span class="board-ro-pill is-leg">${escapeHtml(t('filterLegendary', pLang))}</span>`);
-    if (cls.ub) pills.push(`<span class="board-ro-pill is-ub">${escapeHtml(t('filterUb', pLang))}</span>`);
-
-    const metaChips = [];
-    if (formP && !isUnown) {
-      const formVal = hLang !== pLang && formH && formH !== formP ? `${formP} / ${formH}` : formP;
-      metaChips.push(`
-        <div class="board-ro-meta-item">
-          <span class="board-ro-meta-lbl">${escapeHtml(t('catalogDetailFormLabel', pLang))}:</span>
-          <strong class="board-ro-meta-val">${escapeHtml(formVal)}</strong>
-        </div>`);
-    }
-    if (snap.note) {
-      metaChips.push(`
-        <div class="board-ro-meta-item">
-          <span class="board-ro-meta-lbl">${escapeHtml(t('catalogDetailNoteLabel', pLang))}:</span>
-          <strong class="board-ro-meta-val">${escapeHtml(snap.note)}</strong>
-        </div>`);
-    }
-
-    return `
-      <article class="board-ro-card ${snap.shiny ? 'is-shiny-card' : ''}" data-ro-side="${side}">
-        <div class="board-ro-card-top">
-          <div class="board-ro-owner-wrap">
-            <span class="board-ro-owner-p">${escapeHtml(ownerP)}</span>
-            ${ownerSubHtml}
-          </div>
-          <div class="board-ro-top-right">
-            <span class="mono board-ro-dex">#${String(snap.dex).padStart(4, '0')}</span>
-            ${confirmedBadge}
-          </div>
-        </div>
-        <div class="board-ro-body-row">
-          <div class="board-ro-art-wrap ${snap.shiny ? 'is-shiny' : ''}">
-            <img class="board-ro-art" src="${artUrl}" alt="${escapeHtml(pName)}"
-                 onerror="window.__pokeImgFallback(this, ${Number(snap.dex) || 0});">
-            <span class="sprite-fallback mono" hidden>#${snap.dex}</span>
-            ${isUnown ? `<span class="unown-badge mono">${escapeHtml(snap.form)}</span>` : ''}
-          </div>
-          <div class="board-ro-detail-col">
-            <div class="board-ro-titles">
-              <div class="board-ro-name-p">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(snap.form)})` : ''}</div>
-              ${hLang !== pLang ? `<div class="board-ro-name-h">${escapeHtml(hName)}${isUnown ? ` (${escapeHtml(snap.form)})` : ''}</div>` : ''}
-            </div>
-            <div class="board-ro-pills">
-              ${pills.length ? pills.join('') : `<span class="board-ro-no-attrs">${escapeHtml(t('catalogDetailNoAttrs', pLang))}</span>`}
-            </div>
-            ${metaChips.length ? `<div class="board-ro-meta-inline">${metaChips.join('')}</div>` : ''}
-          </div>
-        </div>
-      </article>
-    `;
+  _formatToggleBadge(primarySide, hLang, pLang) {
+    const hObj = SUPPORTED_LANGS.find((l) => l.code === hLang) || SUPPORTED_LANGS[0];
+    const pObj = SUPPORTED_LANGS.find((l) => l.code === pLang) || SUPPORTED_LANGS[1];
+    return primarySide === 'host'
+      ? `${hObj.flag} ⇄ ${pObj.flag}`
+      : `${pObj.flag} ⇄ ${hObj.flag}`;
   }
 
   _renderBoard() {
     const b = this.board;
-    const hLang = this.hostLang;
-    const pLang = b.partnerLang;
+    const { hLang, pLang, primaryLang, subLang } = this._getBoardLangs();
     const isRO = b.mode === 'readonly';
+
+    const hObj = SUPPORTED_LANGS.find((l) => l.code === hLang) || SUPPORTED_LANGS[0];
+    const pObj = SUPPORTED_LANGS.find((l) => l.code === pLang) || SUPPORTED_LANGS[1];
 
     const surface = this._el('#trade-board-rotatable');
     surface.classList.toggle('is-flipped', b.flipped);
@@ -460,18 +388,29 @@ export class BoardAndToolsUI {
 
     this._el('#btn-board-theme').textContent = b.darkTheme ? '☀️' : '🌙';
 
-    const pTitle = t('tradeBoardTitle', pLang);
-    const hTitle = t('tradeBoardTitle', hLang);
+    // Unified Host / Guest Language Bar (works in BOTH active and read-only modes)
+    const btnHost = this._el('#btn-board-primary-host');
+    const btnGuest = this._el('#btn-board-primary-guest');
+    btnHost.textContent = `${hObj.flag} ${t('roleHost', primaryLang)}`;
+    btnGuest.textContent = `${pObj.flag} ${t('roleGuest', primaryLang)}`;
+    btnHost.classList.toggle('is-active', b.primarySide === 'host');
+    btnGuest.classList.toggle('is-active', b.primarySide === 'partner');
+    btnHost.setAttribute('aria-pressed', String(b.primarySide === 'host'));
+    btnGuest.setAttribute('aria-pressed', String(b.primarySide === 'partner'));
+    this._el('#select-board-partner-lang').value = pLang;
+
+    const pTitle = t('tradeBoardTitle', primaryLang);
+    const sTitle = t('tradeBoardTitle', subLang);
     this._el('#board-title-primary').textContent =
-      pLang === hLang ? pTitle : `${pTitle} / ${hTitle}`;
+      primaryLang === subLang ? pTitle : `${pTitle} / ${sTitle}`;
 
     const roBadge = this._el('#board-readonly-badge');
     roBadge.hidden = !isRO;
-    roBadge.textContent = t('boardReadOnlyBadge', hLang);
+    roBadge.textContent = t('boardReadOnlyBadge', primaryLang);
 
     const hintEl = this._el('#board-hint');
     hintEl.hidden = isRO;
-    hintEl.textContent = t('boardHintSelect', hLang);
+    hintEl.textContent = t('boardHintSelect', primaryLang);
 
     const roMetaBar = this._el('#board-ro-meta-bar');
     roMetaBar.hidden = !isRO;
@@ -487,60 +426,61 @@ export class BoardAndToolsUI {
         : '';
       const stockBadgeText =
         rec.stockDecremented && rec.stockBefore !== null && rec.stockAfter !== null
-          ? t('boardRoStockDelta', hLang, { before: rec.stockBefore, after: rec.stockAfter })
-          : t('historyNoStockChange', hLang);
+          ? t('boardRoStockDelta', primaryLang, { before: rec.stockBefore, after: rec.stockAfter })
+          : t('historyNoStockChange', primaryLang);
       roMetaBar.innerHTML = `
-        <span class="mono">${escapeHtml(t('boardRoCompletedAt', hLang, { time: dtStr }))}</span>
+        <span class="mono">${escapeHtml(t('boardRoCompletedAt', primaryLang, { time: dtStr }))}</span>
         <span class="board-ro-stock-pill mono">${escapeHtml(stockBadgeText)}</span>
       `;
     } else {
       roMetaBar.innerHTML = '';
     }
 
-    this._el('#board-host-head-p').textContent = t('boardHostOffers', pLang, { name: b.hostNick });
-    this._el('#board-host-head-h').textContent =
-      pLang === hLang ? '' : t('boardHostOffers', hLang, { name: b.hostNick });
+    const hostOwnerP = t('boardHostOffers', primaryLang, { name: b.hostNick });
+    const hostOwnerS = primaryLang === subLang ? '' : t('boardHostOffers', subLang, { name: b.hostNick });
+    const guestOwnerP = t('boardGuestOffers', primaryLang, { name: b.guestLabel });
+    const guestOwnerS = primaryLang === subLang ? '' : t('boardGuestOffers', subLang, { name: b.guestLabel });
 
-    this._el('#board-guest-head-p').textContent = t('boardGuestOffers', pLang, { name: b.guestLabel });
-    this._el('#board-guest-head-h').textContent =
-      pLang === hLang ? '' : t('boardGuestOffers', hLang, { name: b.guestLabel });
-
-    const hostOwnerP = t('boardHostOffers', pLang, { name: b.hostNick });
-    const hostOwnerH = pLang === hLang ? '' : t('boardHostOffers', hLang, { name: b.hostNick });
-    const guestOwnerP = t('boardGuestOffers', pLang, { name: b.guestLabel });
-    const guestOwnerH = pLang === hLang ? '' : t('boardGuestOffers', hLang, { name: b.guestLabel });
+    this._el('#board-host-head-p').textContent = hostOwnerP;
+    this._el('#board-host-head-h').textContent = hostOwnerS;
+    this._el('#board-guest-head-p').textContent = guestOwnerP;
+    this._el('#board-guest-head-h').textContent = guestOwnerS;
 
     if (isRO) {
-      // Top & Bottom 1-screen-fit large vivid detail cards (ZERO graying-out)
-      this._el('#board-host-list').innerHTML = this._renderReadOnlyDetailCard(
-        b.record?.hostOfferSnap,
-        'host',
-        hostOwnerP,
-        hostOwnerH,
-        pLang,
-        hLang
-      );
-      this._el('#board-guest-list').innerHTML = this._renderReadOnlyDetailCard(
-        b.record?.guestOfferSnap,
-        'guest',
-        guestOwnerP,
-        guestOwnerH,
-        pLang,
-        hLang
-      );
+      // Top & Bottom 1-screen-fit unified confirmed cards (ZERO graying-out)
+      this._el('#board-host-list').innerHTML = renderConfirmedCard(b.record?.hostOfferSnap, {
+        pokedex: this.pokedex,
+        variant: 'board',
+        side: 'host',
+        ownerPrimary: hostOwnerP,
+        ownerSub: hostOwnerS,
+        primaryLang,
+        subLang,
+        confirmed: true
+      });
+      this._el('#board-guest-list').innerHTML = renderConfirmedCard(b.record?.guestOfferSnap, {
+        pokedex: this.pokedex,
+        variant: 'board',
+        side: 'guest',
+        ownerPrimary: guestOwnerP,
+        ownerSub: guestOwnerS,
+        primaryLang,
+        subLang,
+        confirmed: true
+      });
     } else {
       const hostCards = b.hostItems.map((entry) =>
         this._renderBoardCard(
           entry,
           'host',
           b.selectedHostKey === entry.key,
-          pLang,
-          hLang,
+          primaryLang,
+          subLang,
           entry.outOfStock
         )
       );
       hostCards.push(
-        this._renderOtherCard('host', b.selectedHostKey === '__other__', pLang, hLang, false)
+        this._renderOtherCard('host', b.selectedHostKey === '__other__', primaryLang, subLang, false)
       );
       this._el('#board-host-list').innerHTML = hostCards.join('');
 
@@ -549,39 +489,40 @@ export class BoardAndToolsUI {
           entry,
           'guest',
           b.selectedGuestKey === entry.key,
-          pLang,
-          hLang,
+          primaryLang,
+          subLang,
           false
         )
       );
       guestCards.push(
-        this._renderOtherCard('guest', b.selectedGuestKey === '__other__', pLang, hLang, false)
+        this._renderOtherCard('guest', b.selectedGuestKey === '__other__', primaryLang, subLang, false)
       );
       this._el('#board-guest-list').innerHTML = guestCards.join('');
     }
 
-    // Quick Reply 4 buttons (Partner taps 1-finger response in Partner's Language)
+    // Quick Reply 4 buttons (follow primaryLang so partner or host reads effortlessly)
     const qrWrap = this._el('#board-quick-reply-bar');
     qrWrap.hidden = isRO;
     if (!isRO) {
-      this._el('#board-quick-reply-title').textContent = t('boardQuickReplyTitle', pLang);
-      this._el('#btn-qreply-ok').textContent = t('qrReplyOk', pLang);
-      this._el('#btn-qreply-30day').textContent = t('qrReply30Day', pLang);
-      this._el('#btn-qreply-other').textContent = t('qrReplyOther', pLang);
-      this._el('#btn-qreply-pass').textContent = t('qrReplyPass', pLang);
+      this._el('#board-quick-reply-title').textContent = t('boardQuickReplyTitle', primaryLang);
+      this._el('#btn-qreply-ok').textContent = t('qrReplyOk', primaryLang);
+      this._el('#btn-qreply-30day').textContent = t('qrReply30Day', primaryLang);
+      this._el('#btn-qreply-other').textContent = t('qrReplyOther', primaryLang);
+      this._el('#btn-qreply-pass').textContent = t('qrReplyPass', primaryLang);
     }
 
     this._el('#board-footer-active').hidden = isRO;
     this._el('#board-footer-readonly').hidden = !isRO;
 
     if (!isRO) {
-      this._el('#btn-board-phrases').textContent = t('boardBtnPhrases', hLang);
+      this._el('#btn-board-phrases').textContent = t('boardBtnPhrases', primaryLang);
       const agreeBtn = this._el('#btn-board-agree');
-      agreeBtn.textContent = t('boardBtnAgree', hLang);
+      agreeBtn.textContent = t('boardBtnAgree', primaryLang);
       agreeBtn.disabled = !(b.selectedHostKey && b.selectedGuestKey);
     } else {
-      this._el('#btn-board-ro-friend').textContent = t('boardBtnFriendScreen', hLang);
-      this._el('#btn-board-ro-undo').textContent = t('boardBtnUndoTrade', hLang);
+      this._el('#btn-board-ro-undo').textContent = t('boardBtnUndoShort', primaryLang);
+      this._el('#btn-board-ro-continue').textContent = t('btnContinueTradeShort', primaryLang);
+      this._el('#btn-board-ro-friend').textContent = t('boardBtnFriendShort', primaryLang);
     }
   }
 
@@ -599,166 +540,63 @@ export class BoardAndToolsUI {
     this.syncModalLock();
   }
 
-  // -------------------- Confirm & Handshake Deal Flow (Rich 1-Screen Cards) --------------------
-  _renderDealSummaryCard(item, { ownerPrimary, ownerSub = '', primaryLang, subLang, confirmed = false }) {
-    const isOther = !item || item.isOther;
-    const ownerSubHtml =
-      ownerSub && ownerSub !== ownerPrimary
-        ? `<span class="deal-card-owner-sub">${escapeHtml(ownerSub)}</span>`
-        : '';
-    const statusBadge = confirmed
-      ? `<span class="deal-card-agreed-pill">${escapeHtml(t('boardRoConfirmedTag', primaryLang))}</span>`
-      : '';
-
-    if (isOther) {
-      const pName = t('otherAnyLabel', primaryLang);
-      const sName = t('otherAnyLabel', subLang);
-      return `
-        <article class="deal-poke-card deal-poke-card-other ${confirmed ? 'is-agreed' : ''}">
-          <div class="deal-card-top">
-            <div class="deal-card-owner-wrap">
-              <span class="deal-card-owner">${escapeHtml(ownerPrimary)}</span>
-              ${ownerSubHtml}
-            </div>
-            <div class="deal-card-top-right">${statusBadge}</div>
-          </div>
-          <div class="deal-card-main">
-            <div class="deal-other-box">＋</div>
-            <div class="deal-card-info">
-              <div class="deal-card-name-row">
-                <span class="deal-card-name">${escapeHtml(pName)}</span>
-                ${subLang !== primaryLang ? `<span class="deal-card-sub">${escapeHtml(sName)}</span>` : ''}
-              </div>
-            </div>
-          </div>
-        </article>
-      `;
-    }
-
-    const pName = this._formatItemName(item, primaryLang);
-    const sName = this._formatItemName(item, subLang);
-    const formP = resolveDisplayForm(item, primaryLang);
-    const formS = resolveDisplayForm(item, subLang);
-    const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
-    const artUrl = getArtworkUrl(item.dex, item.shiny);
-    const cls = this.pokedex.getClassification(item.dex);
-
-    const pills = [];
-    if (item.shiny) pills.push(`<span class="deal-pill is-shiny">${escapeHtml(t('attrShiny', primaryLang))}</span>`);
-    if (item.bg === 'location') pills.push(`<span class="deal-pill">${escapeHtml(t('attrBgLoc', primaryLang))}</span>`);
-    if (item.bg === 'special') pills.push(`<span class="deal-pill">${escapeHtml(t('attrBgSp', primaryLang))}</span>`);
-    if (item.gmax) pills.push(`<span class="deal-pill">${escapeHtml(t('attrGmax', primaryLang))}</span>`);
-    if (item.move) pills.push(`<span class="deal-pill">${escapeHtml(t('attrMove', primaryLang))}</span>`);
-    if (cls.legendary) pills.push(`<span class="deal-pill is-leg">${escapeHtml(t('filterLegendary', primaryLang))}</span>`);
-    if (cls.ub) pills.push(`<span class="deal-pill is-ub">${escapeHtml(t('filterUb', primaryLang))}</span>`);
-
-    const metaBits = [];
-    if (formP && !isUnown) {
-      const formVal = subLang !== primaryLang && formS && formS !== formP ? `${formP} / ${formS}` : formP;
-      metaBits.push(`<span class="deal-meta-bit"><strong>${escapeHtml(t('catalogDetailFormLabel', primaryLang))}:</strong> ${escapeHtml(formVal)}</span>`);
-    }
-    if (item.note) {
-      metaBits.push(`<span class="deal-meta-bit"><strong>${escapeHtml(t('catalogDetailNoteLabel', primaryLang))}:</strong> ${escapeHtml(item.note)}</span>`);
-    }
-
-    return `
-      <article class="deal-poke-card ${item.shiny ? 'is-shiny-card' : ''} ${confirmed ? 'is-agreed' : ''}">
-        <div class="deal-card-top">
-          <div class="deal-card-owner-wrap">
-            <span class="deal-card-owner">${escapeHtml(ownerPrimary)}</span>
-            ${ownerSubHtml}
-          </div>
-          <div class="deal-card-top-right">
-            <span class="mono deal-card-dex">#${String(item.dex).padStart(4, '0')}</span>
-            ${statusBadge}
-          </div>
-        </div>
-        <div class="deal-card-main">
-          <div class="deal-art-wrap ${item.shiny ? 'is-shiny' : ''}">
-            <img class="deal-art" src="${artUrl}" alt="${escapeHtml(pName)}"
-                 onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
-            <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-            ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
-          </div>
-          <div class="deal-card-info">
-            <div class="deal-card-name-row">
-              <span class="deal-card-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>
-              ${subLang !== primaryLang ? `<span class="deal-card-sub">${escapeHtml(sName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>` : ''}
-            </div>
-            <div class="deal-pill-row">
-              ${pills.length ? pills.join('') : `<span class="deal-no-attrs">${escapeHtml(t('catalogDetailNoAttrs', primaryLang))}</span>`}
-            </div>
-            ${metaBits.length ? `<div class="deal-meta-line">${metaBits.join('')}</div>` : ''}
-          </div>
-        </div>
-      </article>
-    `;
-  }
-
-  _renderDealPairHtml({ hostItem, guestItem, hostNick, guestLabel, primaryLang, subLang, confirmed = false }) {
-    const hostCard = this._renderDealSummaryCard(hostItem, {
-      ownerPrimary: t('boardHostOffers', primaryLang, { name: hostNick }),
-      ownerSub: subLang !== primaryLang ? t('boardHostOffers', subLang, { name: hostNick }) : '',
-      primaryLang,
-      subLang,
-      confirmed
-    });
-    const guestCard = this._renderDealSummaryCard(guestItem, {
-      ownerPrimary: t('boardGuestOffers', primaryLang, { name: guestLabel }),
-      ownerSub: subLang !== primaryLang ? t('boardGuestOffers', subLang, { name: guestLabel }) : '',
-      primaryLang,
-      subLang,
-      confirmed
-    });
-    return `
-      ${hostCard}
-      <div class="deal-pair-divider" aria-hidden="true">⇄</div>
-      ${guestCard}
-    `;
-  }
-
+  // -------------------- Confirm & Handshake Deal Flow (Unified Confirmed Cards + Celebration) --------------------
   _openAgreeConfirm() {
+    this._renderAgreeConfirm();
+    this._el('#modal-trade-confirm').hidden = false;
+    this.syncModalLock();
+  }
+
+  _renderAgreeConfirm() {
     const b = this.board;
-    const hLang = this.hostLang;
-    const pLang = b.partnerLang;
+    const { hLang, pLang, primaryLang, subLang } = this._getBoardLangs();
     const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
     const guestEntry = b.guestItems.find((x) => x.key === b.selectedGuestKey);
 
-    const hostPokeName = hostEntry ? this._formatItemName(hostEntry.item, hLang) : t('otherAnyLabel', hLang);
+    const hostPokeName = hostEntry
+      ? this._formatItemName(hostEntry.item, primaryLang)
+      : t('otherAnyLabel', primaryLang);
 
-    this._el('#confirm-trade-title').textContent = t('boardConfirmTitle', hLang);
-    this._el('#confirm-trade-pair').innerHTML = this._renderDealPairHtml({
+    const titleP = t('boardConfirmTitle', primaryLang);
+    const titleS = primaryLang !== subLang ? t('boardConfirmTitle', subLang) : '';
+    this._el('#confirm-trade-title').textContent = titleP;
+    const subTitleEl = this._el('#confirm-trade-title-sub');
+    subTitleEl.hidden = !titleS;
+    subTitleEl.textContent = titleS;
+
+    this._el('#btn-confirm-lang-toggle').textContent = this._formatToggleBadge(b.primarySide, hLang, pLang);
+
+    this._el('#confirm-trade-pair').innerHTML = renderConfirmedPairHtml({
+      pokedex: this.pokedex,
       hostItem: hostEntry ? hostEntry.item : { isOther: true },
       guestItem: guestEntry ? guestEntry.item : { isOther: true },
       hostNick: b.hostNick,
       guestLabel: b.guestLabel,
-      primaryLang: hLang,
-      subLang: pLang,
-      confirmed: false
+      primaryLang,
+      subLang,
+      confirmed: false,
+      celebrate: false
     });
 
     const stockEl = this._el('#confirm-trade-stock');
     if (hostEntry && typeof hostEntry.item.qty === 'number') {
       const before = hostEntry.item.qty;
       const after = Math.max(0, before - 1);
-      stockEl.textContent = t('boardConfirmStockChange', hLang, {
+      stockEl.textContent = t('boardConfirmStockChange', primaryLang, {
         name: hostPokeName,
         before,
         after
       });
     } else {
-      stockEl.textContent = t('boardConfirmNoStockChange', hLang);
+      stockEl.textContent = t('boardConfirmNoStockChange', primaryLang);
     }
 
-    this._el('#btn-confirm-trade-cancel').textContent = t('btnCancel', hLang);
-    this._el('#btn-confirm-trade-go').textContent = t('boardConfirmProceed', hLang);
-    this._el('#modal-trade-confirm').hidden = false;
-    this.syncModalLock();
+    this._el('#btn-confirm-trade-cancel').textContent = t('btnCancel', primaryLang);
+    this._el('#btn-confirm-trade-go').textContent = t('boardConfirmProceed', primaryLang);
   }
 
   _executeTradeCompletion() {
     const b = this.board;
-    const hLang = this.hostLang;
     const pLang = b.partnerLang;
     const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
     const guestEntry = b.guestItems.find((x) => x.key === b.selectedGuestKey);
@@ -782,60 +620,124 @@ export class BoardAndToolsUI {
 
     const record = this.store.completeTrade({
       guestId: b.guestId,
+      guestNickname: b.guestNickname,
       guestLabel: b.guestLabel,
       guestLang: pLang,
       hostNickname: b.hostNick,
       hostOfferId: hostEntry ? hostEntry.item.id : '__other__',
       hostOfferSnap: makeSnap(hostEntry),
-      guestOfferSnap: makeSnap(guestEntry)
+      guestOfferSnap: makeSnap(guestEntry),
+      source: b.source,
+      catalogSnapshot: b.catalogSnapshot
     });
 
+    this.lastHandshakeRecord = record;
     this._el('#modal-trade-confirm').hidden = true;
     this.onStateChanged();
 
-    this._el('#handshake-title').textContent = t('boardHandshakeTitle', hLang);
+    // Render with one-shot celebration animation (~0.85s, non-blocking)
+    this._renderHandshakeModal({ celebrate: true });
+    const modalEl = this._el('#modal-handshake');
+    const cardEl = modalEl.querySelector('.handshake-card');
+    cardEl.classList.remove('is-celebrating');
+    modalEl.hidden = false;
+    // Trigger reflow so CSS keyframe animation plays crisply every time
+    void cardEl.offsetWidth;
+    cardEl.classList.add('is-celebrating');
+    clearTimeout(this._celebrateTimer);
+    this._celebrateTimer = setTimeout(() => {
+      cardEl.classList.remove('is-celebrating');
+    }, 950);
+    this.syncModalLock();
+  }
+
+  _renderHandshakeModal({ celebrate = false } = {}) {
+    const record = this.lastHandshakeRecord;
+    if (!record) return;
+    const b = this.board;
+    const { hLang, pLang, primaryLang, subLang } = this._getBoardLangs();
+
+    const titleP = t('boardHandshakeTitle', primaryLang);
+    const titleS = primaryLang !== subLang ? t('boardHandshakeTitle', subLang) : '';
+    this._el('#handshake-title').textContent = titleS ? `${titleP} / ${titleS}` : titleP;
+    this._el('#btn-handshake-lang-toggle').textContent = this._formatToggleBadge(b.primarySide, hLang, pLang);
+
     const stockPillText =
       record.stockDecremented && record.stockBefore !== null && record.stockAfter !== null
-        ? t('boardRoStockDelta', hLang, { before: record.stockBefore, after: record.stockAfter })
-        : t('historyNoStockChange', hLang);
+        ? t('boardRoStockDelta', primaryLang, { before: record.stockBefore, after: record.stockAfter })
+        : t('historyNoStockChange', primaryLang);
     this._el('#handshake-stock-pill').textContent = stockPillText;
 
-    this._el('#handshake-pair-cards').innerHTML = this._renderDealPairHtml({
+    this._el('#handshake-pair-cards').innerHTML = renderConfirmedPairHtml({
+      pokedex: this.pokedex,
       hostItem: record.hostOfferSnap,
       guestItem: record.guestOfferSnap,
       hostNick: record.hostNickname,
       guestLabel: record.guestLabel,
-      primaryLang: hLang,
-      subLang: pLang,
-      confirmed: true
+      primaryLang,
+      subLang,
+      confirmed: true,
+      celebrate
     });
 
-    this._el('#handshake-sub').textContent = t('boardHandshakeSub', hLang);
-    this._el('#btn-handshake-friend').textContent = t('boardHandshakeBtnFriend', hLang);
-    this._el('#btn-handshake-close').textContent = t('boardHandshakeBtnClose', hLang);
-    this._el('#modal-handshake').hidden = false;
-    this.syncModalLock();
+    this._el('#handshake-sub').textContent = t('boardHandshakeSub', primaryLang);
+    this._el('#btn-handshake-friend').textContent = t('boardHandshakeBtnFriend', primaryLang);
+    this._el('#btn-handshake-continue').textContent = t('btnContinueTrade', primaryLang);
+    this._el('#btn-handshake-close').textContent = t('boardHandshakeBtnClose', primaryLang);
   }
 
   // ==========================================================================
   // 2. HOST PRIVATE FRIEND EXCHANGE SCREEN
   // ==========================================================================
-  openFriendExchangeScreen() {
-    const lang = this.hostLang;
+  openFriendExchangeScreen({ primarySide = 'partner', partnerLang = null } = {}) {
+    this.friendFlipped = false;
+    this.friendPrimarySide = primarySide;
+    this.friendPartnerLang = partnerLang || this.board.partnerLang || this.partnerLang || 'en';
+    this._el('#friend-card-rotatable').classList.remove('is-flipped');
+    this._renderFriendExchangeScreen();
+    this._el('#modal-friend-exchange').hidden = false;
+    this.syncModalLock();
+  }
+
+  _renderFriendExchangeScreen() {
+    const hLang = this.hostLang;
+    const pLang = this.friendPartnerLang || this.partnerLang || 'en';
+    const primaryLang = this.friendPrimarySide === 'host' ? hLang : pLang;
+    const subLang = this.friendPrimarySide === 'host' ? pLang : hLang;
+
+    const hObj = SUPPORTED_LANGS.find((l) => l.code === hLang) || SUPPORTED_LANGS[0];
+    const pObj = SUPPORTED_LANGS.find((l) => l.code === pLang) || SUPPORTED_LANGS[1];
+
+    // Unified Host / Guest Language Bar inside Friend Exchange Modal
+    const btnHost = this._el('#btn-friend-primary-host');
+    const btnGuest = this._el('#btn-friend-primary-guest');
+    btnHost.textContent = `${hObj.flag} ${t('roleHost', primaryLang)}`;
+    btnGuest.textContent = `${pObj.flag} ${t('roleGuest', primaryLang)}`;
+    btnHost.classList.toggle('is-active', this.friendPrimarySide === 'host');
+    btnGuest.classList.toggle('is-active', this.friendPrimarySide === 'partner');
+    btnHost.setAttribute('aria-pressed', String(this.friendPrimarySide === 'host'));
+    btnGuest.setAttribute('aria-pressed', String(this.friendPrimarySide === 'partner'));
+    this._el('#select-friend-partner-lang').value = pLang;
+
     const profile = this.store.getState().profile;
     const digits = String(profile.friendCode || '').replace(/\D/g, '');
     const formatted = formatFriendCode(digits);
 
-    this.friendFlipped = false;
-    this._el('#friend-card-rotatable').classList.remove('is-flipped');
+    const titleP = t('friendModalTitle', primaryLang);
+    const titleS = primaryLang !== subLang ? t('friendModalTitle', subLang) : '';
+    this._el('#friend-modal-title').textContent = titleS ? `${titleP} / ${titleS}` : titleP;
+    this._el('#friend-privacy-banner').textContent = t('friendPrivacyBanner', primaryLang);
 
-    this._el('#friend-modal-title').textContent = t('friendModalTitle', lang);
-    this._el('#friend-privacy-banner').textContent = t('friendPrivacyBanner', lang);
-    this._el('#lbl-friend-trainer').textContent = t('friendTrainerLabel', lang);
-    this._el('#lbl-friend-code').textContent = t('friendCodeLabel', lang);
+    const lblTrP = t('friendTrainerLabel', primaryLang);
+    const lblTrS = primaryLang !== subLang ? ` / ${t('friendTrainerLabel', subLang)}` : '';
+    this._el('#lbl-friend-trainer').textContent = lblTrP + lblTrS;
 
-    this._el('#val-friend-trainer').textContent = profile.trainerName || t('friendNotSet', lang);
-    this._el('#val-friend-code').textContent = formatted || t('friendNotSet', lang);
+    const lblFcP = t('friendCodeLabel', primaryLang);
+    const lblFcS = primaryLang !== subLang ? ` / ${t('friendCodeLabel', subLang)}` : '';
+    this._el('#lbl-friend-code').textContent = lblFcP + lblFcS;
+
+    this._el('#val-friend-trainer').textContent = profile.trainerName || t('friendNotSet', primaryLang);
+    this._el('#val-friend-code').textContent = formatted || t('friendNotSet', primaryLang);
 
     const qrStage = this._el('#friend-qr-stage');
     const copyBtn = this._el('#btn-copy-friend-code');
@@ -845,19 +747,16 @@ export class BoardAndToolsUI {
       qrStage.hidden = false;
       copyBtn.hidden = false;
       settingsBtn.hidden = true;
-      copyBtn.textContent = t('btnCopyFriendCode', lang);
-      this._el('#friend-qr-hint').textContent = t('friendQrHint', lang);
-      renderQrToCanvas(this._el('#friend-code-qr-canvas'), digits, { ecc: 'M', targetSize: 220 });
+      copyBtn.textContent = t('btnCopyFriendCode', primaryLang);
+      this._el('#friend-qr-hint').textContent = t('friendQrHint', primaryLang);
+      renderQrToCanvas(this._el('#friend-code-qr-canvas'), digits, { ecc: 'M', targetSize: 210 });
     } else {
       qrStage.hidden = true;
       copyBtn.hidden = digits.length === 0;
-      copyBtn.textContent = t('btnCopyFriendCode', lang);
+      copyBtn.textContent = t('btnCopyFriendCode', primaryLang);
       settingsBtn.hidden = false;
-      settingsBtn.textContent = t('friendOpenSettingsBtn', lang);
+      settingsBtn.textContent = t('friendOpenSettingsBtn', primaryLang);
     }
-
-    this._el('#modal-friend-exchange').hidden = false;
-    this.syncModalLock();
   }
 
   // ==========================================================================
@@ -1059,6 +958,33 @@ export class BoardAndToolsUI {
       this._el('#trade-board-rotatable').classList.toggle('is-flipped', this.board.flipped);
     });
 
+    // Unified Host / Guest Language Switcher inside Trade Board (Active & Read-Only)
+    this._el('#btn-board-primary-host').addEventListener('click', () => {
+      this.board.primarySide = 'host';
+      this._renderBoard();
+    });
+    this._el('#btn-board-primary-guest').addEventListener('click', () => {
+      this.board.primarySide = 'partner';
+      this._renderBoard();
+    });
+    this._el('#select-board-partner-lang').addEventListener('change', (e) => {
+      this.board.partnerLang = e.target.value;
+      this.store.setLanguages({ partnerLang: e.target.value });
+      this.onStateChanged();
+      this._renderBoard();
+    });
+
+    // 1-tap Host / Guest primary toggle inside Confirm & Handshake modals
+    this._el('#btn-confirm-lang-toggle').addEventListener('click', () => {
+      this.board.primarySide = this.board.primarySide === 'partner' ? 'host' : 'partner';
+      this._renderBoard();
+      this._renderAgreeConfirm();
+    });
+    this._el('#btn-handshake-lang-toggle').addEventListener('click', () => {
+      this.board.primarySide = this.board.primarySide === 'partner' ? 'host' : 'partner';
+      this._renderHandshakeModal();
+    });
+
     this._el('#trade-board-rotatable').addEventListener('click', (e) => {
       if (this.board.mode === 'readonly') return;
       const card = e.target.closest('[data-board-side]');
@@ -1117,7 +1043,18 @@ export class BoardAndToolsUI {
     this._el('#btn-handshake-friend').addEventListener('click', () => {
       this._el('#modal-handshake').hidden = true;
       this._el('#modal-trade-board').hidden = true;
-      this.openFriendExchangeScreen();
+      this.openFriendExchangeScreen({
+        primarySide: this.board.primarySide,
+        partnerLang: this.board.partnerLang
+      });
+    });
+    this._el('#btn-handshake-continue').addEventListener('click', () => {
+      const rec = this.lastHandshakeRecord;
+      const side = this.board.primarySide;
+      this._el('#modal-handshake').hidden = true;
+      this._el('#modal-trade-board').hidden = true;
+      this.syncModalLock();
+      if (rec) this.onContinueTrade(rec, { primarySide: side });
     });
     this._el('#btn-handshake-close').addEventListener('click', () => {
       this._el('#modal-handshake').hidden = true;
@@ -1126,18 +1063,30 @@ export class BoardAndToolsUI {
     });
 
     // Read-Only Trade Board Footer
+    this._el('#btn-board-ro-continue').addEventListener('click', () => {
+      const rec = this.board.record;
+      const side = this.board.primarySide;
+      this._el('#modal-trade-board').hidden = true;
+      this.syncModalLock();
+      if (rec) this.onContinueTrade(rec, { primarySide: side });
+    });
     this._el('#btn-board-ro-friend').addEventListener('click', () => {
-      this.openFriendExchangeScreen();
+      this.openFriendExchangeScreen({
+        primarySide: this.board.primarySide,
+        partnerLang: this.board.partnerLang
+      });
     });
     this._el('#btn-board-ro-undo').addEventListener('click', () => {
       if (!this.board.tradeRecordId) return;
       if (!window.confirm(t('boardUndoConfirm', this.hostLang))) return;
-      const ok = this.store.undoCompletedTrade(this.board.tradeRecordId);
-      if (ok) {
+      const res = this.store.undoCompletedTrade(this.board.tradeRecordId);
+      if (res && res.ok) {
         this._el('#modal-trade-board').hidden = true;
         this.syncModalLock();
         this.onStateChanged();
-        this.showToast(t('boardUndoSuccess', this.hostLang));
+        this.showToast(
+          t(res.restoredGuest ? 'boardUndoSuccessRestored' : 'boardUndoSuccess', this.hostLang)
+        );
       }
     });
 
@@ -1149,6 +1098,20 @@ export class BoardAndToolsUI {
     this._el('#btn-flip-friend').addEventListener('click', () => {
       this.friendFlipped = !this.friendFlipped;
       this._el('#friend-card-rotatable').classList.toggle('is-flipped', this.friendFlipped);
+    });
+    this._el('#btn-friend-primary-host').addEventListener('click', () => {
+      this.friendPrimarySide = 'host';
+      this._renderFriendExchangeScreen();
+    });
+    this._el('#btn-friend-primary-guest').addEventListener('click', () => {
+      this.friendPrimarySide = 'partner';
+      this._renderFriendExchangeScreen();
+    });
+    this._el('#select-friend-partner-lang').addEventListener('change', (e) => {
+      this.friendPartnerLang = e.target.value;
+      this.store.setLanguages({ partnerLang: e.target.value });
+      this.onStateChanged();
+      this._renderFriendExchangeScreen();
     });
     this._el('#btn-copy-friend-code').addEventListener('click', async () => {
       const digits = String(this.store.getState().profile.friendCode || '').replace(/\D/g, '');

@@ -4,7 +4,7 @@
 // ==========================================================================
 
 import { SUPPORTED_LANGS, t, getFormLabel } from './i18n.js';
-import { getSpecialFormLabel, getArtworkUrl } from './pokedex.js';
+import { renderSlimCard } from './ui-cards.js';
 import {
   DEFAULT_QR_ECC,
   RETURN_QR_PREFIX,
@@ -23,15 +23,20 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function resolveDisplayForm(item, lang) {
-  if (!item.form || item.form === 'normal') return '';
-  if (BASE_FORMS.includes(item.form)) {
-    if (item.form === 'costume' && item.formLabel) return item.formLabel;
-    return getFormLabel(item.form, lang);
-  }
-  const sp = getSpecialFormLabel(item.dex, item.form);
-  if (sp) return sp;
-  return item.formLabel || item.form;
+
+
+function renderSourceBadge(source, lang) {
+  const isCat = source === 'catalog';
+  const cls = isCat ? 'tag-src-catalog' : 'tag-src-qr';
+  const ico = isCat ? '📖' : '📷';
+  const lbl = t(isCat ? 'badgeSourceCatalog' : 'badgeSourceQr', lang);
+  return `<span class="tag ${cls}">${ico} ${escapeHtml(lbl)}</span>`;
+}
+
+function cleanGuestName(tr, lang) {
+  if (tr.guestNickname) return tr.guestNickname;
+  const raw = String(tr.guestLabel || '').replace(/^\[[^\]]+\]\s*/, '').trim();
+  return raw || t('guestNoNick', lang);
 }
 
 function langFlag(code) {
@@ -98,21 +103,21 @@ export class RequestsUI {
     const hLang = this.hostLang;
     const pLang = this.partnerLang;
 
-    this._el('#approach-modal-title').textContent = t('approachTitle', hLang);
+    const titleP = t('approachTitle', pLang);
+    const titleH = t('approachTitle', hLang);
+    this._el('#approach-modal-title').textContent = pLang === hLang ? titleP : `${titleP} / ${titleH}`;
 
-    // 7-language quick switcher for the stranger to tap their own language
-    this._el('#approach-lang-grid').innerHTML = SUPPORTED_LANGS.map(
-      (l) => `
-        <button class="lang-pill ${l.code === pLang ? 'is-active' : ''}" data-approach-lang="${l.code}" type="button">
-          ${l.flag} ${escapeHtml(l.nativeName)}
-        </button>`
-    ).join('');
+    // Unified Host ⇄ Partner dual language dropdown bar (matches Host Header)
+    this._el('#select-approach-host-lang').value = hLang;
+    this._el('#select-approach-partner-lang').value = pLang;
 
-    // Greeting shown in Partner's Language
+    // Greeting & guidance shown in Partner's Language (+ Host sub on privacy if different)
     this._el('#approach-greeting').textContent = t('approachGreeting', pLang);
     this._el('#approach-sub').textContent = t('approachSub', pLang);
-    this._el('#approach-privacy').textContent = t('approachPrivacyNote', hLang);
-    this._el('#approach-zoom-hint').textContent = t('btnZoomQr', hLang);
+    const privP = t('approachPrivacyNote', pLang);
+    const privH = t('approachPrivacyNote', hLang);
+    this._el('#approach-privacy').textContent = pLang === hLang ? privP : `${privP} / ${privH}`;
+    this._el('#approach-zoom-hint').textContent = t('btnZoomQr', pLang);
     this._el('#btn-approach-preview').textContent = t('btnPreviewGuest', hLang);
     this._el('#btn-approach-copy').textContent = t('btnCopyUrl', hLang);
 
@@ -294,6 +299,7 @@ export class RequestsUI {
                 <div class="guest-rank-top">
                   <div class="guest-rank-ident">
                     <span class="mono rank-num">#${rankNum}</span>
+                    ${renderSourceBadge(guest.source || 'qr', lang)}
                     <span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>
                     <span class="guest-rank-name">${escapeHtml(nick)}</span>
                     <span>${langFlag(guest.lang)}</span>
@@ -347,6 +353,9 @@ export class RequestsUI {
             .map((tr) => {
               const hostSide = this._formatSnapLabel(tr.hostOfferSnap, lang);
               const guestSide = this._formatSnapLabel(tr.guestOfferSnap, lang);
+              const gLang = tr.guestLang || this.partnerLang;
+              const hostSideSub = gLang !== lang ? this._formatSnapLabel(tr.hostOfferSnap, gLang) : '';
+              const guestSideSub = gLang !== lang ? this._formatSnapLabel(tr.guestOfferSnap, gLang) : '';
               const timeStr = tr.completedAt
                 ? new Date(tr.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                 : '';
@@ -354,16 +363,25 @@ export class RequestsUI {
                 <button class="history-card" data-open-trade="${escapeHtml(tr.id)}" type="button">
                   <div class="history-card-top">
                     <div class="guest-rank-ident">
-                      <span class="guest-id-chip mono">${escapeHtml(tr.guestId || '??')}</span>
-                      <strong>${escapeHtml(tr.guestLabel || '')}</strong>
+                      ${renderSourceBadge(tr.source || (tr.guestId === 'CAT' ? 'catalog' : 'qr'), lang)}
+                      ${(tr.source || (tr.guestId === 'CAT' ? 'catalog' : 'qr')) !== 'catalog'
+                        ? `<span class="guest-id-chip mono">${escapeHtml(tr.guestId || '??')}</span>`
+                        : ''}
+                      <strong>${escapeHtml(cleanGuestName(tr, lang))}</strong>
                       <span>${langFlag(tr.guestLang)}</span>
                     </div>
                     <span class="mono guest-time">${timeStr}</span>
                   </div>
                   <div class="history-pair">
-                    <span class="history-poke">${escapeHtml(hostSide)}</span>
+                    <span class="history-poke">
+                      ${escapeHtml(hostSide)}
+                      ${hostSideSub && hostSideSub !== hostSide ? `<span class="history-poke-sub">${escapeHtml(hostSideSub)}</span>` : ''}
+                    </span>
                     <span class="history-arrow">⇄</span>
-                    <span class="history-poke">${escapeHtml(guestSide)}</span>
+                    <span class="history-poke">
+                      ${escapeHtml(guestSide)}
+                      ${guestSideSub && guestSideSub !== guestSide ? `<span class="history-poke-sub">${escapeHtml(guestSideSub)}</span>` : ''}
+                    </span>
                   </div>
                   <div class="tag-row">
                     <span class="tag ${tr.stockDecremented ? 'tag-mutual' : ''}">
@@ -387,40 +405,24 @@ export class RequestsUI {
     const { guest, requestedOffers, matchedWants, customOffers, stats } = entry;
     const guestDisplay = `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
 
+    const guestLang = guest.lang || this.partnerLang;
     const renderMiniItem = (item, { outOfStock = false, paused = false, qty = null, extraTag = '' } = {}) => {
-      const names = item.name || this.pokedex.getNames(item.dex);
-      const displayName = names[lang] || names.en || `#${item.dex}`;
-      const formText = resolveDisplayForm(item, lang);
-      const metaLine = [formText, item.note].filter(Boolean).join(' · ');
-      const badges = [
-        item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
-        item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
-        item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
-        item.gmax ? `<span class="tag">👑</span>` : '',
-        item.move ? `<span class="tag">⚔️</span>` : '',
-        extraTag
-      ].join('');
+      const rightParts = [];
+      if (outOfStock) rightParts.push(`<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}</span>`);
+      if (paused) rightParts.push(`<span class="tag">${escapeHtml(t('badgePaused', lang))}</span>`);
+      if (qty !== null && !outOfStock) rightParts.push(`<span class="mono slim-qty">×${qty}</span>`);
 
-      return `
-        <article class="match-item ${outOfStock ? 'is-zero' : ''} ${paused ? 'is-paused' : ''}">
-          <div class="sprite-wrap ${item.shiny ? 'is-shiny' : ''}">
-            <img class="poke-sprite" src="${getArtworkUrl(item.dex, item.shiny)}" alt="" loading="lazy"
-                 onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
-            <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-            ${Number(item.dex) === 201 && item.form && item.form !== 'normal' ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
-          </div>
-          <div class="match-item-body">
-            <div class="match-item-head">
-              <strong>${escapeHtml(displayName)}</strong>
-              ${outOfStock ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}</span>` : ''}
-              ${paused ? `<span class="tag">${escapeHtml(t('badgePaused', lang))}</span>` : ''}
-              ${qty !== null && !outOfStock ? `<span class="mono stock-pill">×${qty}</span>` : ''}
-            </div>
-            ${metaLine ? `<div class="poke-meta">${escapeHtml(metaLine)}</div>` : ''}
-            <div class="tag-row" style="margin-top:3px;">${badges}</div>
-          </div>
-        </article>
-      `;
+      return renderSlimCard(item, {
+        pokedex: this.pokedex,
+        primaryLang: lang,
+        subLang: guestLang,
+        showSubName: true,
+        showNoteIcon: true,
+        isZero: outOfStock,
+        isPaused: paused,
+        extraBottomHtml: extraTag,
+        rightHtml: rightParts.join('')
+      });
     };
 
     const hostOffersHtml = requestedOffers.length
@@ -458,6 +460,7 @@ export class RequestsUI {
           ${escapeHtml(t('btnBackToList', lang))}
         </button>
         <div class="guest-rank-ident">
+          ${renderSourceBadge(guest.source || 'qr', lang)}
           <span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>
           <strong>${escapeHtml(guest.nickname || t('guestNoNick', lang))}</strong>
           <span>${langFlag(guest.lang)}</span>
@@ -497,10 +500,19 @@ export class RequestsUI {
       this._el('#modal-approach').hidden = true;
     });
 
-    this._el('#approach-lang-grid').addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-approach-lang]');
-      if (!btn) return;
-      this.store.setLanguages({ partnerLang: btn.dataset.approachLang });
+    this._el('#select-approach-host-lang').addEventListener('change', async (e) => {
+      this.store.setLanguages({ hostLang: e.target.value });
+      this.onStateChanged();
+      await this._renderApproachModal();
+    });
+    this._el('#select-approach-partner-lang').addEventListener('change', async (e) => {
+      this.store.setLanguages({ partnerLang: e.target.value });
+      this.onStateChanged();
+      await this._renderApproachModal();
+    });
+    this._el('#btn-approach-swap-lang').addEventListener('click', async () => {
+      const { hostLang, partnerLang } = this.store.getState().prefs;
+      this.store.setLanguages({ hostLang: partnerLang, partnerLang: hostLang });
       this.onStateChanged();
       await this._renderApproachModal();
     });

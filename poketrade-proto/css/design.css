@@ -4092,3 +4092,53 @@ html, body {
     padding: 0;
   }
 }
+
+
+/* ==================== Phase O: 180° Rotated In-Board Phrase Drawer ==================== */
+.drawer-backdrop.is-flipped {
+  align-items: flex-start;
+}
+
+.drawer-backdrop.is-flipped .drawer-sheet {
+  transform: rotate(180deg);
+}
+
+
+/* ==================== Phase P: Unified 👤 GUEST Badge & Locked Edit Preview ==================== */
+.guest-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--confirm-teal);
+  color: #FFFFFF;
+  border: 1.5px solid var(--border-color);
+  font-family: 'Space Grotesk', 'Noto Sans JP', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.board-shell.is-dark .guest-role-badge {
+  background: #047857;
+  color: #FFFFFF;
+  border-color: var(--dark-emerald);
+}
+
+.selected-preview.is-edit-locked {
+  margin-top: 0;
+  background: var(--bg-surface);
+  border: 2px solid var(--border-color);
+  box-shadow: 2px 2px 0 var(--border-color);
+}
+
+@media (max-width: 390px) {
+  .guest-role-badge {
+    font-size: 0.62rem;
+    padding: 2px 5px;
+  }
+}

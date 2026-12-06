@@ -373,6 +373,7 @@ export class HostUI {
   }
 
   _selectDexInEditor(dex) {
+    if (this.editor.mode === 'edit') return;
     const id = Number(dex);
     if (this.pokedex.isUntradableMythical(id)) {
       this.showToast(t('toastMythicalExcluded', this.lang));
@@ -394,24 +395,33 @@ export class HostUI {
     const lang = this.lang;
     const pLang = this.partnerLang;
     const ed = this.editor;
+    const isEdit = ed.mode === 'edit';
 
     this._el('#add-modal-title').textContent =
-      ed.mode === 'edit'
+      isEdit
         ? t('editModalTitle', lang)
         : ed.type === 'want'
           ? t('addModalTitleWant', lang)
           : t('addModalTitleOffer', lang);
 
-    this._el('#lbl-quick-specials').textContent = t('quickFormsLabel', lang);
-    this._el('#add-quick-specials').innerHTML = QUICK_SPECIAL_SPECIES.map(
-      (s) => `
-        <button class="chip ${ed.selectedDex === s.dex ? 'is-active' : ''}" data-quick-dex="${s.dex}" type="button">
-          ${s.icon} ${escapeHtml(s.label)}
-        </button>`
-    ).join('');
+    // Hide species switcher / search when editing an existing entry
+    this._el('#add-quick-specials-wrap').hidden = isEdit;
+    this._el('#lbl-select-pokemon').hidden = isEdit;
+    this._el('#add-search-bar-wrap').hidden = isEdit;
+    this._el('#add-search-results').hidden = isEdit;
 
-    this._el('#lbl-select-pokemon').textContent = t('labelSelectPokemon', lang);
-    this._el('#input-add-search').placeholder = t('searchPlaceholder', lang);
+    if (!isEdit) {
+      this._el('#lbl-quick-specials').textContent = t('quickFormsLabel', lang);
+      this._el('#add-quick-specials').innerHTML = QUICK_SPECIAL_SPECIES.map(
+        (s) => `
+          <button class="chip ${ed.selectedDex === s.dex ? 'is-active' : ''}" data-quick-dex="${s.dex}" type="button">
+            ${s.icon} ${escapeHtml(s.label)}
+          </button>`
+      ).join('');
+
+      this._el('#lbl-select-pokemon').textContent = t('labelSelectPokemon', lang);
+      this._el('#input-add-search').placeholder = t('searchPlaceholder', lang);
+    }
     this._el('#lbl-form').textContent = t('labelForm', lang);
     this._el('#lbl-special-picker').textContent = t('labelSpecialPicker', lang);
     this._el('#lbl-custom-form').textContent = t('labelCustomForm', lang);
@@ -426,6 +436,7 @@ export class HostUI {
     this._el('#btn-save-add').style.gridColumn = ed.mode === 'edit' ? 'span 1' : 'span 2';
 
     const selBox = this._el('#add-selected-preview');
+    selBox.classList.toggle('is-edit-locked', isEdit);
     if (ed.selectedDex) {
       const names = this.pokedex.getNames(ed.selectedDex);
       selBox.hidden = false;
@@ -443,7 +454,11 @@ export class HostUI {
       selBox.hidden = true;
     }
 
-    this._renderAddSearchResults();
+    if (!isEdit) {
+      this._renderAddSearchResults();
+    } else {
+      this._el('#add-search-results').innerHTML = '';
+    }
 
     const picker = ed.selectedDex ? getSpecialPickerForDex(ed.selectedDex) : null;
     const baseWrap = this._el('#add-base-forms');

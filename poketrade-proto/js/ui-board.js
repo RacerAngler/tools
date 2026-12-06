@@ -151,7 +151,7 @@ export class BoardAndToolsUI {
       source: 'qr',
       catalogSnapshot: null,
       partnerLang: 'en',
-      primarySide: 'partner' // Default: Partner/Guest language primary for facing board
+      primarySide: 'host' // 0° = Host primary, 180° = Guest primary
     };
 
     this.lastHandshakeRecord = null;
@@ -183,7 +183,7 @@ export class BoardAndToolsUI {
   // ==========================================================================
   // 1. TRADE BOARD (Dark High-Contrast + Quick Replies + Read-Only)
   // ==========================================================================
-  openActiveBoard(guestEntry, { autoSelectSingle = false, primarySide = 'partner' } = {}) {
+  openActiveBoard(guestEntry, { autoSelectSingle = false, primarySide = 'host' } = {}) {
     const state = this.store.getState();
     const g = guestEntry.guest;
     const hostNick = state.profile.nickname || 'Host';
@@ -283,7 +283,7 @@ export class BoardAndToolsUI {
       source: record.source || (record.guestId === 'CAT' ? 'catalog' : 'qr'),
       catalogSnapshot: null,
       partnerLang: record.guestLang || this.partnerLang,
-      primarySide: 'partner'
+      primarySide: 'host'
     };
 
     this._renderBoard();
@@ -393,6 +393,9 @@ export class BoardAndToolsUI {
     const sTitle = t('tradeBoardTitle', subLang);
     this._el('#board-title-primary').textContent =
       primaryLang === subLang ? pTitle : `${pTitle} / ${sTitle}`;
+
+    const isGuestFacing = Boolean(b.flipped || b.primarySide === 'partner');
+    this._el('#board-guest-badge').hidden = !isGuestFacing;
 
     const roBadge = this._el('#board-readonly-badge');
     roBadge.hidden = !isRO;
@@ -516,17 +519,22 @@ export class BoardAndToolsUI {
     }
   }
 
-  // -------------------- In-Board Negotiation Drawer (3 Categories) --------------------
+  // -------------------- In-Board Negotiation Drawer (3 Categories · Syncs 180° & Lang) --------------------
   _openNegotiationDrawer() {
-    const hLang = this.hostLang;
-    const pLang = this.board.partnerLang;
-    this._el('#board-drawer-title').textContent = t('boardDrawerTitle', hLang);
+    const { primaryLang, subLang } = this._getBoardLangs();
+    const isFlipped = Boolean(this.board.flipped);
+    const backdrop = this._el('#board-drawer-backdrop');
+    backdrop.classList.toggle('is-flipped', isFlipped);
+
+    this._el('#board-drawer-title').textContent = t('boardDrawerTitle', primaryLang);
     this._el('#board-drawer-list').innerHTML = renderGroupedPhrasesHtml(
-      hLang,
-      pLang,
+      primaryLang,
+      subLang,
       'data-drawer-phrase'
     );
-    this._el('#board-drawer-backdrop').hidden = false;
+    backdrop.hidden = false;
+    const sheet = backdrop.querySelector('.drawer-sheet');
+    if (sheet) sheet.scrollTop = 0;
     this.syncModalLock();
   }
 
@@ -971,7 +979,8 @@ export class BoardAndToolsUI {
     });
     this._el('#btn-board-flip').addEventListener('click', () => {
       this.board.flipped = !this.board.flipped;
-      this._el('#trade-board-rotatable').classList.toggle('is-flipped', this.board.flipped);
+      this.board.primarySide = this.board.flipped ? 'partner' : 'host';
+      this._renderBoard();
     });
 
     // Unified top-right EN⇄JP toggle inside Trade Board (Active & Read-Only)
@@ -1015,7 +1024,8 @@ export class BoardAndToolsUI {
       this.openPhraseCard({
         partnerText: entry[this.board.partnerLang] || entry.en,
         hostSubText: entry[this.hostLang] || entry.en,
-        targetLang: this.board.partnerLang
+        targetLang: this.board.partnerLang,
+        flipped: this.board.flipped
       });
     });
 
@@ -1034,7 +1044,8 @@ export class BoardAndToolsUI {
       this.openPhraseCard({
         partnerText: phrase.text[this.board.partnerLang],
         hostSubText: phrase.text[this.hostLang],
-        targetLang: this.board.partnerLang
+        targetLang: this.board.partnerLang,
+        flipped: this.board.flipped
       });
     });
 
@@ -1050,7 +1061,7 @@ export class BoardAndToolsUI {
       this._el('#modal-handshake').hidden = true;
       this._el('#modal-trade-board').hidden = true;
       this.openFriendExchangeScreen({
-        primarySide: this.board.primarySide,
+        primarySide: 'partner',
         partnerLang: this.board.partnerLang
       });
     });
@@ -1078,7 +1089,7 @@ export class BoardAndToolsUI {
     });
     this._el('#btn-board-ro-friend').addEventListener('click', () => {
       this.openFriendExchangeScreen({
-        primarySide: this.board.primarySide,
+        primarySide: 'partner',
         partnerLang: this.board.partnerLang
       });
     });

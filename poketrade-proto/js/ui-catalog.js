@@ -106,7 +106,10 @@ export class CatalogUI {
     this._el('#catalog-title').textContent = primaryLang === subLang ? pTitle : `${pTitle} / ${sTitle}`;
     this._el('#btn-catalog-qr').textContent = t('catalogBtnQr', primaryLang);
     this._el('#catalog-noqr-banner').textContent = t('catalogNoQrBanner', primaryLang);
-    this._el('#catalog-guide').textContent = t('catalogGuideSlim', primaryLang);
+    this._el('#catalog-guide').textContent =
+      this.activeTab === 'offers'
+        ? t('guideGuestHostOffers', primaryLang, { host: hostNick })
+        : t('guideGuestYouOffer', primaryLang);
 
     const langBtn = this._el('#btn-catalog-lang-toggle');
     langBtn.hidden = hLang === pLang;
@@ -365,11 +368,10 @@ export class CatalogUI {
       customOffers: []
     };
 
-    const initialPrimarySide = this.primarySide;
     this.close();
     this.onLaunchBoardFromCatalog(syntheticEntry, {
       autoSelectSingle: true,
-      primarySide: initialPrimarySide
+      primarySide: 'host'
     });
   }
 

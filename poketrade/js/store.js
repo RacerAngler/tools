@@ -3,7 +3,21 @@
 // Zero Backend / No GAS. Calibrated from Phase 1.5 real-device tests.
 // ==========================================================================
 
-const STORAGE_KEY = 'poketrade_board_v1_state';
+// Auto-detect prototype environment from URL path (e.g., /poketrade-proto/)
+export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
+
+// Centralized App & Schema Version Metadata
+export const APP_VERSION = '1.0.0';
+export const APP_PROTO_TAG = 'proto.S';
+export const APP_BUILD_DATE = '2026-12-06';
+export const STATE_SCHEMA_VERSION = 1;
+export const APP_DISPLAY_VERSION = IS_PROTO
+  ? `v${APP_VERSION}-${APP_PROTO_TAG}`
+  : `v${APP_VERSION}`;
+
+export const STORAGE_KEY = IS_PROTO
+  ? 'poketrade_proto_v1_state'
+  : 'poketrade_board_v1_state';
 
 // Confirmed in Phase 1.5 real-device 2-phone QR scan test
 export const QR_LIMITS = {
@@ -11,6 +25,23 @@ export const QR_LIMITS = {
   max: 80,
   ecc: 'M'
 };
+
+function normalizeTextKey(str) {
+  return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function makeItemDedupKey(item) {
+  return [
+    Number(item?.dex) || 0,
+    normalizeTextKey(item?.form || 'normal'),
+    normalizeTextKey(item?.formLabel || ''),
+    item?.shiny ? '1' : '0',
+    item?.bg === 'location' || item?.bg === 'special' ? item.bg : 'none',
+    item?.gmax ? '1' : '0',
+    item?.move ? '1' : '0',
+    normalizeTextKey(item?.note || '')
+  ].join('|');
+}
 
 function generateGuestId() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -21,32 +52,110 @@ function generateGuestId() {
   );
 }
 
+const QR_SNAPSHOT_HISTORY_LIMIT = 10;
+
+function generateHostUid() {
+  try {
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      window.crypto.getRandomValues(buf);
+      return (buf[0] >>> 0) || 1;
+    }
+  } catch {
+    // Fallback below
+  }
+  return ((Math.floor(Math.random() * 0xfffffffe) + 1) >>> 0);
+}
+
+export function formatHostUidHex(val) {
+  const n = Number(val) >>> 0;
+  return n ? n.toString(16).toUpperCase().padStart(8, '0') : '--------';
+}
+
+function sameIdList(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function makeLightItemSnap(item) {
+  if (!item) return null;
+  return {
+    id: item.id,
+    dex: Number(item.dex) || 0,
+    name: item.name ? { ...item.name } : undefined,
+    form: item.form || 'normal',
+    formLabel: item.formLabel || '',
+    shiny: Boolean(item.shiny),
+    bg: item.bg === 'location' || item.bg === 'special' ? item.bg : 'none',
+    gmax: Boolean(item.gmax),
+    move: Boolean(item.move),
+    note: item.note || ''
+  };
+}
+
 function uid(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function createSampleData() {
+function createEmptyState() {
   return {
-    version: 1,
+    version: STATE_SCHEMA_VERSION,
     prefs: {
       hostLang: 'ja',
-      partnerLang: 'en'
+      partnerLang: 'en',
+      sortWant: 'recent',
+      sortOffer: 'recent'
     },
     profile: {
-      nickname: 'ShikiTrainer',
+      nickname: '',
       trainerName: '',
       friendCode: ''
     },
     meta: {
+      hostUid: generateHostUid(),
+      nextSnapId: 1,
+      qrSnapshots: [],
       pokedexCount: 0,
       pokedexSource: 'builtin',
       pokedexUpdatedAt: null,
       tutorialSeen: false,
       lastQrSnapshot: {
+        snapId: 0,
         wantIds: [],
         offerIds: [],
         generatedAt: null
       }
+    },
+    wants: [],
+    offers: [],
+    guests: [],
+    completedTrades: [],
+    translationHistory: [],
+    guestSession: {
+      id: generateGuestId(),
+      nickname: ''
+    }
+  };
+}
+
+function createSampleData(existing = null) {
+  const base = createEmptyState();
+  return {
+    ...base,
+    prefs: existing?.prefs ? { ...base.prefs, ...existing.prefs } : base.prefs,
+    profile: existing?.profile ? { ...base.profile, ...existing.profile } : base.profile,
+    meta: {
+      ...base.meta,
+      hostUid: (Number(existing?.meta?.hostUid) >>> 0) || base.meta.hostUid,
+      nextSnapId: Math.max(1, Number(existing?.meta?.nextSnapId) || 1),
+      qrSnapshots: [],
+      pokedexCount: existing?.meta?.pokedexCount || 0,
+      pokedexSource: existing?.meta?.pokedexSource || 'builtin',
+      pokedexUpdatedAt: existing?.meta?.pokedexUpdatedAt || null,
+      tutorialSeen: Boolean(existing?.meta?.tutorialSeen)
     },
     wants: [
       {
@@ -122,6 +231,7 @@ function createSampleData() {
     ],
     guests: [],
     completedTrades: [],
+    translationHistory: [],
     guestSession: {
       id: generateGuestId(),
       nickname: ''
@@ -137,10 +247,23 @@ export class Store {
   _load() {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return createSampleData();
+      if (!raw) {
+        const fresh = createEmptyState();
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+        } catch {}
+        return fresh;
+      }
       const parsed = JSON.parse(raw);
-      const base = createSampleData();
-      return {
+      const base = createEmptyState();
+      const existingHostUid = Number(parsed.meta?.hostUid) >>> 0;
+      const hostUid = existingHostUid || base.meta.hostUid;
+      const qrSnapshots = Array.isArray(parsed.meta?.qrSnapshots)
+        ? parsed.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
+        : [];
+      const nextSnapId = Math.max(1, Number(parsed.meta?.nextSnapId) || (qrSnapshots.length + 1));
+
+      const merged = {
         ...base,
         ...parsed,
         prefs: { ...base.prefs, ...(parsed.prefs || {}) },
@@ -148,20 +271,38 @@ export class Store {
         meta: {
           ...base.meta,
           ...(parsed.meta || {}),
+          hostUid,
+          nextSnapId,
+          qrSnapshots,
           lastQrSnapshot: {
             ...base.meta.lastQrSnapshot,
             ...(parsed.meta?.lastQrSnapshot || {})
           }
         },
+        wants: Array.isArray(parsed.wants) ? parsed.wants : [],
+        offers: Array.isArray(parsed.offers) ? parsed.offers : [],
         guests: Array.isArray(parsed.guests) ? parsed.guests : [],
         completedTrades: Array.isArray(parsed.completedTrades) ? parsed.completedTrades : [],
+        translationHistory: Array.isArray(parsed.translationHistory) ? parsed.translationHistory : [],
         guestSession: {
           id: parsed.guestSession?.id || generateGuestId(),
           nickname: parsed.guestSession?.nickname || ''
         }
       };
+
+      // Persist newly generated hostUid for migrated states
+      if (!existingHostUid) {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        } catch {}
+      }
+      return merged;
     } catch {
-      return createSampleData();
+      const fresh = createEmptyState();
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+      } catch {}
+      return fresh;
     }
   }
 
@@ -180,6 +321,12 @@ export class Store {
   setLanguages({ hostLang, partnerLang }) {
     if (hostLang) this.state.prefs.hostLang = hostLang;
     if (partnerLang) this.state.prefs.partnerLang = partnerLang;
+    this._save();
+  }
+
+  setSort(type, sortKey) {
+    if (type === 'want') this.state.prefs.sortWant = sortKey || 'recent';
+    else if (type === 'offer') this.state.prefs.sortOffer = sortKey || 'recent';
     this._save();
   }
 
@@ -207,13 +354,60 @@ export class Store {
   saveQrSnapshot() {
     const activeWants = this.state.wants.filter((w) => !w.paused);
     const activeOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1);
+    const wantIds = activeWants.map((w) => w.id);
+    const offerIds = activeOffers.map((o) => o.id);
+    const wantSnaps = {};
+    for (const w of activeWants) wantSnaps[w.id] = makeLightItemSnap(w);
+    const offerSnaps = {};
+    for (const o of activeOffers) offerSnaps[o.id] = makeLightItemSnap(o);
+    const now = new Date().toISOString();
+
+    if (!(Number(this.state.meta.hostUid) >>> 0)) {
+      this.state.meta.hostUid = generateHostUid();
+    }
+    if (!Array.isArray(this.state.meta.qrSnapshots)) {
+      this.state.meta.qrSnapshots = [];
+    }
+
+    const latest = this.state.meta.qrSnapshots[0];
+    let snapId;
+    if (latest && sameIdList(latest.wantIds, wantIds) && sameIdList(latest.offerIds, offerIds)) {
+      snapId = latest.snapId;
+      latest.wantSnaps = wantSnaps;
+      latest.offerSnaps = offerSnaps;
+      latest.generatedAt = now;
+    } else {
+      snapId = ((Number(this.state.meta.nextSnapId) || 1) & 0xffff) || 1;
+      const next = snapId >= 0xffff ? 1 : snapId + 1;
+      this.state.meta.nextSnapId = next;
+      this.state.meta.qrSnapshots.unshift({
+        snapId,
+        wantIds,
+        offerIds,
+        wantSnaps,
+        offerSnaps,
+        generatedAt: now
+      });
+      if (this.state.meta.qrSnapshots.length > QR_SNAPSHOT_HISTORY_LIMIT) {
+        this.state.meta.qrSnapshots = this.state.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT);
+      }
+    }
+
     this.state.meta.lastQrSnapshot = {
-      wantIds: activeWants.map((w) => w.id),
-      offerIds: activeOffers.map((o) => o.id),
-      generatedAt: new Date().toISOString()
+      snapId,
+      wantIds,
+      offerIds,
+      wantSnaps,
+      offerSnaps,
+      generatedAt: now
     };
     this._save();
-    return { activeWants, activeOffers };
+    return {
+      hostUid: this.state.meta.hostUid >>> 0,
+      snapId,
+      activeWants,
+      activeOffers
+    };
   }
 
   setGuestNickname(nickname) {
@@ -239,8 +433,7 @@ export class Store {
 
   addItem(type, data) {
     const list = type === 'want' ? this.state.wants : this.state.offers;
-    const item = {
-      id: uid(type === 'want' ? 'w' : 'o'),
+    const normalized = {
       dex: Number(data.dex),
       name: data.name,
       form: data.form || 'normal',
@@ -250,20 +443,48 @@ export class Store {
       gmax: Boolean(data.gmax),
       move: Boolean(data.move),
       note: String(data.note || '').trim().slice(0, 24),
-      paused: false,
       ...(type === 'offer' ? { qty: Math.max(0, Number(data.qty) || 1) } : {})
+    };
+    const key = makeItemDedupKey(normalized);
+    const existing = list.find((x) => makeItemDedupKey(x) === key);
+
+    if (existing) {
+      if (type === 'offer') {
+        existing.qty = (Number(existing.qty) || 0) + Math.max(0, Number(normalized.qty) || 1);
+      }
+      this._save();
+      return { item: existing, merged: true };
+    }
+
+    const item = {
+      id: uid(type === 'want' ? 'w' : 'o'),
+      ...normalized,
+      paused: false
     };
     list.unshift(item);
     this._save();
-    return item;
+    return { item, merged: false };
   }
 
-  addItemsBatch(entries) {
+  addItemsBatch(entries, { mode = 'append', replaceTargets = [] } = {}) {
+    if (mode === 'replace') {
+      const targetSet = new Set(replaceTargets);
+      if (targetSet.has('want')) this.state.wants = [];
+      if (targetSet.has('offer')) this.state.offers = [];
+    }
+
+    const indexByType = {
+      want: new Map(this.state.wants.map((x) => [makeItemDedupKey(x), x])),
+      offer: new Map(this.state.offers.map((x) => [makeItemDedupKey(x), x]))
+    };
+
     let added = 0;
+    let merged = 0;
+
     for (const { type, data } of entries) {
       const list = type === 'want' ? this.state.wants : this.state.offers;
-      list.unshift({
-        id: uid(type === 'want' ? 'w' : 'o'),
+      const map = indexByType[type];
+      const normalized = {
         dex: Number(data.dex),
         name: data.name,
         form: data.form || 'normal',
@@ -273,13 +494,30 @@ export class Store {
         gmax: Boolean(data.gmax),
         move: Boolean(data.move),
         note: String(data.note || '').trim().slice(0, 24),
-        paused: false,
         ...(type === 'offer' ? { qty: Math.max(1, Number(data.qty) || 1) } : {})
-      });
-      added++;
+      };
+      const key = makeItemDedupKey(normalized);
+      const existing = map.get(key);
+
+      if (existing) {
+        if (type === 'offer') {
+          existing.qty = (Number(existing.qty) || 0) + normalized.qty;
+        }
+        merged++;
+      } else {
+        const item = {
+          id: uid(type === 'want' ? 'w' : 'o'),
+          ...normalized,
+          paused: false
+        };
+        list.unshift(item);
+        map.set(key, item);
+        added++;
+      }
     }
+
     this._save();
-    return added;
+    return { added, merged, total: added + merged };
   }
 
   updateItem(type, id, patch) {
@@ -330,33 +568,78 @@ export class Store {
 
   // -------------------- Guest Requests & Dynamic Live Matching --------------------
   upsertScannedGuest(decodedReturn) {
-    const snap = this.state.meta.lastQrSnapshot || {};
-    const currentActiveOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1);
-    const currentActiveWants = this.state.wants.filter((w) => !w.paused);
+    const myHostUid = Number(this.state.meta.hostUid) >>> 0;
+    const snapshots = Array.isArray(this.state.meta.qrSnapshots) ? this.state.meta.qrSnapshots : [];
+    const latestSnapId = snapshots[0]?.snapId || 0;
 
-    const offerIdList =
-      Array.isArray(snap.offerIds) && snap.offerIds.length > 0
-        ? snap.offerIds
-        : currentActiveOffers.map((o) => o.id);
-    const wantIdList =
-      Array.isArray(snap.wantIds) && snap.wantIds.length > 0
-        ? snap.wantIds
-        : currentActiveWants.map((w) => w.id);
+    let offerIdList;
+    let wantIdList;
+    let snapOfferMap = {};
+    let snapWantMap = {};
+    let restoredFromHistory = false;
 
-    const requestedOfferIds = (decodedReturn.wantOfferIndices || [])
-      .map((idx) => offerIdList[idx])
-      .filter(Boolean);
-    const matchedWantIds = (decodedReturn.haveWantIndices || [])
-      .map((idx) => wantIdList[idx])
-      .filter(Boolean);
+    if ((decodedReturn.version || 1) >= 2 || Number(decodedReturn.hostUid) > 0) {
+      const incomingUid = Number(decodedReturn.hostUid) >>> 0;
+      if (!incomingUid || incomingUid !== myHostUid) {
+        return { ok: false, reason: 'host_mismatch' };
+      }
+      const incomingSnapId = Number(decodedReturn.snapId) & 0xffff;
+      const matchedSnap = snapshots.find((s) => s.snapId === incomingSnapId);
+      if (!matchedSnap) {
+        return { ok: false, reason: 'snapshot_expired' };
+      }
+      offerIdList = Array.isArray(matchedSnap.offerIds) ? matchedSnap.offerIds : [];
+      wantIdList = Array.isArray(matchedSnap.wantIds) ? matchedSnap.wantIds : [];
+      snapOfferMap = matchedSnap.offerSnaps || {};
+      snapWantMap = matchedSnap.wantSnaps || {};
+      restoredFromHistory = Boolean(latestSnapId && incomingSnapId !== latestSnapId);
+    } else {
+      // Backward compatibility for legacy QR v1 payloads
+      const snap = this.state.meta.lastQrSnapshot || {};
+      const currentActiveOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1);
+      const currentActiveWants = this.state.wants.filter((w) => !w.paused);
+      offerIdList =
+        Array.isArray(snap.offerIds) && snap.offerIds.length > 0
+          ? snap.offerIds
+          : currentActiveOffers.map((o) => o.id);
+      wantIdList =
+        Array.isArray(snap.wantIds) && snap.wantIds.length > 0
+          ? snap.wantIds
+          : currentActiveWants.map((w) => w.id);
+      snapOfferMap = snap.offerSnaps || {};
+      snapWantMap = snap.wantSnaps || {};
+    }
+
+    const requestedOfferIds = Array.from(
+      new Set((decodedReturn.wantOfferIndices || []).map((idx) => offerIdList[idx]).filter(Boolean))
+    );
+    const matchedWantIds = Array.from(
+      new Set((decodedReturn.haveWantIndices || []).map((idx) => wantIdList[idx]).filter(Boolean))
+    );
+
+    const liveOfferMap = new Map(this.state.offers.map((o) => [o.id, o]));
+    const liveWantMap = new Map(this.state.wants.map((w) => [w.id, w]));
+    const offerSnaps = {};
+    for (const id of requestedOfferIds) {
+      const snap = snapOfferMap[id] || makeLightItemSnap(liveOfferMap.get(id));
+      if (snap) offerSnaps[id] = snap;
+    }
+    const wantSnaps = {};
+    for (const id of matchedWantIds) {
+      const snap = snapWantMap[id] || makeLightItemSnap(liveWantMap.get(id));
+      if (snap) wantSnaps[id] = snap;
+    }
 
     const record = {
       guestId: String(decodedReturn.guestId || 'A1').trim(),
       nickname: String(decodedReturn.guestNickname || '').trim(),
       lang: decodedReturn.guestLang || 'en',
+      source: 'qr',
       scannedAt: new Date().toISOString(),
-      requestedOfferIds: Array.from(new Set(requestedOfferIds)),
-      matchedWantIds: Array.from(new Set(matchedWantIds)),
+      requestedOfferIds,
+      matchedWantIds,
+      offerSnaps,
+      wantSnaps,
       customOffers: (decodedReturn.customOffers || []).map((c, idx) => ({
         id: `gc_${decodedReturn.guestId}_${idx}_${c.dex}`,
         dex: Number(c.dex),
@@ -377,7 +660,13 @@ export class Store {
       this.state.guests.unshift(record);
     }
     this._save();
-    return record;
+    const evaluated = this.evaluateGuestMatch(record);
+    return {
+      ok: true,
+      guest: record,
+      restoredFromHistory,
+      unavailableCount: evaluated.stats.unavailableCount
+    };
   }
 
   deleteGuest(guestId) {
@@ -390,6 +679,15 @@ export class Store {
     return false;
   }
 
+  _findHistoricalSnap(kind, id) {
+    const key = kind === 'offer' ? 'offerSnaps' : 'wantSnaps';
+    const snaps = Array.isArray(this.state.meta?.qrSnapshots) ? this.state.meta.qrSnapshots : [];
+    for (const s of snaps) {
+      if (s?.[key]?.[id]) return s[key][id];
+    }
+    return this.state.meta?.lastQrSnapshot?.[key]?.[id] || null;
+  }
+
   evaluateGuestMatch(guest) {
     const offerMap = new Map(this.state.offers.map((o) => [o.id, o]));
     const wantMap = new Map(this.state.wants.map((w) => [w.id, w]));
@@ -398,24 +696,57 @@ export class Store {
     );
 
     const requestedOffers = (guest.requestedOfferIds || [])
-      .map((id) => offerMap.get(id))
-      .filter(Boolean)
-      .map((offer) => ({
-        item: offer,
-        available: (Number(offer.qty) || 0) >= 1 && !offer.paused,
-        outOfStock: (Number(offer.qty) || 0) === 0,
-        paused: Boolean(offer.paused) && (Number(offer.qty) || 0) >= 1
-      }));
+      .map((id) => {
+        const live = offerMap.get(id);
+        if (live) {
+          const qty = Number(live.qty) || 0;
+          return {
+            item: live,
+            available: qty >= 1 && !live.paused,
+            outOfStock: qty === 0,
+            paused: Boolean(live.paused) && qty >= 1,
+            deleted: false
+          };
+        }
+        const fallback = guest.offerSnaps?.[id] || this._findHistoricalSnap('offer', id);
+        if (fallback) {
+          return {
+            item: fallback,
+            available: false,
+            outOfStock: false,
+            paused: false,
+            deleted: true
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
 
     requestedOffers.sort((a, b) => Number(b.available) - Number(a.available));
 
     const matchedWants = (guest.matchedWantIds || [])
-      .map((id) => wantMap.get(id))
-      .filter(Boolean)
-      .map((want) => ({
-        item: want,
-        isExactWantMatch: true
-      }));
+      .map((id) => {
+        const live = wantMap.get(id);
+        if (live) {
+          return {
+            item: live,
+            isExactWantMatch: true,
+            paused: Boolean(live.paused),
+            deleted: false
+          };
+        }
+        const fallback = guest.wantSnaps?.[id] || this._findHistoricalSnap('want', id);
+        if (fallback) {
+          return {
+            item: fallback,
+            isExactWantMatch: true,
+            paused: false,
+            deleted: true
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
 
     const customOffers = (guest.customOffers || []).map((c) => ({
       item: c,
@@ -424,17 +755,21 @@ export class Store {
 
     const availHostOfferCount = requestedOffers.filter((x) => x.available).length;
     const outOfStockCount = requestedOffers.filter((x) => x.outOfStock).length;
+    const pausedCount = requestedOffers.filter((x) => x.paused).length;
+    const deletedCount = requestedOffers.filter((x) => x.deleted).length;
+    const unavailableCount = outOfStockCount + pausedCount + deletedCount;
+    const activeMatchedWantCount = matchedWants.filter((w) => !w.deleted).length;
     const matchedWantCount = matchedWants.length;
     const customCount = customOffers.length;
     const customSpeciesMatchCount = customOffers.filter((x) => x.isSpeciesMatch).length;
 
-    const mutualCount = Math.min(availHostOfferCount, matchedWantCount);
+    const mutualCount = Math.min(availHostOfferCount, activeMatchedWantCount);
     const score =
       mutualCount * 100 +
       (availHostOfferCount > 0 ? customSpeciesMatchCount * 35 : 0) +
       (availHostOfferCount > 0 && customCount > 0 ? 20 : 0) +
       availHostOfferCount * 10 +
-      matchedWantCount * 8 +
+      activeMatchedWantCount * 8 +
       customCount * 3;
 
     return {
@@ -446,6 +781,9 @@ export class Store {
         availHostOfferCount,
         totalRequestedCount: requestedOffers.length,
         outOfStockCount,
+        pausedCount,
+        deletedCount,
+        unavailableCount,
         matchedWantCount,
         customCount,
         customSpeciesMatchCount,
@@ -464,15 +802,18 @@ export class Store {
       });
   }
 
-  // -------------------- Completed Trade History & Undo --------------------
+  // -------------------- Completed Trade History, Migration & Undo --------------------
   completeTrade({
     guestId,
+    guestNickname = '',
     guestLabel,
     guestLang,
     hostNickname,
     hostOfferId,
     hostOfferSnap,
-    guestOfferSnap
+    guestOfferSnap,
+    source = 'qr',
+    catalogSnapshot = null
   }) {
     let stockDecremented = false;
     let stockBefore = null;
@@ -488,10 +829,43 @@ export class Store {
       }
     }
 
+    // Automatically migrate active guest from state.guests -> completedTrades
+    let archivedGuest = null;
+    let migratedFromActive = false;
+    let resolvedSource = source || 'qr';
+    let resolvedNickname = String(guestNickname || '').trim();
+
+    const activeIdx = this.state.guests.findIndex((g) => g.guestId === guestId);
+    if (activeIdx >= 0) {
+      const [removed] = this.state.guests.splice(activeIdx, 1);
+      archivedGuest = JSON.parse(JSON.stringify(removed));
+      migratedFromActive = true;
+      resolvedSource = removed.source || resolvedSource || 'qr';
+      if (!resolvedNickname && removed.nickname) resolvedNickname = removed.nickname;
+    } else if (catalogSnapshot) {
+      resolvedSource = 'catalog';
+      archivedGuest = {
+        guestId: guestId || 'CAT',
+        nickname: resolvedNickname,
+        lang: guestLang || this.state.prefs.partnerLang || 'en',
+        source: 'catalog',
+        scannedAt: new Date().toISOString(),
+        requestedOfferIds: Array.isArray(catalogSnapshot.requestedOfferIds)
+          ? [...catalogSnapshot.requestedOfferIds]
+          : [],
+        matchedWantIds: Array.isArray(catalogSnapshot.matchedWantIds)
+          ? [...catalogSnapshot.matchedWantIds]
+          : [],
+        customOffers: []
+      };
+    }
+
     const record = {
       id: uid('tr'),
       completedAt: new Date().toISOString(),
+      source: resolvedSource,
       guestId,
+      guestNickname: resolvedNickname,
       guestLabel,
       guestLang: guestLang || this.state.prefs.partnerLang || 'en',
       hostNickname: hostNickname || this.state.profile.nickname || 'Host',
@@ -500,7 +874,9 @@ export class Store {
       guestOfferSnap: guestOfferSnap || { isOther: true },
       stockDecremented,
       stockBefore,
-      stockAfter
+      stockAfter,
+      migratedFromActive,
+      archivedGuest
     };
 
     this.state.completedTrades.unshift(record);
@@ -510,20 +886,97 @@ export class Store {
 
   undoCompletedTrade(tradeId) {
     const idx = this.state.completedTrades.findIndex((tr) => tr.id === tradeId);
-    if (idx === -1) return false;
+    if (idx === -1) return { ok: false, restoredGuest: false };
+
     const [record] = this.state.completedTrades.splice(idx, 1);
     if (record.stockDecremented && record.hostOfferId !== '__other__') {
       const offer = this.state.offers.find((o) => o.id === record.hostOfferId);
       if (offer) offer.qty += 1;
     }
+
+    // Fully reversible: restore migrated guest back into Active Negotiations
+    let restoredGuest = false;
+    if (record.migratedFromActive && record.archivedGuest) {
+      const alreadyExists = this.state.guests.some(
+        (g) => g.guestId === record.archivedGuest.guestId
+      );
+      if (!alreadyExists) {
+        this.state.guests.unshift(JSON.parse(JSON.stringify(record.archivedGuest)));
+        restoredGuest = true;
+      }
+    }
+
     this._save();
-    return true;
+    return { ok: true, restoredGuest };
+  }
+
+  // Reopen negotiation with the same partner for a 2nd+ trade
+  reopenNegotiationFromTrade(tradeId) {
+    const record = this.state.completedTrades.find((tr) => tr.id === tradeId);
+    if (!record) return null;
+
+    const partnerLang = record.guestLang || this.state.prefs.partnerLang || 'en';
+    const source = record.source || (record.guestId === 'CAT' ? 'catalog' : 'qr');
+
+    // Catalog-origin trades: if multiple candidates remain open Board, otherwise launch Trade Catalog
+    if (source === 'catalog') {
+      if (record.archivedGuest) {
+        const evalEntry = this.evaluateGuestMatch(record.archivedGuest);
+        const remainingOffers = evalEntry.requestedOffers.filter((r) => r.available);
+        const hasMultipleChoices =
+          remainingOffers.length >= 2 ||
+          (remainingOffers.length >= 1 && evalEntry.matchedWants.length >= 2);
+        if (hasMultipleChoices) {
+          return { action: 'board', entry: evalEntry, partnerLang };
+        }
+      }
+      return { action: 'catalog', partnerLang };
+    }
+
+    // QR-origin trades: restore guest into Active Negotiations (if migrated) & evaluate with live stock
+    let guest = this.state.guests.find((g) => g.guestId === record.guestId);
+    if (!guest && record.archivedGuest) {
+      guest = JSON.parse(JSON.stringify(record.archivedGuest));
+      guest.source = guest.source || 'qr';
+      this.state.guests.unshift(guest);
+      this._save();
+    }
+    if (guest) {
+      return {
+        action: 'board',
+        entry: this.evaluateGuestMatch(guest),
+        partnerLang: guest.lang || partnerLang
+      };
+    }
+
+    return { action: 'catalog', partnerLang };
+  }
+
+  addTranslationHistory(entry) {
+    if (!Array.isArray(this.state.translationHistory)) {
+      this.state.translationHistory = [];
+    }
+    this.state.translationHistory.unshift({
+      src: String(entry.src || '').slice(0, 160),
+      out: String(entry.out || '').slice(0, 200),
+      srcLang: entry.srcLang || 'ja',
+      outLang: entry.outLang || 'en',
+      at: new Date().toISOString()
+    });
+    if (this.state.translationHistory.length > 5) {
+      this.state.translationHistory = this.state.translationHistory.slice(0, 5);
+    }
+    this._save();
   }
 
   exportBackupJson() {
     return JSON.stringify(
       {
         app: 'PokeTradeBoard',
+        appVersion: APP_DISPLAY_VERSION,
+        buildDate: APP_BUILD_DATE,
+        schemaVersion: STATE_SCHEMA_VERSION,
+        env: IS_PROTO ? 'proto' : 'prod',
         exportedAt: new Date().toISOString(),
         data: this.state
       },
@@ -538,18 +991,36 @@ export class Store {
     if (!payload || !Array.isArray(payload.wants) || !Array.isArray(payload.offers)) {
       throw new Error('Invalid backup structure');
     }
-    const base = createSampleData();
+    const base = createEmptyState();
+    const keepHostUid =
+      (Number(payload.meta?.hostUid) >>> 0) ||
+      (Number(this.state?.meta?.hostUid) >>> 0) ||
+      base.meta.hostUid;
+    const qrSnapshots = Array.isArray(payload.meta?.qrSnapshots)
+      ? payload.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
+      : [];
     this.state = {
       ...base,
       ...payload,
       prefs: { ...base.prefs, ...(payload.prefs || {}) },
-      profile: { ...base.profile, ...(payload.profile || {}) }
+      profile: { ...base.profile, ...(payload.profile || {}) },
+      meta: {
+        ...base.meta,
+        ...(payload.meta || {}),
+        hostUid: keepHostUid,
+        qrSnapshots,
+        nextSnapId: Math.max(1, Number(payload.meta?.nextSnapId) || (qrSnapshots.length + 1)),
+        lastQrSnapshot: {
+          ...base.meta.lastQrSnapshot,
+          ...(payload.meta?.lastQrSnapshot || {})
+        }
+      }
     };
     this._save();
   }
 
   resetToSampleData() {
-    this.state = createSampleData();
+    this.state = createSampleData(this.state);
     this._save();
   }
 }

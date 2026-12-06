@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css">
+  <link rel="stylesheet" href="./css/design.css?v=1.0.0-S">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -21,146 +21,189 @@
         <div class="header-top">
           <div class="brand-block">
             <span class="brand-mark" aria-hidden="true"></span>
-            <h1 class="brand-title">PokéTrade Board</h1>
+            <h1 class="brand-title">PokéTrade</h1>
+            <span class="proto-badge proto-only" data-i18n="protoNoticeBadge" hidden>PROTO</span>
           </div>
           <div class="header-actions">
+            <button id="btn-open-catalog" class="btn btn-accent btn-sm" type="button"></button>
             <button id="btn-approach" class="btn btn-primary btn-sm" type="button"></button>
             <button id="btn-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
           </div>
         </div>
 
+        <!-- Slim Single-Row Language Bar -->
         <div class="lang-bar">
-          <label class="lang-select-wrap">
-            <span class="lang-label" data-i18n="langMy"></span>
-            <select id="select-host-lang" class="lang-select"></select>
-          </label>
+          <select id="select-host-lang" class="lang-select" aria-label="My Language"></select>
           <button id="btn-swap-lang" class="btn-swap" type="button" aria-label="Swap languages">⇄</button>
-          <label class="lang-select-wrap">
-            <span class="lang-label" data-i18n="langPartner"></span>
-            <select id="select-partner-lang" class="lang-select"></select>
-          </label>
+          <select id="select-partner-lang" class="lang-select lang-select-partner" aria-label="Partner Language"></select>
         </div>
       </header>
 
       <main class="main-content">
-        <!-- Tab 1: Want (欲しい / LF) -->
+        <!-- Tab 1: Want (欲しい / LF) — Pinned Controls + Independent Scroll -->
         <section id="panel-want" class="tab-panel is-active" data-tab="want">
-          <div class="guide-banner" data-i18n="guideHostWant"></div>
-          <div id="qr-alert-want" class="qr-alert" hidden></div>
-          <div class="sticky-bar">
-            <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
-            <button id="btn-bulk-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
-            <button id="btn-filter-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnFilter"></button>
-            <div class="qr-meter" id="qr-meter-want"></div>
+          <div class="panel-pinned-controls">
+            <div id="qr-alert-want" class="qr-alert" hidden></div>
+            <div class="action-toolbar action-toolbar-tight">
+              <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
+              <button id="btn-bulk-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
+              <div class="qr-meter" id="qr-meter-want"></div>
+            </div>
+            <div id="filter-bar-want" class="filter-strip filter-strip-tight">
+              <div class="search-sort-voice-row">
+                <div class="search-box-wrap">
+                  <input class="text-input filter-search-input" type="search" autocomplete="off">
+                  <button class="btn-clear-search" type="button" aria-label="Clear" hidden>✕</button>
+                </div>
+                <button class="btn btn-icon btn-voice-filter" type="button" aria-label="Voice Search">🎤</button>
+                <select id="sort-select-want" class="sort-select sort-select-inline" aria-label="Sort Want"></select>
+              </div>
+              <div class="catalog-chips-row">
+                <div class="filter-chips filter-chips-scroll"></div>
+                <span id="filter-count-want" class="filter-count-pill mono"></span>
+              </div>
+            </div>
           </div>
-          <div id="filter-bar-want" class="filter-bar" hidden>
-            <input class="text-input text-input-sm filter-search-input" type="search" autocomplete="off">
-            <div class="filter-chips"></div>
+          <div class="panel-scroll-body">
+            <p class="guide-caption" data-i18n="guideHostWant"></p>
+            <div id="list-host-want" class="slim-list"></div>
           </div>
-          <div id="list-host-want" class="card-grid"></div>
         </section>
 
-        <!-- Tab 2: Offer (出せる / FT) -->
+        <!-- Tab 2: Offer (出せる / FT) — Pinned Controls + Independent Scroll -->
         <section id="panel-offer" class="tab-panel" data-tab="offer">
-          <div class="guide-banner" data-i18n="guideHostOffer"></div>
-          <div id="qr-alert-offer" class="qr-alert" hidden></div>
-          <div class="sticky-bar">
-            <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
-            <button id="btn-bulk-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
-            <button id="btn-filter-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnFilter"></button>
-            <div class="qr-meter" id="qr-meter-offer"></div>
+          <div class="panel-pinned-controls">
+            <div id="qr-alert-offer" class="qr-alert" hidden></div>
+            <div class="action-toolbar action-toolbar-tight">
+              <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
+              <button id="btn-bulk-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
+              <div class="qr-meter" id="qr-meter-offer"></div>
+            </div>
+            <div id="filter-bar-offer" class="filter-strip filter-strip-tight">
+              <div class="search-sort-voice-row">
+                <div class="search-box-wrap">
+                  <input class="text-input filter-search-input" type="search" autocomplete="off">
+                  <button class="btn-clear-search" type="button" aria-label="Clear" hidden>✕</button>
+                </div>
+                <button class="btn btn-icon btn-voice-filter" type="button" aria-label="Voice Search">🎤</button>
+                <select id="sort-select-offer" class="sort-select sort-select-inline" aria-label="Sort Offer"></select>
+              </div>
+              <div class="catalog-chips-row">
+                <div class="filter-chips filter-chips-scroll"></div>
+                <span id="filter-count-offer" class="filter-count-pill mono"></span>
+              </div>
+            </div>
           </div>
-          <div id="filter-bar-offer" class="filter-bar" hidden>
-            <input class="text-input text-input-sm filter-search-input" type="search" autocomplete="off">
-            <div class="filter-chips"></div>
+          <div class="panel-scroll-body">
+            <p class="guide-caption" data-i18n="guideHostOffer"></p>
+            <div id="list-host-offer" class="slim-list"></div>
           </div>
-          <div id="list-host-offer" class="card-grid"></div>
         </section>
 
-        <!-- Tab 3: Requests, Per-Guest Matching & Completed Trade History -->
+        <!-- Tab 3: Requests — Pinned Scan Bar + Independent Scroll -->
         <section id="panel-requests" class="tab-panel" data-tab="requests">
-          <div class="guide-banner" data-i18n="guideHostRequests"></div>
-          <div class="sticky-bar">
-            <button id="btn-scan-guest" class="btn btn-primary btn-sm" type="button" data-i18n="btnScanGuest"></button>
-            <button id="btn-preview-guest" class="btn btn-accent btn-sm" type="button" data-i18n="btnPreviewGuest"></button>
+          <div class="panel-pinned-controls">
+            <div class="action-toolbar action-toolbar-tight">
+              <button id="btn-scan-guest" class="btn btn-primary btn-sm" type="button" data-i18n="btnScanGuest"></button>
+              <button id="btn-preview-guest" class="btn btn-accent btn-sm" type="button" data-i18n="btnPreviewGuest"></button>
+            </div>
           </div>
-          <div id="list-requests" class="stack-list"></div>
+          <div class="panel-scroll-body">
+            <p class="guide-caption" data-i18n="guideHostRequests"></p>
+            <div id="list-requests" class="stack-list"></div>
+          </div>
         </section>
 
-        <!-- Tab 4: Negotiate & Translate (Live Interpreter + 16 Offline Phrases) -->
+        <!-- Tab 4: Negotiate & Translate -->
         <section id="panel-negotiate" class="tab-panel" data-tab="negotiate">
-          <div class="guide-banner" data-i18n="guideHostNegotiate"></div>
+          <div class="panel-scroll-body">
+            <p class="guide-caption" data-i18n="guideHostNegotiate"></p>
 
-          <article class="panel-card">
-            <div class="meta-row" style="margin-bottom:6px;">
-              <h2 class="section-title" id="trans-section-title" style="margin:0;"></h2>
-            </div>
-            <p class="field-help" id="trans-privacy-tip"></p>
-            <button id="btn-trans-dir" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:8px;"></button>
-            <div class="search-input-row">
-              <input id="input-trans-text" class="text-input text-input-sm" type="text" maxlength="160" autocomplete="off">
-              <button id="btn-voice-trans" class="btn btn-icon" type="button" aria-label="Voice Input">🎤</button>
-            </div>
-            <div class="btn-row" style="margin-bottom:0;">
-              <button id="btn-run-translate" class="btn btn-primary btn-sm" type="button"></button>
-              <button id="btn-google-translate" class="btn btn-secondary btn-sm" type="button"></button>
-            </div>
-            <div id="trans-result-box" class="trans-result-box" hidden>
-              <div id="trans-result-text" class="trans-result-text"></div>
-              <button id="btn-trans-show-large" class="btn btn-accent btn-sm btn-block" type="button" hidden></button>
-            </div>
-          </article>
+            <article class="panel-card">
+              <h2 class="section-title" id="trans-section-title"></h2>
+              <p class="field-help" id="trans-privacy-tip"></p>
+              <button id="btn-trans-dir" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:8px;"></button>
+              <button id="btn-voice-trans-big" class="btn btn-mic-big" type="button"></button>
+              <div class="field-group" style="margin-bottom:8px;">
+                <input id="input-trans-text" class="text-input" type="text" maxlength="160" autocomplete="off">
+              </div>
+              <div class="btn-row" style="margin-bottom:0;">
+                <button id="btn-run-translate" class="btn btn-primary btn-sm" type="button"></button>
+                <button id="btn-google-translate" class="btn btn-secondary btn-sm" type="button"></button>
+              </div>
+              <div id="trans-result-box" class="trans-result-box" hidden>
+                <div id="trans-result-text" class="trans-result-text"></div>
+                <button id="btn-trans-show-large" class="btn btn-accent btn-sm btn-block" type="button" hidden></button>
+              </div>
+              <div id="trans-history-wrap" class="trans-history-wrap" hidden>
+                <div class="field-label" id="trans-history-title" style="margin-bottom:6px;"></div>
+                <div id="trans-history-list" class="trans-history-list"></div>
+              </div>
+            </article>
 
-          <div class="field-label" id="phrases-section-title" style="margin-bottom:8px;"></div>
-          <div id="list-phrases" class="phrase-list"></div>
+            <div class="field-label" id="phrases-section-title" style="margin-bottom:8px;"></div>
+            <div id="list-phrases"></div>
+          </div>
         </section>
 
-        <!-- Tab 5: Settings (Zero GAS) -->
+        <!-- Tab 5: Settings (Zero GAS · Auto-Isolated Storage in -proto) -->
         <section id="panel-settings" class="tab-panel" data-tab="settings">
-          <div class="guide-banner" data-i18n="guideHostSettings"></div>
+          <div class="panel-scroll-body">
+            <p class="guide-caption" data-i18n="guideHostSettings"></p>
+            <div class="qr-alert is-warn proto-only" data-i18n="protoSettingsBanner" hidden></div>
 
-          <article class="panel-card">
-            <h2 class="section-title" data-i18n="settingsProfileTitle"></h2>
-            <p class="privacy-note" data-i18n="settingsPrivacyNote"></p>
+            <article class="panel-card">
+              <h2 class="section-title" data-i18n="settingsProfileTitle"></h2>
+              <p class="privacy-note" data-i18n="settingsPrivacyNote"></p>
 
-            <label class="field-group">
-              <span class="field-label" data-i18n="fieldNickname"></span>
-              <input id="input-nickname" class="text-input" type="text" maxlength="24" autocomplete="off">
-            </label>
-            <label class="field-group">
-              <span class="field-label" data-i18n="fieldTrainerName"></span>
-              <input id="input-trainer-name" class="text-input" type="text" maxlength="32" autocomplete="off">
-            </label>
-            <label class="field-group">
-              <span class="field-label" data-i18n="fieldFriendCode"></span>
-              <input id="input-friend-code" class="text-input mono" type="text" inputmode="numeric" maxlength="14" placeholder="0000 0000 0000" autocomplete="off">
-            </label>
-            <div class="btn-row" style="margin-bottom:0;">
-              <button id="btn-save-profile" class="btn btn-primary" type="button" data-i18n="btnSaveProfile"></button>
-              <button id="btn-open-friend-from-settings" class="btn btn-secondary" type="button" data-i18n="boardBtnFriendScreen"></button>
-            </div>
-          </article>
-
-          <article class="panel-card">
-            <h2 class="section-title" data-i18n="settingsPokedexTitle"></h2>
-            <div class="meta-row">
-              <span id="pokedex-cache-status" class="mono-badge"></span>
-              <button id="btn-refresh-pokedex" class="btn btn-secondary btn-sm" type="button" data-i18n="btnRefreshPokedex"></button>
-            </div>
-          </article>
-
-          <article class="panel-card">
-            <h2 class="section-title" data-i18n="settingsBackupTitle"></h2>
-            <p class="field-help" data-i18n="settingsBackupTip"></p>
-            <div class="btn-row">
-              <button id="btn-export-json" class="btn btn-secondary" type="button" data-i18n="btnExportJson"></button>
-              <label class="btn btn-secondary file-btn">
-                <span data-i18n="btnImportJson"></span>
-                <input id="input-import-json" type="file" accept="application/json,.json" hidden>
+              <label class="field-group">
+                <span class="field-label" data-i18n="fieldNickname"></span>
+                <input id="input-nickname" class="text-input" type="text" maxlength="24" autocomplete="off">
               </label>
-            </div>
-            <button id="btn-reset-sample" class="btn btn-ghost btn-block" type="button" data-i18n="btnLoadSample"></button>
-          </article>
+              <label class="field-group">
+                <span class="field-label" data-i18n="fieldTrainerName"></span>
+                <input id="input-trainer-name" class="text-input" type="text" maxlength="32" autocomplete="off">
+              </label>
+              <label class="field-group">
+                <span class="field-label" data-i18n="fieldFriendCode"></span>
+                <input id="input-friend-code" class="text-input mono" type="text" inputmode="numeric" maxlength="14" placeholder="0000 0000 0000" autocomplete="off">
+              </label>
+              <div class="btn-row" style="margin-bottom:0;">
+                <button id="btn-save-profile" class="btn btn-primary" type="button" data-i18n="btnSaveProfile"></button>
+                <button id="btn-open-friend-from-settings" class="btn btn-secondary" type="button" data-i18n="boardBtnFriendScreen"></button>
+              </div>
+            </article>
+
+            <article class="panel-card">
+              <h2 class="section-title" data-i18n="settingsPokedexTitle"></h2>
+              <div class="meta-row">
+                <span id="pokedex-cache-status" class="mono-badge"></span>
+                <button id="btn-refresh-pokedex" class="btn btn-secondary btn-sm" type="button" data-i18n="btnRefreshPokedex"></button>
+              </div>
+              <p id="pokedex-class-status" class="field-help mono" style="margin:8px 0 0;"></p>
+            </article>
+
+            <article class="panel-card">
+              <h2 class="section-title" data-i18n="settingsBackupTitle"></h2>
+              <p class="field-help" data-i18n="settingsBackupTip"></p>
+              <div class="btn-row">
+                <button id="btn-export-json" class="btn btn-secondary" type="button" data-i18n="btnExportJson"></button>
+                <label class="btn btn-secondary file-btn">
+                  <span data-i18n="btnImportJson"></span>
+                  <input id="input-import-json" type="file" accept="application/json,.json" hidden>
+                </label>
+              </div>
+              <button id="btn-reset-sample" class="btn btn-ghost btn-block" type="button" data-i18n="btnLoadSample"></button>
+            </article>
+
+            <article class="panel-card version-card">
+              <div class="version-card-top">
+                <span class="field-label" data-i18n="settingsVersionTitle"></span>
+                <span id="app-version-badge" class="mono-badge version-badge"></span>
+              </div>
+              <div id="app-version-meta" class="version-meta mono"></div>
+            </article>
+          </div>
         </section>
       </main>
 
@@ -188,13 +231,14 @@
       </nav>
     </div>
 
-    <!-- ==================== GUEST SHELL (Partner's Language) ==================== -->
+    <!-- ==================== GUEST SHELL (Partner's Language · Pinned + Slim) ==================== -->
     <div id="guest-shell" class="role-shell" hidden>
       <header class="app-header guest-header">
         <div class="header-top">
           <div class="guest-id-banner">
+            <span class="guest-role-badge">👤 GUEST</span>
             <span class="guest-id-chip mono" id="guest-id-code">A4</span>
-            <span class="guest-id-name" id="guest-id-name-display"></span>
+            <span class="proto-badge proto-only" hidden>PROTO</span>
           </div>
           <div class="header-actions">
             <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
@@ -202,38 +246,59 @@
             <button id="btn-exit-guest-preview" class="btn btn-secondary btn-sm" type="button" hidden></button>
           </div>
         </div>
-        <div class="guest-nick-bar">
-          <input id="input-guest-nickname" class="text-input text-input-sm" type="text" maxlength="20" autocomplete="off">
-        </div>
+        <label class="guest-nick-bar">
+          <span class="guest-nick-label" id="lbl-guest-nickname"></span>
+          <input id="input-guest-nickname" class="text-input" type="text" maxlength="20" autocomplete="off">
+        </label>
       </header>
 
       <main class="main-content">
-        <div class="segmented-tabs">
-          <button class="seg-tab is-active" data-guest-tab="host-offers" id="tab-guest-host-offers" type="button"></button>
-          <button class="seg-tab" data-guest-tab="guest-offers" id="tab-guest-you-offer" type="button"></button>
-        </div>
+        <!-- Pinned Guest Controls (Tabs -> Search/Sort -> AND Filters -> Optional Toolbar) -->
+        <div class="panel-pinned-controls">
+          <div class="segmented-tabs catalog-tabs-tight">
+            <button class="seg-tab is-active" data-guest-tab="host-offers" id="tab-guest-host-offers" type="button"></button>
+            <button class="seg-tab" data-guest-tab="guest-offers" id="tab-guest-you-offer" type="button"></button>
+          </div>
 
-        <section id="guest-panel-host-offers" class="tab-panel is-active">
-          <div class="guide-banner" id="guide-guest-host-offers"></div>
-          <div id="list-guest-host-offers" class="card-grid"></div>
-        </section>
+          <div class="catalog-search-sort-row">
+            <div class="search-box-wrap">
+              <input id="input-guest-search" class="text-input" type="search" autocomplete="off">
+              <button id="btn-guest-clear-search" class="btn-clear-search" type="button" aria-label="Clear" hidden>✕</button>
+            </div>
+            <select id="select-guest-sort" class="sort-select catalog-sort-select" aria-label="Sort Guest List"></select>
+          </div>
 
-        <section id="guest-panel-you-offer" class="tab-panel">
-          <div class="guide-banner" id="guide-guest-you-offer"></div>
-          <div class="sticky-bar sticky-bar-subtle">
+          <div class="catalog-chips-row">
+            <div id="guest-filter-chips" class="filter-chips-scroll"></div>
+            <span id="guest-filter-count" class="filter-count-pill mono"></span>
+          </div>
+
+          <div id="guest-you-offer-toolbar" class="action-toolbar action-toolbar-subtle action-toolbar-tight" hidden>
             <button id="btn-guest-add-custom" class="btn btn-primary btn-sm" type="button"></button>
             <div class="subtle-actions">
               <button id="btn-guest-select-all" class="btn btn-ghost btn-xs" type="button"></button>
               <button id="btn-guest-clear-all" class="btn btn-ghost btn-xs" type="button"></button>
             </div>
           </div>
-          <div id="list-guest-you-offer" class="card-grid"></div>
+        </div>
 
-          <div class="guest-custom-section">
-            <div class="field-label" id="guest-custom-section-title" style="margin-bottom:8px;"></div>
-            <div id="list-guest-custom-offers" class="card-grid"></div>
-          </div>
-        </section>
+        <!-- Independent Scrollable Guest Lists -->
+        <div id="guest-scroll-body" class="panel-scroll-body">
+          <section id="guest-panel-host-offers" class="tab-panel guest-tab-panel is-active">
+            <p class="guide-caption" id="guide-guest-host-offers"></p>
+            <div id="list-guest-host-offers" class="slim-list"></div>
+          </section>
+
+          <section id="guest-panel-you-offer" class="tab-panel guest-tab-panel">
+            <p class="guide-caption" id="guide-guest-you-offer"></p>
+            <div id="list-guest-you-offer" class="slim-list"></div>
+
+            <div class="guest-custom-section">
+              <div class="field-label" id="guest-custom-section-title" style="margin-bottom:8px;"></div>
+              <div id="list-guest-custom-offers" class="slim-list"></div>
+            </div>
+          </section>
+        </div>
       </main>
 
       <footer class="guest-footer">
@@ -241,27 +306,162 @@
       </footer>
     </div>
 
-    <!-- ==================== TRADE BOARD (交換ボード) ==================== -->
-    <div id="modal-trade-board" class="board-backdrop" hidden>
-      <div id="trade-board-rotatable" class="board-shell">
+    <!-- ==================== MODAL: TRADE CATALOG (交換カタログ / Phase C) ==================== -->
+    <div id="modal-catalog" class="catalog-backdrop" data-close-backdrop hidden>
+      <div id="catalog-rotatable" class="catalog-shell">
+        <header class="catalog-header">
+          <div class="header-badge-row">
+            <span class="guest-role-badge">👤 GUEST</span>
+          </div>
+          <div class="header-main-row">
+            <h2 class="board-title" id="catalog-title"></h2>
+            <div class="header-actions">
+              <button id="btn-catalog-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+              <button id="btn-catalog-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
+              <button id="btn-close-catalog" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Pinned Controls: Always visible while scrolling (No-QR Banner + Own-Phone QR -> Tabs -> Search/Sort -> AND Filter Chips) -->
+        <div class="catalog-controls-pinned">
+          <div class="catalog-banner-row">
+            <div id="catalog-noqr-banner" class="catalog-noqr-banner"></div>
+            <button id="btn-catalog-qr" class="btn btn-secondary btn-xs catalog-qr-inline" type="button"></button>
+          </div>
+          <div class="segmented-tabs catalog-tabs-tight">
+            <button id="tab-catalog-offers" class="seg-tab is-active" type="button"></button>
+            <button id="tab-catalog-wants" class="seg-tab" type="button"></button>
+          </div>
+
+          <div class="catalog-search-sort-row">
+            <div class="search-box-wrap">
+              <input id="input-catalog-search" class="text-input" type="search" autocomplete="off">
+              <button id="btn-catalog-clear-search" class="btn-clear-search" type="button" aria-label="Clear" hidden>✕</button>
+            </div>
+            <select id="select-catalog-sort" class="sort-select catalog-sort-select" aria-label="Sort Catalog"></select>
+          </div>
+
+          <div class="catalog-chips-row">
+            <div id="catalog-filter-chips" class="filter-chips-scroll"></div>
+            <span id="catalog-filter-count" class="filter-count-pill mono"></span>
+          </div>
+        </div>
+
+        <!-- Independent Scrollable Slim Card List -->
+        <div id="catalog-scroll-body" class="catalog-scroll-body">
+          <p id="catalog-guide" class="guide-caption" style="margin-bottom:8px;"></p>
+          <div id="catalog-card-grid" class="slim-list"></div>
+        </div>
+
+        <footer class="catalog-footer">
+          <div class="catalog-pick-summary">
+            <div class="catalog-pick-stat">
+              <span class="catalog-pick-lbl" id="catalog-picked-offers-lbl"></span>
+              <span class="catalog-pick-num mono" id="catalog-picked-offers-val">0</span>
+            </div>
+            <div class="catalog-pick-stat">
+              <span class="catalog-pick-lbl" id="catalog-picked-wants-lbl"></span>
+              <span class="catalog-pick-num mono" id="catalog-picked-wants-val">0</span>
+            </div>
+            <button id="btn-catalog-clear-picks" class="btn btn-icon" type="button" aria-label="Clear picks" hidden>🗑</button>
+          </div>
+          <button id="btn-catalog-to-board" class="btn btn-primary btn-sm" type="button"></button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: CATALOG ITEM DETAIL SHEET ==================== -->
+    <div id="modal-catalog-detail" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
+      <div id="catalog-detail-sheet" class="modal-sheet catalog-detail-sheet">
+        <div class="modal-header" style="margin-bottom:10px;">
+          <div class="catalog-detail-head-tags">
+            <span id="catalog-detail-dex" class="mono-badge"></span>
+            <span id="catalog-detail-owner" class="detail-owner-badge"></span>
+          </div>
+          <button id="btn-close-catalog-detail" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <div id="catalog-detail-art-wrap" class="catalog-detail-art-wrap"></div>
+
+        <div class="catalog-detail-titles">
+          <h3 id="catalog-detail-name-p" class="catalog-detail-name-p"></h3>
+          <div id="catalog-detail-name-h" class="catalog-detail-name-h" hidden></div>
+        </div>
+
+        <div id="catalog-detail-attrs" class="catalog-detail-attrs"></div>
+        <div id="catalog-detail-meta" class="catalog-detail-meta" hidden></div>
+
+        <div class="catalog-detail-actions">
+          <button id="btn-catalog-detail-toggle" class="btn btn-accent btn-block" type="button"></button>
+          <button id="btn-catalog-detail-close-bottom" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: GUEST ITEM DETAIL SHEET ==================== -->
+    <div id="modal-guest-detail" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
+      <div class="modal-sheet catalog-detail-sheet">
+        <div class="modal-header" style="margin-bottom:10px;">
+          <div class="catalog-detail-head-tags">
+            <span id="guest-detail-dex" class="mono-badge"></span>
+            <span id="guest-detail-owner" class="detail-owner-badge"></span>
+          </div>
+          <button id="btn-close-guest-detail" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <div id="guest-detail-art-wrap" class="catalog-detail-art-wrap"></div>
+
+        <div class="catalog-detail-titles">
+          <h3 id="guest-detail-name-p" class="catalog-detail-name-p"></h3>
+        </div>
+
+        <div id="guest-detail-attrs" class="catalog-detail-attrs"></div>
+        <div id="guest-detail-meta" class="catalog-detail-meta" hidden></div>
+
+        <div class="catalog-detail-actions">
+          <button id="btn-guest-detail-toggle" class="btn btn-accent btn-block" type="button"></button>
+          <button id="btn-guest-detail-close-bottom" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: TRADE BOARD (Dark High-Contrast + Quick Replies) ==================== -->
+    <div id="modal-trade-board" class="board-backdrop" data-close-backdrop hidden>
+      <div id="trade-board-rotatable" class="board-shell is-dark">
         <header class="board-header">
-          <div class="board-title-wrap">
-            <h2 class="board-title" id="board-title-primary"></h2>
+          <div id="board-badge-row" class="header-badge-row" hidden>
+            <span id="board-guest-badge" class="guest-role-badge" hidden>👤 GUEST</span>
             <span id="board-readonly-badge" class="board-ro-badge" hidden></span>
           </div>
-          <div class="header-actions">
-            <button id="btn-board-flip" class="btn btn-secondary btn-sm" type="button" aria-label="Rotate 180">↻ 180°</button>
-            <button id="btn-board-speak" class="btn btn-accent btn-sm" type="button" aria-label="Read aloud">🔊</button>
-            <button id="btn-close-board" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div class="header-main-row">
+            <h2 class="board-title" id="board-title-primary"></h2>
+            <div class="header-actions">
+              <button id="btn-board-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+              <button id="btn-board-theme" class="btn btn-icon" type="button" aria-label="Toggle theme">☀️</button>
+              <button id="btn-board-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
+              <button id="btn-close-board" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+            </div>
           </div>
         </header>
 
         <div class="board-body">
-          <div id="board-hint" class="guide-banner" style="margin-bottom:0;"></div>
+          <p id="board-hint" class="guide-caption" style="margin-bottom:0;"></p>
+          <div id="board-unavailable-banner" class="board-unavail-box" hidden>
+            <div id="board-unavail-text" class="board-unavail-text"></div>
+            <div class="board-unavail-actions">
+              <button id="btn-board-open-catalog" class="btn btn-accent btn-xs" type="button"></button>
+              <button id="btn-board-sorry-phrase" class="btn btn-secondary btn-xs" type="button"></button>
+            </div>
+          </div>
+          <div id="board-ro-meta-bar" class="board-ro-meta-bar" hidden></div>
 
-          <section class="board-panel">
+          <section id="board-host-panel" class="board-panel">
             <div class="board-panel-head">
-              <div class="board-panel-head-p" id="board-host-head-p"></div>
+              <div class="board-panel-head-row">
+                <div class="board-panel-head-p" id="board-host-head-p"></div>
+                <span id="board-host-lock-badge" class="board-lock-pill" hidden></span>
+              </div>
               <div class="board-panel-head-h" id="board-host-head-h"></div>
             </div>
             <div id="board-host-list" class="board-card-stack"></div>
@@ -278,61 +478,97 @@
           </section>
         </div>
 
+        <!-- Quick Reply 4 Buttons Bar -->
+        <div id="board-quick-reply-bar" class="quick-reply-bar">
+          <div id="board-quick-reply-title" class="quick-reply-title"></div>
+          <div class="quick-reply-grid">
+            <button id="btn-qreply-ok" class="btn-qreply btn-qreply-ok" data-qreply="ok" type="button"></button>
+            <button id="btn-qreply-30day" class="btn-qreply btn-qreply-30day" data-qreply="30day" type="button"></button>
+            <button id="btn-qreply-other" class="btn-qreply btn-qreply-other" data-qreply="other" type="button"></button>
+            <button id="btn-qreply-pass" class="btn-qreply btn-qreply-pass" data-qreply="pass" type="button"></button>
+          </div>
+        </div>
+
+        <div id="board-lock-notice" class="board-lock-notice" role="status" aria-live="polite" hidden></div>
+
         <footer id="board-footer-active" class="board-footer">
           <button id="btn-board-phrases" class="btn btn-secondary btn-sm" type="button"></button>
           <button id="btn-board-agree" class="btn btn-primary btn-sm" type="button" disabled></button>
         </footer>
 
-        <footer id="board-footer-readonly" class="board-footer" hidden>
+        <footer id="board-footer-readonly" class="board-footer board-footer-ro" hidden>
           <button id="btn-board-ro-undo" class="btn btn-danger-outline btn-sm" type="button"></button>
+          <button id="btn-board-ro-continue" class="btn btn-secondary btn-sm" type="button"></button>
           <button id="btn-board-ro-friend" class="btn btn-accent btn-sm" type="button"></button>
         </footer>
       </div>
     </div>
 
-    <!-- ==================== IN-BOARD NEGOTIATION DRAWER ==================== -->
-    <div id="board-drawer-backdrop" class="drawer-backdrop" hidden>
+    <!-- ==================== IN-BOARD NEGOTIATION DRAWER (3 Categories) ==================== -->
+    <div id="board-drawer-backdrop" class="drawer-backdrop" data-close-backdrop hidden>
       <div class="drawer-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="board-drawer-title"></h2>
           <button id="btn-close-board-drawer" class="btn btn-icon" type="button" aria-label="Close">✕</button>
         </div>
-        <div id="board-drawer-list" class="phrase-list"></div>
+        <div id="board-drawer-list"></div>
       </div>
     </div>
 
-    <!-- ==================== MODAL: TRADE CONFIRMATION ==================== -->
-    <div id="modal-trade-confirm" class="modal-backdrop is-center is-top-layer" hidden>
-      <div class="modal-sheet">
-        <h2 class="modal-title" id="confirm-trade-title" style="margin-bottom:12px;"></h2>
-        <div id="confirm-trade-pair" class="confirm-pair-box"></div>
-        <p class="privacy-note" id="confirm-trade-stock"></p>
-        <div class="btn-row" style="margin-bottom:0;">
-          <button id="btn-confirm-trade-cancel" class="btn btn-secondary" type="button"></button>
-          <button id="btn-confirm-trade-go" class="btn btn-primary" type="button"></button>
+    <!-- ==================== MODAL: TRADE CONFIRMATION (Rich 1-Screen) ==================== -->
+    <div id="modal-trade-confirm" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
+      <div class="modal-sheet deal-modal-sheet">
+        <div class="deal-modal-head">
+          <div class="deal-title-col">
+            <h2 class="modal-title" id="confirm-trade-title"></h2>
+            <div class="deal-title-sub" id="confirm-trade-title-sub" hidden></div>
+          </div>
+          <button id="btn-confirm-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+        </div>
+        <div id="confirm-trade-pair" class="deal-pair-stack"></div>
+        <div class="deal-stock-banner" id="confirm-trade-stock"></div>
+        <div class="btn-row deal-actions-row">
+          <button id="btn-confirm-trade-cancel" class="btn btn-secondary btn-sm" type="button"></button>
+          <button id="btn-confirm-trade-go" class="btn btn-primary btn-sm" type="button"></button>
         </div>
       </div>
     </div>
 
-    <!-- ==================== MODAL: HANDSHAKE CELEBRATION ==================== -->
-    <div id="modal-handshake" class="modal-backdrop is-center is-top-layer" hidden>
-      <div class="modal-sheet handshake-card">
-        <div class="handshake-emoji" aria-hidden="true">🤝</div>
-        <h2 class="modal-title" id="handshake-title" style="font-size:1.35rem;margin-bottom:8px;"></h2>
-        <div class="mono-badge" id="handshake-pair-badge" style="display:inline-block;margin-bottom:10px;"></div>
-        <p class="field-help" id="handshake-sub" style="margin-bottom:16px;"></p>
-        <button id="btn-handshake-friend" class="btn btn-primary btn-block" type="button" style="margin-bottom:8px;"></button>
-        <button id="btn-handshake-close" class="btn btn-secondary btn-block" type="button"></button>
+    <!-- ==================== MODAL: HANDSHAKE CELEBRATION (Rich 1-Screen) ==================== -->
+    <div id="modal-handshake" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
+      <div class="modal-sheet deal-modal-sheet handshake-card">
+        <div class="handshake-hero-bar">
+          <div class="header-badge-row">
+            <span class="deal-stock-pill mono" id="handshake-stock-pill"></span>
+          </div>
+          <div class="header-main-row">
+            <div class="handshake-title-group">
+              <span class="handshake-emoji-compact" aria-hidden="true">🤝</span>
+              <h2 class="modal-title handshake-title-main" id="handshake-title"></h2>
+            </div>
+            <button id="btn-handshake-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+          </div>
+        </div>
+        <div id="handshake-pair-cards" class="deal-pair-stack"></div>
+        <p class="handshake-sub-compact" id="handshake-sub"></p>
+        <div class="handshake-actions">
+          <button id="btn-handshake-friend" class="btn btn-primary btn-block" type="button"></button>
+          <div class="handshake-actions-sub">
+            <button id="btn-handshake-continue" class="btn btn-accent btn-sm" type="button"></button>
+            <button id="btn-handshake-close" class="btn btn-secondary btn-sm" type="button"></button>
+          </div>
+        </div>
       </div>
     </div>
 
     <!-- ==================== MODAL: PRIVATE FRIEND EXCHANGE SCREEN ==================== -->
-    <div id="modal-friend-exchange" class="modal-backdrop is-center is-top-layer" hidden>
+    <div id="modal-friend-exchange" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
       <div id="friend-card-rotatable" class="modal-sheet friend-card">
         <div class="modal-header">
           <h2 class="modal-title" id="friend-modal-title"></h2>
           <div class="header-actions">
-            <button id="btn-flip-friend" class="btn btn-secondary btn-sm" type="button">↻ 180°</button>
+            <button id="btn-friend-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+            <button id="btn-flip-friend" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
             <button id="btn-close-friend" class="btn btn-icon" type="button" aria-label="Close">✕</button>
           </div>
         </div>
@@ -357,7 +593,7 @@
     </div>
 
     <!-- ==================== MODAL: ILLUSTRATED 3-STEP TUTORIAL ==================== -->
-    <div id="modal-tutorial" class="modal-backdrop is-center is-top-layer" hidden>
+    <div id="modal-tutorial" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="tutorial-modal-title"></h2>
@@ -378,19 +614,33 @@
     </div>
 
     <!-- ==================== MODAL: APPROACH / GREETING QR ==================== -->
-    <div id="modal-approach" class="modal-backdrop" hidden>
+    <div id="modal-approach" class="modal-backdrop" data-close-backdrop hidden>
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="approach-modal-title"></h2>
           <button id="btn-close-approach" class="btn btn-icon" type="button" aria-label="Close">✕</button>
         </div>
 
-        <div id="approach-lang-grid" class="lang-pill-grid"></div>
+        <div class="lang-bar" style="margin:0 0 10px;">
+          <select id="select-approach-host-lang" class="lang-select" aria-label="My Language"></select>
+          <button id="btn-approach-swap-lang" class="btn-swap" type="button" aria-label="Swap languages">⇄</button>
+          <select id="select-approach-partner-lang" class="lang-select lang-select-partner" aria-label="Partner Language"></select>
+        </div>
+
+        <div id="approach-nick-wrap" class="approach-nick-box" hidden>
+          <div id="approach-nick-hint" class="approach-nick-hint"></div>
+          <div class="approach-nick-row">
+            <input id="input-approach-nick" class="text-input" type="text" maxlength="24" autocomplete="off">
+            <button id="btn-approach-nick-apply" class="btn btn-primary btn-sm" type="button"></button>
+          </div>
+        </div>
 
         <div class="approach-hero">
           <p class="approach-greeting" id="approach-greeting"></p>
           <p class="approach-sub" id="approach-sub"></p>
         </div>
+
+        <div id="approach-empty-warn" class="qr-alert is-warn" style="margin:0 0 8px;" hidden></div>
 
         <div class="qr-stage">
           <canvas id="approach-qr-canvas"></canvas>
@@ -408,7 +658,7 @@
     </div>
 
     <!-- ==================== MODAL: SCAN GUEST RETURN QR ==================== -->
-    <div id="modal-scan" class="modal-backdrop" hidden>
+    <div id="modal-scan" class="modal-backdrop" data-close-backdrop hidden>
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="scan-modal-title"></h2>
@@ -425,14 +675,14 @@
         </div>
         <label class="field-group" style="margin-top:10px;">
           <span class="field-label" id="lbl-scan-paste"></span>
-          <input id="input-return-paste" class="text-input text-input-sm mono" type="text" placeholder="PTB1:...">
+          <input id="input-return-paste" class="text-input mono" type="text" placeholder="PTB1:...">
         </label>
         <button id="btn-import-return-paste" class="btn btn-secondary btn-sm btn-block" type="button"></button>
       </div>
     </div>
 
     <!-- ==================== MODAL: GUEST CUSTOM PROPOSAL ADD ==================== -->
-    <div id="modal-guest-add" class="modal-backdrop" hidden>
+    <div id="modal-guest-add" class="modal-backdrop" data-close-backdrop hidden>
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="guest-add-modal-title"></h2>
@@ -440,9 +690,9 @@
         </div>
 
         <div class="field-group">
-          <input id="input-guest-add-search" class="text-input text-input-sm" type="search" autocomplete="off">
-          <div id="guest-add-selected-preview" class="selected-preview" hidden style="margin-top:8px;"></div>
-          <div id="guest-add-search-results" class="search-results-grid" style="margin-top:8px;"></div>
+          <input id="input-guest-add-search" class="text-input" type="search" autocomplete="off">
+          <div id="guest-add-selected-preview" class="selected-preview" hidden></div>
+          <div id="guest-add-search-results" class="search-results-grid"></div>
         </div>
 
         <div class="field-group">
@@ -456,7 +706,7 @@
 
         <div id="guest-add-custom-form-wrap" class="field-group" hidden>
           <span class="field-label" id="lbl-guest-custom-form"></span>
-          <input id="input-guest-custom-form" class="text-input text-input-sm" type="text" maxlength="20" autocomplete="off">
+          <input id="input-guest-custom-form" class="text-input" type="text" maxlength="20" autocomplete="off">
         </div>
 
         <div class="field-group">
@@ -475,7 +725,7 @@
 
         <div class="field-group">
           <span class="field-label" id="lbl-guest-note"></span>
-          <input id="input-guest-add-note" class="text-input text-input-sm" type="text" maxlength="18" autocomplete="off">
+          <input id="input-guest-add-note" class="text-input" type="text" maxlength="18" autocomplete="off">
         </div>
 
         <button id="btn-save-guest-add" class="btn btn-primary btn-block" type="button"></button>
@@ -483,7 +733,7 @@
     </div>
 
     <!-- ==================== MODAL: GUEST RETURN QR ==================== -->
-    <div id="modal-guest-return" class="modal-backdrop is-center" hidden>
+    <div id="modal-guest-return" class="modal-backdrop is-center" data-close-backdrop hidden>
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="guest-return-modal-title"></h2>
@@ -503,17 +753,22 @@
     </div>
 
     <!-- ==================== MODAL: SMART +ADD / EDIT (HOST) ==================== -->
-    <div id="modal-add" class="modal-backdrop" hidden>
+    <div id="modal-add" class="modal-backdrop" data-close-backdrop hidden>
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="add-modal-title"></h2>
           <button id="btn-close-add" class="btn btn-icon" type="button" aria-label="Close">✕</button>
         </div>
 
+        <div id="add-quick-specials-wrap" class="field-group">
+          <span class="field-label" id="lbl-quick-specials"></span>
+          <div id="add-quick-specials" class="filter-chips-scroll"></div>
+        </div>
+
         <div class="field-group">
           <span class="field-label" id="lbl-select-pokemon"></span>
-          <div class="search-input-row">
-            <input id="input-add-search" class="text-input text-input-sm" type="search" autocomplete="off">
+          <div id="add-search-bar-wrap" class="search-input-row">
+            <input id="input-add-search" class="text-input" type="search" autocomplete="off">
             <button id="btn-voice-add" class="btn btn-icon" type="button" aria-label="Voice Search">🎤</button>
           </div>
           <div id="add-selected-preview" class="selected-preview" hidden></div>
@@ -533,7 +788,7 @@
 
         <div id="add-custom-form-wrap" class="field-group" hidden>
           <span class="field-label" id="lbl-custom-form"></span>
-          <input id="input-custom-form" class="text-input text-input-sm" type="text" maxlength="24" autocomplete="off">
+          <input id="input-custom-form" class="text-input" type="text" maxlength="24" autocomplete="off">
         </div>
 
         <div class="field-group">
@@ -561,7 +816,7 @@
 
         <div class="field-group">
           <span class="field-label" id="lbl-note"></span>
-          <input id="input-add-note" class="text-input text-input-sm" type="text" maxlength="24" autocomplete="off">
+          <input id="input-add-note" class="text-input" type="text" maxlength="24" autocomplete="off">
         </div>
 
         <div class="btn-row" style="margin-top:12px;margin-bottom:0;">
@@ -572,7 +827,7 @@
     </div>
 
     <!-- ==================== MODAL: BULK ADD (CSV + RAPID TAP) ==================== -->
-    <div id="modal-bulk" class="modal-backdrop" hidden>
+    <div id="modal-bulk" class="modal-backdrop" data-close-backdrop hidden>
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="bulk-modal-title"></h2>
@@ -602,6 +857,15 @@
             </select>
           </label>
 
+          <div class="field-group">
+            <span class="field-label" id="lbl-bulk-mode"></span>
+            <div class="segmented-tabs" style="margin-bottom:4px;">
+              <button id="btn-bulk-mode-append" class="seg-tab is-active" type="button"></button>
+              <button id="btn-bulk-mode-replace" class="seg-tab" type="button"></button>
+            </div>
+            <p id="bulk-replace-warning" class="qr-alert is-danger" style="margin:4px 0 0;" hidden></p>
+          </div>
+
           <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
           <button id="btn-preview-csv" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:10px;"></button>
           <div id="bulk-csv-preview"></div>
@@ -614,9 +878,9 @@
             <button id="btn-rapid-target-want" class="seg-tab" type="button"></button>
             <button id="btn-rapid-target-offer" class="seg-tab" type="button"></button>
           </div>
-          <div class="search-input-row">
-            <input id="input-rapid-search" class="text-input text-input-sm" type="search" autocomplete="off">
-            <label class="chip is-shiny" style="display:inline-flex;align-items:center;gap:4px;">
+          <div class="search-input-row" style="margin-bottom:8px;">
+            <input id="input-rapid-search" class="text-input" type="search" autocomplete="off">
+            <label class="chip is-shiny">
               <input id="chk-rapid-shiny" type="checkbox"> ✨
             </label>
           </div>
@@ -630,8 +894,8 @@
       </div>
     </div>
 
-    <!-- ==================== FULLSCREEN PHRASE CARD MODAL (Above Trade Board) ==================== -->
-    <div id="modal-phrase" class="modal-backdrop is-center is-top-layer" hidden>
+    <!-- ==================== FULLSCREEN DARK PHRASE CARD MODAL ==================== -->
+    <div id="modal-phrase" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
       <div class="modal-sheet phrase-modal-card" id="phrase-card-rotatable">
         <div class="phrase-modal-top">
           <span class="mono-badge" id="phrase-modal-lang-badge"></span>
@@ -639,10 +903,7 @@
         </div>
         <p class="phrase-partner-text" id="phrase-partner-text"></p>
         <p class="phrase-host-sub" id="phrase-host-sub"></p>
-        <div class="btn-row" style="margin-bottom:0;">
-          <button id="btn-flip-phrase" class="btn btn-secondary" type="button">↻ 180°</button>
-          <button id="btn-speak-phrase" class="btn btn-accent" type="button">🔊</button>
-        </div>
+        <button id="btn-flip-phrase" class="btn btn-secondary btn-block" type="button">↻ 180°</button>
       </div>
     </div>
 
@@ -652,42 +913,90 @@
       <button id="btn-close-qr-fullscreen" class="btn btn-primary" type="button">✕</button>
     </div>
 
-    <!-- Toast Notification (with optional Undo action) -->
+    <!-- Toast Notification -->
     <div id="toast" class="toast" role="status" aria-live="polite" hidden>
       <span id="toast-text"></span>
       <button id="toast-action" class="toast-action" type="button" hidden></button>
     </div>
   </div>
 
-  <!-- Offline-capable QR generator & camera decoder fallback (for iOS Safari) -->
+  <!-- QR generator & camera decoder fallback (for iOS Safari) -->
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 
-  <!-- Phase 4 Complete Application Bootstrap -->
+  <!-- PokéTrade Board Application Bootstrap (Auto-detects -proto) -->
   <script type="module">
     import {
       SUPPORTED_LANGS,
       NEGOTIATION_PHRASES,
-      t,
-      getSpeechLocale
+      t
     } from './js/i18n.js';
-    import { Store } from './js/store.js';
-    import { PokedexService } from './js/pokedex.js';
-    import { renderQrToCanvas } from './js/qr.js';
+    import {
+      Store,
+      IS_PROTO,
+      APP_DISPLAY_VERSION,
+      APP_BUILD_DATE,
+      STATE_SCHEMA_VERSION,
+      formatHostUidHex
+    } from './js/store.js';
+    import {
+      PokedexService,
+      POKEDEX_SCHEMA_VERSION,
+      installPokeImgFallback
+    } from './js/pokedex.js';
+    import { renderQrToCanvas, FORMAT_VERSION } from './js/qr.js';
     import { HostUI } from './js/ui-host.js';
+    import { CatalogUI } from './js/ui-catalog.js';
     import { GuestUI } from './js/ui-guest.js';
     import { RequestsUI } from './js/ui-requests.js';
-    import { BoardAndToolsUI } from './js/ui-board.js';
+    import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
+
+    installPokeImgFallback();
 
     const store = new Store();
     const pokedex = new PokedexService();
 
     let isGuestMode = false;
-    let activeCardPayload = null; // { partnerText, hostSubText, targetLang }
+    let activeCardPayload = null;
     let isPhraseFlipped = false;
 
     const $ = (sel) => document.querySelector(sel);
     const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    // Auto-enable PROTO visual indicators only when hosted under a *-proto path
+    if (IS_PROTO) {
+      document.title = `PokéTrade Board [${APP_DISPLAY_VERSION}]`;
+      $$('.proto-only').forEach((el) => { el.hidden = false; });
+    }
+
+    // Populate Settings version card dynamically from single-source constants
+    function renderVersionCard() {
+      const hostHex = formatHostUidHex(store.getState().meta?.hostUid);
+      $('#app-version-badge').textContent = APP_DISPLAY_VERSION;
+      $('#app-version-meta').textContent =
+        `Build ${APP_BUILD_DATE} · Env: ${IS_PROTO ? 'PROTO' : 'PROD'} · State v${STATE_SCHEMA_VERSION} · Dex v${POKEDEX_SCHEMA_VERSION} · QR v${FORMAT_VERSION} · HostID ${hostHex}`;
+    }
+    renderVersionCard();
+
+    // Lock background scroll whenever any modal/drawer/overlay is open
+    function syncModalLock() {
+      const anyOpen = $$('.modal-backdrop, .board-backdrop, .catalog-backdrop, .drawer-backdrop, .qr-fullscreen')
+        .some((el) => !el.hidden);
+      document.body.classList.toggle('modal-open', anyOpen);
+    }
+
+    // Backdrop click-to-close for all modals & drawers
+    $$('[data-close-backdrop]').forEach((backdrop) => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target !== backdrop) return;
+        if (backdrop.id === 'modal-scan') {
+          requestsUI.closeScanModal();
+        } else {
+          backdrop.hidden = true;
+        }
+        syncModalLock();
+      });
+    });
 
     function showToast(msg, { actionLabel = null, onAction = null, duration = 2600 } = {}) {
       const el = $('#toast');
@@ -715,17 +1024,19 @@
       $('#btn-close-qr-fullscreen').textContent = t('btnClose', lang);
       renderQrToCanvas($('#fullscreen-qr-canvas'), text, { ecc, targetSize: 380 });
       $('#qr-fullscreen').hidden = false;
+      syncModalLock();
     }
 
-    function openPhraseCard({ partnerText, hostSubText, targetLang }) {
+    function openPhraseCard({ partnerText, hostSubText, targetLang, flipped = false }) {
       activeCardPayload = { partnerText, hostSubText, targetLang };
-      isPhraseFlipped = false;
+      isPhraseFlipped = Boolean(flipped);
       const langObj = SUPPORTED_LANGS.find((l) => l.code === targetLang) || SUPPORTED_LANGS[1];
-      $('#phrase-card-rotatable').classList.remove('is-flipped');
+      $('#phrase-card-rotatable').classList.toggle('is-flipped', isPhraseFlipped);
       $('#phrase-modal-lang-badge').textContent = `${langObj.flag} ${langObj.nativeName}`;
       $('#phrase-partner-text').textContent = partnerText;
       $('#phrase-host-sub').textContent = hostSubText;
       $('#modal-phrase').hidden = false;
+      syncModalLock();
     }
 
     function switchHostTab(tabName) {
@@ -739,19 +1050,9 @@
       store,
       pokedex,
       showToast,
-      onStateChanged: () => renderAll()
+      onStateChanged: () => renderAll(),
+      syncModalLock
     });
-
-    const origOpenAdd = hostUI.openAddModal.bind(hostUI);
-    hostUI.openAddModal = (type) => {
-      $('#btn-save-add').style.gridColumn = 'span 2';
-      origOpenAdd(type);
-    };
-    const origOpenEdit = hostUI.openEditModal.bind(hostUI);
-    hostUI.openEditModal = (type, id) => {
-      $('#btn-save-add').style.gridColumn = 'span 1';
-      origOpenEdit(type, id);
-    };
 
     const boardUI = new BoardAndToolsUI({
       store,
@@ -762,7 +1063,31 @@
       onGoSettings: () => {
         switchHostTab('settings');
         renderAll();
-      }
+      },
+      onContinueTrade: (record) => {
+        const next = store.reopenNegotiationFromTrade(record.id);
+        renderAll();
+        if (!next) return;
+        if (next.action === 'board' && next.entry) {
+          boardUI.openActiveBoard(next.entry, { primarySide: 'host' });
+          showToast(t('toastContinueNegotiation', store.getState().prefs.hostLang));
+        } else {
+          catalogUI.open({
+            partnerLang: next.partnerLang,
+            primarySide: 'partner',
+            resetPicks: true
+          });
+          showToast(t('toastContinueCatalog', store.getState().prefs.hostLang));
+        }
+      },
+      onOpenCatalog: (partnerLang) => {
+        catalogUI.open({
+          partnerLang: partnerLang || store.getState().prefs.partnerLang,
+          primarySide: 'partner',
+          resetPicks: true
+        });
+      },
+      syncModalLock
     });
 
     const requestsUI = new RequestsUI({
@@ -775,10 +1100,30 @@
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = false;
         await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true });
+        syncModalLock();
       },
       onOpenTradeBoard: (entry) => boardUI.openActiveBoard(entry),
       onOpenCompletedTrade: (record) => boardUI.openReadOnlyBoard(record),
-      onStateChanged: () => renderAll()
+      onOpenCatalog: (partnerLang) => {
+        catalogUI.open({
+          partnerLang: partnerLang || store.getState().prefs.partnerLang,
+          primarySide: 'partner',
+          resetPicks: true
+        });
+      },
+      onStateChanged: () => renderAll(),
+      syncModalLock
+    });
+
+    // Trade Catalog (交換カタログ) — 1-phone 60–80 Pokémon browsing -> Trade Board or QR
+    const catalogUI = new CatalogUI({
+      store,
+      pokedex,
+      showToast,
+      onOpenQrModal: () => requestsUI.openApproachModal(),
+      onLaunchBoardFromCatalog: (entry, opts) => boardUI.openActiveBoard(entry, opts),
+      onStateChanged: () => renderAll(),
+      syncModalLock
     });
 
     const guestUI = new GuestUI({
@@ -795,11 +1140,18 @@
         renderAll();
         switchHostTab('requests');
         await requestsUI.importReturnPayload(returnPayload, { fromCamera: false });
-      }
+      },
+      syncModalLock
     });
 
     function populateLanguageSelects() {
-      const selects = ['#select-host-lang', '#select-partner-lang', '#select-guest-lang'];
+      const selects = [
+        '#select-host-lang',
+        '#select-partner-lang',
+        '#select-guest-lang',
+        '#select-approach-host-lang',
+        '#select-approach-partner-lang'
+      ];
       selects.forEach((selector) => {
         const sel = $(selector);
         sel.innerHTML = SUPPORTED_LANGS.map(
@@ -818,6 +1170,12 @@
       $('#pokedex-cache-status').textContent = t('pokedexCacheCount', lang, {
         count: st.count,
         source: sourceLabel
+      });
+      $('#pokedex-class-status').textContent = t('pokedexClassSummary', lang, {
+        leg: st.legendaryCount,
+        ub: st.ubCount,
+        myth: st.mythicalCount,
+        trad: st.tradableMythicalCount
       });
     }
 
@@ -842,14 +1200,11 @@
     }
 
     function renderPhrases(state) {
-      const hostLang = state.prefs.hostLang;
-      const partnerLang = state.prefs.partnerLang;
-      $('#list-phrases').innerHTML = NEGOTIATION_PHRASES.map((p) => `
-        <button class="phrase-item" data-phrase-id="${p.id}" type="button">
-          <span class="phrase-item-host">${p.text[hostLang]}</span>
-          <span class="phrase-item-partner">${p.text[partnerLang]}</span>
-        </button>
-      `).join('');
+      $('#list-phrases').innerHTML = renderGroupedPhrasesHtml(
+        state.prefs.hostLang,
+        state.prefs.partnerLang,
+        'data-phrase-id'
+      );
     }
 
     function renderHostUI() {
@@ -859,6 +1214,7 @@
 
       $('#select-host-lang').value = state.prefs.hostLang;
       $('#select-partner-lang').value = state.prefs.partnerLang;
+      $('#btn-open-catalog').textContent = `📖 ${t('btnCatalog', lang)}`;
       $('#btn-approach').textContent = t('btnApproach', lang);
 
       $$('#host-shell [data-i18n]').forEach((el) => {
@@ -866,14 +1222,23 @@
       });
 
       $('#input-nickname').value = state.profile.nickname;
+      $('#input-nickname').placeholder = t('placeholderNickname', lang);
       $('#input-trainer-name').value = state.profile.trainerName;
       $('#input-friend-code').value = state.profile.friendCode;
+      renderVersionCard();
 
-      renderPokedexStatus();
-      hostUI.renderLists();
-      requestsUI.render();
-      boardUI.renderInterpreter();
-      renderPhrases(state);
+      const safeRun = (label, fn) => {
+        try {
+          fn();
+        } catch (err) {
+          console.error(`[PokéTrade] ${label} render error:`, err);
+        }
+      };
+      safeRun('pokedex', () => renderPokedexStatus());
+      safeRun('host', () => hostUI.renderLists());
+      safeRun('requests', () => requestsUI.render());
+      safeRun('interpreter', () => boardUI.renderInterpreter());
+      safeRun('phrases', () => renderPhrases(state));
     }
 
     function renderAll() {
@@ -886,7 +1251,6 @@
     // Boot
     populateLanguageSelects();
 
-    // Navigation & Language Events
     $$('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         switchHostTab(btn.dataset.tabTarget);
@@ -894,14 +1258,7 @@
       });
     });
 
-    $$('.seg-tab[data-guest-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = btn.dataset.guestTab;
-        $$('.seg-tab[data-guest-tab]').forEach((b) => b.classList.toggle('is-active', b === btn));
-        $('#guest-panel-host-offers').classList.toggle('is-active', target === 'host-offers');
-        $('#guest-panel-you-offer').classList.toggle('is-active', target === 'guest-offers');
-      });
-    });
+
 
     $('#select-host-lang').addEventListener('change', (e) => {
       store.setLanguages({ hostLang: e.target.value });
@@ -917,7 +1274,6 @@
       renderAll();
     });
 
-    // Tutorial triggers (Host = My Language, Guest = Partner's Language)
     $('#btn-tutorial').addEventListener('click', () => {
       boardUI.openTutorial(store.getState().prefs.hostLang);
     });
@@ -925,7 +1281,6 @@
       boardUI.openTutorial(guestUI.lang);
     });
 
-    // Offer Stock +/-, Pause Toggle, Phrase Tap
     $('#host-shell').addEventListener('click', (e) => {
       const stockBtn = e.target.closest('.btn-stock');
       if (stockBtn) {
@@ -941,7 +1296,7 @@
         requestsUI.render();
         return;
       }
-      const phraseBtn = e.target.closest('.phrase-item');
+      const phraseBtn = e.target.closest('[data-phrase-id]');
       if (phraseBtn) {
         const phrase = NEGOTIATION_PHRASES.find((p) => p.id === phraseBtn.dataset.phraseId);
         if (phrase) {
@@ -955,24 +1310,19 @@
       }
     });
 
-    // Phrase & QR Fullscreen Controls
-    $('#btn-close-phrase').addEventListener('click', () => { $('#modal-phrase').hidden = true; });
+    $('#btn-close-phrase').addEventListener('click', () => {
+      $('#modal-phrase').hidden = true;
+      syncModalLock();
+    });
     $('#btn-flip-phrase').addEventListener('click', () => {
       isPhraseFlipped = !isPhraseFlipped;
       $('#phrase-card-rotatable').classList.toggle('is-flipped', isPhraseFlipped);
     });
-    $('#btn-speak-phrase').addEventListener('click', () => {
-      if (!activeCardPayload || !('speechSynthesis' in window)) return;
-      const u = new SpeechSynthesisUtterance(activeCardPayload.partnerText);
-      u.lang = getSpeechLocale(activeCardPayload.targetLang);
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(u);
-    });
     $('#btn-close-qr-fullscreen').addEventListener('click', () => {
       $('#qr-fullscreen').hidden = true;
+      syncModalLock();
     });
 
-    // Settings: Profile, Friend Screen Shortcut, PokeAPI Refresh & JSON Backup
     $('#btn-save-profile').addEventListener('click', () => {
       store.updateProfile({
         nickname: $('#input-nickname').value.trim(),
@@ -982,9 +1332,11 @@
       showToast(t('toastSaved', store.getState().prefs.hostLang));
     });
     $('#btn-open-friend-from-settings').addEventListener('click', () => {
-      boardUI.openFriendExchangeScreen();
+      boardUI.openFriendExchangeScreen({
+        primarySide: 'host',
+        partnerLang: store.getState().prefs.partnerLang
+      });
     });
-
     $('#btn-refresh-pokedex').addEventListener('click', () => refreshPokedex(false));
 
     $('#btn-export-json').addEventListener('click', () => {
@@ -992,7 +1344,8 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `poketrade-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const backupPrefix = IS_PROTO ? 'poketrade-proto-backup' : 'poketrade-backup';
+      a.download = `${backupPrefix}-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast(t('toastExported', store.getState().prefs.hostLang));
@@ -1018,7 +1371,6 @@
       showToast(t('toastSampleLoaded', store.getState().prefs.hostLang));
     });
 
-    // Route: Check ?mode=guest&l=<lang>&d=<token>
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'guest' && params.get('d')) {
       const qLang = params.get('l') || params.get('lang') || 'en';
@@ -1029,13 +1381,11 @@
       guestUI.loadFromToken(params.get('d'), { lang: validLang, isPreview: false });
     } else {
       renderAll();
-      // Auto-show illustrated tutorial once on very first visit
       if (!store.getState().meta.tutorialSeen) {
         boardUI.openTutorial(store.getState().prefs.hostLang);
       }
     }
 
-    // Auto-fetch full 1,025 Pokédex in background once if not yet cached
     if (pokedex.getStatus().source !== 'api') {
       refreshPokedex(true);
     }

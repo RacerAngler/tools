@@ -3,7 +3,7 @@
 // Zero external dependencies. Uses compact binary packing + deflate-raw + Base64URL.
 // ==========================================================================
 
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 export const DEFAULT_QR_ECC = 'M';
 
 export const LANG_CODES = ['ja', 'en', 'zh-TW', 'zh-CN', 'ko', 'th', 'de'];
@@ -21,7 +21,7 @@ const FORM_TABLE = [
   'fur_matron', 'fur_dandy', 'fur_lareine', 'fur_kabuki', 'fur_pharaoh',
   // Spinda 9 patterns
   'spinda_1', 'spinda_2', 'spinda_3', 'spinda_4', 'spinda_5',
-  'spinda_6', 'spinda_7', 'spinda_8', 'spinda_9',
+  'spinda_6', 'spinda_7', 'spinda_8', 'spinda_9', 'spinda_heart',
   // Oricorio 4 styles
   'ori_baile', 'ori_pompom', 'ori_pau', 'ori_sensu',
   // Flabébé 5 colors
@@ -110,6 +110,10 @@ class ByteWriter {
   constructor() { this.buf = []; }
   u8(v) { this.buf.push(v & 0xff); }
   u16(v) { this.buf.push((v >> 8) & 0xff, v & 0xff); }
+  u32(v) {
+    const n = v >>> 0;
+    this.buf.push((n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff);
+  }
   str(s, maxBytes = 48) {
     const encoded = encoder.encode(String(s || ''));
     const slice = encoded.length > maxBytes ? encoded.subarray(0, maxBytes) : encoded;
@@ -126,6 +130,11 @@ class ByteReader {
     return this.bytes[this.pos++];
   }
   u16() { return (this.u8() << 8) | this.u8(); }
+  u32() {
+    return (
+      ((this.u8() << 24) | (this.u8() << 16) | (this.u8() << 8) | this.u8()) >>> 0
+    );
+  }
   str() {
     const len = this.u8();
     if (this.pos + len > this.bytes.length) throw new Error('Unexpected EOF (str)');
@@ -185,14 +194,23 @@ function readPokeItem(r, isOffer) {
   };
 }
 
-export async function encodeHostPayload({ nickname, hostLang, wants, offers }) {
+export async function encodeHostPayload({
+  hostUid = 0,
+  snapId = 0,
+  nickname,
+  hostLang,
+  wants,
+  offers
+}) {
   const activeWants = (wants || []).filter((x) => !x.paused);
   const activeOffers = (offers || []).filter((x) => !x.paused && (Number(x.qty) || 0) >= 1);
 
   const w = new ByteWriter();
   w.u8(FORMAT_VERSION);
+  w.u32(hostUid >>> 0);
+  w.u16(snapId & 0xffff);
   w.u8(Math.max(0, LANG_CODES.indexOf(hostLang || 'ja')));
-  w.str(String(nickname || 'Host').slice(0, 24), 48);
+  w.str(String(nickname || '').trim().slice(0, 24), 48);
 
   w.u16(activeWants.length);
   for (const item of activeWants) writePokeItem(w, item, false);
@@ -225,7 +243,11 @@ export async function decodeHostPayload(token) {
   const r = new ByteReader(raw);
 
   const version = r.u8();
-  if (version !== FORMAT_VERSION) throw new Error(`Unsupported host QR version: ${version}`);
+  if (version !== 1 && version !== FORMAT_VERSION) {
+    throw new Error(`Unsupported host QR version: ${version}`);
+  }
+  const hostUid = version >= 2 ? r.u32() : 0;
+  const snapId = version >= 2 ? r.u16() : 0;
   const hostLang = LANG_CODES[r.u8()] || 'ja';
   const nickname = r.str();
 
@@ -239,6 +261,8 @@ export async function decodeHostPayload(token) {
 
   return {
     version,
+    hostUid,
+    snapId,
     hostLang,
     nickname,
     wants,
@@ -247,8 +271,24 @@ export async function decodeHostPayload(token) {
   };
 }
 
-export async function buildHostShareUrl({ baseUrl, nickname, hostLang, partnerLang, wants, offers }) {
-  const { token, stats } = await encodeHostPayload({ nickname, hostLang, wants, offers });
+export async function buildHostShareUrl({
+  baseUrl,
+  hostUid = 0,
+  snapId = 0,
+  nickname,
+  hostLang,
+  partnerLang,
+  wants,
+  offers
+}) {
+  const { token, stats } = await encodeHostPayload({
+    hostUid,
+    snapId,
+    nickname,
+    hostLang,
+    wants,
+    offers
+  });
   const url = new URL(baseUrl);
   url.search = '';
   url.searchParams.set('mode', 'guest');
@@ -280,6 +320,8 @@ function readIndexList(r) {
 }
 
 export async function encodeGuestReturn({
+  hostUid = 0,
+  snapId = 0,
   guestId,
   guestNickname,
   guestLang,
@@ -289,6 +331,8 @@ export async function encodeGuestReturn({
 }) {
   const w = new ByteWriter();
   w.u8(FORMAT_VERSION);
+  w.u32(hostUid >>> 0);
+  w.u16(snapId & 0xffff);
   w.u8(Math.max(0, LANG_CODES.indexOf(guestLang || 'en')));
   w.str(String(guestId || 'A1').slice(0, 6), 12);
   w.str(String(guestNickname || '').slice(0, 20), 40);
@@ -327,7 +371,11 @@ export async function decodeGuestReturn(rawText) {
   const r = new ByteReader(raw);
 
   const version = r.u8();
-  if (version !== FORMAT_VERSION) throw new Error(`Unsupported return QR version: ${version}`);
+  if (version !== 1 && version !== FORMAT_VERSION) {
+    throw new Error(`Unsupported return QR version: ${version}`);
+  }
+  const hostUid = version >= 2 ? r.u32() : 0;
+  const snapId = version >= 2 ? r.u16() : 0;
   const guestLang = LANG_CODES[r.u8()] || 'en';
   const guestId = r.str();
   const guestNickname = r.str();
@@ -340,6 +388,8 @@ export async function decodeGuestReturn(rawText) {
 
   return {
     version,
+    hostUid,
+    snapId,
     guestId,
     guestNickname,
     guestLang,

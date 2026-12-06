@@ -1,24 +1,24 @@
 // ==========================================================================
-// PokéTrade Board — Host Inventory, Smart Form Picker & Bulk Add UI (Phase 2)
+// PokéTrade Board [PROTO] — Host Inventory, AND Filters, Sort & Smart Bulk (Phase B)
 // ==========================================================================
 
 import { t, getFormLabel, getAiCsvPrompt, getSpeechLocale } from './i18n.js';
 import {
+  QUICK_SPECIAL_SPECIES,
   getSpecialPickerForDex,
   getSpecialFormLabel,
+  getArtworkUrl,
   getSpriteUrl,
-  normalizeQuery
+  normalizeQuery,
+  sortPokemonItems
 } from './pokedex.js';
-
-const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { makeItemDedupKey } from './store.js';
+import {
+  BASE_FORMS,
+  escapeHtml,
+  resolveDisplayForm,
+  renderSlimCard
+} from './ui-cards.js';
 
 function parseBoolToken(val) {
   const s = normalizeQuery(val);
@@ -51,14 +51,11 @@ function parseFormToken(val, dex) {
     return { form: 'costume', formLabel: '' };
   }
 
-  // Check special picker match (Unown letter, Vivillon pattern, etc.)
   const picker = getSpecialPickerForDex(dex);
   if (picker) {
     const upper = raw.toUpperCase();
     const matched = picker.items.find(
-      (it) =>
-        it.code.toUpperCase() === upper ||
-        normalizeQuery(it.label).includes(s)
+      (it) => it.code.toUpperCase() === upper || normalizeQuery(it.label).includes(s)
     );
     if (matched) return { form: matched.code, formLabel: matched.label };
   }
@@ -66,34 +63,24 @@ function parseFormToken(val, dex) {
   return { form: 'costume', formLabel: raw.slice(0, 24) };
 }
 
-function resolveDisplayForm(item, lang) {
-  if (!item.form || item.form === 'normal') return '';
-  if (BASE_FORMS.includes(item.form)) {
-    if (item.form === 'costume' && item.formLabel) return item.formLabel;
-    return getFormLabel(item.form, lang);
-  }
-  const sp = getSpecialFormLabel(item.dex, item.form);
-  if (sp) return sp;
-  return item.formLabel || item.form;
-}
-
 export class HostUI {
-  constructor({ store, pokedex, showToast, onStateChanged }) {
+  constructor({ store, pokedex, showToast, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.onStateChanged = onStateChanged;
+    this.syncModalLock = syncModalLock || (() => {});
 
-    // Filter state per tab
+    // Always-visible filter state per tab (Multi-Select AND tags)
     this.filters = {
-      want: { open: false, q: '', tag: 'all' },
-      offer: { open: false, q: '', tag: 'all' }
+      want: { q: '', tags: new Set() },
+      offer: { q: '', tags: new Set() }
     };
 
     // Add/Edit modal state
     this.editor = {
-      mode: 'add', // 'add' | 'edit'
-      type: 'want', // 'want' | 'offer'
+      mode: 'add',
+      type: 'want',
       editId: null,
       selectedDex: null,
       form: 'normal',
@@ -107,13 +94,14 @@ export class HostUI {
       note: ''
     };
 
-    // Bulk modal state
+    // Bulk modal state (Append default / Replace selectable)
     this.bulk = {
-      activeTab: 'csv', // 'csv' | 'rapid'
+      activeTab: 'csv',
+      importMode: 'append', // 'append' | 'replace'
       defaultType: 'offer',
       csvParsed: [],
       rapidTarget: 'offer',
-      rapidQueue: [] // array of { dex, name, shiny }
+      rapidQueue: []
     };
 
     this._bindEvents();
@@ -123,8 +111,23 @@ export class HostUI {
     return this.store.getState().prefs.hostLang;
   }
 
+  get partnerLang() {
+    return this.store.getState().prefs.partnerLang;
+  }
+
   _el(sel) {
     return document.querySelector(sel);
+  }
+
+  _notifyImportResult({ added, merged }) {
+    const lang = this.lang;
+    if (added > 0 && merged > 0) {
+      this.showToast(t('toastAddedMerged', lang, { added, merged }));
+    } else if (merged > 0) {
+      this.showToast(t('toastMergedOnly', lang, { merged }));
+    } else {
+      this.showToast(t('toastAdded', lang, { count: added }));
+    }
   }
 
   // -------------------- Render Want & Offer Lists --------------------
@@ -175,44 +178,73 @@ export class HostUI {
     const bar = this._el(`#filter-bar-${type}`);
     const f = this.filters[type];
     if (!bar) return;
-    bar.hidden = !f.open;
+
     const input = bar.querySelector('.filter-search-input');
     if (input) input.placeholder = t('searchPlaceholder', lang);
+    const clearBtn = bar.querySelector('.btn-clear-search');
+    if (clearBtn) clearBtn.hidden = !f.q;
 
+    // Multi-Select AND Chips (Order: All, Shiny, BG, Legendary, UB, G-Max [+ In Stock for Offer])
     const chips = [
       { key: 'all', label: t('filterAll', lang) },
       { key: 'shiny', label: t('filterShiny', lang) },
       { key: 'bg', label: t('filterBg', lang) },
+      { key: 'legendary', label: t('filterLegendary', lang) },
+      { key: 'ub', label: t('filterUb', lang) },
       { key: 'gmax', label: t('filterGmax', lang) },
-      { key: 'move', label: t('filterMove', lang) },
       ...(type === 'offer' ? [{ key: 'instock', label: t('filterInStock', lang) }] : [])
     ];
     const chipRow = bar.querySelector('.filter-chips');
     if (chipRow) {
       chipRow.innerHTML = chips
-        .map(
-          (c) =>
-            `<button class="chip ${f.tag === c.key ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button">${escapeHtml(c.label)}</button>`
-        )
+        .map((c) => {
+          const isActive = c.key === 'all' ? f.tags.size === 0 : f.tags.has(c.key);
+          return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+        })
         .join('');
+    }
+
+    // Sort Selector (Display-language Name Sort included)
+    const sortSel = this._el(`#sort-select-${type}`);
+    if (sortSel) {
+      const currentSort =
+        type === 'want'
+          ? (this.store.getState().prefs.sortWant || 'recent')
+          : (this.store.getState().prefs.sortOffer || 'recent');
+      const opts = [
+        { val: 'recent', label: t('sortRecent', lang) },
+        { val: 'dex', label: t('sortDex', lang) },
+        { val: 'name', label: t('sortName', lang) },
+        { val: 'rare', label: t('sortRare', lang) },
+        ...(type === 'offer' ? [{ val: 'qty', label: t('sortQty', lang) }] : [])
+      ];
+      sortSel.innerHTML = opts
+        .map((o) => `<option value="${o.val}">⇅ ${escapeHtml(o.label)}</option>`)
+        .join('');
+      sortSel.value = opts.some((o) => o.val === currentSort) ? currentSort : 'recent';
     }
   }
 
   _applyFilters(items, type) {
     const f = this.filters[type];
     const qNorm = normalizeQuery(f.q);
-    return items.filter((item) => {
-      if (f.tag === 'shiny' && !item.shiny) return false;
-      if (f.tag === 'bg' && item.bg === 'none') return false;
-      if (f.tag === 'gmax' && !item.gmax) return false;
-      if (f.tag === 'move' && !item.move) return false;
-      if (f.tag === 'instock' && (Number(item.qty) || 0) < 1) return false;
+    const tags = f.tags;
+
+    const filtered = items.filter((item) => {
+      // Strict AND condition across all selected attribute/category chips
+      if (tags.has('shiny') && !item.shiny) return false;
+      if (tags.has('bg') && item.bg === 'none') return false;
+      if (tags.has('gmax') && !item.gmax) return false;
+      if (tags.has('legendary') && !this.pokedex.isLegendary(item.dex)) return false;
+      if (tags.has('ub') && !this.pokedex.isUltraBeast(item.dex)) return false;
+      if (tags.has('instock') && (Number(item.qty) || 0) < 1) return false;
 
       if (qNorm) {
         const names = item.name || this.pokedex.getNames(item.dex);
         const hay = [
           String(item.dex),
           ...Object.values(names),
+          item.form || '',
           item.formLabel || '',
           item.note || ''
         ].map(normalizeQuery);
@@ -220,15 +252,38 @@ export class HostUI {
       }
       return true;
     });
+
+    const sortKey =
+      type === 'want'
+        ? (this.store.getState().prefs.sortWant || 'recent')
+        : (this.store.getState().prefs.sortOffer || 'recent');
+
+    return sortPokemonItems(filtered, {
+      sortKey,
+      lang: this.lang,
+      pokedex: this.pokedex,
+      type
+    });
   }
 
   _renderCardGrid(gridSel, items, type, lang) {
     const grid = this._el(gridSel);
     if (!grid) return;
+    const pLang = this.partnerLang;
     const filtered = this._applyFilters(items, type);
 
+    const countEl = this._el(`#filter-count-${type}`);
+    if (countEl) {
+      countEl.textContent = `${filtered.length}/${items.length}`;
+      countEl.classList.toggle('is-filtered', filtered.length !== items.length);
+    }
+
     if (!filtered.length) {
-      grid.innerHTML = `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
+      const emptyMsg =
+        items.length === 0
+          ? t(type === 'want' ? 'emptyListInitialWant' : 'emptyListInitialOffer', lang)
+          : t('emptyList', lang);
+      grid.innerHTML = `<div class="empty-card">${escapeHtml(emptyMsg)}</div>`;
       return;
     }
 
@@ -236,52 +291,38 @@ export class HostUI {
       .map((item) => {
         const isZero = type === 'offer' && (Number(item.qty) || 0) === 0;
         const isPaused = Boolean(item.paused);
-        const names = item.name || this.pokedex.getNames(item.dex);
-        const displayName = names[lang] || names.en || `#${item.dex}`;
-        const formText = resolveDisplayForm(item, lang);
-        const metaLine = [formText, item.note].filter(Boolean).join(' · ');
-        const sprite = getSpriteUrl(item.dex, item.shiny);
-
-        const badges = [
-          item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
-          item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
-          item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
-          item.gmax ? `<span class="tag">👑</span>` : '',
-          item.move ? `<span class="tag">⚔️</span>` : ''
-        ].join('');
-
-        return `
-          <article class="poke-card ${isZero ? 'is-zero' : ''} ${isPaused ? 'is-paused' : ''}">
-            <div class="poke-card-head">
-              <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
-              <div class="card-mini-actions">
-                <button class="btn-card-edit" data-edit-type="${type}" data-id="${item.id}" type="button" aria-label="${escapeHtml(t('btnEdit', lang))}">✎</button>
-                <button class="btn-pause ${isPaused ? 'is-off' : ''}" data-pause-type="${type}" data-id="${item.id}" type="button">
-                  ${escapeHtml(isPaused ? t('statusPaused', lang) : t('statusActive', lang))}
-                </button>
-              </div>
-            </div>
-            <div class="poke-hero">
-              <div class="sprite-wrap ${item.shiny ? 'is-shiny' : ''}">
-                <img class="poke-sprite" src="${sprite}" alt="" loading="lazy"
-                     onerror="this.style.display='none';this.nextElementSibling.hidden=false;">
-                <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-              </div>
-              <div class="poke-title-col">
-                <div class="poke-name">${escapeHtml(displayName)}</div>
-                <div class="poke-meta">${escapeHtml(metaLine)}</div>
-              </div>
-            </div>
-            <div class="tag-row">${badges}</div>
-            ${type === 'offer' ? `
-              <div class="stock-row">
-                <button class="btn-stock btn-stock-minus" data-stock-id="${item.id}" data-delta="-1" type="button">−</button>
-                <span class="mono stock-count">×${item.qty}</span>
-                <button class="btn-stock btn-stock-plus" data-stock-id="${item.id}" data-delta="1" type="button">+</button>
-              </div>
-            ` : ''}
-          </article>
+        const pauseBtnHtml = `
+          <button class="btn-pause btn-pause-slim ${isPaused ? 'is-off' : ''}"
+                  data-pause-type="${type}" data-id="${escapeHtml(item.id)}" type="button">
+            ${escapeHtml(isPaused ? t('statusPaused', lang) : t('statusActive', lang))}
+          </button>
         `;
+
+        const rightHtml =
+          type === 'offer'
+            ? `
+              <div class="slim-offer-controls">
+                ${pauseBtnHtml}
+                <div class="slim-stock-stepper">
+                  <button class="btn-stock-slim btn-stock btn-stock-minus" data-stock-id="${escapeHtml(item.id)}" data-delta="-1" type="button" aria-label="Decrease">−</button>
+                  <span class="mono slim-stock-val">×${item.qty}</span>
+                  <button class="btn-stock-slim btn-stock btn-stock-plus" data-stock-id="${escapeHtml(item.id)}" data-delta="1" type="button" aria-label="Increase">+</button>
+                </div>
+              </div>
+            `
+            : pauseBtnHtml;
+
+        return renderSlimCard(item, {
+          pokedex: this.pokedex,
+          primaryLang: lang,
+          subLang: pLang,
+          showSubName: true,
+          showNoteIcon: true,
+          isZero,
+          isPaused,
+          bodyAttrs: `data-edit-type="${type}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('btnEdit', lang))}"`,
+          rightHtml
+        });
       })
       .join('');
   }
@@ -306,6 +347,7 @@ export class HostUI {
     this._el('#input-add-search').value = '';
     this._renderAddModal();
     this._el('#modal-add').hidden = false;
+    this.syncModalLock();
   }
 
   openEditModal(type, id) {
@@ -331,21 +373,59 @@ export class HostUI {
     this._el('#input-add-search').value = '';
     this._renderAddModal();
     this._el('#modal-add').hidden = false;
+    this.syncModalLock();
+  }
+
+  _selectDexInEditor(dex) {
+    if (this.editor.mode === 'edit') return;
+    const id = Number(dex);
+    if (this.pokedex.isUntradableMythical(id)) {
+      this.showToast(t('toastMythicalExcluded', this.lang));
+      return;
+    }
+    this.editor.selectedDex = id;
+    const picker = getSpecialPickerForDex(id);
+    if (picker && !picker.multi) {
+      this.editor.form = picker.items[0].code;
+    } else if (picker?.multi) {
+      this.editor.unownSelected = new Set(['A']);
+    } else {
+      this.editor.form = 'normal';
+    }
+    this._renderAddModal();
   }
 
   _renderAddModal() {
     const lang = this.lang;
+    const pLang = this.partnerLang;
     const ed = this.editor;
+    const isEdit = ed.mode === 'edit';
 
     this._el('#add-modal-title').textContent =
-      ed.mode === 'edit'
+      isEdit
         ? t('editModalTitle', lang)
         : ed.type === 'want'
           ? t('addModalTitleWant', lang)
           : t('addModalTitleOffer', lang);
 
-    this._el('#lbl-select-pokemon').textContent = t('labelSelectPokemon', lang);
-    this._el('#input-add-search').placeholder = t('searchPlaceholder', lang);
+    // Hide species switcher / search when editing an existing entry
+    this._el('#add-quick-specials-wrap').hidden = isEdit;
+    this._el('#lbl-select-pokemon').hidden = isEdit;
+    this._el('#add-search-bar-wrap').hidden = isEdit;
+    this._el('#add-search-results').hidden = isEdit;
+
+    if (!isEdit) {
+      this._el('#lbl-quick-specials').textContent = t('quickFormsLabel', lang);
+      this._el('#add-quick-specials').innerHTML = QUICK_SPECIAL_SPECIES.map(
+        (s) => `
+          <button class="chip ${ed.selectedDex === s.dex ? 'is-active' : ''}" data-quick-dex="${s.dex}" type="button">
+            ${s.icon} ${escapeHtml(s.label)}
+          </button>`
+      ).join('');
+
+      this._el('#lbl-select-pokemon').textContent = t('labelSelectPokemon', lang);
+      this._el('#input-add-search').placeholder = t('searchPlaceholder', lang);
+    }
     this._el('#lbl-form').textContent = t('labelForm', lang);
     this._el('#lbl-special-picker').textContent = t('labelSpecialPicker', lang);
     this._el('#lbl-custom-form').textContent = t('labelCustomForm', lang);
@@ -357,28 +437,33 @@ export class HostUI {
     this._el('#btn-save-add').textContent = t('btnSave', lang);
     this._el('#btn-delete-item').textContent = t('btnDelete', lang);
     this._el('#btn-delete-item').hidden = ed.mode !== 'edit';
+    this._el('#btn-save-add').style.gridColumn = ed.mode === 'edit' ? 'span 1' : 'span 2';
 
-    // Selected Pokémon preview
     const selBox = this._el('#add-selected-preview');
+    selBox.classList.toggle('is-edit-locked', isEdit);
     if (ed.selectedDex) {
       const names = this.pokedex.getNames(ed.selectedDex);
       selBox.hidden = false;
       selBox.innerHTML = `
-        <img class="poke-sprite-sm" src="${getSpriteUrl(ed.selectedDex, ed.shiny)}" alt=""
-             onerror="this.style.display='none'">
+        <img class="poke-sprite-sm" src="${getArtworkUrl(ed.selectedDex, ed.shiny)}" alt=""
+             onerror="window.__pokeImgFallback(this, ${ed.selectedDex});">
+        <span class="sprite-fallback mono" hidden>#${ed.selectedDex}</span>
         <div>
           <div class="mono poke-dex">#${String(ed.selectedDex).padStart(4, '0')}</div>
           <div class="poke-name">${escapeHtml(names[lang] || names.en)}</div>
+          ${pLang !== lang ? `<div class="poke-partner-sub">${escapeHtml(names[pLang] || names.en)}</div>` : ''}
         </div>
       `;
     } else {
       selBox.hidden = true;
     }
 
-    // Search results
-    this._renderAddSearchResults();
+    if (!isEdit) {
+      this._renderAddSearchResults();
+    } else {
+      this._el('#add-search-results').innerHTML = '';
+    }
 
-    // Base form chips vs Special visual picker
     const picker = ed.selectedDex ? getSpecialPickerForDex(ed.selectedDex) : null;
     const baseWrap = this._el('#add-base-forms');
     const specialWrap = this._el('#add-special-picker-wrap');
@@ -395,9 +480,7 @@ export class HostUI {
       grid.className = picker.multi ? 'unown-grid' : 'visual-picker-grid';
       grid.innerHTML = picker.items
         .map((it) => {
-          const active = picker.multi
-            ? ed.unownSelected.has(it.code)
-            : ed.form === it.code;
+          const active = picker.multi ? ed.unownSelected.has(it.code) : ed.form === it.code;
           return `
             <button class="picker-chip ${active ? 'is-active' : ''}" data-special-code="${escapeHtml(it.code)}" type="button">
               ${picker.multi ? '' : `<span class="swatch-dot" style="background:${it.swatch}"></span>`}
@@ -417,7 +500,6 @@ export class HostUI {
       this._el('#input-custom-form').value = ed.customForm;
     }
 
-    // Attribute pills (NO Guaranteed Lucky)
     this._el('#toggle-shiny').textContent = t('attrShiny', lang);
     this._el('#toggle-shiny').classList.toggle('is-active', ed.shiny);
     this._el('#toggle-gmax').textContent = t('attrGmax', lang);
@@ -432,7 +514,6 @@ export class HostUI {
       this._el(`#bg-${bgKey}`).classList.toggle('is-active', ed.bg === bgKey);
     });
 
-    // Offer quantity stepper
     this._el('#add-qty-wrap').hidden = ed.type !== 'offer';
     this._el('#add-qty-val').textContent = String(ed.qty);
     this._el('#input-add-note').value = ed.note;
@@ -446,13 +527,17 @@ export class HostUI {
 
     listEl.innerHTML = hits
       .map((entry) => {
-        const active = this.editor.selectedDex === entry.dex;
+        const untradable = this.pokedex.isUntradableMythical(entry.dex);
+        const active = !untradable && this.editor.selectedDex === entry.dex;
         return `
-          <button class="search-hit ${active ? 'is-active' : ''}" data-pick-dex="${entry.dex}" type="button">
+          <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
+                  data-pick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
             <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy"
                  onerror="this.style.display='none'">
             <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
-            <span class="mono search-hit-dex">#${entry.dex}</span>
+            ${untradable
+              ? `<span class="tag tag-out">🚫 ${escapeHtml(t('badgeUntradable', lang))}</span>`
+              : `<span class="mono search-hit-dex">#${entry.dex}</span>`}
           </button>
         `;
       })
@@ -466,6 +551,10 @@ export class HostUI {
       this.showToast(t('toastSelectPokemonFirst', lang));
       return;
     }
+    if (this.pokedex.isUntradableMythical(ed.selectedDex)) {
+      this.showToast(t('toastMythicalExcluded', lang));
+      return;
+    }
 
     const names = this.pokedex.getNames(ed.selectedDex);
     const picker = getSpecialPickerForDex(ed.selectedDex);
@@ -473,9 +562,7 @@ export class HostUI {
     const customForm = this._el('#input-custom-form').value.trim();
 
     if (ed.mode === 'edit') {
-      const formCode = picker?.multi
-        ? Array.from(ed.unownSelected)[0] || 'A'
-        : ed.form;
+      const formCode = picker?.multi ? Array.from(ed.unownSelected)[0] || 'A' : ed.form;
       const formLabel =
         formCode === 'costume'
           ? customForm
@@ -511,8 +598,8 @@ export class HostUI {
           note
         }
       }));
-      const added = this.store.addItemsBatch(batch);
-      this.showToast(t('toastAdded', lang, { count: added }));
+      const res = this.store.addItemsBatch(batch, { mode: 'append' });
+      this._notifyImportResult(res);
     } else {
       const formLabel =
         ed.form === 'costume'
@@ -520,7 +607,7 @@ export class HostUI {
           : picker
             ? getSpecialFormLabel(ed.selectedDex, ed.form)
             : '';
-      this.store.addItem(ed.type, {
+      const { merged } = this.store.addItem(ed.type, {
         dex: ed.selectedDex,
         name: names,
         form: ed.form,
@@ -532,16 +619,18 @@ export class HostUI {
         qty: ed.qty,
         note
       });
-      this.showToast(t('toastAdded', lang, { count: 1 }));
+      this._notifyImportResult({ added: merged ? 0 : 1, merged: merged ? 1 : 0 });
     }
 
     this._el('#modal-add').hidden = true;
+    this.syncModalLock();
     this.onStateChanged();
   }
 
-  // -------------------- Bulk Add Modal (CSV + Rapid Tap) --------------------
+  // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
+    this.bulk.importMode = 'append'; // Default to Append
     this.bulk.rapidTarget = defaultType;
     this.bulk.csvParsed = [];
     this.bulk.rapidQueue = [];
@@ -551,6 +640,7 @@ export class HostUI {
     this._el('#btn-import-csv').hidden = true;
     this._renderBulkModal();
     this._el('#modal-bulk').hidden = false;
+    this.syncModalLock();
   }
 
   _renderBulkModal() {
@@ -563,20 +653,29 @@ export class HostUI {
     this._el('#bulk-panel-csv').hidden = this.bulk.activeTab !== 'csv';
     this._el('#bulk-panel-rapid').hidden = this.bulk.activeTab !== 'rapid';
 
-    // CSV panel strings
     this._el('#bulk-csv-steps-title').textContent = t('bulkCsvStepsTitle', lang);
     this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
     this._el('#bulk-csv-step-2').textContent = t('bulkCsvStep2', lang);
     this._el('#bulk-csv-step-3').textContent = t('bulkCsvStep3', lang);
-    this._el('#btn-copy-ai-prompt').textContent = t('btnCopyPrompt', lang);
+    this._el('#btn-copy-ai-prompt').textContent = t('btnCopyPromptEn', lang);
+
     this._el('#lbl-bulk-override').textContent = t('bulkOverrideLabel', lang);
     this._el('#opt-override-auto').textContent = t('bulkOverrideAuto', lang);
     this._el('#opt-override-want').textContent = t('bulkOverrideWant', lang);
     this._el('#opt-override-offer').textContent = t('bulkOverrideOffer', lang);
-    this._el('#input-bulk-csv').placeholder = t('bulkCsvPlaceholder', lang);
+
+    this._el('#lbl-bulk-mode').textContent = t('bulkModeLabel', lang);
+    this._el('#btn-bulk-mode-append').textContent = t('bulkModeAppend', lang);
+    this._el('#btn-bulk-mode-replace').textContent = t('bulkModeReplace', lang);
+    this._el('#btn-bulk-mode-append').classList.toggle('is-active', this.bulk.importMode === 'append');
+    this._el('#btn-bulk-mode-replace').classList.toggle('is-active', this.bulk.importMode === 'replace');
+    const warnEl = this._el('#bulk-replace-warning');
+    warnEl.textContent = t('bulkReplaceWarning', lang);
+    warnEl.hidden = this.bulk.importMode !== 'replace';
+
+    this._el('#input-bulk-csv').placeholder = t('bulkCsvPlaceholderEn', lang);
     this._el('#btn-preview-csv').textContent = t('btnPreviewCsv', lang);
 
-    // Rapid Tap panel
     this._el('#bulk-rapid-guide').textContent = t('bulkRapidGuide', lang);
     this._el('#btn-rapid-target-want').textContent = t('bulkRapidTargetWant', lang);
     this._el('#btn-rapid-target-offer').textContent = t('bulkRapidTargetOffer', lang);
@@ -589,26 +688,43 @@ export class HostUI {
     this._renderRapidQueueBar();
   }
 
+  _getReplaceTargets(validRows) {
+    const override = this._el('#select-bulk-override').value;
+    if (override === 'want') return ['want'];
+    if (override === 'offer') return ['offer'];
+    const targets = new Set(validRows.map((r) => r.type));
+    return Array.from(targets);
+  }
+
   _parseAndPreviewCsv() {
     const lang = this.lang;
     const rawText = this._el('#input-bulk-csv').value;
     const override = this._el('#select-bulk-override').value;
+    const isReplace = this.bulk.importMode === 'replace';
 
-    // Strip markdown code fences if pasted directly from AI chat
-    const cleaned = rawText
-      .replace(/```[a-zA-Z]*\n?/g, '')
-      .replace(/```/g, '');
+    const cleaned = rawText.replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '');
     const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
+    // Seed seen keys from existing store ONLY in Append mode
+    const state = this.store.getState();
+    const seenKeys = {
+      want: isReplace ? new Set() : new Set(state.wants.map((x) => makeItemDedupKey(x))),
+      offer: isReplace ? new Set() : new Set(state.offers.map((x) => makeItemDedupKey(x)))
+    };
+
     const parsed = [];
+    let dupCount = 0;
+    let mythCount = 0;
+    let errCount = 0;
+
     for (const line of lines) {
       const cols = line.split(/[,\t]/).map((c) => c.trim());
       if (cols.length < 2) {
         parsed.push({ ok: false, raw: line, reason: 'Columns < 2' });
+        errCount++;
         continue;
       }
 
-      // Skip accidental header lines
       const firstNorm = normalizeQuery(cols[0]);
       if (['区分', 'type', '種別'].includes(firstNorm)) continue;
 
@@ -618,6 +734,20 @@ export class HostUI {
       const entry = this.pokedex.resolveByNameOrDex(cols[1]);
       if (!entry) {
         parsed.push({ ok: false, raw: line, reason: `Unknown: ${cols[1]}` });
+        errCount++;
+        continue;
+      }
+
+      // Exclude untradable Mythical Pokémon (Meltan #808 & Melmetal #809 are allowed)
+      if (this.pokedex.isUntradableMythical(entry.dex)) {
+        parsed.push({
+          ok: false,
+          excludedMythical: true,
+          dex: entry.dex,
+          name: entry.names[lang] || entry.names.en,
+          raw: line
+        });
+        mythCount++;
         continue;
       }
 
@@ -629,36 +759,46 @@ export class HostUI {
       const qty = Math.max(1, parseInt(cols[7], 10) || 1);
       const note = (cols[8] || '').slice(0, 24);
 
+      const data = {
+        dex: entry.dex,
+        name: { ...entry.names },
+        form,
+        formLabel,
+        shiny,
+        bg,
+        gmax,
+        move,
+        qty,
+        note
+      };
+
+      const dedupKey = makeItemDedupKey(data);
+      const willMerge = seenKeys[targetType].has(dedupKey);
+      if (willMerge) dupCount++;
+      else seenKeys[targetType].add(dedupKey);
+
       parsed.push({
         ok: true,
         type: targetType,
-        data: {
-          dex: entry.dex,
-          name: { ...entry.names },
-          form,
-          formLabel,
-          shiny,
-          bg,
-          gmax,
-          move,
-          qty,
-          note
-        }
+        willMerge,
+        data
       });
     }
 
     this.bulk.csvParsed = parsed;
     const okList = parsed.filter((p) => p.ok);
-    const errCount = parsed.length - okList.length;
 
     const previewEl = this._el('#bulk-csv-preview');
     previewEl.innerHTML = `
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
-        ${escapeHtml(t('bulkPreviewSummary', lang, { ok: okList.length, err: errCount }))}
+        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}
       </div>
       <div class="csv-preview-list">
         ${parsed
           .map((row) => {
+            if (row.excludedMythical) {
+              return `<div class="csv-row is-excluded">🚫 ${escapeHtml(t('csvTagMythicalExcluded', lang))} — <strong>${escapeHtml(row.name)}</strong> <span class="mono">#${row.dex}</span></div>`;
+            }
             if (!row.ok) {
               return `<div class="csv-row is-error">✕ ${escapeHtml(row.reason)} — <code>${escapeHtml(row.raw)}</code></div>`;
             }
@@ -672,6 +812,7 @@ export class HostUI {
             return `
               <div class="csv-row is-ok">
                 <span class="mono-pill">${row.type === 'want' ? 'LF' : 'FT'}</span>
+                ${row.willMerge ? `<span class="mono-pill mono-pill-merge">${escapeHtml(t('csvTagMerged', lang))}</span>` : ''}
                 <strong>${escapeHtml(d.name[lang] || d.name.en)}</strong>
                 <span class="mono">#${d.dex}</span>
                 <span>${escapeHtml(resolveDisplayForm(d, lang))}</span>
@@ -701,14 +842,19 @@ export class HostUI {
     const shinyOn = this._el('#chk-rapid-shiny').checked;
     this._el('#rapid-tap-grid').innerHTML = hits
       .map((entry) => {
-        const queuedCount = this.bulk.rapidQueue.filter(
-          (qItem) => qItem.dex === entry.dex && qItem.shiny === shinyOn
-        ).length;
+        const untradable = this.pokedex.isUntradableMythical(entry.dex);
+        const queuedCount = untradable
+          ? 0
+          : this.bulk.rapidQueue.filter(
+              (qItem) => qItem.dex === entry.dex && qItem.shiny === shinyOn
+            ).length;
         return `
-          <button class="rapid-tile ${queuedCount ? 'has-count' : ''}" data-rapid-dex="${entry.dex}" type="button">
-            ${queuedCount ? `<span class="rapid-badge mono">+${queuedCount}</span>` : ''}
-            <img class="poke-sprite-sm" src="${getSpriteUrl(entry.dex, shinyOn)}" alt="" loading="lazy"
-                 onerror="this.style.display='none'">
+          <button class="rapid-tile ${queuedCount ? 'has-count' : ''} ${untradable ? 'is-disabled' : ''}"
+                  data-rapid-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
+            ${untradable ? `<span class="rapid-badge">🚫</span>` : queuedCount ? `<span class="rapid-badge mono">+${queuedCount}</span>` : ''}
+            <img class="poke-sprite-sm" src="${getArtworkUrl(entry.dex, shinyOn)}" alt="" loading="lazy"
+                 onerror="window.__pokeImgFallback(this, ${entry.dex});">
+            <span class="sprite-fallback mono" hidden>#${entry.dex}</span>
             <span class="rapid-tile-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
           </button>
         `;
@@ -725,7 +871,7 @@ export class HostUI {
   }
 
   // -------------------- Voice Search --------------------
-  _startVoiceSearch(targetInputSel, onText) {
+  _startVoiceSearch(targetInputEl, onText) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
       this.showToast(t('toastVoiceNotSupported', this.lang));
@@ -739,8 +885,7 @@ export class HostUI {
 
     rec.onresult = (e) => {
       const transcript = e.results?.[0]?.[0]?.transcript || '';
-      const input = this._el(targetInputSel);
-      if (input) input.value = transcript;
+      if (targetInputEl) targetInputEl.value = transcript;
       onText(transcript);
     };
     rec.onerror = () => {};
@@ -749,20 +894,40 @@ export class HostUI {
 
   // -------------------- Event Wiring --------------------
   _bindEvents() {
-    // Open Add / Bulk / Filter buttons
     this._el('#btn-add-want').addEventListener('click', () => this.openAddModal('want'));
     this._el('#btn-add-offer').addEventListener('click', () => this.openAddModal('offer'));
     this._el('#btn-bulk-want').addEventListener('click', () => this.openBulkModal('want'));
     this._el('#btn-bulk-offer').addEventListener('click', () => this.openBulkModal('offer'));
 
+    // Always-visible search, clear, voice & sort controls for Want / Offer
     ['want', 'offer'].forEach((type) => {
-      this._el(`#btn-filter-${type}`).addEventListener('click', () => {
-        this.filters[type].open = !this.filters[type].open;
-        this.renderLists();
+      const bar = this._el(`#filter-bar-${type}`);
+      const input = bar.querySelector('.filter-search-input');
+      const clearBtn = bar.querySelector('.btn-clear-search');
+      const voiceBtn = bar.querySelector('.btn-voice-filter');
+      const sortSel = this._el(`#sort-select-${type}`);
+
+      const updateSearch = (val) => {
+        this.filters[type].q = val;
+        clearBtn.hidden = !val;
+        this._renderCardGrid(
+          `#list-host-${type}`,
+          this.store.getState()[type === 'want' ? 'wants' : 'offers'],
+          type,
+          this.lang
+        );
+      };
+
+      input.addEventListener('input', (e) => updateSearch(e.target.value));
+      clearBtn.addEventListener('click', () => {
+        input.value = '';
+        updateSearch('');
       });
-      const input = this._el(`#filter-bar-${type} .filter-search-input`);
-      input.addEventListener('input', (e) => {
-        this.filters[type].q = e.target.value;
+      voiceBtn.addEventListener('click', () => {
+        this._startVoiceSearch(input, (txt) => updateSearch(txt));
+      });
+      sortSel.addEventListener('change', (e) => {
+        this.store.setSort(type, e.target.value);
         this._renderCardGrid(
           `#list-host-${type}`,
           this.store.getState()[type === 'want' ? 'wants' : 'offers'],
@@ -772,44 +937,45 @@ export class HostUI {
       });
     });
 
-    // Delegated card & filter clicks on host shell
     this._el('#host-shell').addEventListener('click', (e) => {
       const filterChip = e.target.closest('[data-filter-tag]');
       if (filterChip) {
         const type = filterChip.dataset.filterType;
-        this.filters[type].tag = filterChip.dataset.filterTag;
+        const tag = filterChip.dataset.filterTag;
+        const set = this.filters[type].tags;
+        if (tag === 'all') {
+          set.clear();
+        } else if (set.has(tag)) {
+          set.delete(tag);
+        } else {
+          set.add(tag);
+        }
         this.renderLists();
         return;
       }
-      const editBtn = e.target.closest('.btn-card-edit');
-      if (editBtn) {
-        this.openEditModal(editBtn.dataset.editType, editBtn.dataset.id);
+      const editTarget = e.target.closest('[data-edit-type]');
+      if (editTarget) {
+        this.openEditModal(editTarget.dataset.editType, editTarget.dataset.id);
       }
     });
 
     // Add/Edit Modal Events
     this._el('#btn-close-add').addEventListener('click', () => {
       this._el('#modal-add').hidden = true;
+      this.syncModalLock();
+    });
+    this._el('#add-quick-specials').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-quick-dex]');
+      if (btn) this._selectDexInEditor(btn.dataset.quickDex);
     });
     this._el('#input-add-search').addEventListener('input', () => this._renderAddSearchResults());
     this._el('#btn-voice-add').addEventListener('click', () => {
-      this._startVoiceSearch('#input-add-search', () => this._renderAddSearchResults());
+      this._startVoiceSearch(this._el('#input-add-search'), () => this._renderAddSearchResults());
     });
 
     this._el('#add-search-results').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-pick-dex]');
-      if (!btn) return;
-      const dex = Number(btn.dataset.pickDex);
-      this.editor.selectedDex = dex;
-      const picker = getSpecialPickerForDex(dex);
-      if (picker && !picker.multi) {
-        this.editor.form = picker.items[0].code;
-      } else if (picker?.multi) {
-        this.editor.unownSelected = new Set(['A']);
-      } else {
-        this.editor.form = 'normal';
-      }
-      this._renderAddModal();
+      if (btn) this._selectDexInEditor(btn.dataset.pickDex);
     });
 
     this._el('#add-base-forms').addEventListener('click', (e) => {
@@ -875,6 +1041,7 @@ export class HostUI {
       if (window.confirm(t('confirmDelete', this.lang))) {
         this.store.deleteItem(this.editor.type, this.editor.editId);
         this._el('#modal-add').hidden = true;
+        this.syncModalLock();
         this.showToast(t('toastDeleted', this.lang));
         this.onStateChanged();
       }
@@ -883,6 +1050,7 @@ export class HostUI {
     // Bulk Modal Events
     this._el('#btn-close-bulk').addEventListener('click', () => {
       this._el('#modal-bulk').hidden = true;
+      this.syncModalLock();
     });
     this._el('#tab-bulk-csv').addEventListener('click', () => {
       this.bulk.activeTab = 'csv';
@@ -893,8 +1061,20 @@ export class HostUI {
       this._renderBulkModal();
     });
 
+    // Append / Replace mode switcher (re-runs preview live if CSV is already entered)
+    const setBulkMode = (mode) => {
+      this.bulk.importMode = mode;
+      this._renderBulkModal();
+      if (this._el('#input-bulk-csv').value.trim()) this._parseAndPreviewCsv();
+    };
+    this._el('#btn-bulk-mode-append').addEventListener('click', () => setBulkMode('append'));
+    this._el('#btn-bulk-mode-replace').addEventListener('click', () => setBulkMode('replace'));
+    this._el('#select-bulk-override').addEventListener('change', () => {
+      if (this._el('#input-bulk-csv').value.trim()) this._parseAndPreviewCsv();
+    });
+
     this._el('#btn-copy-ai-prompt').addEventListener('click', async () => {
-      const prompt = getAiCsvPrompt(this.lang);
+      const prompt = getAiCsvPrompt();
       try {
         await navigator.clipboard.writeText(prompt);
         this.showToast(t('toastPromptCopied', this.lang));
@@ -907,13 +1087,29 @@ export class HostUI {
     this._el('#btn-import-csv').addEventListener('click', () => {
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
       if (!valid.length) return;
-      const count = this.store.addItemsBatch(valid.map((r) => ({ type: r.type, data: r.data })));
+
+      const mode = this.bulk.importMode;
+      const replaceTargets = mode === 'replace' ? this._getReplaceTargets(valid) : [];
+      if (mode === 'replace') {
+        const state = this.store.getState();
+        const existingCount =
+          (replaceTargets.includes('want') ? state.wants.length : 0) +
+          (replaceTargets.includes('offer') ? state.offers.length : 0);
+        if (existingCount > 0 && !window.confirm(t('bulkReplaceConfirm', this.lang, { count: existingCount }))) {
+          return;
+        }
+      }
+
+      const res = this.store.addItemsBatch(
+        valid.map((r) => ({ type: r.type, data: r.data })),
+        { mode, replaceTargets }
+      );
       this._el('#modal-bulk').hidden = true;
-      this.showToast(t('toastAdded', this.lang, { count }));
+      this.syncModalLock();
+      this._notifyImportResult(res);
       this.onStateChanged();
     });
 
-    // Rapid Tap Events
     this._el('#btn-rapid-target-want').addEventListener('click', () => {
       this.bulk.rapidTarget = 'want';
       this._renderBulkModal();
@@ -929,6 +1125,10 @@ export class HostUI {
       const tile = e.target.closest('[data-rapid-dex]');
       if (!tile) return;
       const dex = Number(tile.dataset.rapidDex);
+      if (this.pokedex.isUntradableMythical(dex)) {
+        this.showToast(t('toastMythicalExcluded', this.lang));
+        return;
+      }
       const shiny = this._el('#chk-rapid-shiny').checked;
       this.bulk.rapidQueue.push({ dex, name: this.pokedex.getNames(dex), shiny });
       this._renderRapidGrid();
@@ -943,37 +1143,21 @@ export class HostUI {
 
     this._el('#btn-commit-queue').addEventListener('click', () => {
       if (!this.bulk.rapidQueue.length) return;
-      // Merge identical dex+shiny entries into qty when adding to Offer
-      const entries = [];
-      if (this.bulk.rapidTarget === 'offer') {
-        const grouped = new Map();
-        for (const q of this.bulk.rapidQueue) {
-          const key = `${q.dex}_${q.shiny ? 1 : 0}`;
-          const prev = grouped.get(key);
-          if (prev) prev.qty += 1;
-          else grouped.set(key, { ...q, qty: 1 });
+      const entries = this.bulk.rapidQueue.map((q) => ({
+        type: this.bulk.rapidTarget,
+        data: {
+          dex: q.dex,
+          name: q.name,
+          form: 'normal',
+          shiny: q.shiny,
+          bg: 'none',
+          qty: 1
         }
-        for (const g of grouped.values()) {
-          entries.push({
-            type: 'offer',
-            data: { dex: g.dex, name: g.name, form: 'normal', shiny: g.shiny, bg: 'none', qty: g.qty }
-          });
-        }
-      } else {
-        const seen = new Set();
-        for (const q of this.bulk.rapidQueue) {
-          const key = `${q.dex}_${q.shiny ? 1 : 0}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          entries.push({
-            type: 'want',
-            data: { dex: q.dex, name: q.name, form: 'normal', shiny: q.shiny, bg: 'none' }
-          });
-        }
-      }
-      const count = this.store.addItemsBatch(entries);
+      }));
+      const res = this.store.addItemsBatch(entries, { mode: 'append' });
       this._el('#modal-bulk').hidden = true;
-      this.showToast(t('toastAdded', this.lang, { count }));
+      this.syncModalLock();
+      this._notifyImportResult(res);
       this.onStateChanged();
     });
   }

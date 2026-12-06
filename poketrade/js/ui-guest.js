@@ -1,5 +1,6 @@
 // ==========================================================================
-// PokéTrade Board — Guest Mode & Offline Return QR Flow (Phase 3)
+// PokéTrade Board [PROTO] — Guest Mode & Offline Return QR (Phase H Unified)
+// Pinned top controls + Unified Slim Cards (body=detail, check=instant)
 // Strictly rendered in Partner's Language. Zero personal info collected/sent.
 // ==========================================================================
 
@@ -7,7 +8,9 @@ import { t, getFormLabel } from './i18n.js';
 import {
   getSpecialPickerForDex,
   getSpecialFormLabel,
-  getSpriteUrl
+  getSpriteUrl,
+  normalizeQuery,
+  sortPokemonItems
 } from './pokedex.js';
 import {
   DEFAULT_QR_ECC,
@@ -15,44 +18,40 @@ import {
   encodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-
-const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function resolveDisplayForm(item, lang) {
-  if (!item.form || item.form === 'normal') return '';
-  if (BASE_FORMS.includes(item.form)) {
-    if (item.form === 'costume' && item.formLabel) return item.formLabel;
-    return getFormLabel(item.form, lang);
-  }
-  const sp = getSpecialFormLabel(item.dex, item.form);
-  if (sp) return sp;
-  return item.formLabel || item.form;
-}
+import {
+  BASE_FORMS,
+  escapeHtml,
+  renderSlimCard,
+  renderDetailSheetHtml
+} from './ui-cards.js';
 
 export class GuestUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onExitPreview, onSimulateHostScan }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onExitPreview, onSimulateHostScan, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.openFullscreenQr = openFullscreenQr;
     this.onExitPreview = onExitPreview;
     this.onSimulateHostScan = onSimulateHostScan;
+    this.syncModalLock = syncModalLock || (() => {});
 
     this.lang = 'en';
+    this.activeTab = 'host-offers'; // 'host-offers' | 'guest-offers'
     this.isPreview = false;
     this.hostPayload = null; // decoded { nickname, hostLang, wants, offers }
     this.selectedOfferIdx = new Set(); // indices into hostPayload.offers
     this.selectedWantIdx = new Set();  // indices into hostPayload.wants
     this.customOffers = [];            // extra Pokémon proposed by guest
     this.lastReturnPayload = '';
+
+    // Filter & sort state (aligned with Host & Catalog)
+    this.filterQ = '';
+    this.filterTags = new Set();
+    this.sortBy = {
+      'host-offers': 'recent',
+      'guest-offers': 'recent'
+    };
+    this.detailTarget = null; // { kind: 'offer'|'want', idx: number }
 
     // Custom Add modal state
     this.customDraft = {
@@ -75,11 +74,17 @@ export class GuestUI {
 
   async loadFromToken(token, { lang, isPreview = false } = {}) {
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
+    this.activeTab = 'host-offers';
     this.isPreview = isPreview;
     this.selectedOfferIdx.clear();
     this.selectedWantIdx.clear();
     this.customOffers = [];
     this.lastReturnPayload = '';
+    this.filterQ = '';
+    this.filterTags.clear();
+    this.detailTarget = null;
+    this._el('#input-guest-search').value = '';
+    this._el('#modal-guest-detail').hidden = true;
 
     try {
       this.hostPayload = await decodeHostPayload(token);
@@ -98,20 +103,52 @@ export class GuestUI {
     this.render();
   }
 
+  _filterAndSort(items, kind) {
+    const qNorm = normalizeQuery(this.filterQ);
+    const tags = this.filterTags;
+    const filtered = items.filter((item) => {
+      if (tags.has('shiny') && !item.shiny) return false;
+      if (tags.has('bg') && item.bg === 'none') return false;
+      if (tags.has('gmax') && !item.gmax) return false;
+      if (tags.has('legendary') && !this.pokedex.isLegendary(item.dex)) return false;
+      if (tags.has('ub') && !this.pokedex.isUltraBeast(item.dex)) return false;
+      if (qNorm) {
+        const names = this.pokedex.getNames(item.dex);
+        const hay = [
+          String(item.dex),
+          ...Object.values(names),
+          item.form || '',
+          item.formLabel || '',
+          item.note || ''
+        ].map(normalizeQuery);
+        if (!hay.some((h) => h.includes(qNorm))) return false;
+      }
+      return true;
+    });
+
+    const sortKey = this.sortBy[kind === 'offer' ? 'host-offers' : 'guest-offers'] || 'recent';
+    return sortPokemonItems(filtered, {
+      sortKey,
+      lang: this.lang,
+      pokedex: this.pokedex,
+      type: kind
+    });
+  }
+
   render() {
     const lang = this.lang;
     const state = this.store.getState();
-    const hostNick = this.hostPayload?.nickname || state.profile.nickname || 'Host';
+    const hostNick = this.hostPayload?.nickname || t('roleHost', lang);
+    const hostLang = this.hostPayload?.hostLang || state.prefs.hostLang || 'ja';
     const wants = this.hostPayload?.wants || [];
     const offers = this.hostPayload?.offers || [];
 
     document.documentElement.lang = lang;
 
-    // Header: always-visible Guest ID + optional marker nickname
+    // Header: Row 1 = Guest ID + controls, Row 2 = Marker / Nickname label + input
     this._el('#select-guest-lang').value = lang;
     this._el('#guest-id-code').textContent = state.guestSession.id;
-    this._el('#guest-id-name-display').textContent =
-      state.guestSession.nickname || t('guestNoNick', lang);
+    this._el('#lbl-guest-nickname').textContent = t('guestNickLabel', lang);
     const nickInput = this._el('#input-guest-nickname');
     if (nickInput.value !== state.guestSession.nickname) {
       nickInput.value = state.guestSession.nickname;
@@ -122,15 +159,54 @@ export class GuestUI {
     exitBtn.hidden = !this.isPreview;
     exitBtn.textContent = t('btnBackToHost', lang);
 
-    // Tabs & 1-line guides (explicit Host Nickname)
-    const offerCountLabel = this.selectedOfferIdx.size ? ` (${this.selectedOfferIdx.size})` : '';
+    // Pinned Tabs
+    const offerCountLabel = this.selectedOfferIdx.size ? ` ✓${this.selectedOfferIdx.size}` : '';
     const youOfferTotal = this.selectedWantIdx.size + this.customOffers.length;
-    const youOfferCountLabel = youOfferTotal ? ` (${youOfferTotal})` : '';
+    const youOfferCountLabel = youOfferTotal ? ` ✓${youOfferTotal}` : '';
 
     this._el('#tab-guest-host-offers').textContent =
-      t('guestTabHostOffers', lang, { host: hostNick }) + offerCountLabel;
+      `${t('guestTabHostOffers', lang, { host: hostNick })} (${offers.length})${offerCountLabel}`;
     this._el('#tab-guest-you-offer').textContent =
-      t('guestTabYouOffer', lang) + youOfferCountLabel;
+      `${t('guestTabYouOffer', lang)} (${wants.length})${youOfferCountLabel}`;
+    this._el('#tab-guest-host-offers').classList.toggle('is-active', this.activeTab === 'host-offers');
+    this._el('#tab-guest-you-offer').classList.toggle('is-active', this.activeTab === 'guest-offers');
+
+    this._el('#guest-panel-host-offers').classList.toggle('is-active', this.activeTab === 'host-offers');
+    this._el('#guest-panel-you-offer').classList.toggle('is-active', this.activeTab === 'guest-offers');
+    this._el('#guest-you-offer-toolbar').hidden = this.activeTab !== 'guest-offers';
+
+    // Pinned Search + Sort + AND Filter Chips (Unified Order)
+    this._el('#input-guest-search').placeholder = t('searchPlaceholder', lang);
+    this._el('#btn-guest-clear-search').hidden = !this.filterQ;
+
+    const sortSel = this._el('#select-guest-sort');
+    const sortOpts = [
+      { val: 'recent', label: t('sortRecent', lang) },
+      { val: 'dex', label: t('sortDex', lang) },
+      { val: 'name', label: t('sortName', lang) },
+      { val: 'rare', label: t('sortRare', lang) },
+      ...(this.activeTab === 'host-offers' ? [{ val: 'qty', label: t('sortQty', lang) }] : [])
+    ];
+    const currentSort = this.sortBy[this.activeTab] || 'recent';
+    sortSel.innerHTML = sortOpts
+      .map((o) => `<option value="${o.val}">⇅ ${escapeHtml(o.label)}</option>`)
+      .join('');
+    sortSel.value = sortOpts.some((o) => o.val === currentSort) ? currentSort : 'recent';
+
+    const chips = [
+      { key: 'all', label: t('filterAll', lang) },
+      { key: 'shiny', label: t('filterShiny', lang) },
+      { key: 'bg', label: t('filterBg', lang) },
+      { key: 'legendary', label: t('filterLegendary', lang) },
+      { key: 'ub', label: t('filterUb', lang) },
+      { key: 'gmax', label: t('filterGmax', lang) }
+    ];
+    this._el('#guest-filter-chips').innerHTML = chips
+      .map((c) => {
+        const isActive = c.key === 'all' ? this.filterTags.size === 0 : this.filterTags.has(c.key);
+        return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-guest-filter="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+      })
+      .join('');
 
     this._el('#guide-guest-host-offers').textContent =
       t('guideGuestHostOffers', lang, { host: hostNick });
@@ -141,17 +217,27 @@ export class GuestUI {
     this._el('#btn-guest-clear-all').textContent = t('btnClearAll', lang);
     this._el('#guest-custom-section-title').textContent = t('guestCustomSection', lang);
 
-    // Render Tab 1: [Host] Can Offer
-    this._el('#list-guest-host-offers').innerHTML = offers.length
-      ? offers.map((item) => this._renderSelectableCard(item, 'offer', lang)).join('')
+    // Filter + sort both lists
+    const filteredOffers = this._filterAndSort(offers, 'offer');
+    const filteredWants = this._filterAndSort(wants, 'want');
+
+    const activeTotal = this.activeTab === 'host-offers' ? offers.length : wants.length;
+    const activeShown = this.activeTab === 'host-offers' ? filteredOffers.length : filteredWants.length;
+    const countEl = this._el('#guest-filter-count');
+    countEl.textContent = `${activeShown}/${activeTotal}`;
+    countEl.classList.toggle('is-filtered', activeShown !== activeTotal);
+
+    // Render Tab 1: [Host] Can Offer (Unified Slim Cards)
+    this._el('#list-guest-host-offers').innerHTML = filteredOffers.length
+      ? filteredOffers.map((item) => this._renderSelectableSlimCard(item, 'offer', lang, hostLang)).join('')
       : `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
 
     // Render Tab 2: You Can Offer (Host Wants + Custom Proposals)
-    this._el('#list-guest-you-offer').innerHTML = wants.length
-      ? wants.map((item) => this._renderSelectableCard(item, 'want', lang)).join('')
+    this._el('#list-guest-you-offer').innerHTML = filteredWants.length
+      ? filteredWants.map((item) => this._renderSelectableSlimCard(item, 'want', lang, hostLang)).join('')
       : `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
 
-    this._renderCustomOffersList(lang);
+    this._renderCustomOffersList(lang, hostLang);
 
     // Footer CTA with live counts
     const genBtn = this._el('#btn-generate-return-qr');
@@ -161,52 +247,34 @@ export class GuestUI {
     });
   }
 
-  _renderSelectableCard(item, kind, lang) {
+  _renderSelectableSlimCard(item, kind, lang, hostLang) {
     const isSelected =
       kind === 'offer'
         ? this.selectedOfferIdx.has(item.idx)
         : this.selectedWantIdx.has(item.idx);
-    const names = this.pokedex.getNames(item.dex);
-    const displayName = names[lang] || names.en || `#${item.dex}`;
-    const formText = resolveDisplayForm(item, lang);
-    const metaLine = [formText, item.note].filter(Boolean).join(' · ');
-    const sprite = getSpriteUrl(item.dex, item.shiny);
 
-    const badges = [
-      item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
-      item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
-      item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
-      item.gmax ? `<span class="tag">👑</span>` : '',
-      item.move ? `<span class="tag">⚔️</span>` : ''
-    ].join('');
-
-    return `
-      <button class="poke-card poke-card-selectable ${isSelected ? 'is-selected' : ''}"
-              data-guest-pick="${kind}" data-idx="${item.idx}" type="button">
-        <div class="poke-card-head">
-          <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
-          <span class="select-check ${isSelected ? 'is-on' : ''}">${isSelected ? '✓' : ''}</span>
-        </div>
-        <div class="poke-hero">
-          <div class="sprite-wrap ${item.shiny ? 'is-shiny' : ''}">
-            <img class="poke-sprite" src="${sprite}" alt="" loading="lazy"
-                 onerror="this.style.display='none';this.nextElementSibling.hidden=false;">
-            <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-          </div>
-          <div class="poke-title-col">
-            <div class="poke-name">${escapeHtml(displayName)}</div>
-            <div class="poke-meta">${escapeHtml(metaLine)}</div>
-          </div>
-        </div>
-        <div class="tag-row">
-          ${badges}
-          ${kind === 'offer' && item.qty ? `<span class="mono stock-pill">×${item.qty}</span>` : ''}
-        </div>
+    const rightHtml = `
+      ${kind === 'offer' && item.qty ? `<span class="mono slim-qty">×${item.qty}</span>` : ''}
+      <button class="slim-check-btn ${isSelected ? 'is-on' : ''}"
+              data-guest-pick="${kind}" data-idx="${item.idx}" type="button"
+              aria-pressed="${isSelected}" aria-label="Toggle">
+        <span class="select-check ${isSelected ? 'is-on' : ''}">${isSelected ? '✓' : ''}</span>
       </button>
     `;
+
+    return renderSlimCard(item, {
+      pokedex: this.pokedex,
+      primaryLang: lang,
+      subLang: hostLang,
+      showSubName: false, // Guest's own phone stays purely in Guest's language
+      showNoteIcon: true,
+      isSelected,
+      bodyAttrs: `data-guest-detail="${kind}" data-idx="${item.idx}"`,
+      rightHtml
+    });
   }
 
-  _renderCustomOffersList(lang) {
+  _renderCustomOffersList(lang, hostLang) {
     const container = this._el('#list-guest-custom-offers');
     if (!this.customOffers.length) {
       container.innerHTML = `<div class="empty-card">${escapeHtml(t('guestCustomEmpty', lang))}</div>`;
@@ -214,41 +282,67 @@ export class GuestUI {
     }
 
     container.innerHTML = this.customOffers
-      .map((item, idx) => {
-        const names = this.pokedex.getNames(item.dex);
-        const displayName = names[lang] || names.en || `#${item.dex}`;
-        const formText = resolveDisplayForm(item, lang);
-        const metaLine = [formText, item.note].filter(Boolean).join(' · ');
-        const badges = [
-          item.shiny ? `<span class="tag tag-shiny">✨</span>` : '',
-          item.bg === 'location' ? `<span class="tag">🗺️</span>` : '',
-          item.bg === 'special' ? `<span class="tag">🎆</span>` : '',
-          item.gmax ? `<span class="tag">👑</span>` : '',
-          item.move ? `<span class="tag">⚔️</span>` : ''
-        ].join('');
-
-        return `
-          <article class="poke-card is-selected">
-            <div class="poke-card-head">
-              <span class="mono poke-dex">#${String(item.dex).padStart(4, '0')}</span>
-              <button class="btn-card-edit" data-remove-custom="${idx}" type="button" aria-label="Remove">✕</button>
-            </div>
-            <div class="poke-hero">
-              <div class="sprite-wrap ${item.shiny ? 'is-shiny' : ''}">
-                <img class="poke-sprite" src="${getSpriteUrl(item.dex, item.shiny)}" alt="" loading="lazy"
-                     onerror="this.style.display='none';this.nextElementSibling.hidden=false;">
-                <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-              </div>
-              <div class="poke-title-col">
-                <div class="poke-name">${escapeHtml(displayName)}</div>
-                <div class="poke-meta">${escapeHtml(metaLine)}</div>
-              </div>
-            </div>
-            <div class="tag-row">${badges}</div>
-          </article>
-        `;
-      })
+      .map((item, idx) =>
+        renderSlimCard(item, {
+          pokedex: this.pokedex,
+          primaryLang: lang,
+          subLang: hostLang,
+          showSubName: false,
+          showNoteIcon: true,
+          isSelected: true,
+          rightHtml: `<button class="btn btn-icon btn-slim-remove" data-remove-custom="${idx}" type="button" aria-label="Remove">✕</button>`
+        })
+      )
       .join('');
+  }
+
+  // -------------------- Guest Slim Card -> Shared Detail Sheet --------------------
+  _openGuestDetail(kind, idx) {
+    const list = kind === 'offer' ? (this.hostPayload?.offers || []) : (this.hostPayload?.wants || []);
+    const item = list.find((x) => x.idx === idx);
+    if (!item) return;
+
+    this.detailTarget = { kind, idx };
+    const lang = this.lang;
+    const hostNick = this.hostPayload?.nickname || t('roleHost', lang);
+    const isPicked = kind === 'offer' ? this.selectedOfferIdx.has(idx) : this.selectedWantIdx.has(idx);
+
+    const view = renderDetailSheetHtml(item, {
+      pokedex: this.pokedex,
+      primaryLang: lang,
+      subLang: lang,
+      ownerLabel:
+        kind === 'offer'
+          ? t('guestTabHostOffers', lang, { host: hostNick })
+          : t('guestTabYouOffer', lang),
+      showQty: kind === 'offer',
+      isPicked
+    });
+
+    this._el('#guest-detail-dex').textContent = view.dexText;
+    this._el('#guest-detail-owner').textContent = view.ownerText;
+    const artWrap = this._el('#guest-detail-art-wrap');
+    artWrap.className = view.artWrapClass;
+    artWrap.innerHTML = view.artHtml;
+    this._el('#guest-detail-name-p').textContent = view.namePrimary;
+    this._el('#guest-detail-attrs').innerHTML = view.attrsHtml;
+    const metaBox = this._el('#guest-detail-meta');
+    metaBox.hidden = !view.hasMeta;
+    metaBox.innerHTML = view.metaHtml;
+
+    const toggleBtn = this._el('#btn-guest-detail-toggle');
+    toggleBtn.className = view.toggleClass;
+    toggleBtn.textContent = view.toggleText;
+    this._el('#btn-guest-detail-close-bottom').textContent = view.closeText;
+
+    this._el('#modal-guest-detail').hidden = false;
+    this.syncModalLock();
+  }
+
+  _closeGuestDetail() {
+    this._el('#modal-guest-detail').hidden = true;
+    this.detailTarget = null;
+    this.syncModalLock();
   }
 
   // -------------------- Guest Custom Proposal Modal --------------------
@@ -266,6 +360,7 @@ export class GuestUI {
     this._el('#input-guest-add-search').value = '';
     this._renderCustomAddModal();
     this._el('#modal-guest-add').hidden = false;
+    this.syncModalLock();
   }
 
   _renderCustomAddModal() {
@@ -351,14 +446,19 @@ export class GuestUI {
     const q = this._el('#input-guest-add-search').value;
     const hits = this.pokedex.search(q, lang, 16);
     this._el('#guest-add-search-results').innerHTML = hits
-      .map(
-        (entry) => `
-        <button class="search-hit ${this.customDraft.dex === entry.dex ? 'is-active' : ''}" data-gpick-dex="${entry.dex}" type="button">
+      .map((entry) => {
+        const untradable = this.pokedex.isUntradableMythical(entry.dex);
+        const active = !untradable && this.customDraft.dex === entry.dex;
+        return `
+        <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
+                data-gpick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
           <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy" onerror="this.style.display='none'">
           <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
-          <span class="mono search-hit-dex">#${entry.dex}</span>
-        </button>`
-      )
+          ${untradable
+            ? `<span class="tag tag-out">🚫 ${escapeHtml(t('badgeUntradable', lang))}</span>`
+            : `<span class="mono search-hit-dex">#${entry.dex}</span>`}
+        </button>`;
+      })
       .join('');
   }
 
@@ -366,9 +466,11 @@ export class GuestUI {
   async _openReturnQrModal() {
     const lang = this.lang;
     const state = this.store.getState();
-    const hostNick = this.hostPayload?.nickname || 'Host';
+    const hostNick = this.hostPayload?.nickname || t('roleHost', lang);
 
     const res = await encodeGuestReturn({
+      hostUid: this.hostPayload?.hostUid || 0,
+      snapId: this.hostPayload?.snapId || 0,
       guestId: state.guestSession.id,
       guestNickname: state.guestSession.nickname,
       guestLang: lang,
@@ -394,6 +496,7 @@ export class GuestUI {
     renderQrToCanvas(canvas, res.payload, { ecc: DEFAULT_QR_ECC, targetSize: 270 });
 
     this._el('#modal-guest-return').hidden = false;
+    this.syncModalLock();
   }
 
   // -------------------- Event Wiring --------------------
@@ -408,11 +511,47 @@ export class GuestUI {
 
     this._el('#input-guest-nickname').addEventListener('input', (e) => {
       this.store.setGuestNickname(e.target.value);
-      this._el('#guest-id-name-display').textContent =
-        e.target.value.trim() || t('guestNoNick', this.lang);
     });
 
-    // Card toggle clicks (Want / Offer selection + Custom remove)
+    // Tab switching (reset scroll top cleanly)
+    const switchGuestTab = (tab) => {
+      this.activeTab = tab;
+      this.render();
+      const scroller = this._el('#guest-scroll-body');
+      if (scroller) scroller.scrollTop = 0;
+    };
+    this._el('#tab-guest-host-offers').addEventListener('click', () => switchGuestTab('host-offers'));
+    this._el('#tab-guest-you-offer').addEventListener('click', () => switchGuestTab('guest-offers'));
+
+    // Search, sort & AND filter chips
+    this._el('#input-guest-search').addEventListener('input', (e) => {
+      this.filterQ = e.target.value;
+      this.render();
+    });
+    this._el('#btn-guest-clear-search').addEventListener('click', () => {
+      this.filterQ = '';
+      this._el('#input-guest-search').value = '';
+      this.render();
+    });
+    this._el('#select-guest-sort').addEventListener('change', (e) => {
+      this.sortBy[this.activeTab] = e.target.value;
+      this.render();
+    });
+    this._el('#guest-filter-chips').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-guest-filter]');
+      if (!chip) return;
+      const key = chip.dataset.guestFilter;
+      if (key === 'all') {
+        this.filterTags.clear();
+      } else if (this.filterTags.has(key)) {
+        this.filterTags.delete(key);
+      } else {
+        this.filterTags.add(key);
+      }
+      this.render();
+    });
+
+    // Slim Card clicks: right check button = instant toggle, body = Detail Sheet, custom remove
     this._el('#guest-shell').addEventListener('click', (e) => {
       const pickBtn = e.target.closest('[data-guest-pick]');
       if (pickBtn) {
@@ -424,6 +563,11 @@ export class GuestUI {
         this.render();
         return;
       }
+      const detailBtn = e.target.closest('[data-guest-detail]');
+      if (detailBtn) {
+        this._openGuestDetail(detailBtn.dataset.guestDetail, Number(detailBtn.dataset.idx));
+        return;
+      }
       const rmBtn = e.target.closest('[data-remove-custom]');
       if (rmBtn) {
         this.customOffers.splice(Number(rmBtn.dataset.removeCustom), 1);
@@ -431,7 +575,30 @@ export class GuestUI {
       }
     });
 
-    // Subtle Select All / Clear All with 1-tap Undo Toast (Q4)
+    // Guest Detail Sheet actions
+    this._el('#btn-close-guest-detail').addEventListener('click', () => this._closeGuestDetail());
+    this._el('#btn-guest-detail-close-bottom').addEventListener('click', () => this._closeGuestDetail());
+    this._el('#btn-guest-detail-toggle').addEventListener('click', () => {
+      if (!this.detailTarget) return;
+      const { kind, idx } = this.detailTarget;
+      const set = kind === 'offer' ? this.selectedOfferIdx : this.selectedWantIdx;
+      let checked = false;
+      if (set.has(idx)) {
+        set.delete(idx);
+        checked = false;
+      } else {
+        set.add(idx);
+        checked = true;
+      }
+      this._closeGuestDetail();
+      this.render();
+      this.showToast(
+        checked ? t('catalogToastChecked', this.lang) : t('catalogToastUnchecked', this.lang),
+        { duration: 1300 }
+      );
+    });
+
+    // Subtle Select All / Clear All with 1-tap Undo Toast
     this._el('#btn-guest-select-all').addEventListener('click', () => {
       const wants = this.hostPayload?.wants || [];
       if (!wants.length) return;
@@ -469,6 +636,7 @@ export class GuestUI {
     this._el('#btn-guest-add-custom').addEventListener('click', () => this._openCustomAddModal());
     this._el('#btn-close-guest-add').addEventListener('click', () => {
       this._el('#modal-guest-add').hidden = true;
+      this.syncModalLock();
     });
     this._el('#input-guest-add-search').addEventListener('input', () => this._renderGuestSearchResults());
 
@@ -476,6 +644,10 @@ export class GuestUI {
       const btn = e.target.closest('[data-gpick-dex]');
       if (!btn) return;
       const dex = Number(btn.dataset.gpickDex);
+      if (this.pokedex.isUntradableMythical(dex)) {
+        this.showToast(t('toastMythicalExcluded', this.lang));
+        return;
+      }
       this.customDraft.dex = dex;
       const picker = getSpecialPickerForDex(dex);
       this.customDraft.form = picker ? picker.items[0].code : 'normal';
@@ -527,6 +699,10 @@ export class GuestUI {
         this.showToast(t('toastSelectPokemonFirst', this.lang));
         return;
       }
+      if (this.pokedex.isUntradableMythical(this.customDraft.dex)) {
+        this.showToast(t('toastMythicalExcluded', this.lang));
+        return;
+      }
       const d = this.customDraft;
       const picker = getSpecialPickerForDex(d.dex);
       const formLabel =
@@ -546,6 +722,7 @@ export class GuestUI {
         note: d.note.trim().slice(0, 18)
       });
       this._el('#modal-guest-add').hidden = true;
+      this.syncModalLock();
       this.render();
     });
 
@@ -553,6 +730,7 @@ export class GuestUI {
     this._el('#btn-generate-return-qr').addEventListener('click', () => this._openReturnQrModal());
     this._el('#btn-close-guest-return').addEventListener('click', () => {
       this._el('#modal-guest-return').hidden = true;
+      this.syncModalLock();
     });
     this._el('#guest-return-qr-canvas').addEventListener('click', () => {
       if (this.lastReturnPayload) this.openFullscreenQr(this.lastReturnPayload, DEFAULT_QR_ECC);
@@ -565,6 +743,7 @@ export class GuestUI {
     this._el('#btn-simulate-host-scan').addEventListener('click', () => {
       if (!this.lastReturnPayload) return;
       this._el('#modal-guest-return').hidden = true;
+      this.syncModalLock();
       this.onSimulateHostScan(this.lastReturnPayload);
     });
   }

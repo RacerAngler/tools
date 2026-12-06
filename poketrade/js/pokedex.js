@@ -3,9 +3,49 @@
 // Read-only GET fetch (zero user data sent). Full offline fallback included.
 // ==========================================================================
 
-const POKEDEX_CACHE_KEY = 'poketrade_board_pokedex_v1';
+export const POKEDEX_SCHEMA_VERSION = 2;
+const POKEDEX_CACHE_KEY = `poketrade_board_pokedex_v${POKEDEX_SCHEMA_VERSION}`;
 const POKEAPI_CSV_URL =
   'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv';
+const POKEAPI_SPECIES_CSV_URL =
+  'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species.csv';
+
+// Fixed Ultra Beasts list (11 species — PokeAPI has no dedicated UB column)
+export const ULTRA_BEAST_DEX = new Set([
+  793, // Nihilego / ウツロイド
+  794, // Buzzwole / マッシブーン
+  795, // Pheromosa / フェローチェ
+  796, // Xurkitree / デンジュモク
+  797, // Celesteela / テッカグヤ
+  798, // Kartana / カミツルギ
+  799, // Guzzlord / アクジキング
+  803, // Poipole / ベベノム
+  804, // Naganadel / アーゴヨン
+  805, // Stakataka / ツンデツンデ
+  806  // Blacephalon / ズガドーン
+]);
+
+// Exceptions: The ONLY Mythical Pokémon tradable in Pokémon GO
+export const TRADABLE_MYTHICAL_DEX = new Set([
+  808, // Meltan / メルタン
+  809  // Melmetal / メルメタル
+]);
+
+// Complete Gen 1-9 offline fallback sets (overridden/synced by PokeAPI pokemon_species.csv)
+const FALLBACK_LEGENDARY_DEX = [
+  144, 145, 146, 150, 243, 244, 245, 249, 250,
+  377, 378, 379, 380, 381, 382, 383, 384,
+  480, 481, 482, 483, 484, 485, 486, 487, 488,
+  638, 639, 640, 641, 642, 643, 644, 645, 646,
+  716, 717, 718, 772, 773, 785, 786, 787, 788, 789, 790, 791, 792, 800,
+  888, 889, 890, 891, 892, 894, 895, 896, 897, 898, 905,
+  1001, 1002, 1003, 1004, 1007, 1008, 1014, 1015, 1016, 1017, 1024
+];
+
+const FALLBACK_MYTHICAL_DEX = [
+  151, 251, 385, 386, 489, 490, 491, 492, 493, 494,
+  647, 648, 649, 719, 720, 721, 801, 802, 807, 808, 809, 893, 1025
+];
 
 // Popular trade Pokémon IDs for Rapid-Tap mode
 export const POPULAR_TRADE_DEX = [
@@ -89,6 +129,22 @@ const BUILTIN_ROWS = [
   [888, 'ザシアン', 'Zacian', '蒼響', '苍响', '자시안', 'Zacian', 'ซาเชียน'],
   [889, 'ザマゼンタ', 'Zamazenta', '藏瑪然特', '藏玛然特', '자마젠타', 'Zamazenta', 'ซามาเซนตา'],
   [892, 'ウーラオス', 'Urshifu', '武道熊師', '武道熊师', '우라오스', 'Wulaosu', 'อูลาออส'],
+  [151, 'ミュウ', 'Mew', '夢幻', '梦幻', '뮤', 'Mew', 'มิว'],
+  [251, 'セレビィ', 'Celebi', '時拉比', '时拉比', '세레비', 'Celebi', 'เซเลบี'],
+  [491, 'ダークライ', 'Darkrai', '達克萊伊', '达克莱伊', '다크라이', 'Darkrai', 'ดาร์กไร'],
+  [793, 'ウツロイド', 'Nihilego', '虛吾伊德', '虚吾伊德', '텅비드', 'Anego', 'อุสึรอยด์'],
+  [794, 'マッシブーン', 'Buzzwole', '爆肌蚊', '爆肌蚊', '매시붕', 'Masskito', 'มัสซิบูน'],
+  [795, 'フェローチェ', 'Pheromosa', '費洛美螂', '费洛美螂', '페로코체', 'Schabelle', 'เฟโรเช'],
+  [796, 'デンジュモク', 'Xurkitree', '電束木', '电束木', '전수목', 'Voltriant', 'เดนจูโมคุ'],
+  [797, 'テッカグヤ', 'Celesteela', '鐵火輝夜', '铁火辉夜', '철화구야', 'Kaguron', 'เทคคากุยะ'],
+  [798, 'カミツルギ', 'Kartana', '紙御劍', '纸御剑', '종이신도', 'Katagami', 'คามิสึรุกิ'],
+  [799, 'アクジキング', 'Guzzlord', '惡食大王', '恶食大王', '악식킹', 'Schlingking', 'อาคุจิคิง'],
+  [803, 'ベベノム', 'Poipole', '毒貝比', '毒贝比', '베베놈', 'Venicro', 'เบเบนอม'],
+  [804, 'アーゴヨン', 'Naganadel', '四顎針龍', '四颚针龙', '아고용', 'Agoyon', 'อาร์โกยอน'],
+  [805, 'ツンデツンデ', 'Stakataka', '壘磊石', '垒磊石', '차곡차곡', 'Muramura', 'ซึนเดะซึนเดะ'],
+  [806, 'ズガドーン', 'Blacephalon', '砰頭小丑', '砰头小丑', '두파팡', 'Kopplosio', 'ซึกาโดน'],
+  [808, 'メルタン', 'Meltan', '美錄坦', '美录坦', '멜탄', 'Meltan', 'เมลตัน'],
+  [809, 'メルメタル', 'Melmetal', '美錄梅塔', '美录梅塔', '멜메탈', 'Melmetal', 'เมลเมทัล'],
   [901, 'ガチグマ', 'Ursaluna', '月月熊', '月月熊', '다투곰', 'Ursaluna', 'กาชิกุมะ']
 ];
 
@@ -144,11 +200,14 @@ export const SPECIAL_PICKERS = {
   },
   327: {
     multi: false,
-    items: Array.from({ length: 9 }, (_, i) => ({
-      code: `spinda_${i + 1}`,
-      label: `#${i + 1}`,
-      swatch: '#F87171'
-    }))
+    items: [
+      ...Array.from({ length: 9 }, (_, i) => ({
+        code: `spinda_${i + 1}`,
+        label: `#${i + 1}`,
+        swatch: '#F87171'
+      })),
+      { code: 'spinda_heart', label: 'Heart ❤️', swatch: '#EC4899' }
+    ]
   },
   741: {
     multi: false,
@@ -181,6 +240,20 @@ export function getSpecialFormLabel(dex, code) {
   return picker.items.find((it) => it.code === code)?.label || code;
 }
 
+export function getArtworkUrl(dex, shiny = false) {
+  const id = Number(dex) || 0;
+  if (!id) return '';
+  return shiny
+    ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${id}.png`
+    : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+}
+
+export function getNormalArtworkUrl(dex) {
+  const id = Number(dex) || 0;
+  if (!id) return '';
+  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+}
+
 export function getSpriteUrl(dex, shiny = false) {
   const id = Number(dex) || 0;
   if (!id) return '';
@@ -188,6 +261,32 @@ export function getSpriteUrl(dex, shiny = false) {
     ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${id}.png`
     : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
 }
+
+// 3-Stage Artwork Fallback: Shiny Artwork -> Normal Artwork -> Standard Sprite -> #Dex Badge
+export function installPokeImgFallback() {
+  window.__pokeImgFallback = function (img, dex) {
+    const step = Number(img.dataset.fbStep || '0');
+    if (step === 0) {
+      img.dataset.fbStep = '1';
+      img.src = getNormalArtworkUrl(dex);
+    } else if (step === 1) {
+      img.dataset.fbStep = '2';
+      img.src = getSpriteUrl(dex, false);
+    } else {
+      img.onerror = null;
+      img.style.display = 'none';
+      if (img.nextElementSibling) img.nextElementSibling.hidden = false;
+    }
+  };
+}
+
+export const QUICK_SPECIAL_SPECIES = [
+  { dex: 201, icon: '🔤', label: 'Unown (A–Z,!,?)' },
+  { dex: 666, icon: '🦋', label: 'Vivillon (18)' },
+  { dex: 676, icon: '🐩', label: 'Furfrou (10)' },
+  { dex: 327, icon: '🐼', label: 'Spinda (#1–9+❤️)' },
+  { dex: 741, icon: '🐦', label: 'Oricorio (4)' }
+];
 
 // Normalize Hiragana -> Katakana, remove diacritics/umlauts, lowercase
 export function normalizeQuery(str) {
@@ -247,6 +346,8 @@ export class PokedexService {
     this.byDex = new Map();
     this.list = [];
     this.nameIndex = new Map(); // normalizedName -> dex
+    this.legendarySet = new Set(FALLBACK_LEGENDARY_DEX);
+    this.mythicalSet = new Set(FALLBACK_MYTHICAL_DEX);
     this.source = 'builtin';
     this.updatedAt = null;
     this._loadInitial();
@@ -276,6 +377,12 @@ export class PokedexService {
         if (Array.isArray(parsed.rows) && parsed.rows.length > 0) {
           this.source = parsed.source || 'api';
           this.updatedAt = parsed.updatedAt || null;
+          if (Array.isArray(parsed.legendaryIds) && parsed.legendaryIds.length > 0) {
+            this.legendarySet = new Set(parsed.legendaryIds.map(Number));
+          }
+          if (Array.isArray(parsed.mythicalIds) && parsed.mythicalIds.length > 0) {
+            this.mythicalSet = new Set(parsed.mythicalIds.map(Number));
+          }
           this._buildIndex(parsed.rows.map(rowToEntry));
           return;
         }
@@ -291,7 +398,48 @@ export class PokedexService {
     return {
       count: this.list.length,
       source: this.source,
-      updatedAt: this.updatedAt
+      updatedAt: this.updatedAt,
+      legendaryCount: this.legendarySet.size,
+      mythicalCount: this.mythicalSet.size,
+      ubCount: ULTRA_BEAST_DEX.size,
+      tradableMythicalCount: TRADABLE_MYTHICAL_DEX.size
+    };
+  }
+
+  isLegendary(dex) {
+    const id = Number(dex);
+    return this.legendarySet.has(id) && !ULTRA_BEAST_DEX.has(id);
+  }
+
+  isMythical(dex) {
+    return this.mythicalSet.has(Number(dex));
+  }
+
+  isUltraBeast(dex) {
+    return ULTRA_BEAST_DEX.has(Number(dex));
+  }
+
+  isTradableMythical(dex) {
+    return TRADABLE_MYTHICAL_DEX.has(Number(dex));
+  }
+
+  isUntradableMythical(dex) {
+    const id = Number(dex);
+    return this.mythicalSet.has(id) && !TRADABLE_MYTHICAL_DEX.has(id);
+  }
+
+  getClassification(dex) {
+    const id = Number(dex);
+    const mythical = this.mythicalSet.has(id);
+    const ub = ULTRA_BEAST_DEX.has(id);
+    const legendary = this.legendarySet.has(id) && !ub;
+    const tradableMythical = TRADABLE_MYTHICAL_DEX.has(id);
+    return {
+      legendary,
+      mythical,
+      ub,
+      tradableMythical,
+      untradableMythical: mythical && !tradableMythical
     };
   }
 
@@ -376,11 +524,45 @@ export class PokedexService {
     return null;
   }
 
-  // One-way GET download of PokeAPI pokemon_species_names.csv -> localStorage cache
+  // One-way parallel GET download of PokeAPI species names + classification CSVs
   async fetchAndCacheFromPokeApi() {
-    const res = await fetch(POKEAPI_CSV_URL, { method: 'GET', mode: 'cors' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const text = await res.text();
+    const [namesRes, speciesRes] = await Promise.all([
+      fetch(POKEAPI_CSV_URL, { method: 'GET', mode: 'cors' }),
+      fetch(POKEAPI_SPECIES_CSV_URL, { method: 'GET', mode: 'cors' }).catch(() => null)
+    ]);
+    if (!namesRes.ok) throw new Error(`HTTP ${namesRes.status}`);
+
+    const [text, speciesText] = await Promise.all([
+      namesRes.text(),
+      speciesRes && speciesRes.ok ? speciesRes.text() : Promise.resolve('')
+    ]);
+
+    // Parse is_legendary and is_mythical dynamically from CSV header
+    if (speciesText) {
+      const spLines = speciesText.split(/\r?\n/);
+      if (spLines.length > 1) {
+        const header = parseCsvLine(spLines[0]);
+        const idxId = header.indexOf('id');
+        const idxLeg = header.indexOf('is_legendary');
+        const idxMyth = header.indexOf('is_mythical');
+        if (idxId >= 0 && idxLeg >= 0 && idxMyth >= 0) {
+          const legIds = new Set();
+          const mythIds = new Set();
+          for (let i = 1; i < spLines.length; i++) {
+            const line = spLines[i];
+            if (!line) continue;
+            const cols = parseCsvLine(line);
+            const id = Number(cols[idxId]);
+            if (!id) continue;
+            if (cols[idxLeg] === '1') legIds.add(id);
+            if (cols[idxMyth] === '1') mythIds.add(id);
+          }
+          if (legIds.size > 0) this.legendarySet = legIds;
+          if (mythIds.size > 0) this.mythicalSet = mythIds;
+        }
+      }
+    }
+
     const lines = text.split(/\r?\n/);
 
     // Map: dex -> { ja, jaHrkt, en, zhTW, zhCN, ko, de }
@@ -437,7 +619,13 @@ export class PokedexService {
     try {
       window.localStorage.setItem(
         POKEDEX_CACHE_KEY,
-        JSON.stringify({ source: 'api', updatedAt, rows })
+        JSON.stringify({
+          source: 'api',
+          updatedAt,
+          rows,
+          legendaryIds: Array.from(this.legendarySet).sort((a, b) => a - b),
+          mythicalIds: Array.from(this.mythicalSet).sort((a, b) => a - b)
+        })
       );
     } catch (err) {
       console.warn('Could not persist Pokédex cache to localStorage:', err);
@@ -445,4 +633,74 @@ export class PokedexService {
 
     return this.getStatus();
   }
+}
+
+
+// Reusable display-only sorting helper (NEVER mutates source arrays -> QR indices stay intact)
+export function sortPokemonItems(items, { sortKey = 'recent', lang = 'ja', pokedex = null, type = 'want' } = {}) {
+  const arr = Array.isArray(items) ? items.slice() : [];
+  if (sortKey === 'recent' || arr.length <= 1) return arr;
+
+  const collator = new Intl.Collator(lang || 'en', { sensitivity: 'base', numeric: true });
+
+  const getName = (it) => {
+    const names = it.name || (pokedex ? pokedex.getNames(it.dex) : null);
+    return (names && (names[lang] || names.en)) || `#${it.dex}`;
+  };
+
+  const getFormKey = (it) => {
+    if (!it.form || it.form === 'normal') return '';
+    return it.formLabel || it.form;
+  };
+
+  const getRarityScore = (it) => {
+    let score = 0;
+    if (it.shiny) score += 40;
+    if (it.bg === 'location') score += 35;
+    else if (it.bg === 'special') score += 25;
+    if (it.gmax) score += 20;
+    if (it.move) score += 10;
+    if (pokedex) {
+      if (pokedex.isLegendary(it.dex) || pokedex.isUltraBeast(it.dex)) score += 15;
+      else if (pokedex.isTradableMythical(it.dex)) score += 12;
+    }
+    if (it.form && it.form !== 'normal') score += 8;
+    return score;
+  };
+
+  arr.sort((a, b) => {
+    if (sortKey === 'dex') {
+      if (a.dex !== b.dex) return Number(a.dex) - Number(b.dex);
+      const fc = collator.compare(getFormKey(a), getFormKey(b));
+      if (fc !== 0) return fc;
+      return Number(Boolean(b.shiny)) - Number(Boolean(a.shiny));
+    }
+
+    if (sortKey === 'name') {
+      const nc = collator.compare(getName(a), getName(b));
+      if (nc !== 0) return nc;
+      const fc = collator.compare(getFormKey(a), getFormKey(b));
+      if (fc !== 0) return fc;
+      if (Boolean(b.shiny) !== Boolean(a.shiny)) return Number(Boolean(b.shiny)) - Number(Boolean(a.shiny));
+      return Number(a.dex) - Number(b.dex);
+    }
+
+    if (sortKey === 'rare') {
+      const diff = getRarityScore(b) - getRarityScore(a);
+      if (diff !== 0) return diff;
+      if (a.dex !== b.dex) return Number(a.dex) - Number(b.dex);
+      return collator.compare(getFormKey(a), getFormKey(b));
+    }
+
+    if (sortKey === 'qty' && type === 'offer') {
+      const qa = Number(a.qty) || 0;
+      const qb = Number(b.qty) || 0;
+      if (qb !== qa) return qb - qa;
+      return Number(a.dex) - Number(b.dex);
+    }
+
+    return 0;
+  });
+
+  return arr;
 }

@@ -9,7 +9,8 @@ import {
   PHRASE_CATEGORY_ORDER,
   QUICK_REPLIES,
   t,
-  getSpeechLocale
+  getSpeechLocale,
+  formatLangSwapPill
 } from './i18n.js';
 import { getArtworkUrl } from './pokedex.js';
 import { renderQrToCanvas } from './qr.js';
@@ -366,20 +367,15 @@ export class BoardAndToolsUI {
   }
 
   _formatToggleBadge(primarySide, hLang, pLang) {
-    const hObj = SUPPORTED_LANGS.find((l) => l.code === hLang) || SUPPORTED_LANGS[0];
-    const pObj = SUPPORTED_LANGS.find((l) => l.code === pLang) || SUPPORTED_LANGS[1];
-    return primarySide === 'host'
-      ? `${hObj.flag} ⇄ ${pObj.flag}`
-      : `${pObj.flag} ⇄ ${hObj.flag}`;
+    const primary = primarySide === 'host' ? hLang : pLang;
+    const sub = primarySide === 'host' ? pLang : hLang;
+    return formatLangSwapPill(primary, sub);
   }
 
   _renderBoard() {
     const b = this.board;
     const { hLang, pLang, primaryLang, subLang } = this._getBoardLangs();
     const isRO = b.mode === 'readonly';
-
-    const hObj = SUPPORTED_LANGS.find((l) => l.code === hLang) || SUPPORTED_LANGS[0];
-    const pObj = SUPPORTED_LANGS.find((l) => l.code === pLang) || SUPPORTED_LANGS[1];
 
     const surface = this._el('#trade-board-rotatable');
     surface.classList.toggle('is-flipped', b.flipped);
@@ -388,16 +384,10 @@ export class BoardAndToolsUI {
 
     this._el('#btn-board-theme').textContent = b.darkTheme ? '☀️' : '🌙';
 
-    // Unified Host / Guest Language Bar (works in BOTH active and read-only modes)
-    const btnHost = this._el('#btn-board-primary-host');
-    const btnGuest = this._el('#btn-board-primary-guest');
-    btnHost.textContent = `${hObj.flag} ${t('roleHost', primaryLang)}`;
-    btnGuest.textContent = `${pObj.flag} ${t('roleGuest', primaryLang)}`;
-    btnHost.classList.toggle('is-active', b.primarySide === 'host');
-    btnGuest.classList.toggle('is-active', b.primarySide === 'partner');
-    btnHost.setAttribute('aria-pressed', String(b.primarySide === 'host'));
-    btnGuest.setAttribute('aria-pressed', String(b.primarySide === 'partner'));
-    this._el('#select-board-partner-lang').value = pLang;
+    // Unified top-right EN⇄JP pill toggle (Active & Read-Only)
+    const boardLangBtn = this._el('#btn-board-lang-toggle');
+    boardLangBtn.hidden = hLang === pLang;
+    boardLangBtn.textContent = formatLangSwapPill(primaryLang, subLang);
 
     const pTitle = t('tradeBoardTitle', primaryLang);
     const sTitle = t('tradeBoardTitle', subLang);
@@ -564,7 +554,9 @@ export class BoardAndToolsUI {
     subTitleEl.hidden = !titleS;
     subTitleEl.textContent = titleS;
 
-    this._el('#btn-confirm-lang-toggle').textContent = this._formatToggleBadge(b.primarySide, hLang, pLang);
+    const confLangBtn = this._el('#btn-confirm-lang-toggle');
+    confLangBtn.hidden = hLang === pLang;
+    confLangBtn.textContent = this._formatToggleBadge(b.primarySide, hLang, pLang);
 
     this._el('#confirm-trade-pair').innerHTML = renderConfirmedPairHtml({
       pokedex: this.pokedex,
@@ -660,7 +652,9 @@ export class BoardAndToolsUI {
     const titleP = t('boardHandshakeTitle', primaryLang);
     const titleS = primaryLang !== subLang ? t('boardHandshakeTitle', subLang) : '';
     this._el('#handshake-title').textContent = titleS ? `${titleP} / ${titleS}` : titleP;
-    this._el('#btn-handshake-lang-toggle').textContent = this._formatToggleBadge(b.primarySide, hLang, pLang);
+    const hsLangBtn = this._el('#btn-handshake-lang-toggle');
+    hsLangBtn.hidden = hLang === pLang;
+    hsLangBtn.textContent = this._formatToggleBadge(b.primarySide, hLang, pLang);
 
     const stockPillText =
       record.stockDecremented && record.stockBefore !== null && record.stockAfter !== null
@@ -705,19 +699,10 @@ export class BoardAndToolsUI {
     const primaryLang = this.friendPrimarySide === 'host' ? hLang : pLang;
     const subLang = this.friendPrimarySide === 'host' ? pLang : hLang;
 
-    const hObj = SUPPORTED_LANGS.find((l) => l.code === hLang) || SUPPORTED_LANGS[0];
-    const pObj = SUPPORTED_LANGS.find((l) => l.code === pLang) || SUPPORTED_LANGS[1];
-
-    // Unified Host / Guest Language Bar inside Friend Exchange Modal
-    const btnHost = this._el('#btn-friend-primary-host');
-    const btnGuest = this._el('#btn-friend-primary-guest');
-    btnHost.textContent = `${hObj.flag} ${t('roleHost', primaryLang)}`;
-    btnGuest.textContent = `${pObj.flag} ${t('roleGuest', primaryLang)}`;
-    btnHost.classList.toggle('is-active', this.friendPrimarySide === 'host');
-    btnGuest.classList.toggle('is-active', this.friendPrimarySide === 'partner');
-    btnHost.setAttribute('aria-pressed', String(this.friendPrimarySide === 'host'));
-    btnGuest.setAttribute('aria-pressed', String(this.friendPrimarySide === 'partner'));
-    this._el('#select-friend-partner-lang').value = pLang;
+    // Unified top-right EN⇄JP pill toggle inside Friend Exchange Modal
+    const friendLangBtn = this._el('#btn-friend-lang-toggle');
+    friendLangBtn.hidden = hLang === pLang;
+    friendLangBtn.textContent = formatLangSwapPill(primaryLang, subLang);
 
     const profile = this.store.getState().profile;
     const digits = String(profile.friendCode || '').replace(/\D/g, '');
@@ -827,6 +812,15 @@ export class BoardAndToolsUI {
     const outText = this._el('#trans-result-text');
     const largeBtn = this._el('#btn-trans-show-large');
 
+    if (fromLang === toLang) {
+      this.lastTranslation = { src: text, out: text, srcLang: fromLang, outLang: toLang };
+      outBox.hidden = false;
+      outText.textContent = text;
+      largeBtn.hidden = false;
+      this.showToast(t('transSameLang', hLang));
+      return;
+    }
+
     outBox.hidden = false;
     outText.textContent = t('transLoading', hLang);
     largeBtn.hidden = true;
@@ -838,8 +832,16 @@ export class BoardAndToolsUI {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
-      const translated = json?.responseData?.translatedText;
-      if (!translated) throw new Error('Empty translation');
+      const status = Number(json?.responseStatus || 200);
+      const translated = String(json?.responseData?.translatedText || '').trim();
+      if (
+        status !== 200 ||
+        !translated ||
+        translated.toUpperCase().includes('PLEASE SELECT TWO DISTINCT LANGUAGES') ||
+        translated.toUpperCase().includes('MYMEMORY WARNING')
+      ) {
+        throw new Error(`API error (${status})`);
+      }
 
       this.lastTranslation = { src: text, out: translated, srcLang: fromLang, outLang: toLang };
       this.store.addTranslationHistory(this.lastTranslation);
@@ -893,13 +895,27 @@ export class BoardAndToolsUI {
       this._el('#input-trans-text').value = transcript;
       if (transcript) this._runTranslation();
     };
-    rec.onerror = () => {};
+    rec.onerror = (ev) => {
+      this.activeSpeechRec = null;
+      micBtn.classList.remove('is-recording');
+      this.renderInterpreter();
+      if (ev?.error !== 'aborted') {
+        this.showToast(t('toastVoiceError', this.hostLang));
+      }
+    };
     rec.onend = () => {
       this.activeSpeechRec = null;
       micBtn.classList.remove('is-recording');
       this.renderInterpreter();
     };
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      this.activeSpeechRec = null;
+      micBtn.classList.remove('is-recording');
+      this.renderInterpreter();
+      this.showToast(t('toastVoiceError', this.hostLang));
+    }
   }
 
   // ==========================================================================
@@ -958,19 +974,9 @@ export class BoardAndToolsUI {
       this._el('#trade-board-rotatable').classList.toggle('is-flipped', this.board.flipped);
     });
 
-    // Unified Host / Guest Language Switcher inside Trade Board (Active & Read-Only)
-    this._el('#btn-board-primary-host').addEventListener('click', () => {
-      this.board.primarySide = 'host';
-      this._renderBoard();
-    });
-    this._el('#btn-board-primary-guest').addEventListener('click', () => {
-      this.board.primarySide = 'partner';
-      this._renderBoard();
-    });
-    this._el('#select-board-partner-lang').addEventListener('change', (e) => {
-      this.board.partnerLang = e.target.value;
-      this.store.setLanguages({ partnerLang: e.target.value });
-      this.onStateChanged();
+    // Unified top-right EN⇄JP toggle inside Trade Board (Active & Read-Only)
+    this._el('#btn-board-lang-toggle').addEventListener('click', () => {
+      this.board.primarySide = this.board.primarySide === 'partner' ? 'host' : 'partner';
       this._renderBoard();
     });
 
@@ -1099,18 +1105,8 @@ export class BoardAndToolsUI {
       this.friendFlipped = !this.friendFlipped;
       this._el('#friend-card-rotatable').classList.toggle('is-flipped', this.friendFlipped);
     });
-    this._el('#btn-friend-primary-host').addEventListener('click', () => {
-      this.friendPrimarySide = 'host';
-      this._renderFriendExchangeScreen();
-    });
-    this._el('#btn-friend-primary-guest').addEventListener('click', () => {
-      this.friendPrimarySide = 'partner';
-      this._renderFriendExchangeScreen();
-    });
-    this._el('#select-friend-partner-lang').addEventListener('change', (e) => {
-      this.friendPartnerLang = e.target.value;
-      this.store.setLanguages({ partnerLang: e.target.value });
-      this.onStateChanged();
+    this._el('#btn-friend-lang-toggle').addEventListener('click', () => {
+      this.friendPrimarySide = this.friendPrimarySide === 'partner' ? 'host' : 'partner';
       this._renderFriendExchangeScreen();
     });
     this._el('#btn-copy-friend-code').addEventListener('click', async () => {
@@ -1132,6 +1128,12 @@ export class BoardAndToolsUI {
     });
     this._el('#btn-voice-trans-big').addEventListener('click', () => this._toggleInterpreterVoice());
     this._el('#btn-run-translate').addEventListener('click', () => this._runTranslation());
+    this._el('#input-trans-text').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this._runTranslation();
+      }
+    });
     this._el('#btn-google-translate').addEventListener('click', () => this._openGoogleTranslate());
     this._el('#btn-trans-show-large').addEventListener('click', () => {
       if (!this.lastTranslation.out) return;

@@ -3,7 +3,7 @@
 // Pinned top controls + Unified Slim Cards (body=detail, check=instant)
 // ==========================================================================
 
-import { SUPPORTED_LANGS, t } from './i18n.js';
+import { t, formatLangSwapPill } from './i18n.js';
 import { normalizeQuery, sortPokemonItems } from './pokedex.js';
 import { escapeHtml, renderSlimCard, renderDetailSheetHtml } from './ui-cards.js';
 
@@ -98,12 +98,9 @@ export class CatalogUI {
     const { hLang, pLang, primaryLang, subLang } = this._getDisplayLangs();
     const hostNick = state.profile.nickname || 'Host';
 
-    const hObj = SUPPORTED_LANGS.find((l) => l.code === hLang) || SUPPORTED_LANGS[0];
-    const pObj = SUPPORTED_LANGS.find((l) => l.code === pLang) || SUPPORTED_LANGS[1];
-
     this._el('#catalog-rotatable').classList.toggle('is-flipped', this.flipped);
 
-    // Header (Primary / Sub bilingual title)
+    // Header (Primary / Sub bilingual title + unified top-right EN⇄JP pill)
     const pTitle = t('catalogTitle', primaryLang);
     const sTitle = t('catalogTitle', subLang);
     this._el('#catalog-title').textContent = primaryLang === subLang ? pTitle : `${pTitle} / ${sTitle}`;
@@ -111,16 +108,9 @@ export class CatalogUI {
     this._el('#catalog-noqr-banner').textContent = t('catalogNoQrBanner', primaryLang);
     this._el('#catalog-guide').textContent = t('catalogGuideSlim', primaryLang);
 
-    // Unified Host/Guest Language Switcher Bar
-    const btnHost = this._el('#btn-catalog-primary-host');
-    const btnGuest = this._el('#btn-catalog-primary-guest');
-    btnHost.textContent = `${hObj.flag} ${t('roleHost', primaryLang)}`;
-    btnGuest.textContent = `${pObj.flag} ${t('roleGuest', primaryLang)}`;
-    btnHost.classList.toggle('is-active', this.primarySide === 'host');
-    btnGuest.classList.toggle('is-active', this.primarySide === 'partner');
-    btnHost.setAttribute('aria-pressed', String(this.primarySide === 'host'));
-    btnGuest.setAttribute('aria-pressed', String(this.primarySide === 'partner'));
-    this._el('#select-catalog-partner-lang').value = pLang;
+    const langBtn = this._el('#btn-catalog-lang-toggle');
+    langBtn.hidden = hLang === pLang;
+    langBtn.textContent = formatLangSwapPill(primaryLang, subLang);
 
     const { activeOffers, activeWants } = this._getActivePools();
 
@@ -397,17 +387,8 @@ export class CatalogUI {
       this.onOpenQrModal();
     });
 
-    this._el('#btn-catalog-primary-host').addEventListener('click', () => {
-      this.primarySide = 'host';
-      this._render();
-    });
-    this._el('#btn-catalog-primary-guest').addEventListener('click', () => {
-      this.primarySide = 'partner';
-      this._render();
-    });
-    this._el('#select-catalog-partner-lang').addEventListener('change', (e) => {
-      this.store.setLanguages({ partnerLang: e.target.value });
-      this.onStateChanged();
+    this._el('#btn-catalog-lang-toggle').addEventListener('click', () => {
+      this.primarySide = this.primarySide === 'partner' ? 'host' : 'partner';
       this._render();
     });
 

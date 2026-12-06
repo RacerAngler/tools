@@ -327,7 +327,9 @@ export const UI_STRINGS = {
     boardBtnFriendShort: '🆔 フレンド',
     boardUndoSuccessRestored: '成立を取り消しました（在庫と交渉リストを復元）',
     toastContinueNegotiation: '同じ相手との次の交渉を開きました',
-    toastContinueCatalog: '交換カタログを開きました（次の候補を選べます）'
+    toastContinueCatalog: '交換カタログを開きました（次の候補を選べます）',
+    transSameLang: '自分と相手の言語が同じです（上部で相手言語を変更してください）',
+    toastVoiceError: '音声入力に失敗しました（マイク許可や環境を確認してください）'
   },
   en: {
     langMy: 'My Language',
@@ -632,7 +634,9 @@ export const UI_STRINGS = {
     boardBtnFriendShort: '🆔 Friend',
     boardUndoSuccessRestored: 'Trade undone (stock & active list restored)',
     toastContinueNegotiation: 'Reopened negotiation with the same partner',
-    toastContinueCatalog: 'Opened Trade Catalog for the next trade'
+    toastContinueCatalog: 'Opened Trade Catalog for the next trade',
+    transSameLang: 'Host and Guest languages are identical (change partner language at top)',
+    toastVoiceError: 'Voice input failed (check microphone permission)'
   },
   'zh-TW': {
     langMy: '我的語言', langPartner: '對方語言', btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增', btnFilter: '篩選',
@@ -854,7 +858,9 @@ export const UI_STRINGS = {
     boardBtnFriendShort: '🆔 好友碼',
     boardUndoSuccessRestored: '已撤銷成交（庫存與協商清單已還原）',
     toastContinueNegotiation: '已與同一位夥伴開啟下一筆協商',
-    toastContinueCatalog: '已開啟交換目錄以挑選下一隻'
+    toastContinueCatalog: '已開啟交換目錄以挑選下一隻',
+    transSameLang: '雙方語言相同（請於頂部變更對方語言）',
+    toastVoiceError: '語音輸入失敗（請確認麥克風權限）'
   },
   'zh-CN': {
     langMy: '我的语言', langPartner: '对方语言', btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加', btnFilter: '筛选',
@@ -1076,7 +1082,9 @@ export const UI_STRINGS = {
     boardBtnFriendShort: '🆔 好友码',
     boardUndoSuccessRestored: '已撤销成交（库存与协商列表已恢复）',
     toastContinueNegotiation: '已与同一位伙伴开启下一笔协商',
-    toastContinueCatalog: '已打开交换目录以挑选下一只'
+    toastContinueCatalog: '已打开交换目录以挑选下一只',
+    transSameLang: '双方语言相同（请在顶部更改对方语言）',
+    toastVoiceError: '语音输入失败（请检查麦克风权限）'
   },
   ko: {
     langMy: '내 언어', langPartner: '상대 언어', btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가', btnFilter: '필터',
@@ -1298,7 +1306,9 @@ export const UI_STRINGS = {
     boardBtnFriendShort: '🆔 친구코드',
     boardUndoSuccessRestored: '교환 취소 완료 (재고 및 협상 목록 복구)',
     toastContinueNegotiation: '같은 상대와의 다음 협상을 열었습니다',
-    toastContinueCatalog: '다음 교환을 위해 교환 카탈로그를 열었습니다'
+    toastContinueCatalog: '다음 교환을 위해 교환 카탈로그를 열었습니다',
+    transSameLang: '호스트와 상대 언어가 같습니다 (상단에서 상대 언어를 변경하세요)',
+    toastVoiceError: '음성 입력에 실패했습니다 (마이크 권한을 확인하세요)'
   },
   th: {
     langMy: 'ภาษาของฉัน', langPartner: 'ภาษาคู่แลก', btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว', btnFilter: 'กรอง',
@@ -1520,7 +1530,9 @@ export const UI_STRINGS = {
     boardBtnFriendShort: '🆔 รหัสเพื่อน',
     boardUndoSuccessRestored: 'ยกเลิกแล้ว (คืนสต็อกและรายการเจรจา)',
     toastContinueNegotiation: 'เปิดการเจรจาตัวต่อไปกับคู่แลกเดิมแล้ว',
-    toastContinueCatalog: 'เปิดแคตตาล็อกเพื่อเลือกตัวต่อไปแล้ว'
+    toastContinueCatalog: 'เปิดแคตตาล็อกเพื่อเลือกตัวต่อไปแล้ว',
+    transSameLang: 'ภาษาของคุณและคู่แลกเหมือนกัน (กรุณาเปลี่ยนภาษาคู่แลกด้านบน)',
+    toastVoiceError: 'การป้อนด้วยเสียงล้มเหลว (โปรดตรวจสอบสิทธิ์ไมโครโฟน)'
   },
   de: {
     langMy: 'Meine Sprache', langPartner: 'Partner', btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import', btnFilter: 'Filter',
@@ -1742,7 +1754,9 @@ export const UI_STRINGS = {
     boardBtnFriendShort: '🆔 Freund',
     boardUndoSuccessRestored: 'Tausch rückgängig (Bestand & Liste wiederhergestellt)',
     toastContinueNegotiation: 'Nächste Verhandlung mit demselben Partner geöffnet',
-    toastContinueCatalog: 'Tausch-Katalog für den nächsten Tausch geöffnet'
+    toastContinueCatalog: 'Tausch-Katalog für den nächsten Tausch geöffnet',
+    transSameLang: 'Host- und Gastsprache sind identisch (Sprache oben ändern)',
+    toastVoiceError: 'Spracheingabe fehlgeschlagen (Mikrofonberechtigung prüfen)'
   }
 };
 
@@ -1808,6 +1822,26 @@ export function getFormLabel(formKey, lang = 'ja') {
     return FORM_LABELS[formKey][lang] || FORM_LABELS[formKey].en;
   }
   return formKey || '';
+}
+
+
+export const LANG_SHORT_CODES = {
+  ja: 'JP',
+  en: 'EN',
+  'zh-TW': '繁',
+  'zh-CN': '简',
+  ko: 'KR',
+  th: 'TH',
+  de: 'DE'
+};
+
+// Unified compact pill label for sub-screen top-right toggle (e.g., "🇺🇸EN ⇄ JP")
+export function formatLangSwapPill(primaryLang, subLang) {
+  const pObj = SUPPORTED_LANGS.find((l) => l.code === primaryLang) || SUPPORTED_LANGS[1];
+  const pCode = LANG_SHORT_CODES[primaryLang] || String(primaryLang || 'EN').toUpperCase();
+  const sCode = LANG_SHORT_CODES[subLang] || String(subLang || 'JP').toUpperCase();
+  if (primaryLang === subLang) return `${pObj.flag}${pCode}`;
+  return `${pObj.flag}${pCode} ⇄ ${sCode}`;
 }
 
 export function getSpeechLocale(lang) {

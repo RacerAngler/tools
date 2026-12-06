@@ -3,8 +3,8 @@
 // Real-time cross-guest stock conflict synchronization.
 // ==========================================================================
 
-import { SUPPORTED_LANGS, t, getFormLabel } from './i18n.js';
-import { renderSlimCard } from './ui-cards.js';
+import { SUPPORTED_LANGS, t } from './i18n.js';
+import { escapeHtml, resolveDisplayForm, renderSlimCard } from './ui-cards.js';
 import {
   DEFAULT_QR_ECC,
   RETURN_QR_PREFIX,
@@ -12,16 +12,6 @@ import {
   decodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-
-const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 
 
@@ -44,7 +34,7 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onStateChanged }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -53,6 +43,7 @@ export class RequestsUI {
     this.onOpenTradeBoard = onOpenTradeBoard;
     this.onOpenCompletedTrade = onOpenCompletedTrade;
     this.onStateChanged = onStateChanged;
+    this.syncModalLock = syncModalLock || (() => {});
 
     this.selectedGuestId = null; // null = Parent Guest List, string = Child Guest Detail
     this.lastApproachUrl = '';
@@ -80,6 +71,7 @@ export class RequestsUI {
   async openApproachModal() {
     await this._renderApproachModal();
     this._el('#modal-approach').hidden = false;
+    this.syncModalLock();
   }
 
   async _buildCurrentHostQr() {
@@ -148,11 +140,13 @@ export class RequestsUI {
     this._el('#btn-import-return-paste').textContent = t('btnImportPaste', lang);
     this._el('#input-return-paste').value = '';
     this._el('#modal-scan').hidden = false;
+    this.syncModalLock();
   }
 
   closeScanModal() {
     this._stopCamera();
     this._el('#modal-scan').hidden = true;
+    this.syncModalLock();
   }
 
   _stopCamera() {
@@ -498,6 +492,7 @@ export class RequestsUI {
     this._el('#btn-approach').addEventListener('click', () => this.openApproachModal());
     this._el('#btn-close-approach').addEventListener('click', () => {
       this._el('#modal-approach').hidden = true;
+      this.syncModalLock();
     });
 
     this._el('#select-approach-host-lang').addEventListener('change', async (e) => {

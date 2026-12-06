@@ -3314,91 +3314,7 @@ html, body {
 }
 
 
-/* ==================== Phase I: Unified Host/Guest Language Switcher Bar ==================== */
-.face-lang-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(118px, 42%);
-  gap: 6px;
-  align-items: center;
-}
-
-.face-lang-seg {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3px;
-  padding: 2px;
-  background: var(--bg-subtle);
-  border: 1.5px solid var(--border-color);
-  border-radius: var(--radius-sm);
-}
-
-.face-lang-btn {
-  min-height: 34px;
-  padding: 2px 6px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink-secondary);
-  font-family: inherit;
-  font-size: 0.76rem;
-  font-weight: 800;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.face-lang-btn.is-active {
-  background: var(--ink-primary);
-  color: #FFFFFF;
-}
-
-.face-lang-select {
-  width: 100%;
-  min-height: 38px;
-  padding: 4px 6px;
-  font-family: inherit;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--confirm-teal);
-  background: var(--bg-surface);
-  border: 1.5px solid var(--confirm-teal);
-  border-radius: var(--radius-sm);
-}
-
-.board-lang-strip {
-  flex-shrink: 0;
-  padding: 5px 10px;
-  background: var(--bg-surface);
-  border-bottom: 1.5px solid var(--border-color);
-}
-
-/* Dark Trade Board styling for Unified Language Bar */
-.board-shell.is-dark .board-lang-strip {
-  background: var(--dark-panel);
-  border-bottom-color: var(--dark-border);
-}
-
-.board-shell.is-dark .face-lang-seg {
-  background: #0F172A;
-  border-color: #475569;
-}
-
-.board-shell.is-dark .face-lang-btn {
-  color: #CBD5E1;
-}
-
-.board-shell.is-dark .face-lang-btn.is-active {
-  background: var(--confirm-teal);
-  color: #FFFFFF;
-}
-
-.board-shell.is-dark .face-lang-select {
-  background: #0F172A;
-  color: var(--dark-emerald);
-  border-color: var(--dark-emerald);
-}
-
+/* ==================== Phase I/M: Compact Toggle & Bilingual History ==================== */
 /* Compact inline 1-tap Host/Guest toggle inside Confirm & Handshake headers */
 .deal-title-col {
   min-width: 0;
@@ -3444,33 +3360,6 @@ html, body {
   font-weight: 700;
   color: var(--confirm-teal);
 }
-
-/* Keep Read-Only Board fitting cleanly in 1 screen on short phones (<= 700px height) */
-@media (max-height: 700px) {
-  .board-lang-strip {
-    padding: 4px 8px;
-  }
-  .board-lang-strip .face-lang-btn {
-    min-height: 30px;
-    font-size: 0.72rem;
-  }
-  .board-lang-strip .face-lang-select {
-    min-height: 34px;
-    padding: 2px 6px;
-  }
-}
-
-@media (max-width: 390px) {
-  .face-lang-bar {
-    grid-template-columns: minmax(0, 1fr) 114px;
-    gap: 5px;
-  }
-  .face-lang-btn {
-    font-size: 0.72rem;
-    padding: 2px 4px;
-  }
-}
-
 
 /* ==================== Phase J: Trade Source Badges & Multi-Trade Continuation UI ==================== */
 .tag-src-qr {
@@ -4138,5 +4027,68 @@ html, body {
   }
   .trade-burst-svg {
     display: none;
+  }
+}
+
+
+/* ==================== Phase M: Unified Top-Right EN⇄JP Toggle Pill & Inline Catalog QR ==================== */
+.btn-lang-pill-mini {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: var(--confirm-teal-soft);
+  color: #064E3B;
+  border: 1.5px solid var(--confirm-teal);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.board-shell.is-dark .btn-lang-pill-mini {
+  background: #064E3B;
+  color: #ECFDF5;
+  border-color: var(--dark-emerald);
+}
+
+.catalog-banner-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.catalog-banner-row .catalog-noqr-banner {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 5px 8px;
+  font-size: 0.74rem;
+}
+
+.catalog-qr-inline {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 390px) {
+  .btn-lang-pill-mini {
+    min-height: 34px;
+    padding: 2px 7px;
+    font-size: 0.7rem;
+  }
+  .board-header .btn-icon,
+  .catalog-header .btn-icon {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
   }
 }

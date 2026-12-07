@@ -99,6 +99,8 @@ export class RequestsUI {
     const pLang = this.partnerLang;
 
     this._el('#approach-modal-title').textContent = t('approachTitle', hLang);
+    const appHelpBtn = this._el('#btn-help-approach');
+    if (appHelpBtn) appHelpBtn.textContent = `? ${t('btnHelpMore', hLang)}`;
 
     // Unified Host ⇄ Partner dual language dropdown bar (matches Host Header)
     this._el('#select-approach-host-lang').value = hLang;
@@ -150,6 +152,8 @@ export class RequestsUI {
   openScanModal() {
     const lang = this.hostLang;
     this._el('#scan-modal-title').textContent = t('scanModalTitle', lang);
+    const scanHelpBtn = this._el('#btn-help-scan');
+    if (scanHelpBtn) scanHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
     this._el('#scan-guide').textContent = t('scanGuide', lang);
     this._el('#btn-start-host-cam').textContent = t('btnStartCamera', lang);
     this._el('#btn-stop-host-cam').textContent = t('btnStopCamera', lang);

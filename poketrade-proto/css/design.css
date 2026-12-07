@@ -4907,3 +4907,60 @@ html {
   line-height: 1.5;
   color: var(--ink-secondary);
 }
+
+
+/* ==================== v1.1.1-p2: Home Screen Install Guide & Item-Level Help Focus ==================== */
+.offline-install-box {
+  margin: 2px 0 10px;
+  padding: 10px 11px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-color);
+  background: var(--shiny-gold-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.offline-install-text {
+  margin: 0;
+  font-size: 0.79rem;
+  font-weight: 800;
+  line-height: 1.42;
+  color: var(--ink-primary);
+}
+
+.offline-install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.offline-install-actions .btn-primary {
+  flex: 1 1 auto;
+}
+
+/* Item-level deep scroll & highlight inside Help accordion */
+.help-acc-body [data-help-item] {
+  scroll-margin-top: 12px;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.help-acc-body [data-help-item].is-focused-item {
+  background: #E0F7F4;
+  box-shadow: 0 0 0 4px #E0F7F4, 0 0 0 6px rgba(15, 118, 110, 0.45);
+}
+
+/* Keep Trade Board header crisp with the added ? button on narrow phones */
+.board-header .header-actions {
+  gap: 4px;
+}
+
+@media (max-width: 390px) {
+  .board-header .btn-icon {
+    min-width: 34px;
+    min-height: 34px;
+    font-size: 0.88rem;
+  }
+}

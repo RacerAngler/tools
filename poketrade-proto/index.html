@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.1.1-U">
+  <link rel="stylesheet" href="./css/design.css?v=1.1.1-p2">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -161,7 +161,7 @@
             <article class="panel-card">
               <div class="section-title-row">
                 <h2 class="section-title" data-i18n="settingsProfileTitle"></h2>
-                <button id="btn-help-privacy" class="btn-help-link" type="button" data-help-jump="sec5">? <span data-i18n="btnHelpMore"></span></button>
+                <button id="btn-help-privacy" class="btn-help-link" type="button" data-help-jump="sec5#local-only">? <span data-i18n="btnHelpMore"></span></button>
               </div>
               <p class="privacy-note" data-i18n="settingsPrivacyNote"></p>
 
@@ -195,7 +195,7 @@
             <article class="panel-card">
               <div class="section-title-row">
                 <h2 class="section-title" data-i18n="settingsOfflineTitle"></h2>
-                <button id="btn-help-offline" class="btn-help-link" type="button" data-help-jump="sec3">? <span data-i18n="btnHelpMore"></span></button>
+                <button id="btn-help-offline" class="btn-help-link" type="button" data-help-jump="sec3#install">? <span data-i18n="btnHelpMore"></span></button>
               </div>
               <p class="field-help" data-i18n="settingsOfflineTip"></p>
               <div class="offline-status-pills">
@@ -204,6 +204,13 @@
                 <span id="offline-sw-badge" class="mono-badge"></span>
                 <span id="offline-qrlib-badge" class="mono-badge"></span>
                 <span id="offline-sprite-badge" class="mono-badge"></span>
+              </div>
+              <div id="offline-install-box" class="offline-install-box" hidden>
+                <p class="offline-install-text" data-i18n="offlineInstallBanner"></p>
+                <div class="offline-install-actions">
+                  <button id="btn-install-app" class="btn btn-primary btn-sm" type="button" data-i18n="btnInstallApp" hidden></button>
+                  <button id="btn-install-guide" class="btn-help-link" type="button" data-help-jump="sec3#install">? <span data-i18n="btnInstallGuide"></span></button>
+                </div>
               </div>
               <div id="precache-progress-wrap" class="precache-progress-wrap" hidden>
                 <div class="precache-bar-track"><div id="precache-bar-fill" class="precache-bar-fill"></div></div>
@@ -218,7 +225,7 @@
             <article class="panel-card">
               <div class="section-title-row">
                 <h2 class="section-title" data-i18n="settingsBackupTitle"></h2>
-                <button id="btn-help-backup" class="btn-help-link" type="button" data-help-jump="sec6">? <span data-i18n="btnHelpMore"></span></button>
+                <button id="btn-help-backup" class="btn-help-link" type="button" data-help-jump="sec6#faq-ios-diff">? <span data-i18n="btnHelpMore"></span></button>
               </div>
               <p class="field-help" data-i18n="settingsBackupTip"></p>
               <div class="btn-row">
@@ -491,6 +498,7 @@
               <button id="btn-board-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
               <button id="btn-board-theme" class="btn btn-icon" type="button" aria-label="Toggle theme">☀️</button>
               <button id="btn-board-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
+              <button id="btn-help-board" class="btn btn-icon" type="button" aria-label="Help" data-help-jump="sec4#board-lock">?</button>
               <button id="btn-close-board" class="btn btn-icon" type="button" aria-label="Close">✕</button>
             </div>
           </div>
@@ -714,7 +722,10 @@
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="approach-modal-title"></h2>
-          <button id="btn-close-approach" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div class="header-actions">
+            <button id="btn-help-approach" class="btn-help-link" type="button" data-help-jump="sec4#qr-approach"></button>
+            <button id="btn-close-approach" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
         </div>
 
         <div class="lang-bar" style="margin:0 0 10px;">
@@ -758,7 +769,10 @@
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="scan-modal-title"></h2>
-          <button id="btn-close-scan" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div class="header-actions">
+            <button id="btn-help-scan" class="btn-help-link" type="button" data-help-jump="sec6#faq-scan"></button>
+            <button id="btn-close-scan" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
         </div>
         <p class="field-help" id="scan-guide"></p>
         <div class="btn-row">
@@ -939,7 +953,7 @@
           <div class="steps-box">
             <div class="steps-box-head">
               <strong id="bulk-csv-steps-title"></strong>
-              <button id="btn-help-bulk" class="btn-help-link" type="button" data-help-jump="sec2"></button>
+              <button id="btn-help-bulk" class="btn-help-link" type="button" data-help-jump="sec2#bulk-spec"></button>
             </div>
             <p id="bulk-csv-step-1"></p>
             <p id="bulk-csv-step-2"></p>
@@ -1510,6 +1524,7 @@
 
     // -------------------- Offline Readiness, Sprite Precache & PWA Service Worker --------------------
     let swRegistration = null;
+    let deferredInstallPrompt = null;
 
     function isStandalonePwa() {
       return Boolean(
@@ -1543,9 +1558,15 @@
       netEl.classList.toggle('is-ok', online);
       netEl.classList.toggle('is-offline', !online);
 
-      pwaEl.textContent = isStandalonePwa()
+      const standalone = isStandalonePwa();
+      pwaEl.textContent = standalone
         ? `📱 ${t('offlineModePwa', lang)}`
         : `🌐 ${t('offlineModeBrowser', lang)}`;
+
+      const installBox = $('#offline-install-box');
+      const installBtn = $('#btn-install-app');
+      if (installBox) installBox.hidden = standalone;
+      if (installBtn) installBtn.hidden = standalone || !deferredInstallPrompt;
 
       const swReady = Boolean('serviceWorker' in navigator && (navigator.serviceWorker.controller || swRegistration));
       swEl.textContent = swReady
@@ -1886,6 +1907,33 @@
       }
     }
 
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      renderOfflineReadiness();
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      renderOfflineReadiness();
+      showToast(t('toastAppInstalled', store.getState().prefs.hostLang), { duration: 3600 });
+    });
+    $('#btn-install-app').addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      const btn = $('#btn-install-app');
+      btn.disabled = true;
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          deferredInstallPrompt = null;
+        }
+      } catch (err) {
+        console.warn('Install prompt error:', err);
+      } finally {
+        btn.disabled = false;
+        renderOfflineReadiness();
+      }
+    });
     $('#btn-precache-images').addEventListener('click', () => precacheRegisteredImages());
     $('#btn-force-refresh-cache').addEventListener('click', () => forceRefreshAppCache());
     $('#btn-check-update').addEventListener('click', () => checkForAppUpdate({ silent: false }));

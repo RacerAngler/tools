@@ -147,7 +147,7 @@ const HELP_SECTIONS_JA = [
     title: '会場での使い方（声掛け〜交渉・成立）',
     html: `
       <ul class="help-list">
-        <li data-help-item="qr-approach"><strong>QR声掛けのコツ：</strong>ヘッダーの<strong>「QR声掛け」</strong>を押し、相手の言語を選ぶだけで挨拶とメニューQRが出ます。<strong>QRをタップすると全画面拡大</strong>できるため、少し離れた相手や複数人へ同時に読み取ってもらえます。返送QRは<strong>「リクエスト」タブ →「📷 ゲストQR読取」</strong>で何人分でも先にまとめてスキャンでき、マッチ度が高い相手から交渉を始められます。もし相手が初回×圏外でQRを開けない場合は、QR画面下の<strong>「📖 1台で見せる（交換カタログ）」</strong>からすぐ1台運用へ切り替えられます。</li>
+        <li data-help-item="qr-approach"><strong>QR声掛けのコツ：</strong>ヘッダーの<strong>「QR声掛け」</strong>を押し、相手の言語を選ぶだけで挨拶とメニューのQRを出せます。<strong>QRをタップすると全画面拡大</strong>できるため、少し離れた相手や複数人へ同時に読み取ってもらえます。返送QRは<strong>「リクエスト」タブ →「📷 ゲストQR読取」</strong>で何人分でも先にまとめてスキャンでき、マッチ度が高い相手から交渉を始められます。もし相手が初回×圏外でQRを開けない場合は、QR画面下の<strong>「📖 1台で見せる（交換カタログ）」</strong>からすぐ1台運用へ切り替えられます。</li>
         <li data-help-item="catalog"><strong>交換カタログ（1台運用）のコツ：</strong>ヘッダーの<strong>「交換カタログ」</strong>を開くと相手の言語でメニューが表示されます。カードをタップして詳細を確認・チェックし、下の<strong>「🤝 交換ボードへ」</strong>を押すとそのまま交渉へ進めます。</li>
         <li data-help-item="board-lock"><strong>交換ボードでの交渉と誤操作ロック：</strong>上部の<strong>「↻ 180°」</strong>を押すと相手向きに反転します。相手表示（GUEST）の間は、誤って成立ボタンを押したりホスト側のポケモンを変えたりできないよう自動でロックされます。日本語同士など同じ言語で使うときは、右上の<strong>「HOST ⇄ GUEST」</strong>ボタン（または「↻ 180°」）でホスト操作へ戻せます。下部の<strong>クイック返答・定型フレーズ・簡易翻訳</strong>で、言葉が通じなくても条件確認がスムーズです。</li>
         <li data-help-item="after-deal"><strong>成立後の処理：</strong><strong>「🤝 合意して交換成立」</strong>を押すと出せる側の在庫が自動で1減り、<strong>非公開のフレンド交換画面（コード＆QR）</strong>をそのまま提示できます。間違えて確定したときは履歴から<strong>「↩ 取り消し（在庫+1）」</strong>で元に戻せます。同じ相手と続けて2体目を交渉したいときは<strong>「続けて交渉」</strong>が使えます。</li>

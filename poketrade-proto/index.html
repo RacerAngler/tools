@@ -15,9 +15,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.1.0-T">
+  <link rel="stylesheet" href="./css/design.css?v=1.1.1-U">
 </head>
 <body>
+  <div class="pwa-top-blur-fix" aria-hidden="true"></div>
   <div id="app" class="app-shell">
 
     <!-- ==================== HOST SHELL (My Language) ==================== -->
@@ -158,7 +159,10 @@
             <div class="qr-alert is-warn proto-only" data-i18n="protoSettingsBanner" hidden></div>
 
             <article class="panel-card">
-              <h2 class="section-title" data-i18n="settingsProfileTitle"></h2>
+              <div class="section-title-row">
+                <h2 class="section-title" data-i18n="settingsProfileTitle"></h2>
+                <button id="btn-help-privacy" class="btn-help-link" type="button" data-help-jump="sec5">? <span data-i18n="btnHelpMore"></span></button>
+              </div>
               <p class="privacy-note" data-i18n="settingsPrivacyNote"></p>
 
               <label class="field-group">
@@ -189,7 +193,10 @@
             </article>
 
             <article class="panel-card">
-              <h2 class="section-title" data-i18n="settingsOfflineTitle"></h2>
+              <div class="section-title-row">
+                <h2 class="section-title" data-i18n="settingsOfflineTitle"></h2>
+                <button id="btn-help-offline" class="btn-help-link" type="button" data-help-jump="sec3">? <span data-i18n="btnHelpMore"></span></button>
+              </div>
               <p class="field-help" data-i18n="settingsOfflineTip"></p>
               <div class="offline-status-pills">
                 <span id="offline-net-badge" class="mono-badge"></span>
@@ -209,7 +216,10 @@
             </article>
 
             <article class="panel-card">
-              <h2 class="section-title" data-i18n="settingsBackupTitle"></h2>
+              <div class="section-title-row">
+                <h2 class="section-title" data-i18n="settingsBackupTitle"></h2>
+                <button id="btn-help-backup" class="btn-help-link" type="button" data-help-jump="sec6">? <span data-i18n="btnHelpMore"></span></button>
+              </div>
               <p class="field-help" data-i18n="settingsBackupTip"></p>
               <div class="btn-row">
                 <button id="btn-export-json" class="btn btn-secondary" type="button" data-i18n="btnExportJson"></button>
@@ -221,12 +231,25 @@
               <button id="btn-reset-sample" class="btn btn-ghost btn-block" type="button" data-i18n="btnLoadSample"></button>
             </article>
 
-            <article class="panel-card version-card">
+            <article class="panel-card">
+              <h2 class="section-title" data-i18n="settingsHelpTitle"></h2>
+              <p class="field-help" data-i18n="settingsHelpDesc"></p>
+              <button id="btn-open-help-settings" class="btn btn-secondary btn-sm btn-block" type="button" data-i18n="btnOpenHelpFromSettings"></button>
+            </article>
+
+            <article id="version-card" class="panel-card version-card">
               <div class="version-card-top">
                 <span class="field-label" data-i18n="settingsVersionTitle"></span>
                 <span id="app-version-badge" class="mono-badge version-badge"></span>
               </div>
               <div id="app-version-meta" class="version-meta mono"></div>
+              <div class="version-update-box">
+                <div id="version-update-status" class="version-update-status"></div>
+                <div class="version-update-actions">
+                  <button id="btn-check-update" class="btn btn-secondary btn-sm btn-block" type="button" data-i18n="btnCheckUpdate"></button>
+                  <button id="btn-apply-update" class="btn btn-primary btn-sm btn-block" type="button" data-i18n="btnApplyUpdate" hidden></button>
+                </div>
+              </div>
             </article>
           </div>
         </section>
@@ -250,7 +273,10 @@
           <span class="nav-label" data-i18n="tabNegotiate"></span>
         </button>
         <button class="nav-item" data-tab-target="settings" type="button">
-          <span class="nav-icon">⚙</span>
+          <span class="nav-icon-wrap">
+            <span class="nav-icon">⚙</span>
+            <span id="nav-settings-dot" class="nav-dot" hidden></span>
+          </span>
           <span class="nav-label" data-i18n="tabSettings"></span>
         </button>
       </nav>
@@ -617,24 +643,69 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL: ILLUSTRATED 3-STEP TUTORIAL ==================== -->
-    <div id="modal-tutorial" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
-      <div class="modal-sheet">
-        <div class="modal-header">
-          <h2 class="modal-title" id="tutorial-modal-title"></h2>
-          <button id="btn-close-tutorial" class="btn btn-icon" type="button" aria-label="Close">✕</button>
-        </div>
-        <div id="tutorial-svg-wrap" class="tut-svg-wrap"></div>
-        <h3 id="tutorial-step-title" class="tut-step-title"></h3>
-        <p id="tutorial-step-body" class="tut-step-body"></p>
-        <div id="tutorial-dots" class="tut-dots"></div>
-        <div class="tut-footer">
-          <button id="btn-tut-skip" class="btn btn-ghost btn-sm" type="button"></button>
-          <div class="header-actions">
-            <button id="btn-tut-prev" class="btn btn-secondary btn-sm" type="button" hidden></button>
-            <button id="btn-tut-next" class="btn btn-primary btn-sm" type="button"></button>
+    <!-- ==================== MODAL: INTEGRATED HELP & 3-STEP INTRO (HOST) ==================== -->
+    <div id="modal-help" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
+      <div class="modal-sheet help-modal-sheet">
+        <div class="help-modal-top">
+          <div class="modal-header" style="margin-bottom:8px;">
+            <h2 class="modal-title" id="help-modal-title"></h2>
+            <button id="btn-close-help" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
+          <div class="segmented-tabs" style="margin-bottom:0;">
+            <button id="tab-help-tutorial" class="seg-tab is-active" type="button"></button>
+            <button id="tab-help-guide" class="seg-tab" type="button"></button>
           </div>
         </div>
+
+        <div id="help-body-scroll" class="help-body-scroll">
+          <div id="help-panel-tutorial">
+            <div id="tutorial-svg-wrap" class="tut-svg-wrap"></div>
+            <h3 id="tutorial-step-title" class="tut-step-title"></h3>
+            <p id="tutorial-step-body" class="tut-step-body"></p>
+            <div id="tutorial-dots" class="tut-dots"></div>
+            <div class="tut-extra-row">
+              <button id="btn-tut-open-guide" class="btn btn-secondary btn-sm btn-block" type="button" hidden></button>
+            </div>
+            <div class="tut-footer">
+              <button id="btn-tut-skip" class="btn btn-ghost btn-sm" type="button"></button>
+              <div class="header-actions">
+                <button id="btn-tut-prev" class="btn btn-secondary btn-sm" type="button" hidden></button>
+                <button id="btn-tut-next" class="btn btn-primary btn-sm" type="button"></button>
+              </div>
+            </div>
+          </div>
+
+          <div id="help-panel-guide" hidden>
+            <p id="help-ja-preview-notice" class="help-preview-notice" hidden></p>
+            <div id="help-quick-card" class="help-quick-card"></div>
+            <div id="help-accordion-list" class="help-accordion-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: GUEST-ONLY SHORT HELP ==================== -->
+    <div id="modal-guest-help" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="guest-help-modal-title"></h2>
+          <button id="btn-close-guest-help" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="guest-help-steps">
+          <div class="guest-help-card">
+            <h3 id="guest-help-step-1-title" class="guest-help-step-title"></h3>
+            <p id="guest-help-step-1-body" class="guest-help-step-body"></p>
+          </div>
+          <div class="guest-help-card">
+            <h3 id="guest-help-step-2-title" class="guest-help-step-title"></h3>
+            <p id="guest-help-step-2-body" class="guest-help-step-body"></p>
+          </div>
+          <div class="guest-help-card">
+            <h3 id="guest-help-step-3-title" class="guest-help-step-title"></h3>
+            <p id="guest-help-step-3-body" class="guest-help-step-body"></p>
+          </div>
+        </div>
+        <button id="btn-guest-help-done" class="btn btn-primary btn-block" type="button"></button>
       </div>
     </div>
 
@@ -866,7 +937,10 @@
 
         <div id="bulk-panel-csv">
           <div class="steps-box">
-            <strong id="bulk-csv-steps-title"></strong>
+            <div class="steps-box-head">
+              <strong id="bulk-csv-steps-title"></strong>
+              <button id="btn-help-bulk" class="btn-help-link" type="button" data-help-jump="sec2"></button>
+            </div>
             <p id="bulk-csv-step-1"></p>
             <p id="bulk-csv-step-2"></p>
             <p id="bulk-csv-step-3"></p>
@@ -981,6 +1055,7 @@
     import { GuestUI } from './js/ui-guest.js';
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
+    import { HelpUI } from './js/ui-help.js';
 
     installPokeImgFallback();
 
@@ -1022,6 +1097,9 @@
         if (e.target !== backdrop) return;
         if (backdrop.id === 'modal-scan') {
           requestsUI.closeScanModal();
+        } else if (backdrop.id === 'modal-help') {
+          helpUI.closeHostHelp();
+          return;
         } else {
           backdrop.hidden = true;
         }
@@ -1082,6 +1160,11 @@
       pokedex,
       showToast,
       onStateChanged: () => renderAll(),
+      syncModalLock
+    });
+
+    const helpUI = new HelpUI({
+      store,
       syncModalLock
     });
 
@@ -1259,6 +1342,7 @@
       $('#input-trainer-name').value = state.profile.trainerName;
       $('#input-friend-code').value = state.profile.friendCode;
       renderVersionCard();
+      renderUpdateStatusUI();
 
       const safeRun = (label, fn) => {
         try {
@@ -1309,10 +1393,29 @@
     });
 
     $('#btn-tutorial').addEventListener('click', () => {
-      boardUI.openTutorial(store.getState().prefs.hostLang);
+      const st = store.getState();
+      helpUI.openHostHelp({
+        lang: st.prefs.hostLang,
+        tab: st.meta.tutorialSeen ? 'guide' : 'tutorial'
+      });
     });
     $('#btn-guest-tutorial').addEventListener('click', () => {
-      boardUI.openTutorial(guestUI.lang);
+      helpUI.openGuestHelp(guestUI.lang);
+    });
+    $('#btn-open-help-settings').addEventListener('click', () => {
+      helpUI.openHostHelp({
+        lang: store.getState().prefs.hostLang,
+        tab: 'guide'
+      });
+    });
+    document.addEventListener('click', (e) => {
+      const jumpBtn = e.target.closest('[data-help-jump]');
+      if (!jumpBtn) return;
+      helpUI.openHostHelp({
+        lang: store.getState().prefs.hostLang,
+        tab: 'guide',
+        sectionId: jumpBtn.dataset.helpJump
+      });
     });
 
     $('#host-shell').addEventListener('click', (e) => {
@@ -1536,16 +1639,21 @@
       showToast(t('toastForceRefreshing', lang));
       try {
         if ('caches' in window) {
+          const prefix = IS_PROTO ? 'poketrade-proto-' : 'poketrade-prod-';
           const keys = await window.caches.keys();
           await Promise.all(
             keys
-              .filter((k) => k.startsWith('poketrade-app-') || k.startsWith('poketrade-data-'))
+              .filter(
+                (k) =>
+                  k.startsWith(prefix) ||
+                  (IS_PROTO && (k.startsWith('poketrade-app-') || k.startsWith('poketrade-data-')))
+              )
               .map((k) => window.caches.delete(k))
           );
         }
         if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map((r) => r.unregister()));
+          const reg = await navigator.serviceWorker.getRegistration('./');
+          if (reg) await reg.unregister();
         }
       } catch (err) {
         console.warn('Force cache refresh warning:', err);
@@ -1553,15 +1661,199 @@
       window.location.reload();
     }
 
+    // -------------------- Version Update Check (version.json + SW 2-Stage) --------------------
+    const AUTO_UPDATE_INTERVAL_MS = 30 * 60 * 1000;
+    const updateState = {
+      status: 'idle', // 'idle' | 'checking' | 'latest' | 'available' | 'offline' | 'error'
+      remoteVersion: null,
+      checkedAt: 0,
+      checkedLabel: '',
+      waitingWorker: null
+    };
+
+    function formatClockHHMM(ts) {
+      const d = new Date(ts);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function renderUpdateStatusUI() {
+      const statusEl = $('#version-update-status');
+      const cardEl = $('#version-card');
+      const checkBtn = $('#btn-check-update');
+      const applyBtn = $('#btn-apply-update');
+      const dotEl = $('#nav-settings-dot');
+      if (!statusEl) return;
+
+      const lang = store.getState().prefs.hostLang;
+      const isAvailable = updateState.status === 'available' || Boolean(updateState.waitingWorker);
+      const isChecking = updateState.status === 'checking';
+
+      if (cardEl) cardEl.classList.toggle('has-update', isAvailable);
+      if (dotEl) dotEl.hidden = !isAvailable;
+      if (checkBtn) checkBtn.disabled = isChecking;
+      if (applyBtn) applyBtn.hidden = !isAvailable;
+
+      if (isAvailable) {
+        statusEl.textContent = updateState.remoteVersion
+          ? t('updateStatusAvailable', lang, { version: updateState.remoteVersion })
+          : t('updateStatusAvailableGeneric', lang);
+      } else if (isChecking) {
+        statusEl.textContent = t('updateStatusChecking', lang);
+      } else if (updateState.status === 'latest') {
+        statusEl.textContent = t('updateStatusLatest', lang, { time: updateState.checkedLabel || formatClockHHMM(Date.now()) });
+      } else if (updateState.status === 'offline') {
+        statusEl.textContent = t('updateStatusOffline', lang);
+      } else if (updateState.status === 'error') {
+        statusEl.textContent = t('updateStatusError', lang);
+      } else {
+        statusEl.textContent = t('updateStatusIdle', lang);
+      }
+      statusEl.classList.toggle('is-update-ready', isAvailable);
+    }
+
+    async function waitForInstallingWorker(reg, timeoutMs = 4000) {
+      if (!reg) return null;
+      if (reg.waiting) return reg.waiting;
+      const nw = reg.installing;
+      if (!nw) return null;
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(reg.waiting || null), timeoutMs);
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            clearTimeout(timer);
+            resolve(nw);
+          } else if (nw.state === 'redundant') {
+            clearTimeout(timer);
+            resolve(reg.waiting || null);
+          }
+        });
+      });
+    }
+
+    async function checkForAppUpdate({ silent = false } = {}) {
+      const lang = store.getState().prefs.hostLang;
+      if (navigator.onLine === false) {
+        if (!silent) {
+          updateState.status = 'offline';
+          renderUpdateStatusUI();
+          showToast(t('toastUpdateOffline', lang));
+        }
+        return;
+      }
+
+      if (updateState.status === 'checking') return;
+      if (!silent) {
+        updateState.status = 'checking';
+        renderUpdateStatusUI();
+      }
+
+      let remoteMeta = null;
+      let fetchFailed = false;
+      try {
+        const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (res && res.ok) {
+          remoteMeta = await res.json();
+        } else {
+          fetchFailed = true;
+        }
+      } catch {
+        fetchFailed = true;
+      }
+
+      let waiting = swRegistration?.waiting || null;
+      if (swRegistration) {
+        try {
+          await swRegistration.update();
+          waiting = swRegistration.waiting || (await waitForInstallingWorker(swRegistration, 3500));
+        } catch {
+          // Ignore SW update check errors when version.json succeeded
+        }
+      }
+
+      const now = Date.now();
+      updateState.checkedAt = now;
+      updateState.checkedLabel = formatClockHHMM(now);
+      if (waiting) updateState.waitingWorker = waiting;
+
+      const remoteVer = typeof remoteMeta?.version === 'string' ? remoteMeta.version.trim() : '';
+      const remoteDate = typeof remoteMeta?.buildDate === 'string' ? remoteMeta.buildDate.trim() : '';
+      const versionDiffers = Boolean(
+        (remoteVer && remoteVer !== APP_DISPLAY_VERSION) ||
+        (remoteDate && remoteDate !== APP_BUILD_DATE)
+      );
+
+      if (versionDiffers || waiting) {
+        updateState.status = 'available';
+        if (remoteVer && remoteVer !== APP_DISPLAY_VERSION) {
+          updateState.remoteVersion = remoteVer;
+        }
+        renderUpdateStatusUI();
+        if (!silent) {
+          showToast(
+            t('toastUpdateAvailable', lang, { version: updateState.remoteVersion || 'NEW' }),
+            {
+              actionLabel: t('btnSwReload', lang),
+              duration: 8000,
+              onAction: () => applyAppUpdate()
+            }
+          );
+        }
+      } else if (fetchFailed && !swRegistration) {
+        updateState.status = 'error';
+        renderUpdateStatusUI();
+      } else {
+        updateState.status = 'latest';
+        renderUpdateStatusUI();
+        if (!silent) {
+          showToast(t('toastUpdateLatest', lang));
+        }
+      }
+    }
+
+    async function applyAppUpdate() {
+      const lang = isGuestMode ? guestUI.lang : store.getState().prefs.hostLang;
+      const applyBtn = $('#btn-apply-update');
+      if (applyBtn) applyBtn.disabled = true;
+      showToast(t('toastUpdateApplying', lang), { duration: 4000 });
+
+      const worker = updateState.waitingWorker || swRegistration?.waiting || null;
+      if (worker) {
+        worker.postMessage({ type: 'SKIP_WAITING' });
+        setTimeout(() => {
+          window.location.reload();
+        }, 1500);
+        return;
+      }
+
+      try {
+        if ('caches' in window) {
+          const prefix = IS_PROTO ? 'poketrade-proto-' : 'poketrade-prod-';
+          const keys = await window.caches.keys();
+          await Promise.all(
+            keys
+              .filter((k) => k.startsWith(prefix))
+              .map((k) => window.caches.delete(k))
+          );
+        }
+        if (swRegistration) {
+          await swRegistration.update();
+        }
+      } catch (err) {
+        console.warn('Fallback update cache clear warning:', err);
+      }
+      window.location.reload();
+    }
+
     function promptSwUpdate(worker) {
       if (!worker) return;
+      updateState.waitingWorker = worker;
+      updateState.status = 'available';
+      renderUpdateStatusUI();
       const lang = isGuestMode ? guestUI.lang : store.getState().prefs.hostLang;
       showToast(t('toastSwUpdateReady', lang), {
         actionLabel: t('btnSwReload', lang),
         duration: 12000,
-        onAction: () => {
-          worker.postMessage({ type: 'SKIP_WAITING' });
-        }
+        onAction: () => applyAppUpdate()
       });
     }
 
@@ -1596,8 +1888,23 @@
 
     $('#btn-precache-images').addEventListener('click', () => precacheRegisteredImages());
     $('#btn-force-refresh-cache').addEventListener('click', () => forceRefreshAppCache());
-    window.addEventListener('online', () => renderOfflineReadiness());
+    $('#btn-check-update').addEventListener('click', () => checkForAppUpdate({ silent: false }));
+    $('#btn-apply-update').addEventListener('click', () => applyAppUpdate());
+    window.addEventListener('online', () => {
+      renderOfflineReadiness();
+      if (updateState.status === 'offline') {
+        updateState.status = 'idle';
+        renderUpdateStatusUI();
+      }
+    });
     window.addEventListener('offline', () => renderOfflineReadiness());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      if (navigator.onLine === false) return;
+      if (Date.now() - updateState.checkedAt >= AUTO_UPDATE_INTERVAL_MS) {
+        checkForAppUpdate({ silent: true });
+      }
+    });
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'guest' && params.get('d')) {
@@ -1610,7 +1917,7 @@
     } else {
       renderAll();
       if (!store.getState().meta.tutorialSeen) {
-        boardUI.openTutorial(store.getState().prefs.hostLang);
+        helpUI.openHostHelp({ lang: store.getState().prefs.hostLang, tab: 'tutorial' });
       }
     }
 

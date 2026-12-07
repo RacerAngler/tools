@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "PokéTrade Board",
   "short_name": "PokéTrade",
   "description": "Offline-ready 7-language Pokémon GO in-person trade board & QR exchange tool.",

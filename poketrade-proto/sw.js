@@ -1,24 +1,27 @@
 // ==========================================================================
-// PokéTrade Board — Offline-First PWA Service Worker (v1.1.0-proto.T)
+// PokéTrade Board v1.1.0 — Offline-First PWA Service Worker
 // Cache-First App Shell + Stale-While-Revalidate Data/Libs + Sprite Auto-Cache
-// Works identically under /poketrade-proto/ and /poketrade/ via relative URLs.
+// Isolated per environment (prod vs proto) on same-origin GitHub Pages.
 // ==========================================================================
 
-const SW_VERSION = 'v1.1.0-proto.T';
-const APP_CACHE = `poketrade-app-${SW_VERSION}`;
-const DATA_CACHE = `poketrade-data-${SW_VERSION}`;
+const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
+const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
+const SW_VERSION = 'v1.1.1-U';
+const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
+const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.1.0-T',
+  './css/design.css?v=1.1.1-U',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
   './js/store.js',
   './js/ui-board.js',
+  './js/ui-help.js',
   './js/ui-cards.js',
   './js/ui-catalog.js',
   './js/ui-guest.js',
@@ -63,7 +66,7 @@ self.addEventListener('activate', (event) => {
       await Promise.all(
         keys.map((key) => {
           if (key === APP_CACHE || key === DATA_CACHE || key === SPRITE_CACHE) return null;
-          if (key.startsWith('poketrade-app-') || key.startsWith('poketrade-data-')) {
+          if (key.startsWith(`${CACHE_PREFIX}-app-`) || key.startsWith(`${CACHE_PREFIX}-data-`)) {
             return caches.delete(key);
           }
           return null;
@@ -106,6 +109,16 @@ self.addEventListener('fetch', (event) => {
           return new Response('', { status: 504, statusText: 'Offline' });
         }
       })
+    );
+    return;
+  }
+
+  // 1.5. version.json: always Network-Only so PWA update checks get fresh release info
+  if (url.origin === self.location.origin && url.pathname.endsWith('/version.json')) {
+    event.respondWith(
+      fetch(request, { cache: 'no-store' }).catch(
+        () => new Response('', { status: 503, statusText: 'Offline' })
+      )
     );
     return;
   }

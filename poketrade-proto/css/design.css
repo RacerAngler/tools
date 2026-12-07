@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PokéTrade Board [PROTO] — Tactical Collector's Field Instrument v2
+   PokéTrade Board v1.1.0 — Tactical Collector's Field Instrument v2
    WCAG AA+ outdoor legibility, >=44px touch targets, 16px iOS-safe inputs
    ========================================================================== */
 
@@ -97,8 +97,7 @@ body.modal-open {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(246, 244, 238, 0.97);
-  backdrop-filter: blur(6px);
+  background: var(--bg-paper);
   border-bottom: var(--border-width) solid var(--border-color);
   padding: max(8px, env(safe-area-inset-top)) 12px 8px;
 }
@@ -4554,4 +4553,357 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+
+/* ==================== Phase U: iOS PWA Top Blur Fix, Update Check & Integrated Help ==================== */
+html {
+  background-color: var(--bg-paper);
+}
+
+.pwa-top-blur-fix {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  .pwa-top-blur-fix {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 11px;
+    z-index: 45;
+    pointer-events: none;
+    background-color: var(--bg-paper);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+}
+
+/* Bottom nav notification dot */
+.nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-dot {
+  position: absolute;
+  top: -2px;
+  right: -7px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--signal-red);
+  border: 1.5px solid var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+
+/* Pinpoint "? 詳しく見る" links inside cards & modals */
+.section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.section-title-row .section-title {
+  margin-bottom: 0;
+}
+
+.steps-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.btn-help-link {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-help-link:active {
+  transform: translateY(1px);
+  background: var(--bg-subtle);
+}
+
+/* Version Update Check Card */
+.version-card.has-update {
+  border-style: solid;
+  border-color: var(--signal-red);
+  background: #FFF7F5;
+  box-shadow: var(--shadow-hard);
+}
+
+.version-update-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1.5px dashed rgba(20, 23, 31, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.version-update-status {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.version-update-status.is-update-ready {
+  color: var(--signal-red);
+  font-weight: 900;
+}
+
+.version-update-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* Integrated Full-Height Help Modal (Host) */
+.help-modal-sheet {
+  max-height: 92dvh;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.help-modal-top {
+  flex-shrink: 0;
+  padding: 14px 16px 10px;
+  background: var(--bg-surface);
+  border-bottom: 1.5px solid var(--bg-subtle);
+}
+
+.help-body-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 16px 20px;
+}
+
+.tut-extra-row {
+  margin-bottom: 12px;
+}
+
+.help-preview-notice {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1.5px dashed var(--border-color);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.help-quick-card {
+  margin-bottom: 12px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-color);
+  background: var(--shiny-gold-soft);
+  box-shadow: var(--shadow-hard);
+}
+
+.help-quick-title {
+  font-size: 0.86rem;
+  font-weight: 900;
+  margin-bottom: 6px;
+  color: var(--ink-primary);
+}
+
+.help-quick-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ink-primary);
+}
+
+.help-quick-arrow {
+  font-weight: 900;
+  color: var(--teal-accent);
+}
+
+.help-accordion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.help-acc {
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.help-acc[open] {
+  box-shadow: var(--shadow-hard);
+}
+
+.help-acc.is-focused {
+  border-color: var(--teal-accent);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.22);
+}
+
+.help-acc-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+  user-select: none;
+}
+
+.help-acc-summary::-webkit-details-marker {
+  display: none;
+}
+
+.help-acc-num {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.help-acc-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.help-acc-chevron {
+  flex-shrink: 0;
+  font-size: 0.9rem;
+  transition: transform 0.18s ease;
+}
+
+.help-acc[open] .help-acc-chevron {
+  transform: rotate(180deg);
+}
+
+.help-acc-body {
+  padding: 11px 13px 13px;
+  border-top: 1.5px solid var(--bg-subtle);
+  font-size: 0.82rem;
+  line-height: 1.58;
+  color: var(--ink-primary);
+}
+
+.help-lead {
+  margin: 0 0 8px;
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.help-list,
+.help-ol {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.help-sublist {
+  margin: 5px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.help-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.help-faq-item {
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+  border: 1.5px solid var(--bg-subtle);
+}
+
+.help-faq-q {
+  font-weight: 900;
+  font-size: 0.82rem;
+  color: var(--ink-primary);
+  margin-bottom: 4px;
+}
+
+.help-faq-a {
+  font-size: 0.8rem;
+  line-height: 1.52;
+  color: var(--ink-secondary);
+}
+
+/* Guest-Only Short Help Modal */
+.guest-help-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.guest-help-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-paper);
+}
+
+.guest-help-step-title {
+  margin: 0 0 4px;
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: var(--ink-primary);
+}
+
+.guest-help-step-body {
+  margin: 0;
+  font-size: 0.81rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
 }

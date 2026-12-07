@@ -21,7 +21,7 @@ import {
 import {
   BASE_FORMS,
   escapeHtml,
-  renderSlimCard,
+  renderSlimCard, renderFilterChipLabel,
   renderDetailSheetHtml
 } from './ui-cards.js';
 
@@ -214,7 +214,7 @@ export class GuestUI {
     this._el('#guest-filter-chips').innerHTML = chips
       .map((c) => {
         const isActive = c.key === 'all' ? this.filterTags.size === 0 : this.filterTags.has(c.key);
-        return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-guest-filter="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+        return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-guest-filter="${c.key}" type="button" aria-pressed="${isActive}">${renderFilterChipLabel(c.key, c.label)}</button>`;
       })
       .join('');
 

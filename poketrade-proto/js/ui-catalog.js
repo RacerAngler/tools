@@ -5,7 +5,7 @@
 
 import { t, formatLangSwapPill } from './i18n.js';
 import { normalizeQuery, sortPokemonItems } from './pokedex.js';
-import { escapeHtml, renderSlimCard, renderDetailSheetHtml } from './ui-cards.js';
+import { escapeHtml, renderSlimCard, renderFilterChipLabel, renderDetailSheetHtml } from './ui-cards.js';
 
 export class CatalogUI {
   constructor({ store, pokedex, showToast, onOpenQrModal, onLaunchBoardFromCatalog, onStateChanged, syncModalLock }) {
@@ -165,7 +165,7 @@ export class CatalogUI {
     this._el('#catalog-filter-chips').innerHTML = chips
       .map((c) => {
         const isActive = c.key === 'all' ? this.filterTags.size === 0 : this.filterTags.has(c.key);
-        return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-cat-filter="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+        return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-cat-filter="${c.key}" type="button" aria-pressed="${isActive}">${renderFilterChipLabel(c.key, c.label)}</button>`;
       })
       .join('');
 

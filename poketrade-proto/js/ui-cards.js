@@ -28,35 +28,76 @@ export function resolveDisplayForm(item, lang) {
   return item.formLabel || item.form;
 }
 
+
+// Unified 7-Attribute Circular SVG Icons (24x24 viewBox, scalable by CSS)
+const ATTR_SVG_MAP = {
+  shiny: `<circle cx="12" cy="12" r="11" fill="#1E293B"/><path d="M13.5 5.2L14.9 9.1L18.8 10.5L14.9 11.9L13.5 15.8L12.1 11.9L8.2 10.5L12.1 9.1Z" fill="#FACC15"/><path d="M8 13.5L8.7 15.3L10.5 16L8.7 16.7L8 18.5L7.3 16.7L5.5 16L7.3 15.3Z" fill="#FDE047"/><path d="M8.5 6.2L9 7.5L10.3 8L9 8.5L8.5 9.8L8 8.5L6.7 8L8 7.5Z" fill="#FDE047"/>`,
+  'bg-location': `<circle cx="12" cy="12" r="11" fill="#0F766E"/><path d="M12 5.5C9.2 5.5 7 7.7 7 10.5C7 14.1 12 18.8 12 18.8C12 18.8 17 14.1 17 10.5C17 7.7 14.8 5.5 12 5.5ZM12 12.4C10.9 12.4 10 11.5 10 10.4C10 9.3 10.9 8.4 12 8.4C13.1 8.4 14 9.3 14 10.4C14 11.5 13.1 12.4 12 12.4Z" fill="#FFFFFF"/>`,
+  'bg-special': `<circle cx="12" cy="12" r="11" fill="#4338CA"/><g stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round"><line x1="12" y1="5.5" x2="12" y2="9"/><line x1="12" y1="15" x2="12" y2="18.5"/><line x1="5.5" y1="12" x2="9" y2="12"/><line x1="15" y1="12" x2="18.5" y2="12"/><line x1="7.4" y1="7.4" x2="9.8" y2="9.8"/><line x1="14.2" y1="14.2" x2="16.6" y2="16.6"/><line x1="16.6" y1="7.4" x2="14.2" y2="9.8"/><line x1="9.8" y1="14.2" x2="7.4" y2="16.6"/></g><circle cx="12" cy="12" r="1.7" fill="#FFFFFF"/>`,
+  legendary: `<circle cx="12" cy="12" r="11" fill="#E06D3B"/><path d="M7.2 6.8L9.6 10.2L12 8.4L14.4 10.2L16.8 6.8L16.1 12.2L17.6 13.2L15.1 15.1L12 18.2L8.9 15.1L6.4 13.2L7.9 12.2Z" fill="#FFFFFF"/><circle cx="10.1" cy="12.2" r="1.05" fill="#E06D3B"/><circle cx="13.9" cy="12.2" r="1.05" fill="#E06D3B"/>`,
+  ub: `<circle cx="12" cy="12" r="11" fill="#6D28D9"/><ellipse cx="12" cy="12" rx="6.8" ry="3.2" transform="rotate(-18 12 12)" fill="none" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="12" r="2.2" fill="#FFFFFF"/><circle cx="16.8" cy="8.2" r="1.1" fill="#E9D5FF"/>`,
+  gmax: `<circle cx="12" cy="12" r="11" fill="#BE185D"/><path d="M8.2 15.6C6.7 15.6 5.6 14.5 5.6 13.1C5.6 11.9 6.5 10.9 7.6 10.7C8 8.7 9.8 7.3 11.9 7.3C14 7.3 15.8 8.7 16.2 10.7C17.4 10.9 18.4 11.9 18.4 13.1C18.4 14.5 17.3 15.6 15.8 15.6H8.2Z" fill="#FFFFFF"/><path d="M9.6 12.5C9.6 11.6 10.5 11 11.7 11C12.9 11 13.8 11.7 13.8 12.6C13.8 13.3 13.1 13.9 12.2 13.9C11.5 13.9 11 13.5 11 13" fill="none" stroke="#BE185D" stroke-width="1.5" stroke-linecap="round"/>`,
+  move: `<circle cx="12" cy="12" r="11" fill="#334155"/><path d="M16.8 6.8L17.2 7.2L11.4 14.6L13.1 16.3L11.9 17.5L9.9 15.5L8 17.4L6.6 16L8.5 14.1L6.5 12.1L7.7 10.9L9.4 12.6L16.8 6.8Z" fill="#FFFFFF"/>`
+};
+
+export function renderAttrSvg(type, sizeClass = 'attr-svg-sm', title = '') {
+  const key = type === 'bg' ? 'bg-location' : type;
+  const inner = ATTR_SVG_MAP[key];
+  if (!inner) return '';
+  const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+  return `<span class="attr-svg-wrap ${sizeClass}"${titleAttr} aria-hidden="true"><svg class="attr-svg" viewBox="0 0 24 24" width="24" height="24">${inner}</svg></span>`;
+}
+
+export function renderNoteSvg() {
+  return `<svg class="memo-chip-svg" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 20h4.2L19.4 8.8l-4.2-4.2L4 15.8V20zm16.7-12.5c.4-.4.4-1 0-1.4l-2.8-2.8c-.4-.4-1-.4-1.4 0l-1.8 1.8 4.2 4.2 1.8-1.8z" fill="currentColor"/></svg>`;
+}
+
+export function stripLeadingEmoji(str) {
+  return String(str || '').replace(/^[\u2600-\u27BF\u{1F300}-\u{1FAFF}\uFE0F\s]+/u, '').trim();
+}
+
+export function renderFilterChipLabel(key, rawLabel) {
+  const svgKey = key === 'bg' ? 'bg-location' : key;
+  if (ATTR_SVG_MAP[svgKey]) {
+    const clean = stripLeadingEmoji(rawLabel) || rawLabel;
+    return `${renderAttrSvg(svgKey, 'attr-svg-chip')}<span class="chip-label-txt">${escapeHtml(clean)}</span>`;
+  }
+  return escapeHtml(rawLabel);
+}
+
 // Unified attribute icon order across ALL screens:
-// ✨ Shiny -> 🗺️/🎆 BG -> 🌟 Legendary -> 👾 UB -> 👑 G-Max -> ⚔️ Move -> 📝 Note
-export function renderAttrIcons(item, pokedex, { showNoteIcon = true } = {}) {
+// Shiny -> Location/Special BG -> Legendary -> UB -> G-Max -> Special Move
+export function renderAttrIcons(item, pokedex, { showNoteIcon = false, sizeClass = 'attr-svg-sm' } = {}) {
   if (!item) return '';
   const cls = pokedex ? pokedex.getClassification(item.dex) : { legendary: false, ub: false };
   return [
-    item.shiny ? `<span class="slim-ico slim-ico-shiny" title="Shiny">✨</span>` : '',
-    item.bg === 'location' ? `<span class="slim-ico" title="Location BG">🗺️</span>` : '',
-    item.bg === 'special' ? `<span class="slim-ico" title="Special BG">🎆</span>` : '',
-    cls.legendary ? `<span class="slim-ico slim-ico-leg" title="Legendary">🌟</span>` : '',
-    cls.ub ? `<span class="slim-ico slim-ico-ub" title="Ultra Beast">👾</span>` : '',
-    item.gmax ? `<span class="slim-ico" title="Gigantamax">👑</span>` : '',
-    item.move ? `<span class="slim-ico" title="Special Move">⚔️</span>` : '',
-    showNoteIcon && item.note ? `<span class="slim-ico" title="Note">📝</span>` : ''
+    item.shiny ? renderAttrSvg('shiny', sizeClass, 'Shiny') : '',
+    item.bg === 'location' ? renderAttrSvg('bg-location', sizeClass, 'Location BG') : '',
+    item.bg === 'special' ? renderAttrSvg('bg-special', sizeClass, 'Special BG') : '',
+    cls.legendary ? renderAttrSvg('legendary', sizeClass, 'Legendary') : '',
+    cls.ub ? renderAttrSvg('ub', sizeClass, 'Ultra Beast') : '',
+    item.gmax ? renderAttrSvg('gmax', sizeClass, 'Gigantamax') : '',
+    item.move ? renderAttrSvg('move', sizeClass, 'Special Move') : '',
+    showNoteIcon && item.note ? `<span class="slim-ico-note" title="Note">${renderNoteSvg()}</span>` : ''
   ].join('');
 }
 
-// Unified full-text attribute pills in the exact same order
+// Unified full-text attribute pills with circular SVG icons
 export function renderAttrPills(item, pokedex, lang, { pillClass = 'detail-pill' } = {}) {
   if (!item) return [];
   const cls = pokedex ? pokedex.getClassification(item.dex) : { legendary: false, ub: false };
   const pills = [];
-  if (item.shiny) pills.push(`<span class="${pillClass} tag-shiny is-shiny">${escapeHtml(t('attrShiny', lang))}</span>`);
-  if (item.bg === 'location') pills.push(`<span class="${pillClass}">${escapeHtml(t('attrBgLoc', lang))}</span>`);
-  if (item.bg === 'special') pills.push(`<span class="${pillClass}">${escapeHtml(t('attrBgSp', lang))}</span>`);
-  if (cls.legendary) pills.push(`<span class="${pillClass} tag-leg is-leg">${escapeHtml(t('filterLegendary', lang))}</span>`);
-  if (cls.ub) pills.push(`<span class="${pillClass} tag-ub is-ub">${escapeHtml(t('filterUb', lang))}</span>`);
-  if (item.gmax) pills.push(`<span class="${pillClass}">${escapeHtml(t('attrGmax', lang))}</span>`);
-  if (item.move) pills.push(`<span class="${pillClass}">${escapeHtml(t('attrMove', lang))}</span>`);
+  const mkPill = (svgKey, labelKey, extraCls = '') => {
+    const clean = stripLeadingEmoji(t(labelKey, lang)) || t(labelKey, lang);
+    return `<span class="${pillClass} pill-with-svg ${extraCls}">${renderAttrSvg(svgKey, 'attr-svg-pill')}<span>${escapeHtml(clean)}</span></span>`;
+  };
+  if (item.shiny) pills.push(mkPill('shiny', 'attrShiny', 'tag-shiny is-shiny'));
+  if (item.bg === 'location') pills.push(mkPill('bg-location', 'attrBgLoc'));
+  if (item.bg === 'special') pills.push(mkPill('bg-special', 'attrBgSp'));
+  if (cls.legendary) pills.push(mkPill('legendary', 'filterLegendary', 'tag-leg is-leg'));
+  if (cls.ub) pills.push(mkPill('ub', 'filterUb', 'tag-ub is-ub'));
+  if (item.gmax) pills.push(mkPill('gmax', 'attrGmax'));
+  if (item.move) pills.push(mkPill('move', 'attrMove'));
   return pills;
 }
 
@@ -84,7 +125,12 @@ export function renderSlimCard(
   const formP = resolveDisplayForm(item, primaryLang);
   const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
   const formInline = isUnown ? ` (${item.form})` : formP ? ` · ${formP}` : '';
-  const icons = renderAttrIcons(item, pokedex, { showNoteIcon });
+  const noteText = String(item.note || '').trim();
+  const hasCenterMemo = Boolean(showNoteIcon && noteText);
+  const icons = renderAttrIcons(item, pokedex, { showNoteIcon: false });
+  const memoChipHtml = hasCenterMemo
+    ? `<div class="slim-memo-col"><span class="slim-memo-chip" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="slim-memo-text">${escapeHtml(noteText)}</span></span></div>`
+    : '';
 
   const classes = [
     'slim-card',
@@ -115,6 +161,7 @@ export function renderSlimCard(
         ${extraBottomHtml}
       </div>
     </div>
+    ${memoChipHtml}
   `;
 
   const bodyEl = bodyAttrs

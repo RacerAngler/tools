@@ -17,7 +17,7 @@ import {
   BASE_FORMS,
   escapeHtml,
   resolveDisplayForm,
-  renderSlimCard
+  renderSlimCard, renderFilterChipLabel
 } from './ui-cards.js';
 
 function parseBoolToken(val) {
@@ -199,7 +199,7 @@ export class HostUI {
       chipRow.innerHTML = chips
         .map((c) => {
           const isActive = c.key === 'all' ? f.tags.size === 0 : f.tags.has(c.key);
-          return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+          return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button" aria-pressed="${isActive}">${renderFilterChipLabel(c.key, c.label)}</button>`;
         })
         .join('');
     }

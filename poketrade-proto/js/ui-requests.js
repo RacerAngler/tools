@@ -115,6 +115,8 @@ export class RequestsUI {
     this._el('#approach-zoom-hint').textContent = t('btnZoomQr', pLang);
     this._el('#btn-approach-preview').textContent = t('btnPreviewGuest', hLang);
     this._el('#btn-approach-copy').textContent = t('btnCopyUrl', hLang);
+    const catBtn = this._el('#btn-approach-open-catalog');
+    if (catBtn) catBtn.textContent = t('btnApproachToCatalog', hLang);
 
     // Inline quick-nickname setup when nickname is blank (for distributed multi-host usage)
     const nickNow = String(this.store.getState().profile.nickname || '').trim();
@@ -262,7 +264,13 @@ export class RequestsUI {
             res?.reason === 'snapshot_expired'
               ? 'toastScanSnapshotExpired'
               : 'toastScanHostMismatch';
-          this.showToast(t(errKey, this.hostLang), { duration: 4200 });
+          const gLang = decoded?.guestLang;
+          const hostMsg = t(errKey, this.hostLang);
+          const msg =
+            errKey === 'toastScanHostMismatch' && gLang && gLang !== this.hostLang
+              ? `${hostMsg} / ${t(errKey, gLang)}`
+              : hostMsg;
+          this.showToast(msg, { duration: 5200 });
         }
         return false;
       }
@@ -564,6 +572,16 @@ export class RequestsUI {
   _bindEvents() {
     // Approach Modal
     this._el('#btn-approach').addEventListener('click', () => this.openApproachModal());
+    const appCatBtn = this._el('#btn-approach-open-catalog');
+    if (appCatBtn) {
+      appCatBtn.addEventListener('click', () => {
+        this._el('#modal-approach').hidden = true;
+        this.syncModalLock();
+        if (typeof this.onOpenCatalog === 'function') {
+          this.onOpenCatalog(this.partnerLang);
+        }
+      });
+    }
     this._el('#btn-close-approach').addEventListener('click', () => {
       this._el('#modal-approach').hidden = true;
       this.syncModalLock();

@@ -148,6 +148,12 @@ export class GuestUI {
     // Header: Row 1 = Guest ID + controls, Row 2 = Marker / Nickname label + input
     this._el('#select-guest-lang').value = lang;
     this._el('#guest-id-code').textContent = state.guestSession.id;
+    const hostBadge = this._el('#guest-host-badge');
+    if (hostBadge) {
+      const hName = (this.hostData?.nickname || '').trim() || 'Host';
+      hostBadge.textContent = `🏪 ${hName}`;
+      hostBadge.hidden = false;
+    }
     this._el('#lbl-guest-nickname').textContent = t('guestNickLabel', lang);
     const nickInput = this._el('#input-guest-nickname');
     if (nickInput.value !== state.guestSession.nickname) {

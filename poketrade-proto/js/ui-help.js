@@ -85,7 +85,7 @@ const HELP_SECTIONS_JA = [
         <li data-help-item="shop-guest"><strong>お店と客の関係でイメージ：</strong>あなたは<strong>「お店（HOST）」</strong>、交換相手は<strong>「お客さん（GUEST）」</strong>です。</li>
         <li data-help-item="two-modes"><strong>2つの使い方を選べます：</strong>
           <ul class="help-sublist">
-            <li><strong>📱 QR声掛け（スマホ2台）：</strong>テーブルに置く「多言語メニューQR」と同じです。お客さんが自分の言語で選び、「注文票（返送QR）」を返してくれます。複数人へ同時に配っても、条件が合う相手から自動で上位に並びます。</li>
+            <li><strong>📱 QR声掛け（スマホ2台）：</strong>テーブルに置く「メニューQR」と同じです。お客さんが自分の言語で選び、「注文票（返送QR）」を返してくれます。複数人へ同時に配っても、条件が合う相手から自動で上位に並びます。</li>
             <li><strong>📖 交換カタログ（スマホ1台）：</strong>目の前で見せる「タブレットメニュー」です。1対1ですぐ見せたいときや、相手が初回×圏外でQRを開けないときに使います。</li>
           </ul>
         </li>
@@ -103,7 +103,7 @@ const HELP_SECTIONS_JA = [
           <ul class="help-sublist">
             <li><strong>＋追加：</strong>色違い・背景・キョダイマックス・特別わざ・在庫数・短いメモを細かく指定して1体ずつ登録します。</li>
             <li><strong>連続タップ追加（一括追加内）：</strong>人気の交換枠や検索結果からタップするだけでまとめて登録できます。</li>
-            <li><strong>テキスト/CSV取込（一括追加内）：</strong>専用プロンプトをコピーし、手元のAIアプリ（Gemini等）へボックスのスクショと一緒に渡してCSV化→貼り付けるだけで一気に登録できます（※個人情報や場所が写る部分はトリミング推奨）。</li>
+            <li><strong>テキスト/CSV取込（一括追加内）：</strong>専用プロンプトをコピーし、手元のAIアプリ（ChatGPT、Gemini等）へボックスのスクショと一緒に渡してCSV化→貼り付けるだけで一気に登録できます（※個人情報や場所が写る部分はトリミング推奨）。</li>
           </ul>
         </li>
         <li data-help-item="bulk-spec"><strong>一括追加の仕様：</strong>
@@ -147,7 +147,7 @@ const HELP_SECTIONS_JA = [
     title: '会場での使い方（声掛け〜交渉・成立）',
     html: `
       <ul class="help-list">
-        <li data-help-item="qr-approach"><strong>QR声掛けのコツ：</strong>ヘッダーの<strong>「QR声掛け」</strong>を押し、相手の言語を選ぶだけで挨拶とメニューQRが出ます。<strong>QRをタップすると全画面拡大</strong>できるため、少し離れた相手や複数人へ同時に読み取ってもらえます。返送QRは<strong>「リクエスト」タブ →「📷 ゲストQR読取」</strong>で何人分でも先にまとめてスキャンでき、マッチ度が高い相手から交渉を始められます。</li>
+        <li data-help-item="qr-approach"><strong>QR声掛けのコツ：</strong>ヘッダーの<strong>「QR声掛け」</strong>を押し、相手の言語を選ぶだけで挨拶とメニューQRが出ます。<strong>QRをタップすると全画面拡大</strong>できるため、少し離れた相手や複数人へ同時に読み取ってもらえます。返送QRは<strong>「リクエスト」タブ →「📷 ゲストQR読取」</strong>で何人分でも先にまとめてスキャンでき、マッチ度が高い相手から交渉を始められます。もし相手が初回×圏外でQRを開けない場合は、QR画面下の<strong>「📖 1台で見せる（交換カタログ）」</strong>からすぐ1台運用へ切り替えられます。</li>
         <li data-help-item="catalog"><strong>交換カタログ（1台運用）のコツ：</strong>ヘッダーの<strong>「交換カタログ」</strong>を開くと相手の言語でメニューが表示されます。カードをタップして詳細を確認・チェックし、下の<strong>「🤝 交換ボードへ」</strong>を押すとそのまま交渉へ進めます。</li>
         <li data-help-item="board-lock"><strong>交換ボードでの交渉と誤操作ロック：</strong>上部の<strong>「↻ 180°」</strong>を押すと相手向きに反転します。相手表示（GUEST）の間は、誤って成立ボタンを押したりホスト側のポケモンを変えたりできないよう自動でロックされます。日本語同士など同じ言語で使うときは、右上の<strong>「HOST ⇄ GUEST」</strong>ボタン（または「↻ 180°」）でホスト操作へ戻せます。下部の<strong>クイック返答・定型フレーズ・簡易翻訳</strong>で、言葉が通じなくても条件確認がスムーズです。</li>
         <li data-help-item="after-deal"><strong>成立後の処理：</strong><strong>「🤝 合意して交換成立」</strong>を押すと出せる側の在庫が自動で1減り、<strong>非公開のフレンド交換画面（コード＆QR）</strong>をそのまま提示できます。間違えて確定したときは履歴から<strong>「↩ 取り消し（在庫+1）」</strong>で元に戻せます。同じ相手と続けて2体目を交渉したいときは<strong>「続けて交渉」</strong>が使えます。</li>
@@ -208,7 +208,7 @@ const HELP_SECTIONS_JA = [
         </div>
         <div class="help-faq-item" data-help-item="faq-guest-offline">
           <div class="help-faq-q">Q. ゲスト側が会場の電波不足でQRページを開けない</div>
-          <div class="help-faq-a">A. 初めて開く1回目だけは最低限の通信が必要です。開けない場合は、あなたのスマホ1台で見せる<strong>「📖 交換カタログ」</strong>に切り替えてください（1度でも開いた端末は、2回目以降ずっと圏外で別ホストのQRも開けます）。</div>
+          <div class="help-faq-a">A. 初めて開く1回目だけは最低限の通信が必要です。開けない場合は、QR画面下の<strong>「📖 1台で見せる（交換カタログ）」</strong>からあなたのスマホ1台運用へ切り替えてください。なお、イベント前に電波がある場所で1度でもURLを開いておけば、以降は完全圏外でも誰のQRでも開けます。</div>
         </div>
         <div class="help-faq-item" data-help-item="faq-update">
           <div class="help-faq-q">Q. 全画面アプリで最新版や図鑑が反映されない</div>

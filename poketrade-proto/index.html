@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.1.1-p2">
+  <link rel="stylesheet" href="./css/design.css?v=1.1.1-p3">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -296,6 +296,7 @@
           <div class="guest-id-banner">
             <span class="guest-role-badge">👤 GUEST</span>
             <span class="guest-id-chip mono" id="guest-id-code">A4</span>
+            <span class="guest-host-chip" id="guest-host-badge" hidden></span>
             <span class="proto-badge proto-only" hidden>PROTO</span>
           </div>
           <div class="header-actions">
@@ -757,10 +758,11 @@
 
         <p class="privacy-note" id="approach-privacy"></p>
 
-        <div class="btn-row" style="margin-bottom:0;">
+        <div class="btn-row" style="margin-bottom:8px;">
           <button id="btn-approach-preview" class="btn btn-accent btn-sm" type="button"></button>
           <button id="btn-approach-copy" class="btn btn-secondary btn-sm" type="button"></button>
         </div>
+        <button id="btn-approach-open-catalog" class="btn btn-secondary btn-sm btn-block approach-catalog-btn" type="button"></button>
       </div>
     </div>
 
@@ -1946,6 +1948,32 @@
       }
     });
     window.addEventListener('offline', () => renderOfflineReadiness());
+    // Fix 3-6: Reset WebKit hit-testing & 180deg transform layer after landscape <-> portrait rotation
+    let orientReflowTimer = null;
+    function reflowRotatedOverlays() {
+      clearTimeout(orientReflowTimer);
+      orientReflowTimer = setTimeout(() => {
+        ['#trade-board-rotatable', '#catalog-rotatable'].forEach((sel) => {
+          const el = $(sel);
+          if (!el) return;
+          const backdrop = el.closest('.board-backdrop, .catalog-backdrop');
+          if (!backdrop || backdrop.hidden) return;
+          const hadFlip = el.classList.contains('is-flipped');
+          el.style.transition = 'none';
+          if (hadFlip) el.classList.remove('is-flipped');
+          void el.offsetHeight;
+          requestAnimationFrame(() => {
+            if (hadFlip) el.classList.add('is-flipped');
+            requestAnimationFrame(() => {
+              el.style.transition = '';
+            });
+          });
+        });
+      }, 120);
+    }
+    window.addEventListener('orientationchange', reflowRotatedOverlays);
+    window.addEventListener('resize', reflowRotatedOverlays);
+
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
       if (navigator.onLine === false) return;

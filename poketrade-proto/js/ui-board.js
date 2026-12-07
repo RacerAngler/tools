@@ -175,8 +175,9 @@ export class BoardAndToolsUI {
     const availHostItems = hostItems.filter((x) => x.available);
     const initialHostKey =
       autoSelectSingle && availHostItems.length === 1 ? availHostItems[0].key : null;
+    const availGuestItems = guestItems.filter((x) => !x.paused && !x.deleted);
     const initialGuestKey =
-      autoSelectSingle && guestItems.length === 1 ? guestItems[0].key : null;
+      autoSelectSingle && availGuestItems.length === 1 ? availGuestItems[0].key : null;
 
     this.board = {
       ...this.board,
@@ -494,7 +495,7 @@ export class BoardAndToolsUI {
           b.selectedGuestKey === entry.key,
           primaryLang,
           subLang,
-          false
+          Boolean(entry.paused || entry.deleted)
         )
       );
       guestCards.push(

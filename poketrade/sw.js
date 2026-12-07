@@ -1,12 +1,12 @@
 // ==========================================================================
-// PokéTrade Board v1.1.0 — Offline-First PWA Service Worker
+// PokéTrade Board v1.1.1 — Offline-First PWA Service Worker
 // Cache-First App Shell + Stale-While-Revalidate Data/Libs + Sprite Auto-Cache
 // Isolated per environment (prod vs proto) on same-origin GitHub Pages.
 // ==========================================================================
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.1.0';
+const SW_VERSION = 'v1.1.1';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -15,12 +15,13 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.1.0',
+  './css/design.css?v=1.1.1',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
   './js/store.js',
   './js/ui-board.js',
+  './js/ui-help.js',
   './js/ui-cards.js',
   './js/ui-catalog.js',
   './js/ui-guest.js',
@@ -108,6 +109,16 @@ self.addEventListener('fetch', (event) => {
           return new Response('', { status: 504, statusText: 'Offline' });
         }
       })
+    );
+    return;
+  }
+
+  // 1.5. version.json: always Network-Only so PWA update checks get fresh release info
+  if (url.origin === self.location.origin && url.pathname.endsWith('/version.json')) {
+    event.respondWith(
+      fetch(request, { cache: 'no-store' }).catch(
+        () => new Response('', { status: 503, statusText: 'Offline' })
+      )
     );
     return;
   }

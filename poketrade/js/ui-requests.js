@@ -99,6 +99,8 @@ export class RequestsUI {
     const pLang = this.partnerLang;
 
     this._el('#approach-modal-title').textContent = t('approachTitle', hLang);
+    const appHelpBtn = this._el('#btn-help-approach');
+    if (appHelpBtn) appHelpBtn.textContent = `? ${t('btnHelpMore', hLang)}`;
 
     // Unified Host ⇄ Partner dual language dropdown bar (matches Host Header)
     this._el('#select-approach-host-lang').value = hLang;
@@ -113,6 +115,8 @@ export class RequestsUI {
     this._el('#approach-zoom-hint').textContent = t('btnZoomQr', pLang);
     this._el('#btn-approach-preview').textContent = t('btnPreviewGuest', hLang);
     this._el('#btn-approach-copy').textContent = t('btnCopyUrl', hLang);
+    const catBtn = this._el('#btn-approach-open-catalog');
+    if (catBtn) catBtn.textContent = t('btnApproachToCatalog', hLang);
 
     // Inline quick-nickname setup when nickname is blank (for distributed multi-host usage)
     const nickNow = String(this.store.getState().profile.nickname || '').trim();
@@ -150,6 +154,8 @@ export class RequestsUI {
   openScanModal() {
     const lang = this.hostLang;
     this._el('#scan-modal-title').textContent = t('scanModalTitle', lang);
+    const scanHelpBtn = this._el('#btn-help-scan');
+    if (scanHelpBtn) scanHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
     this._el('#scan-guide').textContent = t('scanGuide', lang);
     this._el('#btn-start-host-cam').textContent = t('btnStartCamera', lang);
     this._el('#btn-stop-host-cam').textContent = t('btnStopCamera', lang);
@@ -258,7 +264,13 @@ export class RequestsUI {
             res?.reason === 'snapshot_expired'
               ? 'toastScanSnapshotExpired'
               : 'toastScanHostMismatch';
-          this.showToast(t(errKey, this.hostLang), { duration: 4200 });
+          const gLang = decoded?.guestLang;
+          const hostMsg = t(errKey, this.hostLang);
+          const msg =
+            errKey === 'toastScanHostMismatch' && gLang && gLang !== this.hostLang
+              ? `${hostMsg} / ${t(errKey, gLang)}`
+              : hostMsg;
+          this.showToast(msg, { duration: 5200 });
         }
         return false;
       }
@@ -560,6 +572,16 @@ export class RequestsUI {
   _bindEvents() {
     // Approach Modal
     this._el('#btn-approach').addEventListener('click', () => this.openApproachModal());
+    const appCatBtn = this._el('#btn-approach-open-catalog');
+    if (appCatBtn) {
+      appCatBtn.addEventListener('click', () => {
+        this._el('#modal-approach').hidden = true;
+        this.syncModalLock();
+        if (typeof this.onOpenCatalog === 'function') {
+          this.onOpenCatalog(this.partnerLang);
+        }
+      });
+    }
     this._el('#btn-close-approach').addEventListener('click', () => {
       this._el('#modal-approach').hidden = true;
       this.syncModalLock();

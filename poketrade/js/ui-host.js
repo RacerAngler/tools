@@ -658,6 +658,8 @@ export class HostUI {
     this._el('#bulk-csv-step-2').textContent = t('bulkCsvStep2', lang);
     this._el('#bulk-csv-step-3').textContent = t('bulkCsvStep3', lang);
     this._el('#btn-copy-ai-prompt').textContent = t('btnCopyPromptEn', lang);
+    const bulkHelpBtn = this._el('#btn-help-bulk');
+    if (bulkHelpBtn) bulkHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
 
     this._el('#lbl-bulk-override').textContent = t('bulkOverrideLabel', lang);
     this._el('#opt-override-auto').textContent = t('bulkOverrideAuto', lang);

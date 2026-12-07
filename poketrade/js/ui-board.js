@@ -48,58 +48,6 @@ function formatFriendCode(raw) {
   return digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
 }
 
-const TUTORIAL_SVGS = [
-  `<svg viewBox="0 0 260 130" class="tut-svg" aria-hidden="true">
-    <rect x="8" y="8" width="244" height="114" rx="12" fill="#F6F4EE" stroke="#14171F" stroke-width="2"/>
-    <rect x="26" y="22" width="76" height="86" rx="10" fill="#FFFFFF" stroke="#14171F" stroke-width="2"/>
-    <rect x="38" y="34" width="52" height="52" rx="4" fill="#ECE8DE" stroke="#14171F" stroke-width="1.5"/>
-    <rect x="44" y="40" width="14" height="14" fill="#14171F"/>
-    <rect x="70" y="40" width="14" height="14" fill="#14171F"/>
-    <rect x="44" y="66" width="14" height="14" fill="#14171F"/>
-    <rect x="64" y="60" width="8" height="8" fill="#C81E2B"/>
-    <rect x="76" y="72" width="8" height="8" fill="#14171F"/>
-    <circle cx="64" cy="96" r="4" fill="#C81E2B"/>
-    <path d="M114 65 L142 65" stroke="#0F766E" stroke-width="3" stroke-dasharray="5 4"/>
-    <polygon points="142,59 152,65 142,71" fill="#0F766E"/>
-    <rect x="160" y="28" width="76" height="32" rx="8" fill="#E0F7F4" stroke="#0F766E" stroke-width="2"/>
-    <text x="198" y="48" text-anchor="middle" font-size="11" font-weight="700" fill="#14171F">CATALOG</text>
-    <rect x="160" y="70" width="76" height="32" rx="8" fill="#FFF5D6" stroke="#B47B00" stroke-width="2"/>
-    <text x="198" y="90" text-anchor="middle" font-size="11" font-weight="700" fill="#14171F">OFFLINE QR</text>
-  </svg>`,
-  `<svg viewBox="0 0 260 130" class="tut-svg" aria-hidden="true">
-    <rect x="8" y="8" width="244" height="114" rx="12" fill="#F6F4EE" stroke="#14171F" stroke-width="2"/>
-    <rect x="26" y="20" width="74" height="90" rx="10" fill="#FFFFFF" stroke="#14171F" stroke-width="2"/>
-    <rect x="35" y="31" width="56" height="18" rx="4" fill="#E0F7F4" stroke="#0F766E" stroke-width="1.5"/>
-    <circle cx="44" cy="40" r="4" fill="#0F766E"/>
-    <rect x="52" y="38" width="32" height="4" rx="2" fill="#14171F"/>
-    <rect x="35" y="55" width="56" height="18" rx="4" fill="#E0F7F4" stroke="#0F766E" stroke-width="1.5"/>
-    <circle cx="44" cy="64" r="4" fill="#0F766E"/>
-    <rect x="52" y="62" width="28" height="4" rx="2" fill="#14171F"/>
-    <rect x="35" y="81" width="56" height="18" rx="5" fill="#C81E2B"/>
-    <text x="63" y="93" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">RETURN QR</text>
-    <path d="M112 65 L146 65" stroke="#14171F" stroke-width="3"/>
-    <polygon points="146,59 156,65 146,71" fill="#14171F"/>
-    <rect x="164" y="22" width="70" height="86" rx="10" fill="#14171F"/>
-    <rect x="174" y="34" width="50" height="48" rx="4" fill="#2A3142" stroke="#0F766E" stroke-width="2"/>
-    <line x1="176" y1="58" x2="222" y2="58" stroke="#C81E2B" stroke-width="2"/>
-    <text x="199" y="98" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">SCAN</text>
-  </svg>`,
-  `<svg viewBox="0 0 260 130" class="tut-svg" aria-hidden="true">
-    <rect x="8" y="8" width="244" height="114" rx="12" fill="#0F172A" stroke="#14171F" stroke-width="2"/>
-    <rect x="22" y="26" width="66" height="58" rx="8" fill="#1E293B" stroke="#F87171" stroke-width="2.5"/>
-    <circle cx="55" cy="48" r="12" fill="#F87171" opacity="0.25" stroke="#F87171" stroke-width="1.5"/>
-    <text x="55" y="74" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">HOST</text>
-    <text x="108" y="61" text-anchor="middle" font-size="22" font-weight="900" fill="#6EE7B7">⇄</text>
-    <rect x="128" y="26" width="66" height="58" rx="8" fill="#1E293B" stroke="#34D399" stroke-width="2.5"/>
-    <circle cx="161" cy="48" r="12" fill="#34D399" opacity="0.25" stroke="#34D399" stroke-width="1.5"/>
-    <text x="161" y="74" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">GUEST</text>
-    <rect x="202" y="34" width="40" height="42" rx="8" fill="#FEF3C7" stroke="#FBBF24" stroke-width="2"/>
-    <text x="222" y="60" text-anchor="middle" font-size="18">🤝</text>
-    <rect x="22" y="93" width="220" height="20" rx="6" fill="#0F766E"/>
-    <text x="132" y="106" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">STOCK -1  ·  PRIVATE FRIEND CODE</text>
-  </svg>`
-];
-
 export function renderGroupedPhrasesHtml(hostLang, partnerLang, attrName) {
   return PHRASE_CATEGORY_ORDER.map((cat) => {
     const items = NEGOTIATION_PHRASES.filter((p) => p.category === cat.id);
@@ -163,8 +111,6 @@ export class BoardAndToolsUI {
     this.lastTranslation = { src: '', out: '', outLang: 'en', srcLang: 'ja' };
     this.activeSpeechRec = null;
 
-    this.tutStep = 0;
-    this.tutLang = 'ja';
 
     this._bindEvents();
   }
@@ -229,8 +175,9 @@ export class BoardAndToolsUI {
     const availHostItems = hostItems.filter((x) => x.available);
     const initialHostKey =
       autoSelectSingle && availHostItems.length === 1 ? availHostItems[0].key : null;
+    const availGuestItems = guestItems.filter((x) => !x.paused && !x.deleted);
     const initialGuestKey =
-      autoSelectSingle && guestItems.length === 1 ? guestItems[0].key : null;
+      autoSelectSingle && availGuestItems.length === 1 ? availGuestItems[0].key : null;
 
     this.board = {
       ...this.board,
@@ -548,7 +495,7 @@ export class BoardAndToolsUI {
           b.selectedGuestKey === entry.key,
           primaryLang,
           subLang,
-          false
+          Boolean(entry.paused || entry.deleted)
         )
       );
       guestCards.push(
@@ -666,7 +613,46 @@ export class BoardAndToolsUI {
     this._el('#btn-confirm-trade-go').textContent = t('boardConfirmProceed', primaryLang);
   }
 
+  _playHandshakeFeedback() {
+    // Tactile vibration (Android Chrome; silently ignored on unsupported iOS)
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([40, 35, 90]);
+      }
+    } catch {
+      // Ignore
+    }
+
+    // Crisp offline Web Audio chime (C5 -> E5 -> G5; respects device silent/mute switch)
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.065);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.065 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.065 + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.065);
+        osc.stop(now + idx * 0.065 + 0.26);
+      });
+      setTimeout(() => {
+        try { ctx.close(); } catch { /* ignore */ }
+      }, 650);
+    } catch {
+      // Ignore audio errors
+    }
+  }
+
   _executeTradeCompletion() {
+    this._playHandshakeFeedback();
     const b = this.board;
     const pLang = b.partnerLang;
     const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
@@ -990,42 +976,6 @@ export class BoardAndToolsUI {
   // ==========================================================================
   // 4. ILLUSTRATED INTERACTIVE TUTORIAL MODAL
   // ==========================================================================
-  openTutorial(lang) {
-    this.tutLang = lang || this.hostLang;
-    this.tutStep = 0;
-    this._renderTutorial();
-    this._el('#modal-tutorial').hidden = false;
-    this.syncModalLock();
-  }
-
-  _renderTutorial() {
-    const lang = this.tutLang;
-    const step = this.tutStep;
-    const steps = [
-      { title: t('tutStep1Title', lang), body: t('tutStep1Body', lang), svg: TUTORIAL_SVGS[0] },
-      { title: t('tutStep2Title', lang), body: t('tutStep2Body', lang), svg: TUTORIAL_SVGS[1] },
-      { title: t('tutStep3Title', lang), body: t('tutStep3Body', lang), svg: TUTORIAL_SVGS[2] }
-    ];
-    const cur = steps[step];
-
-    this._el('#tutorial-modal-title').textContent = t('tutorialTitle', lang);
-    this._el('#tutorial-svg-wrap').innerHTML = cur.svg;
-    this._el('#tutorial-step-title').textContent = cur.title;
-    this._el('#tutorial-step-body').textContent = cur.body;
-
-    this._el('#tutorial-dots').innerHTML = steps
-      .map((_, i) => `<span class="tut-dot ${i === step ? 'is-active' : ''}"></span>`)
-      .join('');
-
-    this._el('#btn-tut-skip').textContent = t('btnSkip', lang);
-    const prevBtn = this._el('#btn-tut-prev');
-    prevBtn.textContent = t('btnPrev', lang);
-    prevBtn.hidden = step === 0;
-
-    const nextBtn = this._el('#btn-tut-next');
-    nextBtn.textContent = step === steps.length - 1 ? t('btnDone', lang) : t('btnNext', lang);
-  }
-
   // ==========================================================================
   // EVENT WIRING
   // ==========================================================================
@@ -1267,26 +1217,5 @@ export class BoardAndToolsUI {
     });
 
     // Tutorial Modal
-    const closeTutorial = () => {
-      this._el('#modal-tutorial').hidden = true;
-      this.store.markTutorialSeen();
-      this.syncModalLock();
-    };
-    this._el('#btn-close-tutorial').addEventListener('click', closeTutorial);
-    this._el('#btn-tut-skip').addEventListener('click', closeTutorial);
-    this._el('#btn-tut-prev').addEventListener('click', () => {
-      if (this.tutStep > 0) {
-        this.tutStep--;
-        this._renderTutorial();
-      }
-    });
-    this._el('#btn-tut-next').addEventListener('click', () => {
-      if (this.tutStep < 2) {
-        this.tutStep++;
-        this._renderTutorial();
-      } else {
-        closeTutorial();
-      }
-    });
   }
 }

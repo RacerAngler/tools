@@ -4993,3 +4993,66 @@ html {
   border-style: dashed;
   font-size: 0.78rem;
 }
+
+
+/* ==================== v1.1.1-p4: Board Unavail Button Fit & Portrait-Only Lock ==================== */
+.board-unavail-actions {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.board-unavail-actions .btn {
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.22;
+  padding: 7px 8px;
+  min-height: 40px;
+}
+
+.portrait-lock-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+}
+
+.portrait-lock-card {
+  max-width: 340px;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 2px solid var(--border-color);
+  box-shadow: var(--shadow-hard);
+}
+
+.portrait-lock-icon {
+  font-size: 2.2rem;
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+.portrait-lock-title {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.portrait-lock-sub {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+/* Block landscape on phones (height <= 540px in landscape) while allowing desktop/tablets */
+@media (orientation: landscape) and (max-height: 540px) {
+  .portrait-lock-overlay {
+    display: flex;
+  }
+}

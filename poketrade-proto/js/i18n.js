@@ -105,7 +105,7 @@ export const UI_STRINGS = {
     bulkTabRapid: '連続タップ追加',
     bulkCsvStepsTitle: '📸 スクショから一括登録する手順（外部送信なし）',
     bulkCsvStep1: '1. 下の「変換用プロンプトをコピー」を押します。',
-    bulkCsvStep2: '2. ご自身のAIアプリ（Gemini等）でスクショと一緒に送信します（※個人情報や場所はトリミング推奨）。',
+    bulkCsvStep2: '2. ご自身のAIアプリ（ChatGPT、Gemini等）でスクショと一緒に送信します（※個人情報や場所はトリミング推奨）。',
     bulkCsvStep3: '3. 出力されたCSVを下に貼り付けてプレビュー確認→一括取り込みします。',
     bulkOverrideLabel: '取り込み先',
     bulkOverrideAuto: 'CSVの区分(LF/FT)に従う',
@@ -243,7 +243,7 @@ export const UI_STRINGS = {
     phrasesSectionTitle: 'オフライン定型フレーズ（16種）',
     tutorialTitle: 'PokéTrade Board の使い方（3ステップ）',
     tutStep1Title: '1. お店（あなた）がメニューQRを見せる',
-    tutStep1Body: 'お店（あなた＝HOST）とお客さん（相手＝GUEST）の関係でイメージすると簡単です。欲しい／出せるポケモンを登録して「QR声掛け」を表示。相手の言語を選ぶだけで挨拶とメニューQRが出ます（個人情報・サーバー保存ゼロ）。',
+    tutStep1Body: 'お店（あなた＝HOST）とお客さん（相手＝GUEST）の関係でイメージすると簡単です。欲しい／出せるポケモンを登録してお店のメニューを作成。相手の言語を選ぶだけで挨拶とメニューのQRが出ます（個人情報・サーバー保存ゼロ）。',
     tutStep2Title: '2. お客さん（相手）が選んで注文票QRを返す',
     tutStep2Body: '相手は自分の言語でメニューを見て希望をタップし、注文票（返送QR）を作成。カメラで読み取ると条件が合う順に並びます。',
     tutStep3Title: '3. 交換ボードで合意 → フレンド交換',
@@ -401,6 +401,8 @@ export const UI_STRINGS = {
     btnInstallApp: '📲 ホーム画面へインストール',
     toastAppInstalled: 'ホーム画面に追加しました！次回からはアイコンから起動できます',
     btnApproachToCatalog: '📶 相手が圏外で開けない？ → 📖 1台で見せる（交換カタログ）',
+    portraitLockTitle: '縦向きでご利用ください',
+    portraitLockSub: 'PokéTrade Board は縦画面専用です。スマホを縦向きに戻すと自動で再開します。',
     toastSwUpdateReady: '新しいバージョンが利用可能です',
     btnSwReload: '更新',
     toastForceRefreshing: '最新データを再取得しています…'
@@ -782,6 +784,8 @@ export const UI_STRINGS = {
     btnInstallApp: '📲 Install to Home Screen',
     toastAppInstalled: 'Added to Home Screen! Launch from the icon next time.',
     btnApproachToCatalog: '📶 Partner offline? → 📖 Show on 1 Phone (Trade Catalog)',
+    portraitLockTitle: 'Please Rotate to Portrait',
+    portraitLockSub: 'PokéTrade Board is portrait-only. Rotate your phone upright to continue.',
     toastSwUpdateReady: 'A new version is available',
     btnSwReload: 'Reload',
     toastForceRefreshing: 'Refreshing app cache…'
@@ -1080,6 +1084,8 @@ export const UI_STRINGS = {
     btnInstallApp: '📲 安裝至主畫面',
     toastAppInstalled: '已加入主畫面！下次可直接從圖示開啟',
     btnApproachToCatalog: '📶 對方沒網路打不開？→ 📖 用1支手機展示（交換目錄）',
+    portraitLockTitle: '請轉回直向使用',
+    portraitLockSub: 'PokéTrade Board 僅支援直向顯示，請將手機轉回直向以繼續操作。',
     toastSwUpdateReady: '有新版本可更新',
     btnSwReload: '立即更新',
     toastForceRefreshing: '正在強制更新快取…'
@@ -1378,6 +1384,8 @@ export const UI_STRINGS = {
     btnInstallApp: '📲 安装到主屏幕',
     toastAppInstalled: '已添加到主屏幕！下次可直接从图标启动',
     btnApproachToCatalog: '📶 对方没网打不开？→ 📖 用1部手机展示（交换目录）',
+    portraitLockTitle: '请转回竖屏使用',
+    portraitLockSub: 'PokéTrade Board 仅支持竖屏显示，请将手机转回竖屏以继续操作。',
     toastSwUpdateReady: '发现新版本',
     btnSwReload: '刷新更新',
     toastForceRefreshing: '正在刷新缓存…'
@@ -1676,6 +1684,8 @@ export const UI_STRINGS = {
     btnInstallApp: '📲 홈 화면에 설치',
     toastAppInstalled: '홈 화면에 추가했습니다! 다음부터 아이콘으로 실행하세요',
     btnApproachToCatalog: '📶 상대가 오프라인인가요? → 📖 1대로 보여주기 (교환 카탈로그)',
+    portraitLockTitle: '세로 화면으로 이용해 주세요',
+    portraitLockSub: 'PokéTrade Board는 세로 화면 전용입니다. 기기를 세로로 돌리면 자동으로 재개됩니다.',
     toastSwUpdateReady: '새 버전이 준비되었습니다',
     btnSwReload: '업데이트',
     toastForceRefreshing: '최신 캐시를 다시 불러오는 중…'
@@ -1974,6 +1984,8 @@ export const UI_STRINGS = {
     btnInstallApp: '📲 ติดตั้งลงหน้าจอหลัก',
     toastAppInstalled: 'เพิ่มลงหน้าจอหลักแล้ว! ครั้งหน้าเปิดจากไอคอนได้เลย',
     btnApproachToCatalog: '📶 คู่แลกไม่มีเน็ต? → 📖 เปิดดูเครื่องเดียว (แค็ตตาล็อก)',
+    portraitLockTitle: 'กรุณาหมุนเป็นแนวตั้ง',
+    portraitLockSub: 'PokéTrade Board รองรับเฉพาะแนวตั้ง หมุนโทรศัพท์กลับเป็นแนวตั้งเพื่อใช้งานต่อ',
     toastSwUpdateReady: 'มีเวอร์ชันใหม่พร้อมใช้งาน',
     btnSwReload: 'อัปเดต',
     toastForceRefreshing: 'กำลังรีเฟรชแคชใหม่…'
@@ -2272,6 +2284,8 @@ export const UI_STRINGS = {
     btnInstallApp: '📲 Auf Startbildschirm installieren',
     toastAppInstalled: 'Zum Startbildschirm hinzugefügt! Beim nächsten Mal über das Symbol starten.',
     btnApproachToCatalog: '📶 Partner offline? → 📖 Auf 1 Handy zeigen (Tauschkatalog)',
+    portraitLockTitle: 'Bitte ins Hochformat drehen',
+    portraitLockSub: 'PokéTrade Board unterstützt nur Hochformat. Drehe dein Handy aufrecht, um fortzufahren.',
     toastSwUpdateReady: 'Eine neue Version ist verfügbar',
     btnSwReload: 'Aktualisieren',
     toastForceRefreshing: 'App-Cache wird aktualisiert…'

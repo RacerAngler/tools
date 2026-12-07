@@ -150,9 +150,13 @@ export class GuestUI {
     this._el('#guest-id-code').textContent = state.guestSession.id;
     const hostBadge = this._el('#guest-host-badge');
     if (hostBadge) {
-      const hName = (this.hostData?.nickname || '').trim() || 'Host';
-      hostBadge.textContent = `🏪 ${hName}`;
-      hostBadge.hidden = false;
+      const hName = (this.hostPayload?.nickname || '').trim();
+      if (hName) {
+        hostBadge.textContent = `🏪 ${hName}`;
+        hostBadge.hidden = false;
+      } else {
+        hostBadge.hidden = true;
+      }
     }
     this._el('#lbl-guest-nickname').textContent = t('guestNickLabel', lang);
     const nickInput = this._el('#input-guest-nickname');

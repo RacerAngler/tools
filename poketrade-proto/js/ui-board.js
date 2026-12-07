@@ -613,7 +613,46 @@ export class BoardAndToolsUI {
     this._el('#btn-confirm-trade-go').textContent = t('boardConfirmProceed', primaryLang);
   }
 
+  _playHandshakeFeedback() {
+    // Tactile vibration (Android Chrome; silently ignored on unsupported iOS)
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([40, 35, 90]);
+      }
+    } catch {
+      // Ignore
+    }
+
+    // Crisp offline Web Audio chime (C5 -> E5 -> G5; respects device silent/mute switch)
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.065);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.065 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.065 + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.065);
+        osc.stop(now + idx * 0.065 + 0.26);
+      });
+      setTimeout(() => {
+        try { ctx.close(); } catch { /* ignore */ }
+      }, 650);
+    } catch {
+      // Ignore audio errors
+    }
+  }
+
   _executeTradeCompletion() {
+    this._playHandshakeFeedback();
     const b = this.board;
     const pLang = b.partnerLang;
     const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);

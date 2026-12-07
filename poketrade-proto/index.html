@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.1.1-p3">
+  <link rel="stylesheet" href="./css/design.css?v=1.1.1-p4">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1029,6 +1029,15 @@
     </div>
 
     <!-- Toast Notification -->
+    <!-- ==================== PORTRAIT-ONLY OVERLAY (Landscape Blocked) ==================== -->
+    <div id="portrait-lock-overlay" class="portrait-lock-overlay" role="alert" aria-live="polite">
+      <div class="portrait-lock-card">
+        <div class="portrait-lock-icon" aria-hidden="true">📱↻</div>
+        <h2 class="portrait-lock-title" data-i18n="portraitLockTitle"></h2>
+        <p class="portrait-lock-sub" data-i18n="portraitLockSub"></p>
+      </div>
+    </div>
+
     <div id="toast" class="toast" role="status" aria-live="polite" hidden>
       <span id="toast-text"></span>
       <button id="toast-action" class="toast-action" type="button" hidden></button>
@@ -1953,6 +1962,12 @@
     function reflowRotatedOverlays() {
       clearTimeout(orientReflowTimer);
       orientReflowTimer = setTimeout(() => {
+        // Reset iOS Safari / PWA viewport scroll drift after returning from landscape
+        if (window.innerHeight >= window.innerWidth) {
+          window.scrollTo(0, 0);
+          document.documentElement.scrollTop = 0;
+          document.body.scrollTop = 0;
+        }
         ['#trade-board-rotatable', '#catalog-rotatable'].forEach((sel) => {
           const el = $(sel);
           if (!el) return;

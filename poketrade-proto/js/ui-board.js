@@ -104,7 +104,6 @@ export class BoardAndToolsUI {
       tradeRecordId: null,
       record: null,
       flipped: false,
-      darkTheme: true, // Default Dark High-Contrast for outdoor glare
       selectedHostKey: null,
       selectedGuestKey: null,
       hostItems: [],
@@ -378,10 +377,8 @@ export class BoardAndToolsUI {
       boardFlipBtn.classList.toggle('is-rotated', b.flipped);
       boardFlipBtn.setAttribute('aria-pressed', String(b.flipped));
     }
-    surface.classList.toggle('is-dark', b.darkTheme);
+    surface.classList.toggle('is-dark', document.documentElement.dataset.theme === 'dark');
     surface.classList.toggle('is-readonly', isRO);
-
-    this._el('#btn-board-theme').textContent = b.darkTheme ? '☀️' : '🌙';
 
     // Unified top-right HOST⇄GUEST / EN⇄JP pill toggle (Always visible on Trade Board so JP⇄JP can unlock Guest mode!)
     const boardLangBtn = this._el('#btn-board-lang-toggle');
@@ -1100,10 +1097,6 @@ export class BoardAndToolsUI {
       this._hideBoardLockNotice();
       this._el('#modal-trade-board').hidden = true;
       this.syncModalLock();
-    });
-    this._el('#btn-board-theme').addEventListener('click', () => {
-      this.board.darkTheme = !this.board.darkTheme;
-      this._renderBoard();
     });
     this._el('#btn-board-flip').addEventListener('click', () => {
       this.board.flipped = !this.board.flipped;

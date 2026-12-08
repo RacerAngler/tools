@@ -8,7 +8,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.3.0';
-export const APP_PROTO_TAG = 'proto.1';
+export const APP_PROTO_TAG = 'proto.1.1';
 export const APP_BUILD_DATE = '2026-12-08';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -18,6 +18,10 @@ export const APP_DISPLAY_VERSION = IS_PROTO
 export const STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_v1_state'
   : 'poketrade_board_v1_state';
+
+export const THEME_STORAGE_KEY = IS_PROTO
+  ? 'poketrade_proto_theme_mode'
+  : 'poketrade_theme_mode';
 
 // Confirmed in Phase 1.5 real-device 2-phone QR scan test
 export const QR_LIMITS = {
@@ -109,7 +113,8 @@ function createEmptyState() {
       sortWant: 'recent',
       sortOffer: 'recent',
       hostViewMode: 'list',
-      catalogViewMode: 'tile'
+      catalogViewMode: 'tile',
+      themeMode: 'system'
     },
     profile: {
       nickname: '',
@@ -324,6 +329,15 @@ export class Store {
     if (hostLang) this.state.prefs.hostLang = hostLang;
     if (partnerLang) this.state.prefs.partnerLang = partnerLang;
     this._save();
+  }
+
+  setThemeMode(mode) {
+    const clean = mode === 'light' || mode === 'dark' ? mode : 'system';
+    this.state.prefs.themeMode = clean;
+    this._save();
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, clean);
+    } catch {}
   }
 
   setViewMode(scope, mode) {

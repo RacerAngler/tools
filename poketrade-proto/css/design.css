@@ -5772,3 +5772,235 @@ html {
   margin: 0;
   text-align: center;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.1.1: Global Day / Night / System Theme (All Screens)
+   QR code containers stay crisp white for guaranteed outdoor camera scanning.
+   ========================================================================== */
+.theme-seg-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0B1120;
+  --bg-surface: #151E31;
+  --bg-subtle: #1E293B;
+  --ink-primary: #F1F5F9;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
+
+  --signal-red: #E11D48;
+  --signal-red-dark: #FDA4AF;
+  --shiny-gold: #EAB308;
+  --shiny-gold-soft: #2D230A;
+  --confirm-teal: #14B8A6;
+  --confirm-teal-soft: #0D2F2C;
+  --warn-amber: #F59E0B;
+  --warn-amber-soft: #2E1F08;
+
+  --border-color: #334155;
+  --shadow-hard: 2px 2px 0 #020617;
+  --shadow-hard-lg: 4px 4px 0 #020617;
+}
+
+html[data-theme="dark"],
+html[data-theme="dark"] body {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  color: var(--ink-primary);
+}
+
+/* Form controls & selects */
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  color-scheme: dark;
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+  border-color: var(--border-color);
+}
+html[data-theme="dark"] .approach-nick-row .text-input {
+  background: var(--bg-subtle);
+}
+
+/* Active pills / tabs / badges that invert against --ink-primary */
+html[data-theme="dark"] .chip.is-active,
+html[data-theme="dark"] .picker-chip.is-active,
+html[data-theme="dark"] .seg-tab.is-active,
+html[data-theme="dark"] .lang-pill.is-active,
+html[data-theme="dark"] .btn-view-toggle.is-active,
+html[data-theme="dark"] .guest-host-tab-wrap.is-active,
+html[data-theme="dark"] .guest-id-chip,
+html[data-theme="dark"] .unown-badge,
+html[data-theme="dark"] .help-acc-num {
+  background: #E2E8F0;
+  color: #0F172A;
+  border-color: #E2E8F0;
+}
+html[data-theme="dark"] .guest-host-tab-wrap.is-active .guest-host-tab-badge {
+  background: #0F766E;
+  color: #FFFFFF;
+}
+html[data-theme="dark"] .toast {
+  background: #E2E8F0;
+  color: #0F172A;
+  border-color: #94A3B8;
+}
+html[data-theme="dark"] .mono-pill {
+  background: #334155;
+  color: #F8FAFC;
+}
+
+/* Teal-soft banners & badges (prevent dark-on-dark #064E3B text) */
+html[data-theme="dark"] .tag-mutual,
+html[data-theme="dark"] .filter-count-pill.is-filtered,
+html[data-theme="dark"] .detail-owner-badge,
+html[data-theme="dark"] .board-ro-meta-bar,
+html[data-theme="dark"] .catalog-noqr-banner,
+html[data-theme="dark"] .deal-stock-banner,
+html[data-theme="dark"] .handshake-title-main,
+html[data-theme="dark"] .tag-src-catalog,
+html[data-theme="dark"] .btn-lang-pill-mini,
+html[data-theme="dark"] .offline-status-pills .mono-badge.is-ok,
+html[data-theme="dark"] .cc-guest-qr-title {
+  color: #6EE7B7;
+}
+html[data-theme="dark"] .handshake-time-pill {
+  background: rgba(15, 23, 42, 0.72);
+  color: #6EE7B7;
+}
+
+/* Shiny cards in Dark Mode (deep obsidian + warm gold edge) */
+html[data-theme="dark"] .slim-card.is-shiny-card,
+html[data-theme="dark"] .catalog-slim-card.is-shiny-card,
+html[data-theme="dark"] .poke-card.is-shiny-card,
+html[data-theme="dark"] .tile-card.is-shiny-card,
+html[data-theme="dark"] .confirmed-card.is-shiny-card,
+html[data-theme="dark"] .confirmed-card.is-variant-board.is-shiny-card,
+html[data-theme="dark"] .board-ro-card.is-shiny-card,
+html[data-theme="dark"] .deal-poke-card.is-shiny-card {
+  background: linear-gradient(180deg, #2A220D 0%, #151E31 62%);
+  border-color: #EAB308;
+  box-shadow: 0 3px 0 #854D0E;
+}
+
+/* Zero-stock / disabled / error / warning surfaces */
+html[data-theme="dark"] .slim-card.is-zero,
+html[data-theme="dark"] .poke-card.is-zero,
+html[data-theme="dark"] .match-item.is-zero,
+html[data-theme="dark"] .rapid-tile.is-disabled {
+  background: #111827;
+}
+html[data-theme="dark"] .qr-alert.is-danger,
+html[data-theme="dark"] .csv-row.is-error,
+html[data-theme="dark"] .tag-out,
+html[data-theme="dark"] .tag-deleted,
+html[data-theme="dark"] .detail-unavail-box.is-all,
+html[data-theme="dark"] .board-unavail-box.is-all,
+html[data-theme="dark"] .btn-danger-ghost {
+  background: #3B1219;
+  border-color: #E11D48;
+  color: #FDA4AF;
+}
+html[data-theme="dark"] .board-unavail-box {
+  background: #2E1F08;
+  border-color: #F59E0B;
+  color: #FDE68A;
+}
+html[data-theme="dark"] .search-hit.is-active,
+html[data-theme="dark"] .version-card.has-update {
+  background: #2B131C;
+}
+html[data-theme="dark"] .help-acc-body [data-help-item].is-focused-item {
+  background: #0D2F2C;
+}
+
+/* Attribute pills, memos, metadata & GO search code bars */
+html[data-theme="dark"] .tag-leg,
+html[data-theme="dark"] .board-ro-pill.is-leg,
+html[data-theme="dark"] .deal-pill.is-leg,
+html[data-theme="dark"] .cc-pill.is-leg {
+  background: #3B2908;
+  color: #FDE68A;
+  border-color: #B45309;
+}
+html[data-theme="dark"] .tag-ub,
+html[data-theme="dark"] .board-ro-pill.is-ub,
+html[data-theme="dark"] .deal-pill.is-ub,
+html[data-theme="dark"] .cc-pill.is-ub {
+  background: #2B1A4A;
+  color: #DDD6FE;
+  border-color: #7C3AED;
+}
+html[data-theme="dark"] .slim-memo-chip,
+html[data-theme="dark"] .slim-card.is-shiny-card .slim-memo-chip,
+html[data-theme="dark"] .tile-meta-chip,
+html[data-theme="dark"] .tile-meta-chip.is-move {
+  background: rgba(148, 163, 184, 0.2);
+  color: #E2E8F0;
+}
+html[data-theme="dark"] .deal-meta-line,
+html[data-theme="dark"] .cc-meta-line {
+  background: rgba(15, 23, 42, 0.55);
+}
+html[data-theme="dark"] .cc-footer-slot {
+  border-top-color: rgba(148, 163, 184, 0.28);
+}
+html[data-theme="dark"] .cc-go-search-code,
+html[data-theme="dark"] .deal-search-code-row {
+  background: #0F172A;
+  border-color: #334155;
+  color: #E2E8F0;
+}
+html[data-theme="dark"] .deal-search-code {
+  color: #F8FAFC;
+}
+html[data-theme="dark"] .cc-guest-qr-trigger {
+  background: #1E293B;
+  border-color: #475569;
+  color: #F1F5F9;
+}
+html[data-theme="dark"] .cc-guest-qr-code {
+  color: #CBD5E1;
+}
+html[data-theme="dark"] .cc-guest-preview-btn {
+  border-color: #475569 !important;
+  color: #E2E8F0;
+}
+html[data-theme="dark"] .btn-card-edit {
+  background: rgba(30, 41, 59, 0.94);
+  color: #F1F5F9;
+}
+
+/* Keep dark-navy Shiny SVG crisp against dark surfaces */
+html[data-theme="dark"] .attr-svg {
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.55));
+}
+
+/* STRICT WHITE QR ZONE GUARD (Never invert QR backgrounds in Dark Mode) */
+html[data-theme="dark"] .qr-stage {
+  background: #FFFFFF;
+  color: #14171F;
+  border-color: #475569;
+}
+html[data-theme="dark"] .qr-stage .field-help,
+html[data-theme="dark"] .qr-stage .mono-badge {
+  color: #334155;
+}
+html[data-theme="dark"] .qr-fullscreen {
+  background: #FFFFFF;
+  color: #14171F;
+}
+html[data-theme="dark"] .cc-guest-qr-canvas,
+html[data-theme="dark"] #approach-qr-canvas,
+html[data-theme="dark"] #guest-return-qr-canvas,
+html[data-theme="dark"] #friend-code-qr-canvas,
+html[data-theme="dark"] #fullscreen-qr-canvas {
+  background: #FFFFFF !important;
+  padding: 3px;
+  border-radius: 6px;
+}

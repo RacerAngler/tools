@@ -6,7 +6,7 @@
 // ==========================================================================
 
 import { t } from './i18n.js';
-import { getArtworkUrl, getNormalArtworkUrl } from './pokedex.js';
+import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl } from './pokedex.js';
 import {
   DEFAULT_QR_ECC,
   buildHostShareUrl,
@@ -772,11 +772,17 @@ export class ExportUI {
       while (cursor < uniqueTargets.length) {
         const idx = cursor++;
         const target = uniqueTargets[idx];
-        let img = await fetchImageElement(target.url, 3500);
+        let img = await fetchImageElement(target.url, 5500);
         if (!img && target.shiny) {
           const fallbackUrl = getNormalArtworkUrl(target.dex);
           if (fallbackUrl && fallbackUrl !== target.url) {
-            img = await fetchImageElement(fallbackUrl, 3000);
+            img = await fetchImageElement(fallbackUrl, 4500);
+          }
+        }
+        if (!img) {
+          const spriteUrl = getSpriteUrl(target.dex, target.shiny) || getSpriteUrl(target.dex, false);
+          if (spriteUrl && spriteUrl !== target.url) {
+            img = await fetchImageElement(spriteUrl, 4500);
           }
         }
         this.imageCache.set(target.url, img);
@@ -808,7 +814,22 @@ export class ExportUI {
       offers: activeOffers
     });
     const qrCanvas = document.createElement('canvas');
-    renderQrToCanvas(qrCanvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 220 });
+    renderQrToCanvas(qrCanvas, res.url, { ecc: 'H', targetSize: 380, quietModules: 5 });
+    // Enforce high-contrast pure black (#000000) on pure white (#FFFFFF) for reliable camera scanning
+    const qCtx = qrCanvas.getContext('2d');
+    if (qCtx) {
+      const imgData = qCtx.getImageData(0, 0, qrCanvas.width, qrCanvas.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+        const val = lum < 140 ? 0 : 255;
+        d[i] = val;
+        d[i + 1] = val;
+        d[i + 2] = val;
+        d[i + 3] = 255;
+      }
+      qCtx.putImageData(imgData, 0, 0);
+    }
     return qrCanvas;
   }
 
@@ -870,29 +891,33 @@ export class ExportUI {
 
     let rightLimit = x + w - 14;
     if (qrCanvas) {
-      const qrImgSize = isLand ? 56 : 68;
-      const boxW = qrImgSize + 12;
-      const boxH = qrImgSize + 18;
+      const qrImgSize = isLand ? 62 : 76;
+      const padQr = 5;
+      const lblH = 11;
+      const boxW = qrImgSize + padQr * 2;
+      const boxH = qrImgSize + lblH + padQr + 2;
       const bx = x + w - boxW - 10;
       const by = y + (h - boxH) / 2;
 
       rrectPath(ctx, bx, by, boxW, boxH, 8);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2;
       ctx.strokeStyle = '#14171F';
       ctx.stroke();
 
       ctx.font = `900 8.5px ${FONT_MONO}`;
-      ctx.fillStyle = '#14171F';
+      ctx.fillStyle = '#000000';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.fillText('HOST QR', bx + boxW / 2, by + 3);
+      ctx.fillText('HOST QR', bx + boxW / 2, by + 2.5);
       ctx.textAlign = 'left';
 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(qrCanvas, bx + 6, by + 13, qrImgSize, qrImgSize);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(bx + padQr, by + lblH + 1, qrImgSize, qrImgSize);
+      ctx.drawImage(qrCanvas, bx + padQr, by + lblH + 1, qrImgSize, qrImgSize);
       ctx.restore();
 
       rightLimit = bx - 12;
@@ -1060,8 +1085,9 @@ export class ExportUI {
       else if (item.move) chipText = moveLabel;
     }
 
-    const namePHeight = Math.ceil(cfg.nameP * 1.18);
-    const nameSHeight = showSub ? Math.ceil(cfg.nameS * 1.18) : 0;
+    // Reserve slightly taller name line so katakana/CJK/Latin never clips at descenders
+    const namePHeight = Math.ceil(cfg.nameP * 1.26);
+    const nameSHeight = showSub ? Math.ceil(cfg.nameS * 1.2) : 0;
     const pillH = showFormPill ? Math.ceil(cfg.pill + 4.5) : 0;
     const footH = namePHeight + nameSHeight + (showFormPill ? pillH + 2 : 0);
     const footTop = y + cardH - cfg.pad - footH;
@@ -1128,18 +1154,19 @@ export class ExportUI {
       curY += pillH + 2;
     }
 
+    // Give primary Pokémon name at least 64% of card width (or full width on narrow/xs cards)
     let chipW = 0;
     let chipLabel = '';
-    if (chipText && iw >= 64) {
+    if (chipText && iw >= 78) {
       ctx.font = `700 ${cfg.chip}px ${FONT_UI}`;
-      const maxChipW = iw * 0.44;
+      const maxChipW = iw * 0.34;
       chipLabel = truncateText(ctx, chipText, maxChipW - 6);
       if (chipLabel) {
         chipW = Math.min(maxChipW, ctx.measureText(chipLabel).width + 7);
       }
     }
 
-    const nameMaxW = chipW > 0 ? Math.max(24, iw - chipW - 3) : iw;
+    const nameMaxW = chipW > 0 ? Math.max(iw * 0.64, iw - chipW - 3) : iw;
 
     ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
     ctx.fillStyle = '#14171F';

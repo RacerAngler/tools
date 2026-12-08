@@ -8,8 +8,8 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.3.0';
-export const APP_PROTO_TAG = 'proto.2.1';
-export const APP_BUILD_DATE = '2026-12-08';
+export const APP_PROTO_TAG = 'proto.3';
+export const APP_BUILD_DATE = '2026-12-09';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
   ? `v${APP_VERSION}-${APP_PROTO_TAG}`
@@ -1043,6 +1043,15 @@ export class Store {
       }
     };
     this._save();
+  }
+
+  clearLists(target = 'both') {
+    const wantCleared = target === 'want' || target === 'both' ? this.state.wants.length : 0;
+    const offerCleared = target === 'offer' || target === 'both' ? this.state.offers.length : 0;
+    if (target === 'want' || target === 'both') this.state.wants = [];
+    if (target === 'offer' || target === 'both') this.state.offers = [];
+    if (wantCleared > 0 || offerCleared > 0) this._save();
+    return { wantCleared, offerCleared, total: wantCleared + offerCleared };
   }
 
   resetToSampleData() {

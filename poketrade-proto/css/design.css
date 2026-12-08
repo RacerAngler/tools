@@ -5050,11 +5050,9 @@ html {
   color: var(--ink-secondary);
 }
 
-/* Block landscape on phones (height <= 540px in landscape) while allowing desktop/tablets */
-@media (orientation: landscape) and (max-height: 540px) {
-  .portrait-lock-overlay {
-    display: flex;
-  }
+/* Controlled via JS updatePortraitLock() to avoid false triggers when iOS Firefox virtual keyboard opens */
+.portrait-lock-overlay.is-visible {
+  display: flex;
 }
 
 /* ==========================================================================
@@ -6573,4 +6571,28 @@ html[data-theme="dark"] .export-summary-box.is-warn {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* v1.3.0-proto.3: Settings Clear Lists Row */
+.settings-clear-wrap {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+}
+.settings-clear-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  margin-bottom: 6px;
+}
+.settings-clear-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.settings-clear-row .btn {
+  padding: 6px 4px;
+  font-size: 0.76rem;
+  min-height: 38px;
 }

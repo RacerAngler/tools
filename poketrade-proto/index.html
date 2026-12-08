@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p2-1">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p3">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -272,6 +272,14 @@
                 </label>
               </div>
               <button id="btn-reset-sample" class="btn btn-ghost btn-block" type="button" data-i18n="btnLoadSample"></button>
+              <div class="settings-clear-wrap">
+                <span class="settings-clear-label" data-i18n="settingsClearListLabel"></span>
+                <div class="settings-clear-row">
+                  <button id="btn-clear-want" class="btn btn-danger-ghost btn-sm" type="button" data-i18n="btnClearWant"></button>
+                  <button id="btn-clear-offer" class="btn btn-danger-ghost btn-sm" type="button" data-i18n="btnClearOffer"></button>
+                  <button id="btn-clear-both" class="btn btn-danger-ghost btn-sm" type="button" data-i18n="btnClearBoth"></button>
+                </div>
+              </div>
             </article>
 
             <article class="panel-card">
@@ -1780,6 +1788,31 @@
       showToast(t('toastSampleLoaded', store.getState().prefs.hostLang));
     });
 
+    function handleClearLists(target) {
+      const st = store.getState();
+      const lang = st.prefs.hostLang;
+      const wCnt = st.wants.length;
+      const oCnt = st.offers.length;
+      const targetCnt = target === 'want' ? wCnt : target === 'offer' ? oCnt : wCnt + oCnt;
+      if (targetCnt === 0) {
+        showToast(t('toastAlreadyEmpty', lang));
+        return;
+      }
+      const msg =
+        target === 'want'
+          ? t('confirmClearWant', lang, { count: wCnt })
+          : target === 'offer'
+            ? t('confirmClearOffer', lang, { count: oCnt })
+            : t('confirmClearBoth', lang, { w: wCnt, o: oCnt });
+      if (!window.confirm(msg)) return;
+      const res = store.clearLists(target);
+      renderAll();
+      showToast(t('toastClearedList', lang, { count: res.total }));
+    }
+    $('#btn-clear-want')?.addEventListener('click', () => handleClearLists('want'));
+    $('#btn-clear-offer')?.addEventListener('click', () => handleClearLists('offer'));
+    $('#btn-clear-both')?.addEventListener('click', () => handleClearLists('both'));
+
     // -------------------- Offline Readiness, Sprite Precache & PWA Service Worker --------------------
     let swRegistration = null;
     let deferredInstallPrompt = null;
@@ -2233,8 +2266,42 @@
         });
       }, 120);
     }
-    window.addEventListener('orientationchange', reflowRotatedOverlays);
-    window.addEventListener('resize', reflowRotatedOverlays);
+    function isTypingElement(el) {
+      if (!el) return false;
+      const tag = String(el.tagName || '').toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
+    }
+    function updatePortraitLock() {
+      const overlay = $('#portrait-lock-overlay');
+      if (!overlay) return;
+      if (isTypingElement(document.activeElement)) {
+        overlay.classList.remove('is-visible');
+        return;
+      }
+      const scrType = String(window.screen?.orientation?.type || '');
+      const isScreenPortrait = scrType.startsWith('portrait');
+      const isLegacyPortrait = typeof window.orientation === 'number' && (window.orientation === 0 || window.orientation === 180);
+      if (isScreenPortrait || isLegacyPortrait) {
+        overlay.classList.remove('is-visible');
+        return;
+      }
+      const isPhoneLandscape = window.innerWidth > window.innerHeight && window.innerHeight <= 540;
+      overlay.classList.toggle('is-visible', isPhoneLandscape);
+    }
+    updatePortraitLock();
+    window.addEventListener('orientationchange', () => {
+      updatePortraitLock();
+      reflowRotatedOverlays();
+    });
+    window.addEventListener('resize', () => {
+      updatePortraitLock();
+      reflowRotatedOverlays();
+    });
+    document.addEventListener('focusin', updatePortraitLock);
+    document.addEventListener('focusout', () => setTimeout(updatePortraitLock, 120));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', updatePortraitLock);
+    }
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;

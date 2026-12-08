@@ -20,13 +20,19 @@ import {
   renderSlimCard, renderFilterChipLabel
 } from './ui-cards.js';
 
+function normCsvToken(val) {
+  let s = String(val || '').trim().normalize('NFKC');
+  s = s.replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+  return s.toLowerCase().replace(/[\s\-_.'’]/g, '');
+}
+
 function parseBoolToken(val) {
-  const s = normalizeQuery(val);
-  return ['あり', 'アリ', 'yes', 'true', '1', 'y', 'o', '○', '有', 'shiny', '色違い'].includes(s);
+  const s = normCsvToken(val);
+  return ['アリ', 'yes', 'true', '1', 'y', 'o', '○', '有', 'shiny', '色違イ'].includes(s);
 }
 
 function parseBgToken(val) {
-  const s = normalizeQuery(val);
+  const s = normCsvToken(val);
   if (['ロケ背景', 'ロケーション', 'ロケーション背景', 'location', 'locationbg', 'loc'].includes(s)) {
     return 'location';
   }
@@ -38,8 +44,8 @@ function parseBgToken(val) {
 
 function parseFormToken(val, dex) {
   const raw = String(val || '').trim();
-  const s = normalizeQuery(raw);
-  if (!s || ['通常', 'normal', 'なし', 'none', 'default'].includes(s)) {
+  const s = normCsvToken(raw);
+  if (!s || ['通常', 'normal', 'ナシ', 'none', 'default'].includes(s)) {
     return { form: 'normal', formLabel: '' };
   }
   if (['アローラ', 'alola', 'alolan'].includes(s)) return { form: 'alola', formLabel: '' };
@@ -47,7 +53,7 @@ function parseFormToken(val, dex) {
   if (['ヒスイ', 'hisui', 'hisuian'].includes(s)) return { form: 'hisui', formLabel: '' };
   if (['パルデア', 'paldea', 'paldean'].includes(s)) return { form: 'paldea', formLabel: '' };
   if (['オリジン', 'origin'].includes(s)) return { form: 'origin', formLabel: '' };
-  if (['衣装', 'costume', 'コスチューム', 'その他', 'other'].includes(s)) {
+  if (['衣装', 'costume', 'コスチューム', 'ソノ他', 'other'].includes(s)) {
     return { form: 'costume', formLabel: '' };
   }
 
@@ -55,7 +61,7 @@ function parseFormToken(val, dex) {
   if (picker) {
     const upper = raw.toUpperCase();
     const matched = picker.items.find(
-      (it) => it.code.toUpperCase() === upper || normalizeQuery(it.label).includes(s)
+      (it) => it.code.toUpperCase() === upper || normCsvToken(it.label).includes(s)
     );
     if (matched) return { form: matched.code, formLabel: matched.label };
   }

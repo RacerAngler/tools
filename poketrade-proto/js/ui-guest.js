@@ -5,6 +5,7 @@
 // ==========================================================================
 
 import { t, getFormLabel } from './i18n.js';
+import { IS_PROTO } from './store.js';
 import {
   getSpecialPickerForDex,
   getSpecialFormLabel,
@@ -37,7 +38,7 @@ export class GuestUI {
 
     this.lang = 'en';
     this.activeTab = 'host-offers';
-    this.viewMode = window.localStorage.getItem('poketrade_guest_view_mode') === 'list' ? 'list' : 'tile'; // 'host-offers' | 'guest-offers'
+    this.viewMode = window.localStorage.getItem(IS_PROTO ? 'poketrade_proto_guest_view_mode' : 'poketrade_guest_view_mode') === 'list' ? 'list' : 'tile'; // 'host-offers' | 'guest-offers'
     this.isPreview = false;
     this.hostPayload = null; // decoded { nickname, hostLang, wants, offers }
     this.activeHostKey = '';
@@ -78,7 +79,7 @@ export class GuestUI {
 
   _loadSavedHosts() {
     try {
-      const raw = window.localStorage.getItem('poketrade_guest_hosts_v1');
+      const raw = window.localStorage.getItem(IS_PROTO ? 'poketrade_proto_guest_hosts_v1' : 'poketrade_guest_hosts_v1');
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed.slice(0, 5) : [];
@@ -89,7 +90,7 @@ export class GuestUI {
 
   _saveSavedHosts() {
     try {
-      window.localStorage.setItem('poketrade_guest_hosts_v1', JSON.stringify(this.savedHosts.slice(0, 5)));
+      window.localStorage.setItem(IS_PROTO ? 'poketrade_proto_guest_hosts_v1' : 'poketrade_guest_hosts_v1', JSON.stringify(this.savedHosts.slice(0, 5)));
     } catch {}
   }
 
@@ -700,7 +701,7 @@ export class GuestUI {
       const btn = e.target.closest('.btn-view-toggle');
       if (!btn) return;
       this.viewMode = btn.dataset.viewMode === 'list' ? 'list' : 'tile';
-      try { window.localStorage.setItem('poketrade_guest_view_mode', this.viewMode); } catch {}
+      try { window.localStorage.setItem(IS_PROTO ? 'poketrade_proto_guest_view_mode' : 'poketrade_guest_view_mode', this.viewMode); } catch {}
       this.render();
     });
 

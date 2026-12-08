@@ -5565,3 +5565,210 @@ html {
 .guest-host-tab-del:hover {
   opacity: 1;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.1: Unified Deal Sheet (Plan A), GO Search Copy & Guest Deal QR
+   ========================================================================== */
+#modal-friend-exchange {
+  z-index: 95;
+}
+#handshake-rotatable {
+  max-height: 92dvh;
+  overflow-y: auto;
+  transition: transform 0.25s ease;
+}
+#handshake-rotatable.is-flipped {
+  transform: rotate(180deg);
+}
+.handshake-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.handshake-time-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #065f46;
+  background: rgba(255, 255, 255, 0.72);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.handshake-actions-tri {
+  grid-template-columns: 1.25fr 0.85fr 0.85fr;
+}
+.btn-danger-ghost {
+  background: #fff1f2;
+  color: #be123c;
+  border: 1.5px solid #fda4af;
+  font-weight: 700;
+}
+
+/* Confirmed Card Footer Slot (Host GO Search Copy / Guest Inline Deal QR) */
+.cc-footer-slot {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(15, 23, 42, 0.16);
+}
+.cc-go-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cc-go-search-code {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.06);
+  color: #1e293b;
+  font-size: 0.71rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cc-go-copy-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 5px 9px !important;
+  min-height: 32px !important;
+  font-size: 0.74rem !important;
+  border-radius: 8px !important;
+}
+
+/* Inline Guest Deal QR inside Guest's Outgoing Card */
+.cc-guest-qr-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cc-guest-qr-trigger {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color, #14171f);
+  background: #ffffff;
+  color: var(--ink-primary, #14171f);
+  text-align: left;
+  cursor: pointer;
+}
+.cc-guest-qr-canvas {
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+  display: block;
+}
+.cc-guest-qr-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cc-guest-qr-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--confirm-teal, #0f766e);
+  line-height: 1.2;
+}
+.cc-guest-qr-code {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cc-guest-qr-hint {
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--ink-muted, #555d6e);
+}
+.cc-guest-preview-btn {
+  flex-shrink: 0;
+  padding: 4px 7px !important;
+  min-height: 30px !important;
+  font-size: 0.7rem !important;
+  border-radius: 8px !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+/* Guest Deal Sheet Shell (?mode=deal) */
+.deal-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--confirm-teal, #0f766e);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+.deal-guest-main {
+  padding: 12px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.deal-search-panel {
+  background: var(--bg-surface, #ffffff);
+  border: 2px solid var(--border-color, #14171f);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--border-color, #14171f);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.deal-search-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink-primary, #14171f);
+}
+.deal-search-code-row {
+  background: #f1f5f9;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 10px;
+  word-break: break-all;
+}
+.deal-search-code {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+.deal-search-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.deal-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--bg-subtle, #ece8de);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-primary, #14171f);
+  cursor: pointer;
+}
+.deal-toggle-chip input {
+  margin: 0;
+  accent-color: var(--confirm-teal, #0f766e);
+}
+.deal-search-guide {
+  margin: 0;
+  text-align: center;
+}

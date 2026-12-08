@@ -303,6 +303,95 @@ export async function buildHostShareUrl({
   };
 }
 
+
+// ==========================================================================
+// Deal Confirmation QR (Host -> Guest GO Search Sheet, ?mode=deal)
+// Privacy-strict: ONLY nicknames & the 2 agreed Pokémon. Zero friend code.
+// ==========================================================================
+export const DEAL_FORMAT_VERSION = 1;
+
+export async function encodeDealPayload({
+  hostNickname = '',
+  guestLabel = '',
+  hostLang = 'ja',
+  partnerLang = 'en',
+  hostItem = null,
+  guestItem = null
+}) {
+  const w = new ByteWriter();
+  w.u8(DEAL_FORMAT_VERSION);
+  w.u8(Math.max(0, LANG_CODES.indexOf(hostLang || 'ja')));
+  w.u8(Math.max(0, LANG_CODES.indexOf(partnerLang || 'en')));
+  w.str(String(hostNickname || '').trim().slice(0, 24), 48);
+  w.str(String(guestLabel || '').trim().slice(0, 24), 48);
+
+  const hasHost = Boolean(hostItem && !hostItem.isOther && Number(hostItem.dex) > 0);
+  const hasGuest = Boolean(guestItem && !guestItem.isOther && Number(guestItem.dex) > 0);
+  const flags = (hasHost ? 1 : 0) | (hasGuest ? 2 : 0);
+  w.u8(flags);
+  if (hasHost) writePokeItem(w, hostItem, false);
+  if (hasGuest) writePokeItem(w, guestItem, false);
+
+  const rawBytes = w.toUint8Array();
+  const { bytes: packedBytes, compressed } = await compressBytes(rawBytes);
+  const token = bytesToBase64Url(packedBytes);
+
+  return { token, rawBytes: rawBytes.length, packedBytes: packedBytes.length, compressed };
+}
+
+export async function decodeDealPayload(token) {
+  const wrapped = base64UrlToBytes(token);
+  const raw = await decompressBytes(wrapped);
+  const r = new ByteReader(raw);
+
+  const version = r.u8();
+  if (version !== DEAL_FORMAT_VERSION) {
+    throw new Error(`Unsupported deal QR version: ${version}`);
+  }
+  const hostLang = LANG_CODES[r.u8()] || 'ja';
+  const partnerLang = LANG_CODES[r.u8()] || 'en';
+  const hostNickname = r.str();
+  const guestLabel = r.str();
+  const flags = r.u8();
+  const hostItem = (flags & 1) ? { isOther: false, ...readPokeItem(r, false) } : { isOther: true };
+  const guestItem = (flags & 2) ? { isOther: false, ...readPokeItem(r, false) } : { isOther: true };
+
+  return {
+    version,
+    hostLang,
+    partnerLang,
+    hostNickname,
+    guestLabel,
+    hostItem,
+    guestItem
+  };
+}
+
+export async function buildDealShareUrl({
+  baseUrl,
+  hostNickname = '',
+  guestLabel = '',
+  hostLang = 'ja',
+  partnerLang = 'en',
+  hostItem = null,
+  guestItem = null
+}) {
+  const { token } = await encodeDealPayload({
+    hostNickname,
+    guestLabel,
+    hostLang,
+    partnerLang,
+    hostItem,
+    guestItem
+  });
+  const url = new URL(baseUrl);
+  url.search = '';
+  url.searchParams.set('mode', 'deal');
+  url.searchParams.set('l', partnerLang || 'en');
+  url.searchParams.set('d', token);
+  return { url: url.toString(), token };
+}
+
 export const RETURN_QR_PREFIX = 'PTB1:';
 
 function writeIndexList(w, indices) {

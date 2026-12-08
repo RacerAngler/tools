@@ -244,13 +244,17 @@ export class GuestUI {
     countEl.textContent = `${activeShown}/${activeTotal}`;
     countEl.classList.toggle('is-filtered', activeShown !== activeTotal);
 
-    // Render Tab 1: [Host] Can Offer (Unified Slim Cards)
-    this._el('#list-guest-host-offers').innerHTML = filteredOffers.length
+    // Render Tab 1: [Host] Can Offer (Unified Slim Cards / 2-Col Tiles)
+    const guestHostOffersEl = this._el('#list-guest-host-offers');
+    guestHostOffersEl.classList.toggle('is-tile-grid', this.viewMode === 'tile' && filteredOffers.length > 0);
+    guestHostOffersEl.innerHTML = filteredOffers.length
       ? filteredOffers.map((item) => this._renderSelectableSlimCard(item, 'offer', lang, hostLang)).join('')
       : `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
 
     // Render Tab 2: You Can Offer (Host Wants + Custom Proposals)
-    this._el('#list-guest-you-offer').innerHTML = filteredWants.length
+    const guestYouOfferEl = this._el('#list-guest-you-offer');
+    guestYouOfferEl.classList.toggle('is-tile-grid', this.viewMode === 'tile' && filteredWants.length > 0);
+    guestYouOfferEl.innerHTML = filteredWants.length
       ? filteredWants.map((item) => this._renderSelectableSlimCard(item, 'want', lang, hostLang)).join('')
       : `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
 

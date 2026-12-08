@@ -938,6 +938,12 @@ export class HostUI {
       voiceBtn.addEventListener('click', () => {
         this._startVoiceSearch(input, (txt) => updateSearch(txt));
       });
+      bar.querySelectorAll('.btn-view-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.store.setViewMode('host', btn.dataset.viewMode);
+          this.renderLists();
+        });
+      });
       sortSel.addEventListener('change', (e) => {
         this.store.setSort(type, e.target.value);
         this._renderCardGrid(

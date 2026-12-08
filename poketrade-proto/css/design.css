@@ -5384,3 +5384,65 @@ html {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   v1.2.0-proto.2.1: Compact Single-Row Search + Voice + Sort + View Toggle
+   ========================================================================== */
+.search-sort-voice-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38px minmax(96px, 34%) auto;
+  gap: 5px;
+  align-items: center;
+}
+.catalog-search-sort-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(104px, 38%) auto;
+  gap: 5px;
+  align-items: center;
+}
+.search-sort-voice-row .text-input,
+.catalog-search-sort-row .text-input {
+  min-height: 38px;
+  height: 38px;
+  padding: 6px 28px 6px 10px;
+  font-size: 14px;
+}
+.search-sort-voice-row .btn-voice-filter {
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 10px;
+}
+.search-sort-voice-row .sort-select-inline,
+.catalog-search-sort-row .catalog-sort-select {
+  min-height: 38px;
+  height: 38px;
+  padding: 4px 6px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.view-toggle-group {
+  height: 38px;
+  padding: 2px;
+  border-radius: 10px;
+}
+.btn-view-toggle {
+  width: 30px;
+  height: 30px;
+}
+@media (max-width: 390px) {
+  .search-sort-voice-row {
+    grid-template-columns: minmax(0, 1fr) 34px minmax(84px, 32%) auto;
+    gap: 4px;
+  }
+  .search-sort-voice-row .btn-voice-filter {
+    width: 34px;
+    min-width: 34px;
+  }
+  .btn-view-toggle {
+    width: 28px;
+    height: 30px;
+  }
+}

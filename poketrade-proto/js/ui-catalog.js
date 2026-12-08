@@ -424,7 +424,7 @@ export class CatalogUI {
       const btn = e.target.closest('.btn-view-toggle');
       if (!btn) return;
       this.store.setViewMode('catalog', btn.dataset.viewMode);
-      this.render();
+      this._render();
     });
 
     this._el('#select-catalog-sort').addEventListener('change', (e) => {

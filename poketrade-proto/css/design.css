@@ -5160,3 +5160,227 @@ html {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent 100%);
   mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent 100%);
 }
+
+/* ==========================================================================
+   v1.2.0-proto.2: View Mode Toggle (List/Tile) & Vertical 2-Column Tile Cards
+   ========================================================================== */
+.view-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--bg-surface, #ffffff);
+  border: 1.5px solid var(--ink-primary, #1e293b);
+  gap: 2px;
+}
+.btn-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-secondary, #475569);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.btn-view-toggle.is-active {
+  background: var(--ink-primary, #1e293b);
+  color: #ffffff;
+}
+
+.attr-svg-xs {
+  width: 13px;
+  height: 13px;
+}
+
+/* 2-Column Vertical Tile Grid */
+.slim-list.is-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+.slim-list.is-tile-grid > .empty-card {
+  grid-column: 1 / -1;
+}
+
+.tile-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface, #ffffff);
+  border: 2px solid var(--ink-primary, #1e293b);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--ink-primary, #1e293b);
+  overflow: hidden;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.tile-card.is-shiny-card {
+  background: linear-gradient(180deg, #fffbeb 0%, #fef9e7 100%);
+  border-color: #9a7b2c;
+  box-shadow: 0 3px 0 #8a6d23;
+}
+.tile-card.is-selected {
+  border-color: var(--accent-teal, #0f766e);
+  box-shadow: 0 3px 0 var(--accent-teal, #0f766e), inset 0 0 0 1px rgba(15, 118, 110, 0.25);
+}
+.tile-card.is-paused,
+.tile-card.is-zero {
+  opacity: 0.62;
+}
+
+.tile-top-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 7px 7px 0;
+  min-height: 28px;
+}
+.tile-icons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.tile-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.tile-right .slim-offer-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+.tile-right .slim-stock-stepper {
+  transform: scale(0.88);
+  transform-origin: right center;
+}
+.tile-right .btn-qr-pause {
+  padding: 2px 7px;
+  font-size: 0.68rem;
+}
+.tile-right .slim-check-btn {
+  padding: 2px;
+}
+
+.tile-body-btn,
+.tile-body-static {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  padding: 2px 9px 10px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.tile-body-static {
+  cursor: default;
+}
+
+.tile-art-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 76px;
+  margin: 0 auto 4px;
+}
+.tile-artwork {
+  width: 74px;
+  height: 74px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.12));
+}
+
+.tile-form-row {
+  margin-bottom: 4px;
+}
+.tile-form-pill {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile-form-pill.is-form-galar { background: #9333ea; }
+.tile-form-pill.is-form-hisui { background: #c2410c; }
+.tile-form-pill.is-form-alola { background: #0284c7; }
+.tile-form-pill.is-form-paldea { background: #d97706; }
+.tile-form-pill.is-form-origin { background: #1e3a5f; }
+.tile-form-pill.is-form-costume { background: #e11d48; }
+.tile-form-pill.is-form-special { background: #0f766e; }
+
+.tile-name-wrap {
+  min-width: 0;
+  margin-bottom: 4px;
+}
+.tile-name {
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--ink-primary, #1e293b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-sub-name {
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--accent-teal, #0f766e);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.tile-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.18);
+  color: #334155;
+  font-size: 0.69rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-meta-chip.is-move {
+  background: rgba(51, 65, 85, 0.12);
+  color: #1e293b;
+}
+.tile-meta-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

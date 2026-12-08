@@ -207,6 +207,14 @@ export class CatalogUI {
 
     // Render Unified Slim Cards
     const listEl = this._el('#catalog-card-grid');
+    const viewMode = state.prefs.catalogViewMode || 'tile';
+    this._el('#catalog-view-toggle')?.querySelectorAll('.btn-view-toggle').forEach((btn) => {
+      const on = btn.dataset.viewMode === viewMode;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    listEl.classList.toggle('is-tile-grid', viewMode === 'tile' && filtered.length > 0);
+
     if (!filtered.length) {
       listEl.innerHTML = `<div class="empty-card">${escapeHtml(t('emptyList', primaryLang))}</div>`;
     } else {
@@ -226,6 +234,7 @@ export class CatalogUI {
             subLang,
             showSubName: true,
             showNoteIcon: true,
+            viewMode,
             isSelected: isPicked,
             bodyAttrs: `data-cat-detail="${escapeHtml(item.id)}"`,
             rightHtml
@@ -409,6 +418,13 @@ export class CatalogUI {
       this.filterQ = '';
       this._el('#input-catalog-search').value = '';
       this._render();
+    });
+
+    this._el('#catalog-view-toggle')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-view-toggle');
+      if (!btn) return;
+      this.store.setViewMode('catalog', btn.dataset.viewMode);
+      this.render();
     });
 
     this._el('#select-catalog-sort').addEventListener('change', (e) => {

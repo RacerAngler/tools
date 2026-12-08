@@ -8,7 +8,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.2.0';
-export const APP_PROTO_TAG = 'proto.1';
+export const APP_PROTO_TAG = 'proto.2';
 export const APP_BUILD_DATE = '2026-12-08';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -107,7 +107,9 @@ function createEmptyState() {
       hostLang: 'ja',
       partnerLang: 'en',
       sortWant: 'recent',
-      sortOffer: 'recent'
+      sortOffer: 'recent',
+      hostViewMode: 'list',
+      catalogViewMode: 'tile'
     },
     profile: {
       nickname: '',
@@ -321,6 +323,16 @@ export class Store {
   setLanguages({ hostLang, partnerLang }) {
     if (hostLang) this.state.prefs.hostLang = hostLang;
     if (partnerLang) this.state.prefs.partnerLang = partnerLang;
+    this._save();
+  }
+
+  setViewMode(scope, mode) {
+    const clean = mode === 'tile' ? 'tile' : 'list';
+    if (scope === 'catalog') {
+      this.state.prefs.catalogViewMode = clean;
+    } else {
+      this.state.prefs.hostViewMode = clean;
+    }
     this._save();
   }
 

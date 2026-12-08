@@ -102,6 +102,18 @@ export function renderAttrPills(item, pokedex, lang, { pillClass = 'detail-pill'
 }
 
 // Unified 1-column Slim List Card used by Host Want/Offer, Trade Catalog, Guest, and Requests Detail
+function getFormPillClass(form) {
+  switch (String(form || '').toLowerCase()) {
+    case 'galar': return 'is-form-galar';
+    case 'hisui': return 'is-form-hisui';
+    case 'alola': return 'is-form-alola';
+    case 'paldea': return 'is-form-paldea';
+    case 'origin': return 'is-form-origin';
+    case 'costume': return 'is-form-costume';
+    default: return 'is-form-special';
+  }
+}
+
 export function renderSlimCard(
   item,
   {
@@ -110,6 +122,7 @@ export function renderSlimCard(
     subLang,
     showSubName = true,
     showNoteIcon = true,
+    viewMode = 'list',
     isSelected = false,
     isZero = false,
     isPaused = false,
@@ -131,6 +144,68 @@ export function renderSlimCard(
   const memoChipHtml = hasCenterMemo
     ? `<div class="slim-memo-col"><span class="slim-memo-chip" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="slim-memo-text">${escapeHtml(noteText)}</span></span></div>`
     : '';
+
+  if (viewMode === 'tile') {
+    const tileClasses = [
+      'tile-card',
+      item.shiny ? 'is-shiny-card' : '',
+      isSelected ? 'is-selected' : '',
+      isZero ? 'is-zero' : '',
+      isPaused ? 'is-paused' : '',
+      extraClasses
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const formS = resolveDisplayForm(item, subLang);
+    const formDual =
+      showSubName && subLang && subLang !== primaryLang && formP && formS && formS !== formP
+        ? `${formP} / ${formS}`
+        : formP;
+    const formPillHtml =
+      !isUnown && formDual
+        ? `<div class="tile-form-row"><span class="tile-form-pill ${getFormPillClass(item.form)}">${escapeHtml(formDual)}</span></div>`
+        : '';
+
+    const tileMetaChips = [];
+    if (item.move) {
+      const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
+      tileMetaChips.push(`<span class="tile-meta-chip is-move">${renderAttrSvg('move', 'attr-svg-xs')}<span>${escapeHtml(moveLabel)}</span></span>`);
+    }
+    if (noteText) {
+      tileMetaChips.push(`<span class="tile-meta-chip is-note" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="tile-meta-text">${escapeHtml(noteText)}</span></span>`);
+    }
+
+    const tileBodyInner = `
+      <div class="tile-art-wrap ${item.shiny ? 'is-shiny' : ''}">
+        <img class="tile-artwork" src="${getArtworkUrl(item.dex, item.shiny)}" alt="" loading="lazy"
+             onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
+        <span class="sprite-fallback mono" hidden>#${item.dex}</span>
+        ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
+      </div>
+      ${formPillHtml}
+      <div class="tile-name-wrap">
+        <div class="tile-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</div>
+        ${showSubName && subLang && subLang !== primaryLang && sName ? `<div class="tile-sub-name">${escapeHtml(sName)}</div>` : ''}
+      </div>
+      ${tileMetaChips.length ? `<div class="tile-meta-row">${tileMetaChips.join('')}</div>` : ''}
+      ${extraBottomHtml ? `<div class="tile-extra-row">${extraBottomHtml}</div>` : ''}
+    `;
+
+    const tileBodyEl = bodyAttrs
+      ? `<button class="tile-body-btn" ${bodyAttrs} type="button">${tileBodyInner}</button>`
+      : `<div class="tile-body-static">${tileBodyInner}</div>`;
+
+    return `
+      <article class="${tileClasses}">
+        <div class="tile-top-bar">
+          <div class="tile-icons">${icons}</div>
+          ${rightHtml ? `<div class="tile-right">${rightHtml}</div>` : ''}
+        </div>
+        ${tileBodyEl}
+      </article>
+    `;
+  }
 
   const classes = [
     'slim-card',

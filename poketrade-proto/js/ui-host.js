@@ -223,6 +223,13 @@ export class HostUI {
         .join('');
       sortSel.value = opts.some((o) => o.val === currentSort) ? currentSort : 'recent';
     }
+
+    const viewMode = this.store.getState().prefs.hostViewMode || 'list';
+    bar.querySelectorAll('.btn-view-toggle').forEach((btn) => {
+      const on = btn.dataset.viewMode === viewMode;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
   }
 
   _applyFilters(items, type) {
@@ -269,6 +276,8 @@ export class HostUI {
   _renderCardGrid(gridSel, items, type, lang) {
     const grid = this._el(gridSel);
     if (!grid) return;
+    const viewMode = this.store.getState().prefs.hostViewMode || 'list';
+    grid.classList.toggle('is-tile-grid', viewMode === 'tile');
     const pLang = this.partnerLang;
     const filtered = this._applyFilters(items, type);
 
@@ -318,6 +327,7 @@ export class HostUI {
           subLang: pLang,
           showSubName: true,
           showNoteIcon: true,
+          viewMode,
           isZero,
           isPaused,
           bodyAttrs: `data-edit-type="${type}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('btnEdit', lang))}"`,

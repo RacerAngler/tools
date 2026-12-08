@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.2.0-p1">
+  <link rel="stylesheet" href="./css/design.css?v=1.2.0-p2">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -63,6 +63,10 @@
                 </div>
                 <button class="btn btn-icon btn-voice-filter" type="button" aria-label="Voice Search">🎤</button>
                 <select id="sort-select-want" class="sort-select sort-select-inline" aria-label="Sort Want"></select>
+                <div class="view-toggle-group" data-view-scope="host" role="group" aria-label="View Mode">
+                  <button class="btn-view-toggle" data-view-mode="list" type="button" aria-label="List View" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+                  <button class="btn-view-toggle" data-view-mode="tile" type="button" aria-label="Tile View" aria-pressed="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+                </div>
               </div>
               <div class="catalog-chips-row">
                 <div class="filter-chips filter-chips-scroll"></div>
@@ -93,6 +97,10 @@
                 </div>
                 <button class="btn btn-icon btn-voice-filter" type="button" aria-label="Voice Search">🎤</button>
                 <select id="sort-select-offer" class="sort-select sort-select-inline" aria-label="Sort Offer"></select>
+                <div class="view-toggle-group" data-view-scope="host" role="group" aria-label="View Mode">
+                  <button class="btn-view-toggle" data-view-mode="list" type="button" aria-label="List View" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+                  <button class="btn-view-toggle" data-view-mode="tile" type="button" aria-label="Tile View" aria-pressed="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+                </div>
               </div>
               <div class="catalog-chips-row">
                 <div class="filter-chips filter-chips-scroll"></div>
@@ -325,6 +333,10 @@
               <button id="btn-guest-clear-search" class="btn-clear-search" type="button" aria-label="Clear" hidden>✕</button>
             </div>
             <select id="select-guest-sort" class="sort-select catalog-sort-select" aria-label="Sort Guest List"></select>
+                <div id="guest-view-toggle" class="view-toggle-group" data-view-scope="guest" role="group" aria-label="View Mode">
+                  <button class="btn-view-toggle" data-view-mode="list" type="button" aria-label="List View" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+                  <button class="btn-view-toggle" data-view-mode="tile" type="button" aria-label="Tile View" aria-pressed="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+                </div>
           </div>
 
           <div class="catalog-chips-row">
@@ -399,6 +411,10 @@
               <button id="btn-catalog-clear-search" class="btn-clear-search" type="button" aria-label="Clear" hidden>✕</button>
             </div>
             <select id="select-catalog-sort" class="sort-select catalog-sort-select" aria-label="Sort Catalog"></select>
+                <div id="catalog-view-toggle" class="view-toggle-group" data-view-scope="catalog" role="group" aria-label="View Mode">
+                  <button class="btn-view-toggle" data-view-mode="list" type="button" aria-label="List View" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+                  <button class="btn-view-toggle" data-view-mode="tile" type="button" aria-label="Tile View" aria-pressed="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+                </div>
           </div>
 
           <div class="catalog-chips-row">

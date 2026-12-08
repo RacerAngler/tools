@@ -36,7 +36,8 @@ export class GuestUI {
     this.syncModalLock = syncModalLock || (() => {});
 
     this.lang = 'en';
-    this.activeTab = 'host-offers'; // 'host-offers' | 'guest-offers'
+    this.activeTab = 'host-offers';
+    this.viewMode = window.localStorage.getItem('poketrade_guest_view_mode') === 'list' ? 'list' : 'tile'; // 'host-offers' | 'guest-offers'
     this.isPreview = false;
     this.hostPayload = null; // decoded { nickname, hostLang, wants, offers }
     this.selectedOfferIdx = new Set(); // indices into hostPayload.offers
@@ -211,6 +212,12 @@ export class GuestUI {
       { key: 'ub', label: t('filterUb', lang) },
       { key: 'gmax', label: t('filterGmax', lang) }
     ];
+    this._el('#guest-view-toggle')?.querySelectorAll('.btn-view-toggle').forEach((btn) => {
+      const on = btn.dataset.viewMode === this.viewMode;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+
     this._el('#guest-filter-chips').innerHTML = chips
       .map((c) => {
         const isActive = c.key === 'all' ? this.filterTags.size === 0 : this.filterTags.has(c.key);
@@ -278,6 +285,7 @@ export class GuestUI {
       subLang: hostLang,
       showSubName: false, // Guest's own phone stays purely in Guest's language
       showNoteIcon: true,
+      viewMode: this.viewMode,
       isSelected,
       bodyAttrs: `data-guest-detail="${kind}" data-idx="${item.idx}"`,
       rightHtml
@@ -286,6 +294,7 @@ export class GuestUI {
 
   _renderCustomOffersList(lang, hostLang) {
     const container = this._el('#list-guest-custom-offers');
+    container.classList.toggle('is-tile-grid', this.viewMode === 'tile');
     if (!this.customOffers.length) {
       container.innerHTML = `<div class="empty-card">${escapeHtml(t('guestCustomEmpty', lang))}</div>`;
       return;
@@ -299,6 +308,7 @@ export class GuestUI {
           subLang: hostLang,
           showSubName: false,
           showNoteIcon: true,
+          viewMode: this.viewMode,
           isSelected: true,
           rightHtml: `<button class="btn btn-icon btn-slim-remove" data-remove-custom="${idx}" type="button" aria-label="Remove">✕</button>`
         })
@@ -543,6 +553,14 @@ export class GuestUI {
       this._el('#input-guest-search').value = '';
       this.render();
     });
+    this._el('#guest-view-toggle')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-view-toggle');
+      if (!btn) return;
+      this.viewMode = btn.dataset.viewMode === 'list' ? 'list' : 'tile';
+      try { window.localStorage.setItem('poketrade_guest_view_mode', this.viewMode); } catch {}
+      this.render();
+    });
+
     this._el('#select-guest-sort').addEventListener('change', (e) => {
       this.sortBy[this.activeTab] = e.target.value;
       this.render();

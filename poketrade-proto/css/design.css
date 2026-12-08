@@ -6004,3 +6004,41 @@ html[data-theme="dark"] #fullscreen-qr-canvas {
   padding: 3px;
   border-radius: 6px;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.1.2: Dark Mode Legibility Fix (.guide-caption & Accent Banners)
+   ========================================================================== */
+html[data-theme="dark"] .guide-caption {
+  background: rgba(30, 41, 59, 0.92);
+  color: #E2E8F0;
+  border-left-color: #14B8A6;
+}
+html[data-theme="dark"] .approach-nick-hint,
+html[data-theme="dark"] .detail-unavail-text,
+html[data-theme="dark"] .board-unavail-text,
+html[data-theme="dark"] .offline-status-pills .mono-badge.is-offline {
+  color: #FDE68A;
+}
+html[data-theme="dark"] .detail-unavail-box.is-all .detail-unavail-text,
+html[data-theme="dark"] .board-unavail-box.is-all .board-unavail-text {
+  color: #FCA5A5;
+}
+html[data-theme="dark"] .tag-src-qr {
+  background: #1E3A5F;
+  border-color: #3B82F6;
+  color: #93C5FD;
+}
+html[data-theme="dark"] .search-hit.is-disabled {
+  background: #111827;
+}
+html[data-theme="dark"] .deal-pair-divider::before,
+html[data-theme="dark"] .deal-pair-divider::after {
+  background: rgba(148, 163, 184, 0.28);
+}
+html[data-theme="dark"] .slim-body-btn:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] ::placeholder {
+  color: #94A3B8;
+  opacity: 1;
+}

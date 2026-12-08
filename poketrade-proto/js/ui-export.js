@@ -1,12 +1,12 @@
 // ==========================================================================
-// PokéTrade Board v1.3.0 — Host QR PDF & 1-Page PNG Export Engine
-// On-demand CDN libs (html2canvas + jsPDF), 10-80 auto-scaling,
-// A4 Portrait / Landscape (Dynamic Side-by-Side Col Split) & Auto-Paginate.
-// Strictly renders on crisp white paper regardless of app Dark Mode.
+// PokéTrade Board v1.3.0 — Native Canvas 2D & Pure-JS PDF 1.4 Export Engine
+// Zero external CDN dependencies — instant, hang-free rendering on iOS/Android.
+// Supports 10–80 auto-scaling, A4 Portrait / Landscape (Dynamic Side Split),
+// Multi-Page auto-pagination, Host QR snapshot sync, and 1-Page PNG export.
 // ==========================================================================
 
 import { t } from './i18n.js';
-import { getArtworkUrl } from './pokedex.js';
+import { getArtworkUrl, getNormalArtworkUrl } from './pokedex.js';
 import {
   DEFAULT_QR_ECC,
   buildHostShareUrl,
@@ -14,66 +14,245 @@ import {
 } from './qr.js';
 import { IS_PROTO } from './store.js';
 import {
-  escapeHtml,
   resolveDisplayForm,
-  renderAttrIcons,
   stripLeadingEmoji
 } from './ui-cards.js';
 
-const HTML2CANVAS_CDN = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
-const JSPDF_CDN = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+const FONT_UI = "'Space Grotesk', 'Noto Sans JP', 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans KR', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif";
+const FONT_MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
 
-function loadScriptOnce(src, checkGlobal) {
-  if (checkGlobal()) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[data-export-lib="${src}"]`);
-    if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error(`Failed to load ${src}`)), { once: true });
-      return;
-    }
-    const s = document.createElement('script');
-    s.src = src;
-    s.async = true;
-    s.crossOrigin = 'anonymous';
-    s.dataset.exportLib = src;
-    const timer = setTimeout(() => reject(new Error(`Timeout loading ${src}`)), 15000);
-    s.onload = () => {
-      clearTimeout(timer);
-      if (checkGlobal()) resolve();
-      else reject(new Error(`Library loaded but global missing: ${src}`));
-    };
-    s.onerror = () => {
-      clearTimeout(timer);
-      s.remove();
-      reject(new Error(`Network error loading ${src}`));
-    };
-    document.head.appendChild(s);
-  });
+const FORM_COLORS = {
+  galar: '#9333EA',
+  hisui: '#C2410C',
+  alola: '#0284C7',
+  paldea: '#D97706',
+  origin: '#1E3A5F',
+  costume: '#E11D48',
+  special: '#0F766E'
+};
+
+function getFormPillColor(form) {
+  const key = String(form || '').toLowerCase();
+  return FORM_COLORS[key] || FORM_COLORS.special;
 }
 
-function getFormPillClass(form) {
-  switch (String(form || '').toLowerCase()) {
-    case 'galar': return 'is-form-galar';
-    case 'hisui': return 'is-form-hisui';
-    case 'alola': return 'is-form-alola';
-    case 'paldea': return 'is-form-paldea';
-    case 'origin': return 'is-form-origin';
-    case 'costume': return 'is-form-costume';
-    default: return 'is-form-special';
+function rrectPath(ctx, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function truncateText(ctx, text, maxWidth) {
+  const str = String(text || '');
+  if (!str || maxWidth <= 8) return '';
+  if (ctx.measureText(str).width <= maxWidth) return str;
+  const ell = '…';
+  const ellW = ctx.measureText(ell).width;
+  if (ellW >= maxWidth) return '';
+  let lo = 0;
+  let hi = str.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(str.slice(0, mid)).width + ellW <= maxWidth) lo = mid;
+    else hi = mid - 1;
   }
+  return str.slice(0, Math.max(1, lo)) + ell;
 }
 
-function fetchImageAsDataUrl(url, timeoutMs = 4000) {
+function drawPokeballIcon(ctx, cx, cy, radius) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.clip();
+
+  ctx.fillStyle = '#C81E2B';
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(cx - radius, cy, radius * 2, radius);
+  ctx.fillStyle = '#14171F';
+  ctx.fillRect(cx - radius, cy - radius * 0.14, radius * 2, radius * 0.28);
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.lineWidth = Math.max(1.5, radius * 0.18);
+  ctx.strokeStyle = '#14171F';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.2, radius * 0.14);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawAttrBadgeCanvas(ctx, type, x, y, size) {
+  const s = size / 24;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+
+  const fillCircle = (cx, cy, r, color) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+
+  if (type === 'shiny') {
+    fillCircle(12, 12, 11, '#1E293B');
+    const drawStar = (cx, cy, outer, inner, color) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outer);
+      ctx.lineTo(cx + inner, cy - inner);
+      ctx.lineTo(cx + outer, cy);
+      ctx.lineTo(cx + inner, cy + inner);
+      ctx.lineTo(cx, cy + outer);
+      ctx.lineTo(cx - inner, cy + inner);
+      ctx.lineTo(cx - outer, cy);
+      ctx.lineTo(cx - inner, cy - inner);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    };
+    drawStar(13.5, 10.5, 5.3, 1.4, '#FACC15');
+    drawStar(8, 16, 2.5, 0.7, '#FDE047');
+    drawStar(8.5, 8, 1.8, 0.5, '#FDE047');
+  } else if (type === 'bg-location') {
+    fillCircle(12, 12, 11, '#0F766E');
+    ctx.beginPath();
+    ctx.moveTo(12, 5.5);
+    ctx.bezierCurveTo(9.2, 5.5, 7, 7.7, 7, 10.5);
+    ctx.bezierCurveTo(7, 14.1, 12, 18.8, 12, 18.8);
+    ctx.bezierCurveTo(12, 18.8, 17, 14.1, 17, 10.5);
+    ctx.bezierCurveTo(17, 7.7, 14.8, 5.5, 12, 5.5);
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    fillCircle(12, 10.4, 2.0, '#0F766E');
+  } else if (type === 'bg-special') {
+    fillCircle(12, 12, 11, '#4338CA');
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.7;
+    ctx.lineCap = 'round';
+    const rays = [
+      [12, 5.5, 12, 9], [12, 15, 12, 18.5], [5.5, 12, 9, 12], [15, 12, 18.5, 12],
+      [7.4, 7.4, 9.8, 9.8], [14.2, 14.2, 16.6, 16.6], [16.6, 7.4, 14.2, 9.8], [9.8, 14.2, 7.4, 16.6]
+    ];
+    ctx.beginPath();
+    for (const r of rays) {
+      ctx.moveTo(r[0], r[1]);
+      ctx.lineTo(r[2], r[3]);
+    }
+    ctx.stroke();
+    fillCircle(12, 12, 1.7, '#FFFFFF');
+  } else if (type === 'legendary') {
+    fillCircle(12, 12, 11, '#E06D3B');
+    ctx.beginPath();
+    ctx.moveTo(7.2, 6.8);
+    ctx.lineTo(9.6, 10.2);
+    ctx.lineTo(12, 8.4);
+    ctx.lineTo(14.4, 10.2);
+    ctx.lineTo(16.8, 6.8);
+    ctx.lineTo(16.1, 12.2);
+    ctx.lineTo(17.6, 13.2);
+    ctx.lineTo(15.1, 15.1);
+    ctx.lineTo(12, 18.2);
+    ctx.lineTo(8.9, 15.1);
+    ctx.lineTo(6.4, 13.2);
+    ctx.lineTo(7.9, 12.2);
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    fillCircle(10.1, 12.2, 1.05, '#E06D3B');
+    fillCircle(13.9, 12.2, 1.05, '#E06D3B');
+  } else if (type === 'ub') {
+    fillCircle(12, 12, 11, '#6D28D9');
+    ctx.save();
+    ctx.translate(12, 12);
+    ctx.rotate((-18 * Math.PI) / 180);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6.8, 3.2, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.restore();
+    fillCircle(12, 12, 2.2, '#FFFFFF');
+    fillCircle(16.8, 8.2, 1.1, '#E9D5FF');
+  } else if (type === 'gmax') {
+    fillCircle(12, 12, 11, '#BE185D');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(8.4, 13.1, 2.6, 0, Math.PI * 2);
+    ctx.arc(15.6, 13.1, 2.6, 0, Math.PI * 2);
+    ctx.arc(12, 11.4, 4.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(8.4, 12.6, 7.2, 3.1);
+    ctx.beginPath();
+    ctx.arc(11.8, 12.6, 1.6, 0.2, Math.PI * 1.45);
+    ctx.strokeStyle = '#BE185D';
+    ctx.lineWidth = 1.45;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  } else if (type === 'move') {
+    fillCircle(12, 12, 11, '#334155');
+    ctx.beginPath();
+    ctx.moveTo(16.8, 6.8);
+    ctx.lineTo(17.2, 7.2);
+    ctx.lineTo(11.4, 14.6);
+    ctx.lineTo(13.1, 16.3);
+    ctx.lineTo(11.9, 17.5);
+    ctx.lineTo(9.9, 15.5);
+    ctx.lineTo(8.0, 17.4);
+    ctx.lineTo(6.6, 16.0);
+    ctx.lineTo(8.5, 14.1);
+    ctx.lineTo(6.5, 12.1);
+    ctx.lineTo(7.7, 10.9);
+    ctx.lineTo(9.4, 12.6);
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function getItemAttrList(item, pokedex) {
+  if (!item) return [];
+  const cls = pokedex ? pokedex.getClassification(item.dex) : { legendary: false, ub: false };
+  const list = [];
+  if (item.shiny) list.push('shiny');
+  if (item.bg === 'location') list.push('bg-location');
+  if (item.bg === 'special') list.push('bg-special');
+  if (cls.legendary) list.push('legendary');
+  if (cls.ub) list.push('ub');
+  if (item.gmax) list.push('gmax');
+  if (item.move) list.push('move');
+  return list;
+}
+
+function fetchImageElement(url, timeoutMs = 3500) {
   return new Promise((resolve) => {
     if (!url) {
-      resolve('');
+      resolve(null);
       return;
     }
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = setTimeout(() => {
       try { ctrl?.abort(); } catch {}
-      resolve('');
+      resolve(null);
     }, timeoutMs);
 
     fetch(url, { mode: 'cors', cache: 'force-cache', signal: ctrl?.signal })
@@ -82,22 +261,115 @@ function fetchImageAsDataUrl(url, timeoutMs = 4000) {
         return res.blob();
       })
       .then((blob) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
+        const objUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
           clearTimeout(timer);
-          resolve(typeof reader.result === 'string' ? reader.result : '');
+          URL.revokeObjectURL(objUrl);
+          resolve(img);
         };
-        reader.onerror = () => {
+        img.onerror = () => {
           clearTimeout(timer);
-          resolve('');
+          URL.revokeObjectURL(objUrl);
+          resolve(null);
         };
-        reader.readAsDataURL(blob);
+        img.src = objUrl;
       })
       .catch(() => {
         clearTimeout(timer);
-        resolve('');
+        resolve(null);
       });
   });
+}
+
+async function canvasToJpegBytes(canvas, quality = 0.92) {
+  if (typeof canvas.toBlob === 'function') {
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', quality));
+    if (blob) {
+      const ab = await blob.arrayBuffer();
+      return new Uint8Array(ab);
+    }
+  }
+  const dataUrl = canvas.toDataURL('image/jpeg', quality);
+  const b64 = dataUrl.split(',')[1] || '';
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function buildPdfBlobFromJpegs(pages) {
+  const chunks = [];
+  let pos = 0;
+  const offsets = {};
+  const enc = new TextEncoder();
+
+  const pushStr = (s) => {
+    const b = enc.encode(s);
+    chunks.push(b);
+    pos += b.length;
+  };
+  const pushBytes = (u8) => {
+    chunks.push(u8);
+    pos += u8.length;
+  };
+
+  pushBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+
+  const n = pages.length;
+  const kids = [];
+  for (let i = 0; i < n; i++) kids.push(`${3 + i * 3} 0 R`);
+
+  offsets[1] = pos;
+  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+  offsets[2] = pos;
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${n} >>\nendobj\n`);
+
+  for (let i = 0; i < n; i++) {
+    const pg = pages[i];
+    const pObj = 3 + i * 3;
+    const imgObj = 4 + i * 3;
+    const contObj = 5 + i * 3;
+    const ptW = pg.ptW.toFixed(2);
+    const ptH = pg.ptH.toFixed(2);
+    const contentStream = `q\n${ptW} 0 0 ${ptH} 0 0 cm\n/Im0 Do\nQ\n`;
+    const contentBytes = enc.encode(contentStream);
+
+    offsets[pObj] = pos;
+    pushStr(
+      `${pObj} 0 obj\n` +
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW} ${ptH}] ` +
+      `/Resources << /XObject << /Im0 ${imgObj} 0 R >> >> ` +
+      `/Contents ${contObj} 0 R >>\nendobj\n`
+    );
+
+    offsets[imgObj] = pos;
+    pushStr(
+      `${imgObj} 0 obj\n` +
+      `<< /Type /XObject /Subtype /Image /Width ${pg.pxW} /Height ${pg.pxH} ` +
+      `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode ` +
+      `/Length ${pg.bytes.length} >>\nstream\n`
+    );
+    pushBytes(pg.bytes);
+    pushStr('\nendstream\nendobj\n');
+
+    offsets[contObj] = pos;
+    pushStr(`${contObj} 0 obj\n<< /Length ${contentBytes.length} >>\nstream\n`);
+    pushBytes(contentBytes);
+    pushStr('endstream\nendobj\n');
+  }
+
+  const totalObjs = 2 + n * 3 + 1;
+  const xrefPos = pos;
+  pushStr(`xref\n0 ${totalObjs}\n`);
+  pushStr('0000000000 65535 f \r\n');
+  for (let id = 1; id < totalObjs; id++) {
+    pushStr(`${String(offsets[id]).padStart(10, '0')} 00000 n \r\n`);
+  }
+  pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`);
+
+  return new Blob(chunks, { type: 'application/pdf' });
 }
 
 export class ExportUI {
@@ -108,16 +380,17 @@ export class ExportUI {
     this.syncModalLock = syncModalLock || (() => {});
 
     this.opts = {
-      orientation: 'portrait', // 'portrait' | 'landscape'
-      fitMode: 'onepage',      // 'onepage' | 'multipage'
-      landscapeLayout: 'side', // 'side' | 'stack'
-      listTarget: 'both',      // 'both' | 'want' | 'offer'
-      scope: 'qr',             // 'qr' | 'all'
-      langMode: 'dual',        // 'dual' | 'host' | 'partner'
+      orientation: 'portrait',
+      fitMode: 'onepage',
+      landscapeLayout: 'side',
+      listTarget: 'both',
+      scope: 'qr',
+      langMode: 'dual',
       includeQr: true
     };
     this.isExporting = false;
     this.imageCache = new Map();
+    this.lastResult = null;
 
     this._bindEvents();
   }
@@ -130,7 +403,14 @@ export class ExportUI {
     return Array.from(document.querySelectorAll(sel));
   }
 
+  _clearLastResult() {
+    this.lastResult = null;
+    const box = this._el('#export-ready-box');
+    if (box) box.hidden = true;
+  }
+
   open() {
+    this._clearLastResult();
     this._renderModal();
     this._el('#modal-export-pdf').hidden = false;
     this.syncModalLock();
@@ -138,6 +418,7 @@ export class ExportUI {
 
   close() {
     if (this.isExporting) return;
+    this._clearLastResult();
     this._el('#modal-export-pdf').hidden = true;
     this.syncModalLock();
   }
@@ -146,12 +427,8 @@ export class ExportUI {
     const prefs = this.store.getState().prefs;
     const hLang = prefs.hostLang || 'ja';
     const pLang = prefs.partnerLang || 'en';
-    if (this.opts.langMode === 'host') {
-      return { primaryLang: hLang, subLang: hLang, hLang, pLang };
-    }
-    if (this.opts.langMode === 'partner') {
-      return { primaryLang: pLang, subLang: pLang, hLang, pLang };
-    }
+    if (this.opts.langMode === 'host') return { primaryLang: hLang, subLang: hLang, hLang, pLang };
+    if (this.opts.langMode === 'partner') return { primaryLang: pLang, subLang: pLang, hLang, pLang };
     return { primaryLang: hLang, subLang: pLang, hLang, pLang };
   }
 
@@ -167,22 +444,29 @@ export class ExportUI {
     return { wants, offers };
   }
 
+  _pickTier(cardW, cardH) {
+    if (cardW >= 120 && cardH >= 124) return 'tier-lg';
+    if (cardW >= 88 && cardH >= 88) return 'tier-md';
+    if (cardW >= 70 && cardH >= 68) return 'tier-sm';
+    return 'tier-xs';
+  }
+
   _computeAutoFitLayout(wantsCount, offersCount, { orientation, landscapeLayout, includeQr }) {
     const isLand = orientation === 'landscape';
     const pageW = isLand ? 1123 : 794;
     const pageH = isLand ? 794 : 1123;
     const padX = isLand ? 22 : 24;
     const padY = isLand ? 18 : 22;
-    const headerH = includeQr ? (isLand ? 80 : 94) : (isLand ? 54 : 62);
-    const footerH = 20;
+    const headerH = includeQr ? (isLand ? 82 : 96) : (isLand ? 54 : 62);
+    const footerH = 22;
     const innerW = pageW - padX * 2;
     const availH = pageH - padY * 2 - headerH - footerH - 12;
 
     const useSide = isLand && landscapeLayout === 'side' && wantsCount > 0 && offersCount > 0;
 
     if (useSide) {
-      const paneGap = 14;
-      const secHeadH = 24;
+      const paneGap = 16;
+      const secHeadH = 26;
       const bodyH = availH - secHeadH - 4;
       let best = null;
 
@@ -195,11 +479,12 @@ export class ExportUI {
           const rows = Math.max(1, wRows, oRows);
           const cardW = (innerW - paneGap - (totalCols - 2) * cardGap) / totalCols;
           const rawCardH = (bodyH - (rows - 1) * cardGap) / rows;
+          const effH = Math.min(rawCardH, cardW * 1.28);
+          const aspect = cardW / Math.max(1, effH);
+          const aspectPenalty = aspect > 1.5 ? (aspect - 1.5) * 4000 : 0;
           const ratioPenalty = Math.abs(wCols / totalCols - wantsCount / (wantsCount + offersCount));
           const feasible = rawCardH >= 64 && cardW >= 66;
-          const effH = Math.min(rawCardH, cardW * 1.32);
-          const area = cardW * Math.max(20, effH);
-          const score = (feasible ? 1000000 : 0) + area - ratioPenalty * 800;
+          const score = (feasible ? 1000000 : 0) + cardW * Math.max(20, effH) - ratioPenalty * 800 - aspectPenalty;
 
           if (!best || score > best.score) {
             best = {
@@ -209,6 +494,7 @@ export class ExportUI {
               padX,
               padY,
               headerH,
+              footerH,
               totalCols,
               wCols,
               oCols,
@@ -226,7 +512,6 @@ export class ExportUI {
       return best;
     }
 
-    // Stacked (Portrait or Landscape Stacked or Single List)
     const secCount = (wantsCount > 0 ? 1 : 0) + (offersCount > 0 ? 1 : 0);
     const secHeadTotal = secCount * 26 + (secCount > 1 ? 10 : 0);
     const bodyH = availH - secHeadTotal;
@@ -241,9 +526,11 @@ export class ExportUI {
       const rows = Math.max(1, wRows + oRows);
       const cardW = (innerW - (cols - 1) * cardGap) / cols;
       const rawCardH = (bodyH - Math.max(0, rows - 1) * cardGap) / rows;
+      const effH = Math.min(rawCardH, cardW * 1.3);
+      const aspect = cardW / Math.max(1, effH);
+      const aspectPenalty = aspect > 1.45 ? (aspect - 1.45) * 4500 : 0;
       const feasible = rawCardH >= 64 && cardW >= 66;
-      const effH = Math.min(rawCardH, cardW * 1.32);
-      const score = (feasible ? 1000000 : 0) + cardW * Math.max(20, effH);
+      const score = (feasible ? 1000000 : 0) + cardW * Math.max(20, effH) - aspectPenalty;
 
       if (!best || score > best.score) {
         best = {
@@ -253,6 +540,7 @@ export class ExportUI {
           padX,
           padY,
           headerH,
+          footerH,
           cols,
           rows,
           cardGap,
@@ -272,15 +560,15 @@ export class ExportUI {
     const pageH = isLand ? 794 : 1123;
     const padX = isLand ? 22 : 24;
     const padY = isLand ? 18 : 22;
-    const headerH1 = includeQr ? (isLand ? 80 : 94) : (isLand ? 54 : 62);
+    const headerH1 = includeQr ? (isLand ? 82 : 96) : (isLand ? 54 : 62);
     const headerHNext = 34;
-    const footerH = 20;
+    const footerH = 22;
     const cols = isLand ? 6 : 4;
     const cardGap = 8;
     const innerW = pageW - padX * 2;
     const cardW = Math.floor((innerW - (cols - 1) * cardGap) / cols);
     const cardH = isLand ? 156 : 168;
-    const secHeadH = 28;
+    const secHeadH = 26;
     const secGap = 10;
 
     const pages = [];
@@ -332,6 +620,7 @@ export class ExportUI {
       padY,
       headerH1,
       headerHNext,
+      footerH,
       cols,
       cardGap,
       cardW,
@@ -339,13 +628,6 @@ export class ExportUI {
       tier: 'tier-lg',
       pages
     };
-  }
-
-  _pickTier(cardW, cardH) {
-    if (cardW >= 124 && cardH >= 132) return 'tier-lg';
-    if (cardW >= 92 && cardH >= 98) return 'tier-md';
-    if (cardW >= 74 && cardH >= 74) return 'tier-sm';
-    return 'tier-xs';
   }
 
   _renderModal() {
@@ -362,7 +644,6 @@ export class ExportUI {
     this._el('#lbl-export-lang').textContent = t('exportLangLabel', hLang);
     this._el('#lbl-export-qr').textContent = t('exportQrLabel', hLang);
 
-    // Sync option buttons
     const syncGroup = (attr, val) => {
       this._els(`[${attr}]`).forEach((btn) => {
         const active = btn.getAttribute(attr) === String(val);
@@ -378,7 +659,6 @@ export class ExportUI {
     syncGroup('data-exp-lang', this.opts.langMode);
     syncGroup('data-exp-qr', this.opts.includeQr ? 'on' : 'off');
 
-    // Labels for each button
     const setTxt = (sel, key) => {
       const el = this._el(sel);
       if (el) el.textContent = t(key, hLang);
@@ -400,7 +680,6 @@ export class ExportUI {
     setTxt('[data-exp-qr="on"]', 'exportQrOn');
     setTxt('[data-exp-qr="off"]', 'exportQrOff');
 
-    // Show Landscape Side/Stack toggle only when Landscape + OnePage + Both + both have items
     const showLandLayout =
       this.opts.orientation === 'landscape' &&
       this.opts.fitMode === 'onepage' &&
@@ -409,7 +688,6 @@ export class ExportUI {
       offers.length > 0;
     this._el('#export-land-layout-wrap').hidden = !showLandLayout;
 
-    // Live Layout Summary Preview
     const summaryEl = this._el('#export-layout-summary');
     if (total === 0) {
       summaryEl.textContent = t('exportEmptyWarn', hLang);
@@ -462,6 +740,9 @@ export class ExportUI {
     btnPdf.disabled = this.isExporting || total === 0;
     btnPng.disabled = this.isExporting || total === 0;
     this._el('#export-modal-tip').textContent = t('exportModalTip', hLang);
+
+    const readyShareBtn = this._el('#btn-export-ready-share');
+    if (readyShareBtn) readyShareBtn.textContent = t('exportReadyShareBtn', hLang);
   }
 
   _setStatus(msg, show = true) {
@@ -472,40 +753,47 @@ export class ExportUI {
   }
 
   async _preloadImages(items, onProgress) {
-    const urls = Array.from(
-      new Set(
-        items
-          .map((it) => getArtworkUrl(it.dex, it.shiny))
-          .filter((u) => u && !this.imageCache.has(u))
-      )
-    );
-    if (!urls.length) return;
+    const uniqueTargets = [];
+    const seen = new Set();
+    for (const it of items) {
+      const url = getArtworkUrl(it.dex, it.shiny);
+      if (!url || seen.has(url) || this.imageCache.has(url)) continue;
+      seen.add(url);
+      uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), url });
+    }
+    if (!uniqueTargets.length) return;
 
     let done = 0;
-    const total = urls.length;
+    const total = uniqueTargets.length;
     const concurrency = 8;
     let cursor = 0;
 
     const worker = async () => {
-      while (cursor < urls.length) {
+      while (cursor < uniqueTargets.length) {
         const idx = cursor++;
-        const url = urls[idx];
-        const dataUrl = await fetchImageAsDataUrl(url, 4000);
-        this.imageCache.set(url, dataUrl);
+        const target = uniqueTargets[idx];
+        let img = await fetchImageElement(target.url, 3500);
+        if (!img && target.shiny) {
+          const fallbackUrl = getNormalArtworkUrl(target.dex);
+          if (fallbackUrl && fallbackUrl !== target.url) {
+            img = await fetchImageElement(fallbackUrl, 3000);
+          }
+        }
+        this.imageCache.set(target.url, img);
         done++;
         if (onProgress) onProgress(done, total);
       }
     };
 
     const workers = [];
-    for (let i = 0; i < Math.min(concurrency, urls.length); i++) {
+    for (let i = 0; i < Math.min(concurrency, uniqueTargets.length); i++) {
       workers.push(worker());
     }
     await Promise.all(workers);
   }
 
-  async _generateHostQrDataUrl() {
-    if (!this.opts.includeQr) return '';
+  async _generateHostQrCanvas() {
+    if (!this.opts.includeQr) return null;
     const state = this.store.getState();
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
@@ -519,83 +807,12 @@ export class ExportUI {
       wants: activeWants,
       offers: activeOffers
     });
-    const canvas = document.createElement('canvas');
-    renderQrToCanvas(canvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 240 });
-    return canvas.toDataURL('image/png');
+    const qrCanvas = document.createElement('canvas');
+    renderQrToCanvas(qrCanvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 220 });
+    return qrCanvas;
   }
 
-  _renderPdfCard(item, { kind, primaryLang, subLang, tier, cardH }) {
-    const names = item.name || (this.pokedex ? this.pokedex.getNames(item.dex) : null) || {};
-    const pName = names[primaryLang] || names.en || `#${item.dex}`;
-    const sName = names[subLang] || names.en || '';
-    const showSub = subLang && subLang !== primaryLang && sName && sName !== pName && tier !== 'tier-xs';
-
-    const formP = resolveDisplayForm(item, primaryLang);
-    const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
-    const formPillHtml =
-      formP && !isUnown
-        ? `<span class="pdf-form-pill ${getFormPillClass(item.form)}">${escapeHtml(formP)}</span>`
-        : '';
-
-    const artUrl = getArtworkUrl(item.dex, item.shiny);
-    const cachedSrc = this.imageCache.get(artUrl) || '';
-    const artHtml = cachedSrc
-      ? `<img class="pdf-card-art" src="${cachedSrc}" alt="${escapeHtml(pName)}">`
-      : `<span class="pdf-art-fallback mono">#${String(item.dex).padStart(4, '0')}</span>`;
-
-    const svgSize = tier === 'tier-xs' ? 'pdf-svg-xs' : tier === 'tier-sm' ? 'pdf-svg-sm' : 'pdf-svg-md';
-    const iconsHtml = renderAttrIcons(item, this.pokedex, { showNoteIcon: false, sizeClass: svgSize });
-
-    let topRightHtml = '';
-    if (kind === 'offer') {
-      const qty = Number(item.qty) || 0;
-      topRightHtml = `<span class="pdf-qty-tag mono ${qty <= 0 ? 'is-zero' : ''}">×${qty}</span>`;
-    } else if (item.paused) {
-      topRightHtml = `<span class="pdf-paused-tag">${escapeHtml(t('badgePaused', primaryLang))}</span>`;
-    }
-
-    const noteText = String(item.note || '').trim();
-    const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
-    let chipText = '';
-    if (tier !== 'tier-xs') {
-      if (noteText) chipText = noteText;
-      else if (item.move) chipText = moveLabel;
-    }
-
-    const cardClasses = [
-      'pdf-card',
-      tier,
-      item.shiny ? 'is-shiny' : '',
-      item.paused || (kind === 'offer' && (Number(item.qty) || 0) <= 0) ? 'is-muted' : ''
-    ]
-      .filter(Boolean)
-      .join(' ');
-
-    return `
-      <div class="${cardClasses}" style="height:${cardH}px;">
-        <div class="pdf-card-top">
-          <div class="pdf-card-icons">${iconsHtml}</div>
-          ${topRightHtml}
-        </div>
-        <div class="pdf-card-art-wrap">
-          ${artHtml}
-          ${isUnown ? `<span class="pdf-unown-badge mono">${escapeHtml(item.form)}</span>` : ''}
-        </div>
-        <div class="pdf-card-foot">
-          ${formPillHtml}
-          <div class="pdf-card-name-row">
-            <div class="pdf-card-names">
-              <div class="pdf-card-name-p">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</div>
-              ${showSub ? `<div class="pdf-card-name-s">${escapeHtml(sName)}</div>` : ''}
-            </div>
-            ${chipText ? `<span class="pdf-memo-chip">${escapeHtml(chipText)}</span>` : ''}
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  _renderPageHeader({ isFirst, pageNum, totalPages, wantsCount, offersCount, qrDataUrl, isLand, primaryLang, subLang }) {
+  _drawPageHeader(ctx, { x, y, w, h, isFirst, pageNum, totalPages, wantsCount, offersCount, qrCanvas, isLand, primaryLang, subLang }) {
     const state = this.store.getState();
     const nick = String(state.profile.nickname || '').trim();
     const dateStr = new Date().toISOString().slice(0, 10);
@@ -603,245 +820,603 @@ export class ExportUI {
     const offerLabel = t('pdfOfferShort', primaryLang);
 
     if (!isFirst) {
-      return `
-        <div class="pdf-header-mini">
-          <div class="pdf-header-mini-left">
-            <span class="pdf-pokeball-mini"></span>
-            <strong>PokéTrade Board</strong>
-            ${nick ? `<span class="pdf-nick-pill pdf-nick-pill-sm">${escapeHtml(nick)}</span>` : ''}
-          </div>
-          <div class="pdf-header-mini-right mono">${dateStr} · ${pageNum} / ${totalPages}</div>
-        </div>
-      `;
+      rrectPath(ctx, x, y, w, h, 8);
+      ctx.fillStyle = '#F6F4EE';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#14171F';
+      ctx.stroke();
+
+      drawPokeballIcon(ctx, x + 16, y + h / 2, 7);
+      ctx.font = `900 13px ${FONT_UI}`;
+      ctx.fillStyle = '#14171F';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText('PokéTrade Board', x + 28, y + h / 2);
+
+      if (nick) {
+        const titleW = ctx.measureText('PokéTrade Board').width;
+        const px = x + 36 + titleW;
+        ctx.font = `800 10px ${FONT_UI}`;
+        const nw = Math.min(180, ctx.measureText(nick).width + 16);
+        rrectPath(ctx, px, y + h / 2 - 9, nw, 18, 9);
+        ctx.fillStyle = '#E0F7F4';
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = '#0F766E';
+        ctx.stroke();
+        ctx.fillStyle = '#064E3B';
+        ctx.fillText(truncateText(ctx, nick, nw - 12), px + 8, y + h / 2);
+      }
+
+      ctx.font = `700 11px ${FONT_MONO}`;
+      ctx.fillStyle = '#434A59';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${dateStr} · ${pageNum} / ${totalPages}`, x + w - 12, y + h / 2);
+      ctx.textAlign = 'left';
+      return;
     }
 
-    const qrHintLang = subLang !== primaryLang ? subLang : primaryLang;
-    const qrHint = qrDataUrl ? t('pdfQrScanHint', qrHintLang) : '';
-    const qrHintSub = qrDataUrl && subLang !== primaryLang ? t('pdfQrScanHint', primaryLang) : '';
+    rrectPath(ctx, x, y + 3, w, h, 12);
+    ctx.fillStyle = '#14171F';
+    ctx.fill();
 
-    return `
-      <div class="pdf-header ${isLand ? 'is-land' : ''} ${qrDataUrl ? 'has-qr' : ''}">
-        <div class="pdf-header-left">
-          <div class="pdf-brand-row">
-            <span class="pdf-pokeball"></span>
-            <span class="pdf-brand-title">PokéTrade Board</span>
-            ${nick ? `<span class="pdf-nick-pill">${escapeHtml(nick)}</span>` : ''}
-          </div>
-          <div class="pdf-meta-line mono">
-            ${dateStr} · ${escapeHtml(wantLabel)} ${wantsCount} / ${escapeHtml(offerLabel)} ${offersCount}
-          </div>
-          ${qrHint ? `<div class="pdf-qr-hint">${escapeHtml(qrHint)}${qrHintSub && qrHintSub !== qrHint ? ` / ${escapeHtml(qrHintSub)}` : ''}</div>` : ''}
-        </div>
-        ${
-          qrDataUrl
-            ? `
-          <div class="pdf-qr-box">
-            <div class="pdf-qr-label mono">HOST QR</div>
-            <img class="pdf-qr-img" src="${qrDataUrl}" alt="HOST QR">
-          </div>
-        `
-            : ''
-        }
-      </div>
-    `;
+    rrectPath(ctx, x, y, w, h, 12);
+    ctx.fillStyle = '#F6F4EE';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#14171F';
+    ctx.stroke();
+
+    let rightLimit = x + w - 14;
+    if (qrCanvas) {
+      const qrImgSize = isLand ? 56 : 68;
+      const boxW = qrImgSize + 12;
+      const boxH = qrImgSize + 18;
+      const bx = x + w - boxW - 10;
+      const by = y + (h - boxH) / 2;
+
+      rrectPath(ctx, bx, by, boxW, boxH, 8);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#14171F';
+      ctx.stroke();
+
+      ctx.font = `900 8.5px ${FONT_MONO}`;
+      ctx.fillStyle = '#14171F';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText('HOST QR', bx + boxW / 2, by + 3);
+      ctx.textAlign = 'left';
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(qrCanvas, bx + 6, by + 13, qrImgSize, qrImgSize);
+      ctx.restore();
+
+      rightLimit = bx - 12;
+    }
+
+    const lx = x + 14;
+    const textMaxW = Math.max(120, rightLimit - lx);
+    const titleY = y + (qrCanvas ? (isLand ? 20 : 23) : h * 0.36);
+
+    drawPokeballIcon(ctx, lx + 10, titleY, isLand ? 9.5 : 10.5);
+
+    ctx.font = `900 ${isLand ? 19 : 21}px ${FONT_UI}`;
+    ctx.fillStyle = '#14171F';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    const brandText = 'PokéTrade Board';
+    ctx.fillText(brandText, lx + 27, titleY);
+
+    if (nick) {
+      const bw = ctx.measureText(brandText).width;
+      const pillX = lx + 37 + bw;
+      const maxPillW = Math.max(0, rightLimit - pillX);
+      if (maxPillW > 46) {
+        ctx.font = `800 12px ${FONT_UI}`;
+        const label = truncateText(ctx, nick, maxPillW - 20);
+        const pw = ctx.measureText(label).width + 18;
+        rrectPath(ctx, pillX, titleY - 11, pw, 22, 11);
+        ctx.fillStyle = '#E0F7F4';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#0F766E';
+        ctx.stroke();
+        ctx.fillStyle = '#064E3B';
+        ctx.fillText(label, pillX + 9, titleY);
+      }
+    }
+
+    const metaY = titleY + (isLand ? 22 : 26);
+    ctx.font = `700 12px ${FONT_MONO}`;
+    ctx.fillStyle = '#434A59';
+    const metaStr = `${dateStr} · ${wantLabel} ${wantsCount} / ${offerLabel} ${offersCount}`;
+    ctx.fillText(truncateText(ctx, metaStr, textMaxW), lx, metaY);
+
+    if (qrCanvas) {
+      const qrHintLang = subLang !== primaryLang ? subLang : primaryLang;
+      const qrHint = t('pdfQrScanHint', qrHintLang);
+      const qrHintSub = subLang !== primaryLang ? t('pdfQrScanHint', primaryLang) : '';
+      const fullHint = qrHintSub && qrHintSub !== qrHint ? `${qrHint} / ${qrHintSub}` : qrHint;
+      ctx.font = `700 11px ${FONT_UI}`;
+      ctx.fillStyle = '#555D6E';
+      ctx.fillText(truncateText(ctx, fullHint, textMaxW), lx, metaY + (isLand ? 17 : 20));
+    }
   }
 
-  _renderSectionHeading(kind, count, primaryLang, subLang, isCont = false) {
+  _drawSectionHeading(ctx, { x, y, w, kind, count, primaryLang, subLang, isCont = false }) {
     const key = kind === 'want' ? 'tabWant' : 'tabOffer';
     const pText = t(key, primaryLang);
     const sText = subLang && subLang !== primaryLang ? t(key, subLang) : '';
     const title = sText && sText !== pText ? `${pText} / ${sText}` : pText;
     const contText = isCont ? ` (${t('pdfContinued', primaryLang)})` : '';
-    return `
-      <div class="pdf-sec-head ${kind === 'want' ? 'is-want' : 'is-offer'}">
-        <span class="pdf-sec-bar"></span>
-        <span class="pdf-sec-title">${escapeHtml(title)} (${count})${escapeHtml(contText)}</span>
-      </div>
-    `;
+    const full = `${title} (${count})${contText}`;
+
+    rrectPath(ctx, x, y + 3, 4, 16, 2);
+    ctx.fillStyle = kind === 'want' ? '#C81E2B' : '#0F766E';
+    ctx.fill();
+
+    ctx.font = `900 14px ${FONT_UI}`;
+    ctx.fillStyle = '#14171F';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(truncateText(ctx, full, w - 14), x + 11, y + 11);
   }
 
-  _buildPagesDom({ wants, offers, qrDataUrl, forceOnePage = false }) {
+  _drawCard(ctx, item, { x, y, w, h, kind, primaryLang, subLang, tier }) {
+    const isShiny = Boolean(item.shiny);
+    const isMuted = Boolean(item.paused || (kind === 'offer' && (Number(item.qty) || 0) <= 0));
+
+    const cfg =
+      tier === 'tier-lg'
+        ? { r: 10, pad: 6, bw: 1.5, sh: 2.5, ico: 16, nameP: 12, nameS: 9.5, pill: 9, chip: 8.5, qty: 11 }
+        : tier === 'tier-md'
+          ? { r: 8, pad: 5, bw: 1.5, sh: 2, ico: 14, nameP: 10.5, nameS: 8.5, pill: 8, chip: 7.5, qty: 10 }
+          : tier === 'tier-sm'
+            ? { r: 7, pad: 4, bw: 1.25, sh: 1.5, ico: 12, nameP: 9.5, nameS: 7.5, pill: 7.5, chip: 7, qty: 9 }
+            : { r: 6, pad: 3, bw: 1.0, sh: 1, ico: 10.5, nameP: 8.5, nameS: 0, pill: 7, chip: 0, qty: 8.5 };
+
+    ctx.save();
+    if (isMuted) ctx.globalAlpha = 0.65;
+
+    rrectPath(ctx, x, y + cfg.sh, w, h - cfg.sh, cfg.r);
+    ctx.fillStyle = isShiny ? '#B47B00' : '#14171F';
+    ctx.fill();
+
+    const cardH = h - cfg.sh;
+    rrectPath(ctx, x, y, w, cardH, cfg.r);
+    if (isShiny) {
+      const grad = ctx.createLinearGradient(x, y, x, y + cardH);
+      grad.addColorStop(0, '#FFFBEB');
+      grad.addColorStop(1, '#FEF6DA');
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = '#FFFFFF';
+    }
+    ctx.fill();
+
+    ctx.lineWidth = cfg.bw;
+    ctx.strokeStyle = isShiny ? '#B47B00' : '#14171F';
+    if (isMuted) ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const ix = x + cfg.pad;
+    const iw = w - cfg.pad * 2;
+    const topY = y + cfg.pad;
+
+    let rightEdge = x + w - cfg.pad;
+    if (kind === 'offer') {
+      const qty = Number(item.qty) || 0;
+      const qtyTxt = `×${qty}`;
+      ctx.font = `900 ${cfg.qty}px ${FONT_MONO}`;
+      ctx.fillStyle = qty <= 0 ? '#C81E2B' : '#14171F';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(qtyTxt, rightEdge, topY + cfg.ico / 2);
+      rightEdge -= ctx.measureText(qtyTxt).width + 4;
+      ctx.textAlign = 'left';
+    } else if (item.paused) {
+      const pTxt = t('badgePaused', primaryLang);
+      ctx.font = `800 8px ${FONT_UI}`;
+      const pw = Math.min(44, ctx.measureText(pTxt).width + 8);
+      rrectPath(ctx, rightEdge - pw, topY + 1, pw, 12, 4);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fill();
+      ctx.fillStyle = '#475569';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(truncateText(ctx, pTxt, pw - 4), rightEdge - pw / 2, topY + 7);
+      rightEdge -= pw + 3;
+      ctx.textAlign = 'left';
+    }
+
+    const attrs = getItemAttrList(item, this.pokedex);
+    let ax = ix;
+    for (const attr of attrs) {
+      if (ax + cfg.ico > rightEdge) break;
+      drawAttrBadgeCanvas(ctx, attr, ax, topY, cfg.ico);
+      ax += cfg.ico + 2;
+    }
+
+    const names = item.name || (this.pokedex ? this.pokedex.getNames(item.dex) : null) || {};
+    const pNameBase = names[primaryLang] || names.en || `#${item.dex}`;
+    const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
+    const pName = isUnown ? `${pNameBase} (${item.form})` : pNameBase;
+    const sName = names[subLang] || names.en || '';
+    const showSub = Boolean(cfg.nameS > 0 && subLang && subLang !== primaryLang && sName && sName !== pNameBase);
+
+    const formP = resolveDisplayForm(item, primaryLang);
+    const showFormPill = Boolean(formP && !isUnown);
+
+    const noteText = String(item.note || '').trim();
+    const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
+    let chipText = '';
+    if (cfg.chip > 0) {
+      if (noteText) chipText = noteText;
+      else if (item.move) chipText = moveLabel;
+    }
+
+    const namePHeight = Math.ceil(cfg.nameP * 1.18);
+    const nameSHeight = showSub ? Math.ceil(cfg.nameS * 1.18) : 0;
+    const pillH = showFormPill ? Math.ceil(cfg.pill + 4.5) : 0;
+    const footH = namePHeight + nameSHeight + (showFormPill ? pillH + 2 : 0);
+    const footTop = y + cardH - cfg.pad - footH;
+
+    const artTop = topY + cfg.ico + 2;
+    const artBottom = footTop - 2;
+    const artH = artBottom - artTop;
+    const artUrl = getArtworkUrl(item.dex, item.shiny);
+    const img = this.imageCache.get(artUrl) || null;
+
+    if (artH >= 14) {
+      if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const maxW = iw * 0.94;
+        const maxH = artH;
+        const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+        const dw = img.naturalWidth * scale;
+        const dh = img.naturalHeight * scale;
+        const dx = x + (w - dw) / 2;
+        const dy = artTop + (artH - dh) / 2;
+        ctx.drawImage(img, dx, dy, dw, dh);
+      } else {
+        const fbTxt = `#${String(item.dex).padStart(4, '0')}`;
+        ctx.font = `800 ${Math.max(8.5, cfg.nameP - 1)}px ${FONT_MONO}`;
+        const fbw = Math.min(iw - 4, ctx.measureText(fbTxt).width + 10);
+        const fbh = Math.min(artH, 20);
+        const fbx = x + (w - fbw) / 2;
+        const fby = artTop + (artH - fbh) / 2;
+        rrectPath(ctx, fbx, fby, fbw, fbh, 5);
+        ctx.fillStyle = '#F1F5F9';
+        ctx.fill();
+        ctx.fillStyle = '#64748B';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fbTxt, x + w / 2, fby + fbh / 2);
+        ctx.textAlign = 'left';
+      }
+
+      if (isUnown) {
+        ctx.font = `900 8.5px ${FONT_MONO}`;
+        const uw = Math.max(14, ctx.measureText(item.form).width + 6);
+        rrectPath(ctx, x + w - cfg.pad - uw, artBottom - 13, uw, 13, 3.5);
+        ctx.fillStyle = '#14171F';
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(item.form, x + w - cfg.pad - uw / 2, artBottom - 6.5);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    let curY = footTop;
+    if (showFormPill) {
+      ctx.font = `800 ${cfg.pill}px ${FONT_UI}`;
+      const pillLabel = truncateText(ctx, formP, iw - 10);
+      const pw = Math.min(iw, ctx.measureText(pillLabel).width + 10);
+      rrectPath(ctx, ix, curY, pw, pillH, pillH / 2);
+      ctx.fillStyle = getFormPillColor(item.form);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(pillLabel, ix + 5, curY + pillH / 2 + 0.3);
+      curY += pillH + 2;
+    }
+
+    let chipW = 0;
+    let chipLabel = '';
+    if (chipText && iw >= 64) {
+      ctx.font = `700 ${cfg.chip}px ${FONT_UI}`;
+      const maxChipW = iw * 0.44;
+      chipLabel = truncateText(ctx, chipText, maxChipW - 6);
+      if (chipLabel) {
+        chipW = Math.min(maxChipW, ctx.measureText(chipLabel).width + 7);
+      }
+    }
+
+    const nameMaxW = chipW > 0 ? Math.max(24, iw - chipW - 3) : iw;
+
+    ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
+    ctx.fillStyle = '#14171F';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillText(truncateText(ctx, pName, nameMaxW), ix, curY);
+
+    if (showSub) {
+      ctx.font = `700 ${cfg.nameS}px ${FONT_UI}`;
+      ctx.fillStyle = '#0F766E';
+      ctx.fillText(truncateText(ctx, sName, nameMaxW), ix, curY + namePHeight);
+    }
+
+    if (chipW > 0 && chipLabel) {
+      const chH = Math.ceil(cfg.chip + 4.5);
+      const cx = x + w - cfg.pad - chipW;
+      const cy = y + cardH - cfg.pad - chH;
+      rrectPath(ctx, cx, cy, chipW, chH, 4);
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.16)';
+      ctx.fill();
+      ctx.font = `700 ${cfg.chip}px ${FONT_UI}`;
+      ctx.fillStyle = '#334155';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillText(chipLabel, cx + chipW / 2, cy + chH / 2 + 0.2);
+      ctx.textAlign = 'left';
+    }
+
+    ctx.restore();
+  }
+
+  _drawPageFooter(ctx, { pageW, pageH, padX, padY, pageNum, totalPages }) {
+    const fy = pageH - padY - 14;
+    ctx.beginPath();
+    ctx.moveTo(padX, fy);
+    ctx.lineTo(pageW - padX, fy);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.stroke();
+
+    ctx.font = `700 9.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#64748B';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`PokéTrade Board · Page ${pageNum} / ${totalPages}`, pageW / 2, fy + 4);
+    ctx.textAlign = 'left';
+  }
+
+  _createPageCanvas(pageW, pageH, scale = 2) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(pageW * scale);
+    canvas.height = Math.round(pageH * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, pageW, pageH);
+    return { canvas, ctx };
+  }
+
+  _renderAllCanvases({ wants, offers, qrCanvas, forceOnePage = false }) {
     const { primaryLang, subLang } = this._getDisplayLangs();
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
     const isLand = this.opts.orientation === 'landscape';
-
-    const sandbox = this._el('#pdf-render-sandbox');
-    sandbox.innerHTML = '';
+    const scale = 2;
 
     if (effectiveFit === 'multipage') {
       const plan = this._computeMultiPagePlan(wants, offers, this.opts);
       const totalPages = plan.pages.length;
+      const canvases = [];
 
       plan.pages.forEach((pg, idx) => {
-        const pageEl = document.createElement('div');
-        pageEl.className = `pdf-page ${isLand ? 'is-landscape' : 'is-portrait'}`;
-        pageEl.style.width = `${plan.pageW}px`;
-        pageEl.style.height = `${plan.pageH}px`;
-        pageEl.style.padding = `${plan.padY}px ${plan.padX}px`;
+        const { canvas, ctx } = this._createPageCanvas(plan.pageW, plan.pageH, scale);
+        const hH = pg.isFirst ? plan.headerH1 : plan.headerHNext;
+        const innerW = plan.pageW - plan.padX * 2;
 
-        const blocksHtml = pg.blocks
-          .map((blk) => {
-            const cardsHtml = blk.items
-              .map((it) =>
-                this._renderPdfCard(it, {
-                  kind: blk.kind,
-                  primaryLang,
-                  subLang,
-                  tier: plan.tier,
-                  cardH: plan.cardH
-                })
-              )
-              .join('');
-            return `
-              <div class="pdf-sec-block">
-                ${this._renderSectionHeading(blk.kind, blk.totalInKind, primaryLang, subLang, blk.isCont)}
-                <div class="pdf-grid" style="grid-template-columns:repeat(${plan.cols}, minmax(0, 1fr));gap:${plan.cardGap}px;">
-                  ${cardsHtml}
-                </div>
-              </div>
-            `;
-          })
-          .join('');
+        this._drawPageHeader(ctx, {
+          x: plan.padX,
+          y: plan.padY,
+          w: innerW,
+          h: hH,
+          isFirst: pg.isFirst,
+          pageNum: idx + 1,
+          totalPages,
+          wantsCount: wants.length,
+          offersCount: offers.length,
+          qrCanvas: pg.isFirst ? qrCanvas : null,
+          isLand,
+          primaryLang,
+          subLang
+        });
 
-        pageEl.innerHTML = `
-          ${this._renderPageHeader({
-            isFirst: pg.isFirst,
-            pageNum: idx + 1,
-            totalPages,
-            wantsCount: wants.length,
-            offersCount: offers.length,
-            qrDataUrl: pg.isFirst ? qrDataUrl : '',
-            isLand,
+        let curY = plan.padY + hH + 10;
+        pg.blocks.forEach((blk, bIdx) => {
+          if (bIdx > 0) curY += 10;
+          this._drawSectionHeading(ctx, {
+            x: plan.padX,
+            y: curY,
+            w: innerW,
+            kind: blk.kind,
+            count: blk.totalInKind,
             primaryLang,
-            subLang
-          })}
-          <div class="pdf-body">${blocksHtml}</div>
-          <div class="pdf-footer mono">PokéTrade Board · Page ${idx + 1} / ${totalPages}</div>
-        `;
-        sandbox.appendChild(pageEl);
+            subLang,
+            isCont: blk.isCont
+          });
+          curY += 26;
+
+          blk.items.forEach((it, i) => {
+            const col = i % plan.cols;
+            const row = Math.floor(i / plan.cols);
+            const cx = plan.padX + col * (plan.cardW + plan.cardGap);
+            const cy = curY + row * (plan.cardH + plan.cardGap);
+            this._drawCard(ctx, it, {
+              x: cx,
+              y: cy,
+              w: plan.cardW,
+              h: plan.cardH,
+              kind: blk.kind,
+              primaryLang,
+              subLang,
+              tier: plan.tier
+            });
+          });
+
+          const usedRows = Math.ceil(blk.items.length / plan.cols);
+          curY += usedRows * plan.cardH + Math.max(0, usedRows - 1) * plan.cardGap;
+        });
+
+        this._drawPageFooter(ctx, {
+          pageW: plan.pageW,
+          pageH: plan.pageH,
+          padX: plan.padX,
+          padY: plan.padY,
+          pageNum: idx + 1,
+          totalPages
+        });
+        canvases.push(canvas);
       });
 
-      return { pageEls: Array.from(sandbox.children), pageW: plan.pageW, pageH: plan.pageH, isLand };
+      return { canvases, isLand };
     }
 
-    // 1-Page Auto-Fit (Portrait or Landscape Side-by-Side / Stacked)
     const layout = this._computeAutoFitLayout(wants.length, offers.length, this.opts);
-    const pageEl = document.createElement('div');
-    pageEl.className = `pdf-page ${isLand ? 'is-landscape' : 'is-portrait'}`;
-    pageEl.style.width = `${layout.pageW}px`;
-    pageEl.style.height = `${layout.pageH}px`;
-    pageEl.style.padding = `${layout.padY}px ${layout.padX}px`;
+    const { canvas, ctx } = this._createPageCanvas(layout.pageW, layout.pageH, scale);
+    const innerW = layout.pageW - layout.padX * 2;
 
-    let bodyHtml = '';
+    this._drawPageHeader(ctx, {
+      x: layout.padX,
+      y: layout.padY,
+      w: innerW,
+      h: layout.headerH,
+      isFirst: true,
+      pageNum: 1,
+      totalPages: 1,
+      wantsCount: wants.length,
+      offersCount: offers.length,
+      qrCanvas,
+      isLand,
+      primaryLang,
+      subLang
+    });
+
+    const bodyTop = layout.padY + layout.headerH + 10;
+
     if (layout.mode === 'side') {
-      const wantCards = wants
-        .map((it) =>
-          this._renderPdfCard(it, {
-            kind: 'want',
-            primaryLang,
-            subLang,
-            tier: layout.tier,
-            cardH: layout.cardH
-          })
-        )
-        .join('');
-      const offerCards = offers
-        .map((it) =>
-          this._renderPdfCard(it, {
-            kind: 'offer',
-            primaryLang,
-            subLang,
-            tier: layout.tier,
-            cardH: layout.cardH
-          })
-        )
-        .join('');
-      bodyHtml = `
-        <div class="pdf-side-split" style="grid-template-columns:minmax(0, ${layout.wCols}fr) minmax(0, ${layout.oCols}fr);gap:${layout.paneGap}px;">
-          <div class="pdf-side-pane is-want-pane">
-            ${this._renderSectionHeading('want', wants.length, primaryLang, subLang, false)}
-            <div class="pdf-grid" style="grid-template-columns:repeat(${layout.wCols}, minmax(0, 1fr));gap:${layout.cardGap}px;">
-              ${wantCards}
-            </div>
-          </div>
-          <div class="pdf-side-pane is-offer-pane">
-            ${this._renderSectionHeading('offer', offers.length, primaryLang, subLang, false)}
-            <div class="pdf-grid" style="grid-template-columns:repeat(${layout.oCols}, minmax(0, 1fr));gap:${layout.cardGap}px;">
-              ${offerCards}
-            </div>
-          </div>
-        </div>
-      `;
-    } else {
-      const blocks = [];
-      if (wants.length > 0) {
-        const wantCards = wants
-          .map((it) =>
-            this._renderPdfCard(it, {
-              kind: 'want',
-              primaryLang,
-              subLang,
-              tier: layout.tier,
-              cardH: layout.cardH
-            })
-          )
-          .join('');
-        blocks.push(`
-          <div class="pdf-sec-block">
-            ${this._renderSectionHeading('want', wants.length, primaryLang, subLang, false)}
-            <div class="pdf-grid" style="grid-template-columns:repeat(${layout.cols}, minmax(0, 1fr));gap:${layout.cardGap}px;">
-              ${wantCards}
-            </div>
-          </div>
-        `);
-      }
-      if (offers.length > 0) {
-        const offerCards = offers
-          .map((it) =>
-            this._renderPdfCard(it, {
-              kind: 'offer',
-              primaryLang,
-              subLang,
-              tier: layout.tier,
-              cardH: layout.cardH
-            })
-          )
-          .join('');
-        blocks.push(`
-          <div class="pdf-sec-block">
-            ${this._renderSectionHeading('offer', offers.length, primaryLang, subLang, false)}
-            <div class="pdf-grid" style="grid-template-columns:repeat(${layout.cols}, minmax(0, 1fr));gap:${layout.cardGap}px;">
-              ${offerCards}
-            </div>
-          </div>
-        `);
-      }
-      bodyHtml = blocks.join('');
-    }
+      const leftW = layout.wCols * layout.cardW + Math.max(0, layout.wCols - 1) * layout.cardGap;
+      const rightX = layout.padX + leftW + layout.paneGap;
+      const rightW = innerW - leftW - layout.paneGap;
 
-    pageEl.innerHTML = `
-      ${this._renderPageHeader({
-        isFirst: true,
-        pageNum: 1,
-        totalPages: 1,
-        wantsCount: wants.length,
-        offersCount: offers.length,
-        qrDataUrl,
-        isLand,
+      const divX = layout.padX + leftW + layout.paneGap / 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([4, 4]);
+      ctx.moveTo(divX, bodyTop);
+      ctx.lineTo(divX, layout.pageH - layout.padY - layout.footerH - 4);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.stroke();
+      ctx.restore();
+
+      this._drawSectionHeading(ctx, {
+        x: layout.padX,
+        y: bodyTop,
+        w: leftW,
+        kind: 'want',
+        count: wants.length,
         primaryLang,
         subLang
-      })}
-      <div class="pdf-body">${bodyHtml}</div>
-      <div class="pdf-footer mono">PokéTrade Board · Page 1 / 1</div>
-    `;
-    sandbox.appendChild(pageEl);
+      });
+      wants.forEach((it, i) => {
+        const col = i % layout.wCols;
+        const row = Math.floor(i / layout.wCols);
+        this._drawCard(ctx, it, {
+          x: layout.padX + col * (layout.cardW + layout.cardGap),
+          y: bodyTop + 26 + row * (layout.cardH + layout.cardGap),
+          w: layout.cardW,
+          h: layout.cardH,
+          kind: 'want',
+          primaryLang,
+          subLang,
+          tier: layout.tier
+        });
+      });
 
-    return { pageEls: [pageEl], pageW: layout.pageW, pageH: layout.pageH, isLand };
+      this._drawSectionHeading(ctx, {
+        x: rightX,
+        y: bodyTop,
+        w: rightW,
+        kind: 'offer',
+        count: offers.length,
+        primaryLang,
+        subLang
+      });
+      offers.forEach((it, i) => {
+        const col = i % layout.oCols;
+        const row = Math.floor(i / layout.oCols);
+        this._drawCard(ctx, it, {
+          x: rightX + col * (layout.cardW + layout.cardGap),
+          y: bodyTop + 26 + row * (layout.cardH + layout.cardGap),
+          w: layout.cardW,
+          h: layout.cardH,
+          kind: 'offer',
+          primaryLang,
+          subLang,
+          tier: layout.tier
+        });
+      });
+    } else {
+      let curY = bodyTop;
+      const drawSec = (kind, items) => {
+        if (!items.length) return;
+        this._drawSectionHeading(ctx, {
+          x: layout.padX,
+          y: curY,
+          w: innerW,
+          kind,
+          count: items.length,
+          primaryLang,
+          subLang
+        });
+        curY += 26;
+        items.forEach((it, i) => {
+          const col = i % layout.cols;
+          const row = Math.floor(i / layout.cols);
+          this._drawCard(ctx, it, {
+            x: layout.padX + col * (layout.cardW + layout.cardGap),
+            y: curY + row * (layout.cardH + layout.cardGap),
+            w: layout.cardW,
+            h: layout.cardH,
+            kind,
+            primaryLang,
+            subLang,
+            tier: layout.tier
+          });
+        });
+        const rows = Math.ceil(items.length / layout.cols);
+        curY += rows * layout.cardH + Math.max(0, rows - 1) * layout.cardGap + 10;
+      };
+      drawSec('want', wants);
+      drawSec('offer', offers);
+    }
+
+    this._drawPageFooter(ctx, {
+      pageW: layout.pageW,
+      pageH: layout.pageH,
+      padX: layout.padX,
+      padY: layout.padY,
+      pageNum: 1,
+      totalPages: 1
+    });
+
+    return { canvases: [canvas], isLand };
   }
 
-  async _deliverFile(blob, filename, mimeType) {
+  async _deliverFile(blob, filename, mimeType, { fromFreshTap = false } = {}) {
     const file = typeof File !== 'undefined' ? new File([blob], filename, { type: mimeType }) : null;
     const isTouchDevice = (navigator.maxTouchPoints || 0) > 0;
+
     if (isTouchDevice && file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({
@@ -851,8 +1426,10 @@ export class ExportUI {
         return 'shared';
       } catch (err) {
         if (err && err.name === 'AbortError') return 'cancelled';
+        if (!fromFreshTap) return 'needs-tap';
       }
     }
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -860,8 +1437,26 @@ export class ExportUI {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setTimeout(() => URL.revokeObjectURL(url), 6000);
     return 'downloaded';
+  }
+
+  _showReadyBox(result, previewCanvas, hLang) {
+    this._clearLastResult();
+    const previewUrl = previewCanvas.toDataURL('image/jpeg', 0.72);
+    this.lastResult = { ...result, previewUrl };
+
+    const box = this._el('#export-ready-box');
+    const thumb = this._el('#export-ready-thumb');
+    const info = this._el('#export-ready-info');
+    const btn = this._el('#btn-export-ready-share');
+    if (thumb) thumb.src = previewUrl;
+    if (info) {
+      const kb = Math.max(1, Math.round(result.blob.size / 1024));
+      info.textContent = `${result.filename} (${kb} KB)`;
+    }
+    if (btn) btn.textContent = t('exportReadyShareBtn', hLang);
+    if (box) box.hidden = false;
   }
 
   async runExport(format = 'pdf') {
@@ -874,90 +1469,65 @@ export class ExportUI {
       return;
     }
 
+    this._clearLastResult();
     this.isExporting = true;
     this._renderModal();
 
     try {
-      this._setStatus(t('exportStatusLibs', hLang), true);
-      await loadScriptOnce(HTML2CANVAS_CDN, () => typeof window.html2canvas === 'function');
-      if (format === 'pdf') {
-        await loadScriptOnce(JSPDF_CDN, () => Boolean(window.jspdf && window.jspdf.jsPDF));
-      }
-
       this._setStatus(t('exportStatusImgs', hLang, { done: 0, total: allItems.length }), true);
       await this._preloadImages(allItems, (done, total) => {
         this._setStatus(t('exportStatusImgs', hLang, { done, total }), true);
       });
 
       this._setStatus(t('exportStatusRender', hLang), true);
-      const qrDataUrl = await this._generateHostQrDataUrl();
-      const { pageEls, pageW, pageH, isLand } = this._buildPagesDom({
+      await new Promise((r) => requestAnimationFrame(r));
+
+      const qrCanvas = await this._generateHostQrCanvas();
+      const { canvases, isLand } = this._renderAllCanvases({
         wants,
         offers,
-        qrDataUrl,
+        qrCanvas,
         forceOnePage: format === 'png'
       });
-
-      // Allow DOM layout & dataURL images to settle
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-
-      const canvases = [];
-      for (let i = 0; i < pageEls.length; i++) {
-        if (pageEls.length > 1) {
-          this._setStatus(t('exportStatusPage', hLang, { cur: i + 1, total: pageEls.length }), true);
-        }
-        const canvas = await window.html2canvas(pageEls[i], {
-          scale: 2,
-          backgroundColor: '#FFFFFF',
-          useCORS: true,
-          allowTaint: false,
-          logging: false,
-          width: pageW,
-          height: pageH,
-          windowWidth: pageW,
-          windowHeight: pageH,
-          scrollX: 0,
-          scrollY: 0
-        });
-        canvases.push(canvas);
-      }
 
       const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const prefix = IS_PROTO ? 'poketrade-proto-list' : 'poketrade-list';
 
+      let blob;
+      let filename;
+      let mimeType;
+
       if (format === 'png') {
-        const blob = await new Promise((res) => canvases[0].toBlob(res, 'image/png'));
-        const outcome = await this._deliverFile(blob, `${prefix}-${dateTag}.png`, 'image/png');
-        if (outcome !== 'cancelled') {
-          this.showToast(t('exportSuccessPng', hLang));
-        }
+        blob = await new Promise((res) => canvases[0].toBlob(res, 'image/png'));
+        filename = `${prefix}-${dateTag}.png`;
+        mimeType = 'image/png';
       } else {
-        const JsPdfCtor = window.jspdf.jsPDF;
-        const doc = new JsPdfCtor({
-          orientation: isLand ? 'landscape' : 'portrait',
-          unit: 'mm',
-          format: 'a4',
-          compress: true
-        });
-        const mmW = isLand ? 297 : 210;
-        const mmH = isLand ? 210 : 297;
-        canvases.forEach((cv, idx) => {
-          if (idx > 0) doc.addPage('a4', isLand ? 'landscape' : 'portrait');
-          const imgData = cv.toDataURL('image/jpeg', 0.94);
-          doc.addImage(imgData, 'JPEG', 0, 0, mmW, mmH, undefined, 'FAST');
-        });
-        const pdfBlob = doc.output('blob');
-        const outcome = await this._deliverFile(pdfBlob, `${prefix}-${dateTag}.pdf`, 'application/pdf');
-        if (outcome !== 'cancelled') {
-          this.showToast(t('exportSuccessPdf', hLang));
+        const ptW = isLand ? 841.89 : 595.28;
+        const ptH = isLand ? 595.28 : 841.89;
+        const jpegPages = [];
+        for (let i = 0; i < canvases.length; i++) {
+          if (canvases.length > 1) {
+            this._setStatus(t('exportStatusPage', hLang, { cur: i + 1, total: canvases.length }), true);
+          }
+          const bytes = await canvasToJpegBytes(canvases[i], 0.92);
+          jpegPages.push({ bytes, pxW: canvases[i].width, pxH: canvases[i].height, ptW, ptH });
         }
+        blob = buildPdfBlobFromJpegs(jpegPages);
+        filename = `${prefix}-${dateTag}.pdf`;
+        mimeType = 'application/pdf';
+      }
+
+      this._showReadyBox({ blob, filename, mimeType }, canvases[0], hLang);
+      const outcome = await this._deliverFile(blob, filename, mimeType, { fromFreshTap: false });
+      if (outcome === 'needs-tap') {
+        this.showToast(t('exportReadyTapHint', hLang));
+      } else if (outcome !== 'cancelled') {
+        this.showToast(t(format === 'png' ? 'exportSuccessPng' : 'exportSuccessPdf', hLang));
       }
     } catch (err) {
       console.error('Export failed:', err);
       this.showToast(t('exportError', hLang));
     } finally {
-      const sandbox = this._el('#pdf-render-sandbox');
-      if (sandbox) sandbox.innerHTML = '';
       this.isExporting = false;
       this._setStatus('', false);
       this._renderModal();
@@ -971,31 +1541,46 @@ export class ExportUI {
       if (this.isExporting) return;
       const btn = e.target.closest('button');
       if (!btn) return;
+      let changed = false;
       if (btn.dataset.expOrient) {
         this.opts.orientation = btn.dataset.expOrient;
-        this._renderModal();
+        changed = true;
       } else if (btn.dataset.expFit) {
         this.opts.fitMode = btn.dataset.expFit;
-        this._renderModal();
+        changed = true;
       } else if (btn.dataset.expLandLayout) {
         this.opts.landscapeLayout = btn.dataset.expLandLayout;
-        this._renderModal();
+        changed = true;
       } else if (btn.dataset.expList) {
         this.opts.listTarget = btn.dataset.expList;
-        this._renderModal();
+        changed = true;
       } else if (btn.dataset.expScope) {
         this.opts.scope = btn.dataset.expScope;
-        this._renderModal();
+        changed = true;
       } else if (btn.dataset.expLang) {
         this.opts.langMode = btn.dataset.expLang;
-        this._renderModal();
+        changed = true;
       } else if (btn.dataset.expQr) {
         this.opts.includeQr = btn.dataset.expQr === 'on';
+        changed = true;
+      }
+      if (changed) {
+        this._clearLastResult();
         this._renderModal();
       }
     });
 
     this._el('#btn-run-export-pdf')?.addEventListener('click', () => this.runExport('pdf'));
     this._el('#btn-run-export-png')?.addEventListener('click', () => this.runExport('png'));
+
+    this._el('#btn-export-ready-share')?.addEventListener('click', async () => {
+      if (!this.lastResult) return;
+      const hLang = this.store.getState().prefs.hostLang || 'ja';
+      const { blob, filename, mimeType } = this.lastResult;
+      const outcome = await this._deliverFile(blob, filename, mimeType, { fromFreshTap: true });
+      if (outcome !== 'cancelled') {
+        this.showToast(t(mimeType === 'image/png' ? 'exportSuccessPng' : 'exportSuccessPdf', hLang));
+      }
+    });
   }
 }

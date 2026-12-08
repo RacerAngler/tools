@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p2">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p2-1">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1184,6 +1184,14 @@
         <div id="export-layout-summary" class="export-summary-box mono"></div>
         <div id="export-status-bar" class="export-status-bar mono" hidden></div>
 
+        <div id="export-ready-box" class="export-ready-box" hidden>
+          <img id="export-ready-thumb" class="export-ready-thumb" alt="Export preview">
+          <div class="export-ready-col">
+            <div id="export-ready-info" class="export-ready-info mono"></div>
+            <button id="btn-export-ready-share" class="btn btn-primary btn-sm btn-block" type="button"></button>
+          </div>
+        </div>
+
         <div class="export-actions-stack">
           <button id="btn-run-export-pdf" class="btn btn-primary btn-block" type="button"></button>
           <button id="btn-run-export-png" class="btn btn-accent btn-block" type="button"></button>
@@ -1191,9 +1199,6 @@
         <p class="field-help export-modal-tip" id="export-modal-tip"></p>
       </div>
     </div>
-
-    <!-- Off-screen Light-Paper Sandbox for High-Res PDF / PNG Rendering -->
-    <div id="pdf-render-sandbox" class="pdf-render-sandbox" aria-hidden="true"></div>
 
     <!-- ==================== FULLSCREEN QR ZOOM OVERLAY ==================== -->
     <div id="qr-fullscreen" class="qr-fullscreen" hidden>

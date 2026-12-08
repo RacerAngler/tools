@@ -451,10 +451,10 @@ export async function encodeGuestReturn({
 export async function decodeGuestReturn(rawText) {
   const t0 = performance.now();
   const trimmed = String(rawText || '').trim();
-  if (!trimmed.startsWith(RETURN_QR_PREFIX)) {
+  if (!trimmed.toUpperCase().startsWith(RETURN_QR_PREFIX)) {
     throw new Error('Not a valid PokéTrade Return QR (missing PTB1: prefix)');
   }
-  const token = trimmed.slice(RETURN_QR_PREFIX.length);
+  const token = trimmed.slice(RETURN_QR_PREFIX.length).trim();
   const wrapped = base64UrlToBytes(token);
   const raw = await decompressBytes(wrapped);
   const r = new ByteReader(raw);

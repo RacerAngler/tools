@@ -247,7 +247,7 @@ export class RequestsUI {
 
   async importReturnPayload(rawText, { fromCamera = false } = {}) {
     const trimmed = String(rawText || '').trim();
-    if (!trimmed.startsWith(RETURN_QR_PREFIX)) {
+    if (!trimmed.toUpperCase().startsWith(RETURN_QR_PREFIX)) {
       const now = Date.now();
       if (!fromCamera || now - this.lastScanErrorAt > 1800) {
         this.lastScanErrorAt = now;

@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.3.0-p3';
+const SW_VERSION = 'v1.3.0-p3-1';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.3.0-p3',
+  './css/design.css?v=1.3.0-p3-1',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -56,6 +56,7 @@ self.addEventListener('install', (event) => {
           }
         })
       );
+      await self.skipWaiting();
     })()
   );
 });
@@ -124,7 +125,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Same-origin app navigations (supports ?mode=guest&l=...&d=... fully offline!)
+  // 2. Same-origin app navigations (?mode=guest / ?mode=deal):
+  //    Network-First with 2.5s timeout so QR scans get the latest app shell when online,
+  //    while falling back seamlessly to cached index.html when offline or on flaky venue networks.
   if (url.origin === self.location.origin && request.mode === 'navigate') {
     event.respondWith(
       (async () => {
@@ -132,14 +135,24 @@ self.addEventListener('fetch', (event) => {
         const cached =
           (await appCache.match('./index.html', { ignoreSearch: true })) ||
           (await appCache.match('./', { ignoreSearch: true }));
-        if (cached) return cached;
+
         try {
-          const res = await fetch(request);
-          if (res && res.ok) appCache.put('./index.html', res.clone());
-          return res;
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = setTimeout(() => {
+            try { ctrl?.abort(); } catch {}
+          }, 2500);
+          const netRes = await fetch(request, { cache: 'no-cache', signal: ctrl?.signal });
+          clearTimeout(timer);
+          if (netRes && netRes.ok) {
+            appCache.put('./index.html', netRes.clone());
+            return netRes;
+          }
         } catch {
-          return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+          // Offline or timed out -> serve cached shell
         }
+
+        if (cached) return cached;
+        return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
       })()
     );
     return;

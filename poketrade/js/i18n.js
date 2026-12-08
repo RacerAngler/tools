@@ -20,7 +20,7 @@ export const FORM_LABELS = {
   hisui:   { ja: 'ヒスイ', en: 'Hisui', 'zh-TW': '洗翠', 'zh-CN': '洗翠', ko: '히스이', th: 'ฮิซุย', de: 'Hisui' },
   paldea:  { ja: 'パルデア', en: 'Paldea', 'zh-TW': '帕底亞', 'zh-CN': '帕底亚', ko: '팔데아', th: 'พัลเดีย', de: 'Paldea' },
   origin:  { ja: 'オリジン', en: 'Origin', 'zh-TW': '起源', 'zh-CN': '起源', ko: '오리진', th: 'ออริจิน', de: 'Urform' },
-  costume: { ja: '衣装・その他', en: 'Costume / Other', 'zh-TW': '服裝／其他', 'zh-CN': '服装／其他', ko: '코스튬/기타', th: 'คอสตูม/อื่นๆ', de: 'Kostüm / Andere' }
+  costume: { ja: '衣装', en: 'Costume', 'zh-TW': '服裝', 'zh-CN': '服装', ko: '코스튬', th: 'คอสตูม', de: 'Kostüm' }
 };
 
 export const UI_STRINGS = {
@@ -74,7 +74,7 @@ export const UI_STRINGS = {
     statusPaused: '一時OFF',
     tradeBoardTitle: '交換ボード',
     otherAnyLabel: 'その他 / お任せ',
-    searchPlaceholder: 'ポケモン名・図鑑番号で検索...',
+    searchPlaceholder: 'ポケモン名・番号',
     filterAll: 'すべて',
     filterShiny: '✨色違い',
     filterBg: '🗺️背景',

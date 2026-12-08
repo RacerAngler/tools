@@ -5,6 +5,7 @@
 // ==========================================================================
 
 import { t, getFormLabel } from './i18n.js';
+import { IS_PROTO } from './store.js';
 import {
   getSpecialPickerForDex,
   getSpecialFormLabel,
@@ -21,7 +22,7 @@ import {
 import {
   BASE_FORMS,
   escapeHtml,
-  renderSlimCard,
+  renderSlimCard, renderFilterChipLabel,
   renderDetailSheetHtml
 } from './ui-cards.js';
 
@@ -36,9 +37,13 @@ export class GuestUI {
     this.syncModalLock = syncModalLock || (() => {});
 
     this.lang = 'en';
-    this.activeTab = 'host-offers'; // 'host-offers' | 'guest-offers'
+    this.activeTab = 'host-offers';
+    this.viewMode = window.localStorage.getItem(IS_PROTO ? 'poketrade_proto_guest_view_mode' : 'poketrade_guest_view_mode') === 'list' ? 'list' : 'tile'; // 'host-offers' | 'guest-offers'
     this.isPreview = false;
     this.hostPayload = null; // decoded { nickname, hostLang, wants, offers }
+    this.activeHostKey = '';
+    this.activeToken = '';
+    this.savedHosts = this._loadSavedHosts();
     this.selectedOfferIdx = new Set(); // indices into hostPayload.offers
     this.selectedWantIdx = new Set();  // indices into hostPayload.wants
     this.customOffers = [];            // extra Pokémon proposed by guest
@@ -72,6 +77,118 @@ export class GuestUI {
     return document.querySelector(sel);
   }
 
+  _loadSavedHosts() {
+    try {
+      const raw = window.localStorage.getItem(IS_PROTO ? 'poketrade_proto_guest_hosts_v1' : 'poketrade_guest_hosts_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.slice(0, 5) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  _saveSavedHosts() {
+    try {
+      window.localStorage.setItem(IS_PROTO ? 'poketrade_proto_guest_hosts_v1' : 'poketrade_guest_hosts_v1', JSON.stringify(this.savedHosts.slice(0, 5)));
+    } catch {}
+  }
+
+  _makeHostKey(payload, token) {
+    if (payload && payload.hostUid) return `uid:${payload.hostUid}`;
+    if (payload && payload.nickname) return `nick:${payload.nickname}`;
+    return `tok:${String(token || '').slice(0, 16)}`;
+  }
+
+  _persistCurrentHostSession() {
+    if (this.isPreview || !this.hostPayload || !this.activeHostKey) return;
+    const entry = {
+      key: this.activeHostKey,
+      hostUid: this.hostPayload.hostUid || 0,
+      snapId: this.hostPayload.snapId || 0,
+      nickname: this.hostPayload.nickname || '',
+      token: this.activeToken || '',
+      hostPayload: this.hostPayload,
+      selectedOfferIdx: Array.from(this.selectedOfferIdx),
+      selectedWantIdx: Array.from(this.selectedWantIdx),
+      customOffers: this.customOffers,
+      lastReturnPayload: this.lastReturnPayload || '',
+      updatedAt: Date.now()
+    };
+    const rest = this.savedHosts.filter((h) => h.key !== this.activeHostKey);
+    this.savedHosts = [entry, ...rest].slice(0, 5);
+    this._saveSavedHosts();
+  }
+
+  _applyHostSession(entry) {
+    if (!entry || !entry.hostPayload) return;
+    this.activeHostKey = entry.key;
+    this.activeToken = entry.token || '';
+    this.hostPayload = entry.hostPayload;
+    this.selectedOfferIdx = new Set(Array.isArray(entry.selectedOfferIdx) ? entry.selectedOfferIdx : []);
+    this.selectedWantIdx = new Set(Array.isArray(entry.selectedWantIdx) ? entry.selectedWantIdx : []);
+    this.customOffers = Array.isArray(entry.customOffers) ? entry.customOffers : [];
+    this.lastReturnPayload = entry.lastReturnPayload || '';
+    this.filterQ = '';
+    this.filterTags.clear();
+    this.detailTarget = null;
+    const searchEl = this._el('#input-guest-search');
+    if (searchEl) searchEl.value = '';
+    const detailEl = this._el('#modal-guest-detail');
+    if (detailEl) detailEl.hidden = true;
+  }
+
+  _switchHostTab(hostKey) {
+    const target = this.savedHosts.find((h) => h.key === hostKey);
+    if (!target) return;
+    this._persistCurrentHostSession();
+    this._applyHostSession(target);
+    this.render();
+  }
+
+  _removeHostTab(hostKey) {
+    this.savedHosts = this.savedHosts.filter((h) => h.key !== hostKey);
+    this._saveSavedHosts();
+    if (this.activeHostKey === hostKey) {
+      if (this.savedHosts.length > 0) {
+        this._applyHostSession(this.savedHosts[0]);
+      } else {
+        this.activeHostKey = '';
+      }
+    }
+    this.render();
+  }
+
+  _renderHostTabs(lang) {
+    const tabsEl = this._el('#guest-host-tabs');
+    if (!tabsEl) return;
+    if (this.isPreview || this.savedHosts.length < 2) {
+      tabsEl.hidden = true;
+      tabsEl.innerHTML = '';
+      return;
+    }
+    tabsEl.hidden = false;
+    tabsEl.innerHTML = this.savedHosts
+      .map((h) => {
+        const isActive = h.key === this.activeHostKey;
+        const label = h.nickname || t('roleHost', lang);
+        const selCount =
+          (isActive ? this.selectedOfferIdx.size : (h.selectedOfferIdx?.length || 0)) +
+          (isActive ? this.selectedWantIdx.size : (h.selectedWantIdx?.length || 0)) +
+          (isActive ? this.customOffers.length : (h.customOffers?.length || 0));
+        return `
+          <div class="guest-host-tab-wrap ${isActive ? 'is-active' : ''}">
+            <button class="guest-host-tab-btn" data-host-switch="${escapeHtml(h.key)}" type="button" role="tab" aria-selected="${isActive}">
+              <span class="guest-host-tab-name">${escapeHtml(label)}</span>
+              ${selCount > 0 ? `<span class="guest-host-tab-badge mono">${selCount}</span>` : ''}
+            </button>
+            <button class="guest-host-tab-del" data-host-remove="${escapeHtml(h.key)}" type="button" aria-label="Remove">×</button>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
   async loadFromToken(token, { lang, isPreview = false } = {}) {
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this.activeTab = 'host-offers';
@@ -87,7 +204,26 @@ export class GuestUI {
     this._el('#modal-guest-detail').hidden = true;
 
     try {
-      this.hostPayload = await decodeHostPayload(token);
+      const payload = await decodeHostPayload(token);
+      this.hostPayload = payload;
+      this.activeToken = token;
+      if (!isPreview) {
+        this.savedHosts = this._loadSavedHosts();
+        const key = this._makeHostKey(payload, token);
+        this.activeHostKey = key;
+        const existing = this.savedHosts.find((h) => h.key === key);
+        if (existing) {
+          if (existing.snapId === (payload.snapId || 0)) {
+            this.selectedOfferIdx = new Set(Array.isArray(existing.selectedOfferIdx) ? existing.selectedOfferIdx : []);
+            this.selectedWantIdx = new Set(Array.isArray(existing.selectedWantIdx) ? existing.selectedWantIdx : []);
+            this.lastReturnPayload = existing.lastReturnPayload || '';
+          }
+          this.customOffers = Array.isArray(existing.customOffers) ? existing.customOffers : [];
+        }
+        this._persistCurrentHostSession();
+      } else {
+        this.activeHostKey = '';
+      }
       this.render();
       return true;
     } catch (err) {
@@ -211,10 +347,16 @@ export class GuestUI {
       { key: 'ub', label: t('filterUb', lang) },
       { key: 'gmax', label: t('filterGmax', lang) }
     ];
+    this._el('#guest-view-toggle')?.querySelectorAll('.btn-view-toggle').forEach((btn) => {
+      const on = btn.dataset.viewMode === this.viewMode;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+
     this._el('#guest-filter-chips').innerHTML = chips
       .map((c) => {
         const isActive = c.key === 'all' ? this.filterTags.size === 0 : this.filterTags.has(c.key);
-        return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-guest-filter="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+        return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-guest-filter="${c.key}" type="button" aria-pressed="${isActive}">${renderFilterChipLabel(c.key, c.label)}</button>`;
       })
       .join('');
 
@@ -237,17 +379,24 @@ export class GuestUI {
     countEl.textContent = `${activeShown}/${activeTotal}`;
     countEl.classList.toggle('is-filtered', activeShown !== activeTotal);
 
-    // Render Tab 1: [Host] Can Offer (Unified Slim Cards)
-    this._el('#list-guest-host-offers').innerHTML = filteredOffers.length
+    // Render Tab 1: [Host] Can Offer (Unified Slim Cards / 2-Col Tiles)
+    const guestHostOffersEl = this._el('#list-guest-host-offers');
+    guestHostOffersEl.classList.toggle('is-tile-grid', this.viewMode === 'tile' && filteredOffers.length > 0);
+    guestHostOffersEl.innerHTML = filteredOffers.length
       ? filteredOffers.map((item) => this._renderSelectableSlimCard(item, 'offer', lang, hostLang)).join('')
       : `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
 
     // Render Tab 2: You Can Offer (Host Wants + Custom Proposals)
-    this._el('#list-guest-you-offer').innerHTML = filteredWants.length
+    const guestYouOfferEl = this._el('#list-guest-you-offer');
+    guestYouOfferEl.classList.toggle('is-tile-grid', this.viewMode === 'tile' && filteredWants.length > 0);
+    guestYouOfferEl.innerHTML = filteredWants.length
       ? filteredWants.map((item) => this._renderSelectableSlimCard(item, 'want', lang, hostLang)).join('')
       : `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
 
     this._renderCustomOffersList(lang, hostLang);
+
+    this._persistCurrentHostSession();
+    this._renderHostTabs(lang);
 
     // Footer CTA with live counts
     const genBtn = this._el('#btn-generate-return-qr');
@@ -278,6 +427,7 @@ export class GuestUI {
       subLang: hostLang,
       showSubName: false, // Guest's own phone stays purely in Guest's language
       showNoteIcon: true,
+      viewMode: this.viewMode,
       isSelected,
       bodyAttrs: `data-guest-detail="${kind}" data-idx="${item.idx}"`,
       rightHtml
@@ -286,6 +436,7 @@ export class GuestUI {
 
   _renderCustomOffersList(lang, hostLang) {
     const container = this._el('#list-guest-custom-offers');
+    container.classList.toggle('is-tile-grid', this.viewMode === 'tile');
     if (!this.customOffers.length) {
       container.innerHTML = `<div class="empty-card">${escapeHtml(t('guestCustomEmpty', lang))}</div>`;
       return;
@@ -299,6 +450,7 @@ export class GuestUI {
           subLang: hostLang,
           showSubName: false,
           showNoteIcon: true,
+          viewMode: this.viewMode,
           isSelected: true,
           rightHtml: `<button class="btn btn-icon btn-slim-remove" data-remove-custom="${idx}" type="button" aria-label="Remove">✕</button>`
         })
@@ -491,6 +643,8 @@ export class GuestUI {
 
     this.lastReturnPayload = res.payload;
 
+    this._persistCurrentHostSession();
+
     this._el('#guest-return-modal-title').textContent = t('guestReturnModalTitle', lang);
     this._el('#guest-return-guide').textContent = t('guestReturnGuide', lang, { host: hostNick });
     this._el('#guest-return-id-badge').textContent =
@@ -543,6 +697,27 @@ export class GuestUI {
       this._el('#input-guest-search').value = '';
       this.render();
     });
+    this._el('#guest-view-toggle')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-view-toggle');
+      if (!btn) return;
+      this.viewMode = btn.dataset.viewMode === 'list' ? 'list' : 'tile';
+      try { window.localStorage.setItem(IS_PROTO ? 'poketrade_proto_guest_view_mode' : 'poketrade_guest_view_mode', this.viewMode); } catch {}
+      this.render();
+    });
+
+    this._el('#guest-host-tabs')?.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-host-remove]');
+      if (delBtn) {
+        e.stopPropagation();
+        this._removeHostTab(delBtn.dataset.hostRemove);
+        return;
+      }
+      const swBtn = e.target.closest('[data-host-switch]');
+      if (swBtn) {
+        this._switchHostTab(swBtn.dataset.hostSwitch);
+      }
+    });
+
     this._el('#select-guest-sort').addEventListener('change', (e) => {
       this.sortBy[this.activeTab] = e.target.value;
       this.render();

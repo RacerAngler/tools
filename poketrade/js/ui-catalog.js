@@ -5,7 +5,7 @@
 
 import { t, formatLangSwapPill } from './i18n.js';
 import { normalizeQuery, sortPokemonItems } from './pokedex.js';
-import { escapeHtml, renderSlimCard, renderDetailSheetHtml } from './ui-cards.js';
+import { escapeHtml, renderSlimCard, renderFilterChipLabel, renderDetailSheetHtml } from './ui-cards.js';
 
 export class CatalogUI {
   constructor({ store, pokedex, showToast, onOpenQrModal, onLaunchBoardFromCatalog, onStateChanged, syncModalLock }) {
@@ -99,6 +99,11 @@ export class CatalogUI {
     const hostNick = state.profile.nickname || t('roleHost', primaryLang);
 
     this._el('#catalog-rotatable').classList.toggle('is-flipped', this.flipped);
+    const catFlipBtn = this._el('#btn-catalog-flip');
+    if (catFlipBtn) {
+      catFlipBtn.classList.toggle('is-rotated', this.flipped);
+      catFlipBtn.setAttribute('aria-pressed', String(this.flipped));
+    }
 
     // Header (Selected language title only + unified top-right EN⇄JP pill)
     this._el('#catalog-title').textContent = t('catalogTitle', primaryLang);
@@ -165,7 +170,7 @@ export class CatalogUI {
     this._el('#catalog-filter-chips').innerHTML = chips
       .map((c) => {
         const isActive = c.key === 'all' ? this.filterTags.size === 0 : this.filterTags.has(c.key);
-        return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-cat-filter="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+        return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-cat-filter="${c.key}" type="button" aria-pressed="${isActive}">${renderFilterChipLabel(c.key, c.label)}</button>`;
       })
       .join('');
 
@@ -207,6 +212,14 @@ export class CatalogUI {
 
     // Render Unified Slim Cards
     const listEl = this._el('#catalog-card-grid');
+    const viewMode = state.prefs.catalogViewMode || 'tile';
+    this._el('#catalog-view-toggle')?.querySelectorAll('.btn-view-toggle').forEach((btn) => {
+      const on = btn.dataset.viewMode === viewMode;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    listEl.classList.toggle('is-tile-grid', viewMode === 'tile' && filtered.length > 0);
+
     if (!filtered.length) {
       listEl.innerHTML = `<div class="empty-card">${escapeHtml(t('emptyList', primaryLang))}</div>`;
     } else {
@@ -226,6 +239,7 @@ export class CatalogUI {
             subLang,
             showSubName: true,
             showNoteIcon: true,
+            viewMode,
             isSelected: isPicked,
             bodyAttrs: `data-cat-detail="${escapeHtml(item.id)}"`,
             rightHtml
@@ -379,7 +393,8 @@ export class CatalogUI {
 
     this._el('#btn-catalog-flip').addEventListener('click', () => {
       this.flipped = !this.flipped;
-      this._el('#catalog-rotatable').classList.toggle('is-flipped', this.flipped);
+      this.primarySide = this.flipped ? 'partner' : 'host';
+      this._render();
     });
 
     this._el('#btn-catalog-qr').addEventListener('click', () => {
@@ -408,6 +423,13 @@ export class CatalogUI {
     this._el('#btn-catalog-clear-search').addEventListener('click', () => {
       this.filterQ = '';
       this._el('#input-catalog-search').value = '';
+      this._render();
+    });
+
+    this._el('#catalog-view-toggle')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-view-toggle');
+      if (!btn) return;
+      this.store.setViewMode('catalog', btn.dataset.viewMode);
       this._render();
     });
 

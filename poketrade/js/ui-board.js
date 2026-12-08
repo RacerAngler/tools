@@ -105,6 +105,7 @@ export class BoardAndToolsUI {
 
     this.lastHandshakeRecord = null;
     this.friendFlipped = false;
+    this.confirmFlipped = false;
     this.friendPrimarySide = 'partner';
     this.friendPartnerLang = 'en';
     this.transReverse = false;
@@ -356,6 +357,11 @@ export class BoardAndToolsUI {
 
     const surface = this._el('#trade-board-rotatable');
     surface.classList.toggle('is-flipped', b.flipped);
+    const boardFlipBtn = this._el('#btn-board-flip');
+    if (boardFlipBtn) {
+      boardFlipBtn.classList.toggle('is-rotated', b.flipped);
+      boardFlipBtn.setAttribute('aria-pressed', String(b.flipped));
+    }
     surface.classList.toggle('is-dark', b.darkTheme);
     surface.classList.toggle('is-readonly', isRO);
 
@@ -560,6 +566,7 @@ export class BoardAndToolsUI {
 
   // -------------------- Confirm & Handshake Deal Flow (Unified Confirmed Cards + Celebration) --------------------
   _openAgreeConfirm() {
+    this.confirmFlipped = false;
     this._renderAgreeConfirm();
     this._el('#modal-trade-confirm').hidden = false;
     this.syncModalLock();
@@ -609,8 +616,18 @@ export class BoardAndToolsUI {
       stockEl.textContent = t('boardConfirmNoStockChange', primaryLang);
     }
 
+    const confirmSurf = this._el('#confirm-trade-rotatable');
+    if (confirmSurf) confirmSurf.classList.toggle('is-flipped', this.confirmFlipped);
+    const confirmFlipBtn = this._el('#btn-confirm-flip');
+    if (confirmFlipBtn) {
+      confirmFlipBtn.classList.toggle('is-rotated', this.confirmFlipped);
+      confirmFlipBtn.setAttribute('aria-pressed', String(this.confirmFlipped));
+    }
+
     this._el('#btn-confirm-trade-cancel').textContent = t('btnCancel', primaryLang);
-    this._el('#btn-confirm-trade-go').textContent = t('boardConfirmProceed', primaryLang);
+    const goBtn = this._el('#btn-confirm-trade-go');
+    goBtn.textContent = t('boardConfirmProceed', primaryLang);
+    goBtn.disabled = Boolean(this.confirmFlipped);
   }
 
   _playHandshakeFeedback() {
@@ -751,6 +768,11 @@ export class BoardAndToolsUI {
     this.friendPrimarySide = primarySide;
     this.friendPartnerLang = partnerLang || this.board.partnerLang || this.partnerLang || 'en';
     this._el('#friend-card-rotatable').classList.remove('is-flipped');
+    const frFlipBtn = this._el('#btn-flip-friend');
+    if (frFlipBtn) {
+      frFlipBtn.classList.remove('is-rotated');
+      frFlipBtn.setAttribute('aria-pressed', 'false');
+    }
     this._renderFriendExchangeScreen();
     this._el('#modal-friend-exchange').hidden = false;
     this.syncModalLock();
@@ -1009,6 +1031,12 @@ export class BoardAndToolsUI {
       this._renderBoard();
       this._renderAgreeConfirm();
     });
+    this._el('#btn-confirm-flip')?.addEventListener('click', () => {
+      this.confirmFlipped = !this.confirmFlipped;
+      this.board.primarySide = this.confirmFlipped ? 'partner' : 'host';
+      this._renderBoard();
+      this._renderAgreeConfirm();
+    });
     this._el('#btn-handshake-lang-toggle').addEventListener('click', () => {
       this.board.primarySide = this.board.primarySide === 'partner' ? 'host' : 'partner';
       this._renderHandshakeModal();
@@ -1161,6 +1189,11 @@ export class BoardAndToolsUI {
     this._el('#btn-flip-friend').addEventListener('click', () => {
       this.friendFlipped = !this.friendFlipped;
       this._el('#friend-card-rotatable').classList.toggle('is-flipped', this.friendFlipped);
+      const frFlipBtn = this._el('#btn-flip-friend');
+      if (frFlipBtn) {
+        frFlipBtn.classList.toggle('is-rotated', this.friendFlipped);
+        frFlipBtn.setAttribute('aria-pressed', String(this.friendFlipped));
+      }
     });
     this._el('#btn-friend-lang-toggle').addEventListener('click', () => {
       this.friendPrimarySide = this.friendPrimarySide === 'partner' ? 'host' : 'partner';

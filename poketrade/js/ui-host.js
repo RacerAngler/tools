@@ -17,7 +17,7 @@ import {
   BASE_FORMS,
   escapeHtml,
   resolveDisplayForm,
-  renderSlimCard
+  renderSlimCard, renderFilterChipLabel
 } from './ui-cards.js';
 
 function parseBoolToken(val) {
@@ -199,7 +199,7 @@ export class HostUI {
       chipRow.innerHTML = chips
         .map((c) => {
           const isActive = c.key === 'all' ? f.tags.size === 0 : f.tags.has(c.key);
-          return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button" aria-pressed="${isActive}">${escapeHtml(c.label)}</button>`;
+          return `<button class="chip chip-compact ${isActive ? 'is-active' : ''}" data-filter-type="${type}" data-filter-tag="${c.key}" type="button" aria-pressed="${isActive}">${renderFilterChipLabel(c.key, c.label)}</button>`;
         })
         .join('');
     }
@@ -223,6 +223,13 @@ export class HostUI {
         .join('');
       sortSel.value = opts.some((o) => o.val === currentSort) ? currentSort : 'recent';
     }
+
+    const viewMode = this.store.getState().prefs.hostViewMode || 'list';
+    bar.querySelectorAll('.btn-view-toggle').forEach((btn) => {
+      const on = btn.dataset.viewMode === viewMode;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
   }
 
   _applyFilters(items, type) {
@@ -269,6 +276,8 @@ export class HostUI {
   _renderCardGrid(gridSel, items, type, lang) {
     const grid = this._el(gridSel);
     if (!grid) return;
+    const viewMode = this.store.getState().prefs.hostViewMode || 'list';
+    grid.classList.toggle('is-tile-grid', viewMode === 'tile');
     const pLang = this.partnerLang;
     const filtered = this._applyFilters(items, type);
 
@@ -318,6 +327,7 @@ export class HostUI {
           subLang: pLang,
           showSubName: true,
           showNoteIcon: true,
+          viewMode,
           isZero,
           isPaused,
           bodyAttrs: `data-edit-type="${type}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('btnEdit', lang))}"`,
@@ -927,6 +937,12 @@ export class HostUI {
       });
       voiceBtn.addEventListener('click', () => {
         this._startVoiceSearch(input, (txt) => updateSearch(txt));
+      });
+      bar.querySelectorAll('.btn-view-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.store.setViewMode('host', btn.dataset.viewMode);
+          this.renderLists();
+        });
       });
       sortSel.addEventListener('change', (e) => {
         this.store.setSort(type, e.target.value);

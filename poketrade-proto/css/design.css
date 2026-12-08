@@ -5446,3 +5446,122 @@ html {
     height: 30px;
   }
 }
+
+/* ==========================================================================
+   v1.2.0-proto.3: Rotate Highlight, Confirm Modal Rotate & Guest Multi-Host Tabs
+   ========================================================================== */
+.btn.is-rotated,
+.btn-icon.is-rotated {
+  background: #e06d3b !important;
+  color: #ffffff !important;
+  border-color: #9a3412 !important;
+  box-shadow: 0 0 0 2px rgba(224, 109, 59, 0.35) !important;
+}
+.deal-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.btn-flip-mini {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  font-size: 1rem;
+  border-radius: 10px;
+}
+#confirm-trade-rotatable {
+  transition: transform 0.25s ease;
+}
+#confirm-trade-rotatable.is-flipped {
+  transform: rotate(180deg);
+}
+#btn-confirm-trade-go:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}
+
+/* Guest Multi-Host Switcher Tabs (Auto-shown when 2+ hosts saved) */
+.guest-host-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.guest-host-tabs::-webkit-scrollbar {
+  display: none;
+}
+.guest-host-tab-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--bg-subtle, #f1f5f9);
+  border: 1.5px solid var(--border-color, #cbd5e1);
+  overflow: hidden;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.guest-host-tab-wrap.is-active {
+  background: var(--ink-primary, #1e293b);
+  border-color: var(--ink-primary, #1e293b);
+  color: #ffffff;
+}
+.guest-host-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px 5px 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.guest-host-tab-name {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.guest-host-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-teal, #0f766e);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.guest-host-tab-wrap.is-active .guest-host-tab-badge {
+  background: #facc15;
+  color: #1e293b;
+}
+.guest-host-tab-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 26px;
+  padding: 0 4px 0 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.65;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.guest-host-tab-del:hover {
+  opacity: 1;
+}

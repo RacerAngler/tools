@@ -40,6 +40,9 @@ export class GuestUI {
     this.viewMode = window.localStorage.getItem('poketrade_guest_view_mode') === 'list' ? 'list' : 'tile'; // 'host-offers' | 'guest-offers'
     this.isPreview = false;
     this.hostPayload = null; // decoded { nickname, hostLang, wants, offers }
+    this.activeHostKey = '';
+    this.activeToken = '';
+    this.savedHosts = this._loadSavedHosts();
     this.selectedOfferIdx = new Set(); // indices into hostPayload.offers
     this.selectedWantIdx = new Set();  // indices into hostPayload.wants
     this.customOffers = [];            // extra Pokémon proposed by guest
@@ -73,6 +76,118 @@ export class GuestUI {
     return document.querySelector(sel);
   }
 
+  _loadSavedHosts() {
+    try {
+      const raw = window.localStorage.getItem('poketrade_guest_hosts_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.slice(0, 5) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  _saveSavedHosts() {
+    try {
+      window.localStorage.setItem('poketrade_guest_hosts_v1', JSON.stringify(this.savedHosts.slice(0, 5)));
+    } catch {}
+  }
+
+  _makeHostKey(payload, token) {
+    if (payload && payload.hostUid) return `uid:${payload.hostUid}`;
+    if (payload && payload.nickname) return `nick:${payload.nickname}`;
+    return `tok:${String(token || '').slice(0, 16)}`;
+  }
+
+  _persistCurrentHostSession() {
+    if (this.isPreview || !this.hostPayload || !this.activeHostKey) return;
+    const entry = {
+      key: this.activeHostKey,
+      hostUid: this.hostPayload.hostUid || 0,
+      snapId: this.hostPayload.snapId || 0,
+      nickname: this.hostPayload.nickname || '',
+      token: this.activeToken || '',
+      hostPayload: this.hostPayload,
+      selectedOfferIdx: Array.from(this.selectedOfferIdx),
+      selectedWantIdx: Array.from(this.selectedWantIdx),
+      customOffers: this.customOffers,
+      lastReturnPayload: this.lastReturnPayload || '',
+      updatedAt: Date.now()
+    };
+    const rest = this.savedHosts.filter((h) => h.key !== this.activeHostKey);
+    this.savedHosts = [entry, ...rest].slice(0, 5);
+    this._saveSavedHosts();
+  }
+
+  _applyHostSession(entry) {
+    if (!entry || !entry.hostPayload) return;
+    this.activeHostKey = entry.key;
+    this.activeToken = entry.token || '';
+    this.hostPayload = entry.hostPayload;
+    this.selectedOfferIdx = new Set(Array.isArray(entry.selectedOfferIdx) ? entry.selectedOfferIdx : []);
+    this.selectedWantIdx = new Set(Array.isArray(entry.selectedWantIdx) ? entry.selectedWantIdx : []);
+    this.customOffers = Array.isArray(entry.customOffers) ? entry.customOffers : [];
+    this.lastReturnPayload = entry.lastReturnPayload || '';
+    this.filterQ = '';
+    this.filterTags.clear();
+    this.detailTarget = null;
+    const searchEl = this._el('#input-guest-search');
+    if (searchEl) searchEl.value = '';
+    const detailEl = this._el('#modal-guest-detail');
+    if (detailEl) detailEl.hidden = true;
+  }
+
+  _switchHostTab(hostKey) {
+    const target = this.savedHosts.find((h) => h.key === hostKey);
+    if (!target) return;
+    this._persistCurrentHostSession();
+    this._applyHostSession(target);
+    this.render();
+  }
+
+  _removeHostTab(hostKey) {
+    this.savedHosts = this.savedHosts.filter((h) => h.key !== hostKey);
+    this._saveSavedHosts();
+    if (this.activeHostKey === hostKey) {
+      if (this.savedHosts.length > 0) {
+        this._applyHostSession(this.savedHosts[0]);
+      } else {
+        this.activeHostKey = '';
+      }
+    }
+    this.render();
+  }
+
+  _renderHostTabs(lang) {
+    const tabsEl = this._el('#guest-host-tabs');
+    if (!tabsEl) return;
+    if (this.isPreview || this.savedHosts.length < 2) {
+      tabsEl.hidden = true;
+      tabsEl.innerHTML = '';
+      return;
+    }
+    tabsEl.hidden = false;
+    tabsEl.innerHTML = this.savedHosts
+      .map((h) => {
+        const isActive = h.key === this.activeHostKey;
+        const label = h.nickname || t('roleHost', lang);
+        const selCount =
+          (isActive ? this.selectedOfferIdx.size : (h.selectedOfferIdx?.length || 0)) +
+          (isActive ? this.selectedWantIdx.size : (h.selectedWantIdx?.length || 0)) +
+          (isActive ? this.customOffers.length : (h.customOffers?.length || 0));
+        return `
+          <div class="guest-host-tab-wrap ${isActive ? 'is-active' : ''}">
+            <button class="guest-host-tab-btn" data-host-switch="${escapeHtml(h.key)}" type="button" role="tab" aria-selected="${isActive}">
+              <span class="guest-host-tab-name">${escapeHtml(label)}</span>
+              ${selCount > 0 ? `<span class="guest-host-tab-badge mono">${selCount}</span>` : ''}
+            </button>
+            <button class="guest-host-tab-del" data-host-remove="${escapeHtml(h.key)}" type="button" aria-label="Remove">×</button>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
   async loadFromToken(token, { lang, isPreview = false } = {}) {
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this.activeTab = 'host-offers';
@@ -88,7 +203,26 @@ export class GuestUI {
     this._el('#modal-guest-detail').hidden = true;
 
     try {
-      this.hostPayload = await decodeHostPayload(token);
+      const payload = await decodeHostPayload(token);
+      this.hostPayload = payload;
+      this.activeToken = token;
+      if (!isPreview) {
+        this.savedHosts = this._loadSavedHosts();
+        const key = this._makeHostKey(payload, token);
+        this.activeHostKey = key;
+        const existing = this.savedHosts.find((h) => h.key === key);
+        if (existing) {
+          if (existing.snapId === (payload.snapId || 0)) {
+            this.selectedOfferIdx = new Set(Array.isArray(existing.selectedOfferIdx) ? existing.selectedOfferIdx : []);
+            this.selectedWantIdx = new Set(Array.isArray(existing.selectedWantIdx) ? existing.selectedWantIdx : []);
+            this.lastReturnPayload = existing.lastReturnPayload || '';
+          }
+          this.customOffers = Array.isArray(existing.customOffers) ? existing.customOffers : [];
+        }
+        this._persistCurrentHostSession();
+      } else {
+        this.activeHostKey = '';
+      }
       this.render();
       return true;
     } catch (err) {
@@ -259,6 +393,9 @@ export class GuestUI {
       : `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
 
     this._renderCustomOffersList(lang, hostLang);
+
+    this._persistCurrentHostSession();
+    this._renderHostTabs(lang);
 
     // Footer CTA with live counts
     const genBtn = this._el('#btn-generate-return-qr');
@@ -505,6 +642,8 @@ export class GuestUI {
 
     this.lastReturnPayload = res.payload;
 
+    this._persistCurrentHostSession();
+
     this._el('#guest-return-modal-title').textContent = t('guestReturnModalTitle', lang);
     this._el('#guest-return-guide').textContent = t('guestReturnGuide', lang, { host: hostNick });
     this._el('#guest-return-id-badge').textContent =
@@ -563,6 +702,19 @@ export class GuestUI {
       this.viewMode = btn.dataset.viewMode === 'list' ? 'list' : 'tile';
       try { window.localStorage.setItem('poketrade_guest_view_mode', this.viewMode); } catch {}
       this.render();
+    });
+
+    this._el('#guest-host-tabs')?.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-host-remove]');
+      if (delBtn) {
+        e.stopPropagation();
+        this._removeHostTab(delBtn.dataset.hostRemove);
+        return;
+      }
+      const swBtn = e.target.closest('[data-host-switch]');
+      if (swBtn) {
+        this._switchHostTab(swBtn.dataset.hostSwitch);
+      }
     });
 
     this._el('#select-guest-sort').addEventListener('change', (e) => {

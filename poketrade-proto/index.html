@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.2.0-p2-1">
+  <link rel="stylesheet" href="./css/design.css?v=1.2.0-p3">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -317,6 +317,7 @@
           <span class="guest-nick-label" id="lbl-guest-nickname"></span>
           <input id="input-guest-nickname" class="text-input" type="text" maxlength="20" autocomplete="off">
         </label>
+        <div id="guest-host-tabs" class="guest-host-tabs" role="tablist" aria-label="Hosts" hidden></div>
       </header>
 
       <main class="main-content">
@@ -593,13 +594,16 @@
 
     <!-- ==================== MODAL: TRADE CONFIRMATION (Rich 1-Screen) ==================== -->
     <div id="modal-trade-confirm" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
-      <div class="modal-sheet deal-modal-sheet">
+      <div id="confirm-trade-rotatable" class="modal-sheet deal-modal-sheet">
         <div class="deal-modal-head">
           <div class="deal-title-col">
             <h2 class="modal-title" id="confirm-trade-title"></h2>
             <div class="deal-title-sub" id="confirm-trade-title-sub" hidden></div>
           </div>
-          <button id="btn-confirm-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+          <div class="deal-head-actions">
+            <button id="btn-confirm-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
+            <button id="btn-confirm-flip" class="btn btn-icon btn-flip-mini" type="button" aria-label="Rotate 180" aria-pressed="false">↻</button>
+          </div>
         </div>
         <div id="confirm-trade-pair" class="deal-pair-stack"></div>
         <div class="deal-stock-banner" id="confirm-trade-stock"></div>
@@ -1984,7 +1988,7 @@
           document.documentElement.scrollTop = 0;
           document.body.scrollTop = 0;
         }
-        ['#trade-board-rotatable', '#catalog-rotatable'].forEach((sel) => {
+        ['#trade-board-rotatable', '#catalog-rotatable', '#confirm-trade-rotatable'].forEach((sel) => {
           const el = $(sel);
           if (!el) return;
           const backdrop = el.closest('.board-backdrop, .catalog-backdrop');

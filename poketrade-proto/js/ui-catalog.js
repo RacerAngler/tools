@@ -99,6 +99,11 @@ export class CatalogUI {
     const hostNick = state.profile.nickname || t('roleHost', primaryLang);
 
     this._el('#catalog-rotatable').classList.toggle('is-flipped', this.flipped);
+    const catFlipBtn = this._el('#btn-catalog-flip');
+    if (catFlipBtn) {
+      catFlipBtn.classList.toggle('is-rotated', this.flipped);
+      catFlipBtn.setAttribute('aria-pressed', String(this.flipped));
+    }
 
     // Header (Selected language title only + unified top-right EN⇄JP pill)
     this._el('#catalog-title').textContent = t('catalogTitle', primaryLang);
@@ -388,7 +393,8 @@ export class CatalogUI {
 
     this._el('#btn-catalog-flip').addEventListener('click', () => {
       this.flipped = !this.flipped;
-      this._el('#catalog-rotatable').classList.toggle('is-flipped', this.flipped);
+      this.primarySide = this.flipped ? 'partner' : 'host';
+      this._render();
     });
 
     this._el('#btn-catalog-qr').addEventListener('click', () => {

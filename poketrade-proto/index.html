@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p1-2">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p2">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -263,6 +263,7 @@
                 <button id="btn-help-backup" class="btn-help-link" type="button" data-help-jump="sec6#faq-ios-diff">? <span data-i18n="btnHelpMore"></span></button>
               </div>
               <p class="field-help" data-i18n="settingsBackupTip"></p>
+              <button id="btn-settings-export-pdf" class="btn btn-primary btn-block" type="button" style="margin-bottom:8px;" data-i18n="btnOpenExportPdf"></button>
               <div class="btn-row">
                 <button id="btn-export-json" class="btn btn-secondary" type="button" data-i18n="btnExportJson"></button>
                 <label class="btn btn-secondary file-btn">
@@ -851,6 +852,7 @@
           <button id="btn-approach-preview" class="btn btn-accent btn-sm" type="button"></button>
           <button id="btn-approach-copy" class="btn btn-secondary btn-sm" type="button"></button>
         </div>
+        <button id="btn-approach-export-pdf" class="btn btn-primary btn-sm btn-block" type="button" style="margin-bottom:8px;"></button>
         <button id="btn-approach-open-catalog" class="btn btn-secondary btn-sm btn-block approach-catalog-btn" type="button"></button>
       </div>
     </div>
@@ -1111,6 +1113,88 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: PDF / PNG LIST EXPORT (Host QR + Auto-Scale) ==================== -->
+    <div id="modal-export-pdf" class="modal-backdrop" data-close-backdrop hidden>
+      <div class="modal-sheet export-modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="export-modal-title"></h2>
+          <button id="btn-close-export-pdf" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <div class="export-opt-grid">
+          <div class="export-opt-row">
+            <span class="export-opt-label" id="lbl-export-orient"></span>
+            <div class="segmented-tabs export-seg-2" role="group">
+              <button class="seg-tab is-active" data-exp-orient="portrait" type="button"></button>
+              <button class="seg-tab" data-exp-orient="landscape" type="button"></button>
+            </div>
+          </div>
+
+          <div class="export-opt-row">
+            <span class="export-opt-label" id="lbl-export-fit"></span>
+            <div class="segmented-tabs export-seg-2" role="group">
+              <button class="seg-tab is-active" data-exp-fit="onepage" type="button"></button>
+              <button class="seg-tab" data-exp-fit="multipage" type="button"></button>
+            </div>
+          </div>
+
+          <div id="export-land-layout-wrap" class="export-opt-row" hidden>
+            <span class="export-opt-label" id="lbl-export-land-layout"></span>
+            <div class="segmented-tabs export-seg-2" role="group">
+              <button class="seg-tab is-active" data-exp-land-layout="side" type="button"></button>
+              <button class="seg-tab" data-exp-land-layout="stack" type="button"></button>
+            </div>
+          </div>
+
+          <div class="export-opt-row">
+            <span class="export-opt-label" id="lbl-export-list"></span>
+            <div class="segmented-tabs export-seg-3" role="group">
+              <button class="seg-tab is-active" data-exp-list="both" type="button"></button>
+              <button class="seg-tab" data-exp-list="want" type="button"></button>
+              <button class="seg-tab" data-exp-list="offer" type="button"></button>
+            </div>
+          </div>
+
+          <div class="export-opt-row">
+            <span class="export-opt-label" id="lbl-export-scope"></span>
+            <div class="segmented-tabs export-seg-2" role="group">
+              <button class="seg-tab is-active" data-exp-scope="qr" type="button"></button>
+              <button class="seg-tab" data-exp-scope="all" type="button"></button>
+            </div>
+          </div>
+
+          <div class="export-opt-row">
+            <span class="export-opt-label" id="lbl-export-lang"></span>
+            <div class="segmented-tabs export-seg-3" role="group">
+              <button class="seg-tab is-active" data-exp-lang="dual" type="button"></button>
+              <button class="seg-tab" data-exp-lang="host" type="button"></button>
+              <button class="seg-tab" data-exp-lang="partner" type="button"></button>
+            </div>
+          </div>
+
+          <div class="export-opt-row">
+            <span class="export-opt-label" id="lbl-export-qr"></span>
+            <div class="segmented-tabs export-seg-2" role="group">
+              <button class="seg-tab is-active" data-exp-qr="on" type="button"></button>
+              <button class="seg-tab" data-exp-qr="off" type="button"></button>
+            </div>
+          </div>
+        </div>
+
+        <div id="export-layout-summary" class="export-summary-box mono"></div>
+        <div id="export-status-bar" class="export-status-bar mono" hidden></div>
+
+        <div class="export-actions-stack">
+          <button id="btn-run-export-pdf" class="btn btn-primary btn-block" type="button"></button>
+          <button id="btn-run-export-png" class="btn btn-accent btn-block" type="button"></button>
+        </div>
+        <p class="field-help export-modal-tip" id="export-modal-tip"></p>
+      </div>
+    </div>
+
+    <!-- Off-screen Light-Paper Sandbox for High-Res PDF / PNG Rendering -->
+    <div id="pdf-render-sandbox" class="pdf-render-sandbox" aria-hidden="true"></div>
+
     <!-- ==================== FULLSCREEN QR ZOOM OVERLAY ==================== -->
     <div id="qr-fullscreen" class="qr-fullscreen" hidden>
       <canvas id="fullscreen-qr-canvas"></canvas>
@@ -1171,6 +1255,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
+    import { ExportUI } from './js/ui-export.js';
     import { renderConfirmedPairHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
     installPokeImgFallback();
@@ -1256,6 +1341,9 @@
           requestsUI.closeScanModal();
         } else if (backdrop.id === 'modal-help') {
           helpUI.closeHostHelp();
+          return;
+        } else if (backdrop.id === 'modal-export-pdf') {
+          exportUI.close();
           return;
         } else {
           backdrop.hidden = true;
@@ -1360,6 +1448,7 @@
           resetPicks: true
         });
       },
+      onOpenExport: () => exportUI.open(),
       syncModalLock
     });
 
@@ -1396,6 +1485,13 @@
       onOpenQrModal: () => requestsUI.openApproachModal(),
       onLaunchBoardFromCatalog: (entry, opts) => boardUI.openActiveBoard(entry, opts),
       onStateChanged: () => renderAll(),
+      syncModalLock
+    });
+
+    const exportUI = new ExportUI({
+      store,
+      pokedex,
+      showToast,
       syncModalLock
     });
 
@@ -1644,6 +1740,8 @@
       });
     });
     $('#btn-refresh-pokedex').addEventListener('click', () => refreshPokedex(false));
+
+    $('#btn-settings-export-pdf')?.addEventListener('click', () => exportUI.open());
 
     $('#btn-export-json').addEventListener('click', () => {
       const blob = new Blob([store.exportBackupJson()], { type: 'application/json' });

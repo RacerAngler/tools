@@ -34,7 +34,7 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -43,6 +43,7 @@ export class RequestsUI {
     this.onOpenTradeBoard = onOpenTradeBoard;
     this.onOpenCompletedTrade = onOpenCompletedTrade;
     this.onOpenCatalog = onOpenCatalog || (() => {});
+    this.onOpenExport = onOpenExport || (() => {});
     this.onStateChanged = onStateChanged;
     this.syncModalLock = syncModalLock || (() => {});
 
@@ -117,6 +118,8 @@ export class RequestsUI {
     this._el('#btn-approach-copy').textContent = t('btnCopyUrl', hLang);
     const catBtn = this._el('#btn-approach-open-catalog');
     if (catBtn) catBtn.textContent = t('btnApproachToCatalog', hLang);
+    const expBtn = this._el('#btn-approach-export-pdf');
+    if (expBtn) expBtn.textContent = t('btnApproachExportPdf', hLang);
 
     // Inline quick-nickname setup when nickname is blank (for distributed multi-host usage)
     const nickNow = String(this.store.getState().profile.nickname || '').trim();
@@ -579,6 +582,16 @@ export class RequestsUI {
         this.syncModalLock();
         if (typeof this.onOpenCatalog === 'function') {
           this.onOpenCatalog(this.partnerLang);
+        }
+      });
+    }
+    const appExpBtn = this._el('#btn-approach-export-pdf');
+    if (appExpBtn) {
+      appExpBtn.addEventListener('click', () => {
+        this._el('#modal-approach').hidden = true;
+        this.syncModalLock();
+        if (typeof this.onOpenExport === 'function') {
+          this.onOpenExport();
         }
       });
     }

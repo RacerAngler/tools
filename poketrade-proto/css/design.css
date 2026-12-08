@@ -6042,3 +6042,499 @@ html[data-theme="dark"] ::placeholder {
   color: #94A3B8;
   opacity: 1;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.2: PDF / 1-Page PNG Export Modal & A4 Crisp Paper Renderer
+   ========================================================================== */
+.export-modal-sheet {
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+.export-opt-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.export-opt-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.export-opt-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--ink-secondary);
+}
+.export-seg-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.export-seg-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.export-opt-row .seg-tab {
+  min-height: 36px;
+  font-size: 0.78rem;
+  padding: 4px 6px;
+}
+.export-summary-box {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+  color: #064E3B;
+  font-size: 0.76rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+  line-height: 1.35;
+}
+html[data-theme="dark"] .export-summary-box {
+  color: #6EE7B7;
+}
+.export-summary-box.is-warn {
+  background: var(--warn-amber-soft);
+  border-color: var(--warn-amber);
+  color: #92400E;
+}
+html[data-theme="dark"] .export-summary-box.is-warn {
+  color: #FDE68A;
+}
+.export-status-bar {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-bottom: 10px;
+  text-align: center;
+}
+.export-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.export-modal-tip {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.38;
+}
+
+/* ==================== Off-Screen A4 Crisp Paper Sandbox ==================== */
+.pdf-render-sandbox {
+  position: absolute;
+  left: -14000px;
+  top: 0;
+  pointer-events: none;
+  z-index: -1;
+  color-scheme: light;
+}
+.pdf-page {
+  box-sizing: border-box;
+  background: #FFFFFF !important;
+  color: #14171F !important;
+  font-family: 'Space Grotesk', 'Noto Sans JP', 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans KR', 'Noto Sans Thai', sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pdf-page .attr-svg {
+  filter: none !important;
+}
+
+.pdf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: #F6F4EE;
+  border: 2px solid #14171F;
+  box-shadow: 0 3px 0 #14171F;
+  flex-shrink: 0;
+}
+.pdf-header.is-land {
+  padding: 7px 12px;
+  margin-bottom: 8px;
+}
+.pdf-header-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pdf-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pdf-pokeball {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #14171F;
+  background: linear-gradient(180deg, #C81E2B 0 46%, #14171F 46% 54%, #FFFFFF 54% 100%);
+  flex-shrink: 0;
+}
+.pdf-brand-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: #14171F;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.pdf-header.is-land .pdf-brand-title {
+  font-size: 18px;
+}
+.pdf-nick-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #E0F7F4;
+  border: 1.5px solid #0F766E;
+  color: #064E3B;
+  font-size: 12px;
+  font-weight: 800;
+}
+.pdf-meta-line {
+  font-size: 12px;
+  font-weight: 700;
+  color: #434A59;
+}
+.pdf-qr-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #434A59;
+}
+.pdf-qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 5px 5px;
+  border-radius: 8px;
+  background: #FFFFFF;
+  border: 2px solid #14171F;
+  flex-shrink: 0;
+}
+.pdf-qr-label {
+  font-size: 8px;
+  font-weight: 900;
+  color: #14171F;
+  letter-spacing: 0.06em;
+  margin-bottom: 2px;
+}
+.pdf-qr-img {
+  width: 66px;
+  height: 66px;
+  display: block;
+  image-rendering: pixelated;
+}
+.pdf-header.is-land .pdf-qr-img {
+  width: 56px;
+  height: 56px;
+}
+
+.pdf-header-mini {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: #F6F4EE;
+  border: 1.5px solid #14171F;
+  font-size: 12px;
+  color: #14171F;
+  flex-shrink: 0;
+}
+.pdf-header-mini-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pdf-pokeball-mini {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid #14171F;
+  background: linear-gradient(180deg, #C81E2B 0 46%, #14171F 46% 54%, #FFFFFF 54% 100%);
+}
+.pdf-nick-pill-sm {
+  font-size: 10px;
+  padding: 1px 7px;
+}
+.pdf-header-mini-right {
+  font-size: 11px;
+  font-weight: 700;
+  color: #434A59;
+}
+
+.pdf-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pdf-sec-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pdf-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.pdf-sec-bar {
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: #C81E2B;
+}
+.pdf-sec-head.is-offer .pdf-sec-bar {
+  background: #0F766E;
+}
+.pdf-sec-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #14171F;
+  line-height: 1.1;
+}
+
+.pdf-side-split {
+  display: grid;
+  align-items: start;
+  flex: 1;
+  min-height: 0;
+}
+.pdf-side-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.pdf-side-pane.is-offer-pane {
+  padding-left: 10px;
+  border-left: 1.5px dashed #CBD5E1;
+}
+
+.pdf-grid {
+  display: grid;
+  align-content: start;
+}
+.pdf-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5px 6px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1.5px solid #14171F;
+  box-shadow: 0 2px 0 #14171F;
+  overflow: hidden;
+  min-width: 0;
+}
+.pdf-card.is-shiny {
+  background: linear-gradient(180deg, #FFFBEB 0%, #FEF6DA 100%);
+  border-color: #B47B00;
+  box-shadow: 0 2px 0 #B47B00;
+}
+.pdf-card.is-muted {
+  opacity: 0.65;
+  border-style: dashed;
+}
+.pdf-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  min-height: 15px;
+  flex-shrink: 0;
+}
+.pdf-card-icons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.pdf-svg-md { width: 16px; height: 16px; display: inline-flex; flex-shrink: 0; }
+.pdf-svg-md svg { width: 16px; height: 16px; }
+.pdf-svg-sm { width: 13px; height: 13px; display: inline-flex; flex-shrink: 0; }
+.pdf-svg-sm svg { width: 13px; height: 13px; }
+.pdf-svg-xs { width: 11px; height: 11px; display: inline-flex; flex-shrink: 0; }
+.pdf-svg-xs svg { width: 11px; height: 11px; }
+
+.pdf-qty-tag {
+  font-size: 11px;
+  font-weight: 900;
+  color: #14171F;
+  flex-shrink: 0;
+}
+.pdf-qty-tag.is-zero {
+  color: #C81E2B;
+}
+.pdf-paused-tag {
+  font-size: 8px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #E2E8F0;
+  color: #475569;
+}
+
+.pdf-card-art-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 1px 0;
+}
+.pdf-card-art {
+  max-width: 92%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.pdf-art-fallback {
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748B;
+  background: #F1F5F9;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.pdf-unown-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #14171F;
+  color: #FFFFFF;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.pdf-card-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.pdf-form-pill {
+  align-self: flex-start;
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.25;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-form-pill.is-form-galar { background: #9333EA; }
+.pdf-form-pill.is-form-hisui { background: #C2410C; }
+.pdf-form-pill.is-form-alola { background: #0284C7; }
+.pdf-form-pill.is-form-paldea { background: #D97706; }
+.pdf-form-pill.is-form-origin { background: #1E3A5F; }
+.pdf-form-pill.is-form-costume { background: #E11D48; }
+.pdf-form-pill.is-form-special { background: #0F766E; }
+
+.pdf-card-name-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+}
+.pdf-card-names {
+  flex: 1;
+  min-width: 0;
+}
+.pdf-card-name-p {
+  font-size: 12px;
+  font-weight: 900;
+  color: #14171F;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-card-name-s {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #0F766E;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-memo-chip {
+  flex-shrink: 0;
+  max-width: 46%;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(100, 116, 139, 0.16);
+  color: #334155;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-card.tier-md { padding: 4px 5px; border-radius: 8px; }
+.pdf-card.tier-md .pdf-card-name-p { font-size: 10.5px; }
+.pdf-card.tier-md .pdf-card-name-s { font-size: 8.5px; }
+.pdf-card.tier-md .pdf-form-pill { font-size: 8px; padding: 0.5px 5px; }
+.pdf-card.tier-md .pdf-memo-chip { font-size: 7.5px; }
+.pdf-card.tier-md .pdf-qty-tag { font-size: 10px; }
+
+.pdf-card.tier-sm { padding: 3px 4px; border-radius: 7px; border-width: 1.25px; box-shadow: 0 1.5px 0 #14171F; }
+.pdf-card.tier-sm.is-shiny { box-shadow: 0 1.5px 0 #B47B00; }
+.pdf-card.tier-sm .pdf-card-name-p { font-size: 9.5px; }
+.pdf-card.tier-sm .pdf-card-name-s { font-size: 7.5px; }
+.pdf-card.tier-sm .pdf-form-pill { font-size: 7.5px; padding: 0 4px; }
+.pdf-card.tier-sm .pdf-memo-chip { font-size: 7px; max-width: 42%; }
+.pdf-card.tier-sm .pdf-qty-tag { font-size: 9px; }
+
+.pdf-card.tier-xs { padding: 2px 3px; border-radius: 6px; border-width: 1px; box-shadow: 0 1px 0 #14171F; }
+.pdf-card.tier-xs.is-shiny { box-shadow: 0 1px 0 #B47B00; }
+.pdf-card.tier-xs .pdf-card-top { min-height: 12px; }
+.pdf-card.tier-xs .pdf-card-name-p { font-size: 8.5px; }
+.pdf-card.tier-xs .pdf-form-pill { font-size: 7px; padding: 0 3px; }
+.pdf-card.tier-xs .pdf-qty-tag { font-size: 8.5px; }
+
+.pdf-footer {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid #E2E8F0;
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #64748B;
+  flex-shrink: 0;
+}

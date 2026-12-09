@@ -147,9 +147,22 @@ export class GuestUI {
   }
 
   _removeHostTab(hostKey) {
+    const target = this.savedHosts.find((h) => h.key === hostKey);
+    if (!target) return;
+    const isActive = hostKey === this.activeHostKey;
+    const label = target.nickname || t('roleHost', this.lang);
+    const selCount =
+      (isActive ? this.selectedOfferIdx.size : (target.selectedOfferIdx?.length || 0)) +
+      (isActive ? this.selectedWantIdx.size : (target.selectedWantIdx?.length || 0)) +
+      (isActive ? this.customOffers.length : (target.customOffers?.length || 0));
+    const confirmMsg = selCount > 0
+      ? t('guestConfirmRemoveHostWithCount', this.lang, { host: label, count: selCount })
+      : t('guestConfirmRemoveHost', this.lang, { host: label });
+    if (!window.confirm(confirmMsg)) return;
+
     this.savedHosts = this.savedHosts.filter((h) => h.key !== hostKey);
     this._saveSavedHosts();
-    if (this.activeHostKey === hostKey) {
+    if (isActive) {
       if (this.savedHosts.length > 0) {
         this._applyHostSession(this.savedHosts[0]);
       } else {
@@ -157,6 +170,7 @@ export class GuestUI {
       }
     }
     this.render();
+    this.showToast(t('guestToastRemovedHost', this.lang, { host: label }));
   }
 
   _renderHostTabs(lang) {

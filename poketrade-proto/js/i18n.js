@@ -499,6 +499,9 @@ export const UI_STRINGS = {
     portraitLockSub: 'PokéTrade Board は縦画面専用です。スマホを縦向きに戻すと自動で再開します。',
     toastSwUpdateReady: '新しいバージョンが利用可能です',
     btnSwReload: '更新',
+    guestConfirmRemoveHost: '「{host}」のタブを削除しますか？',
+    guestConfirmRemoveHostWithCount: '「{host}」のタブを削除しますか？\n選択中の候補・提案（{count}件）も消去されます。',
+    guestToastRemovedHost: '「{host}」のタブを削除しました',
     toastForceRefreshing: '最新データを再取得しています…'
   },
   en: {
@@ -976,6 +979,9 @@ export const UI_STRINGS = {
     portraitLockSub: 'PokéTrade Board is portrait-only. Rotate your phone upright to continue.',
     toastSwUpdateReady: 'A new version is available',
     btnSwReload: 'Reload',
+    guestConfirmRemoveHost: 'Remove the tab for "{host}"?',
+    guestConfirmRemoveHostWithCount: 'Remove the tab for "{host}"?\nYour {count} selected item(s) / proposal(s) will also be cleared.',
+    guestToastRemovedHost: 'Removed "{host}" tab',
     toastForceRefreshing: 'Refreshing app cache…'
   },
   'zh-TW': {
@@ -1369,6 +1375,9 @@ export const UI_STRINGS = {
     portraitLockSub: 'PokéTrade Board 僅支援直向顯示，請將手機轉回直向以繼續操作。',
     toastSwUpdateReady: '有新版本可更新',
     btnSwReload: '立即更新',
+    guestConfirmRemoveHost: '確定要移除「{host}」的分頁嗎？',
+    guestConfirmRemoveHostWithCount: '確定要移除「{host}」的分頁嗎？\n已選擇的候選與提案（{count} 筆）也會一併清除。',
+    guestToastRemovedHost: '已移除「{host}」的分頁',
     toastForceRefreshing: '正在強制更新快取…'
   },
   'zh-CN': {
@@ -1762,6 +1771,9 @@ export const UI_STRINGS = {
     portraitLockSub: 'PokéTrade Board 仅支持竖屏显示，请将手机转回竖屏以继续操作。',
     toastSwUpdateReady: '发现新版本',
     btnSwReload: '刷新更新',
+    guestConfirmRemoveHost: '确定要移除“{host}”的标签页吗？',
+    guestConfirmRemoveHostWithCount: '确定要移除“{host}”的标签页吗？\n已选择的候选与提议（{count} 项）也将一并清除。',
+    guestToastRemovedHost: '已移除“{host}”的标签页',
     toastForceRefreshing: '正在刷新缓存…'
   },
   ko: {
@@ -2155,6 +2167,9 @@ export const UI_STRINGS = {
     portraitLockSub: 'PokéTrade Board는 세로 화면 전용입니다. 기기를 세로로 돌리면 자동으로 재개됩니다.',
     toastSwUpdateReady: '새 버전이 준비되었습니다',
     btnSwReload: '업데이트',
+    guestConfirmRemoveHost: '"{host}" 탭을 삭제할까요?',
+    guestConfirmRemoveHostWithCount: '"{host}" 탭을 삭제할까요?\n선택한 후보 및 제안({count}건)도 함께 삭제됩니다.',
+    guestToastRemovedHost: '"{host}" 탭을 삭제했습니다',
     toastForceRefreshing: '최신 캐시를 다시 불러오는 중…'
   },
   th: {
@@ -2548,6 +2563,9 @@ export const UI_STRINGS = {
     portraitLockSub: 'PokéTrade Board รองรับเฉพาะแนวตั้ง หมุนโทรศัพท์กลับเป็นแนวตั้งเพื่อใช้งานต่อ',
     toastSwUpdateReady: 'มีเวอร์ชันใหม่พร้อมใช้งาน',
     btnSwReload: 'อัปเดต',
+    guestConfirmRemoveHost: 'ต้องการลบแท็บของ "{host}" หรือไม่?',
+    guestConfirmRemoveHostWithCount: 'ต้องการลบแท็บของ "{host}" หรือไม่?\nรายการที่เลือกและข้อเสนอ ({count} รายการ) จะถูกลบไปด้วย',
+    guestToastRemovedHost: 'ลบแท็บของ "{host}" แล้ว',
     toastForceRefreshing: 'กำลังรีเฟรชแคชใหม่…'
   },
   de: {
@@ -2941,6 +2959,9 @@ export const UI_STRINGS = {
     portraitLockSub: 'PokéTrade Board unterstützt nur Hochformat. Drehe dein Handy aufrecht, um fortzufahren.',
     toastSwUpdateReady: 'Eine neue Version ist verfügbar',
     btnSwReload: 'Aktualisieren',
+    guestConfirmRemoveHost: 'Tab für „{host}“ wirklich entfernen?',
+    guestConfirmRemoveHostWithCount: 'Tab für „{host}“ wirklich entfernen?\nDeine {count} Auswahl(en) / Vorschläge werden ebenfalls gelöscht.',
+    guestToastRemovedHost: 'Tab „{host}“ entfernt',
     toastForceRefreshing: 'App-Cache wird aktualisiert…'
   }
 };

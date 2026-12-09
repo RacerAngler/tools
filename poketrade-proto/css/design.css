@@ -6689,3 +6689,26 @@ html[data-theme="dark"] .export-summary-box.is-warn {
 .history-card:hover {
   opacity: 1;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.5: Export Modal Freeword Option
+   ========================================================================== */
+.export-note-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.export-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.export-note-pos-seg {
+  max-width: 170px;
+}
+.export-note-input {
+  width: 100%;
+  font-size: 0.84rem;
+  padding: 8px 10px;
+}

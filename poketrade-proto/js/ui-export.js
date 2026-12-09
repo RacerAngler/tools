@@ -379,14 +379,21 @@ export class ExportUI {
     this.showToast = showToast;
     this.syncModalLock = syncModalLock || (() => {});
 
+    this.noteStorageKey = window.location.pathname.toLowerCase().includes('-proto')
+      ? 'poketrade_proto_export_note_v1'
+      : 'poketrade_export_note_v1';
+    const savedNote = this._loadSavedNote();
+
     this.opts = {
-      orientation: 'portrait',
+      orientation: 'auto',
       fitMode: 'onepage',
       landscapeLayout: 'side',
       listTarget: 'both',
       scope: 'qr',
       langMode: 'dual',
-      includeQr: true
+      includeQr: true,
+      freeText: savedNote.text,
+      freeTextPos: savedNote.pos
     };
     this.isExporting = false;
     this.imageCache = new Map();
@@ -401,6 +408,41 @@ export class ExportUI {
 
   _els(sel) {
     return Array.from(document.querySelectorAll(sel));
+  }
+
+  _loadSavedNote() {
+    try {
+      const raw = window.localStorage.getItem(this.noteStorageKey);
+      if (!raw) return { text: '', pos: 'header' };
+      const parsed = JSON.parse(raw);
+      return {
+        text: typeof parsed?.text === 'string' ? parsed.text.slice(0, 80) : '',
+        pos: parsed?.pos === 'footer' ? 'footer' : 'header'
+      };
+    } catch {
+      return { text: '', pos: 'header' };
+    }
+  }
+
+  _saveNote() {
+    try {
+      window.localStorage.setItem(
+        this.noteStorageKey,
+        JSON.stringify({
+          text: String(this.opts.freeText || '').slice(0, 80),
+          pos: this.opts.freeTextPos === 'footer' ? 'footer' : 'header'
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  _resolveOrientation(totalCount) {
+    if (this.opts.orientation === 'portrait' || this.opts.orientation === 'landscape') {
+      return this.opts.orientation;
+    }
+    return totalCount >= 32 ? 'landscape' : 'portrait';
   }
 
   _clearLastResult() {
@@ -451,21 +493,46 @@ export class ExportUI {
     return 'tier-xs';
   }
 
-  _computeAutoFitLayout(wantsCount, offersCount, { orientation, landscapeLayout, includeQr }) {
-    const isLand = orientation === 'landscape';
+  _computeAutoFitLayout(wantsCount, offersCount, { orientation, landscapeLayout, includeQr, freeText, freeTextPos }) {
+    const totalCount = wantsCount + offersCount;
+    const effOrient =
+      orientation === 'portrait' || orientation === 'landscape'
+        ? orientation
+        : totalCount >= 32
+        ? 'landscape'
+        : 'portrait';
+    const isLand = effOrient === 'landscape';
+    const hasNote = Boolean(String(freeText || '').trim());
+    const noteInHeader = hasNote && freeTextPos !== 'footer';
+    const noteInFooter = hasNote && freeTextPos === 'footer';
+
     const pageW = isLand ? 1123 : 794;
     const pageH = isLand ? 794 : 1123;
-    const padX = isLand ? 22 : 24;
-    const padY = isLand ? 18 : 22;
-    const headerH = includeQr ? (isLand ? 82 : 96) : (isLand ? 54 : 62);
-    const footerH = 22;
-    const innerW = pageW - padX * 2;
-    const availH = pageH - padY * 2 - headerH - footerH - 12;
+    const padX = isLand ? 20 : 22;
+    const padY = isLand ? 18 : 20;
+
+    // Hybrid 5cm QR (189px at 96dpi):
+    // - A4 Landscape + QR: Left Sidebar (224px wide), no top header
+    // - A4 Portrait + QR: Large Top Header (218px tall)
+    const useSidebar = isLand && includeQr;
+    const sidebarW = useSidebar ? 224 : 0;
+    const sidebarGap = useSidebar ? 14 : 0;
+    const headerH = useSidebar
+      ? 0
+      : includeQr
+      ? 218
+      : (isLand ? 52 : 58) + (noteInHeader ? 24 : 0);
+    const footerH = noteInFooter ? 28 : 18;
+
+    const contentX = padX + sidebarW + sidebarGap;
+    const innerW = pageW - padX * 2 - sidebarW - sidebarGap;
+    const bodyTop = padY + (headerH > 0 ? headerH + 10 : 0);
+    const availH = pageH - bodyTop - padY - footerH - 6;
 
     const useSide = isLand && landscapeLayout === 'side' && wantsCount > 0 && offersCount > 0;
 
     if (useSide) {
-      const paneGap = 16;
+      const paneGap = 14;
       const secHeadH = 26;
       const bodyH = availH - secHeadH - 4;
       let best = null;
@@ -483,12 +550,20 @@ export class ExportUI {
           const aspect = cardW / Math.max(1, effH);
           const aspectPenalty = aspect > 1.5 ? (aspect - 1.5) * 4000 : 0;
           const ratioPenalty = Math.abs(wCols / totalCols - wantsCount / (wantsCount + offersCount));
-          const feasible = rawCardH >= 64 && cardW >= 66;
+          const feasible = rawCardH >= 58 && cardW >= 60;
           const score = (feasible ? 1000000 : 0) + cardW * Math.max(20, effH) - ratioPenalty * 800 - aspectPenalty;
 
           if (!best || score > best.score) {
             best = {
               mode: 'side',
+              effOrient,
+              isLand,
+              useSidebar,
+              sidebarW,
+              sidebarGap,
+              contentX,
+              innerW,
+              bodyTop,
               pageW,
               pageH,
               padX,
@@ -502,7 +577,7 @@ export class ExportUI {
               cardGap,
               paneGap,
               cardW: Math.floor(cardW),
-              cardH: Math.floor(Math.max(54, Math.min(rawCardH, cardW * 1.28))),
+              cardH: Math.floor(Math.max(50, Math.min(rawCardH, cardW * 1.28))),
               score
             };
           }
@@ -516,7 +591,7 @@ export class ExportUI {
     const secHeadTotal = secCount * 26 + (secCount > 1 ? 10 : 0);
     const bodyH = availH - secHeadTotal;
     const minCols = isLand ? 4 : 3;
-    const maxCols = isLand ? 12 : 9;
+    const maxCols = isLand ? 11 : 9;
     let best = null;
 
     for (let cols = minCols; cols <= maxCols; cols++) {
@@ -529,12 +604,20 @@ export class ExportUI {
       const effH = Math.min(rawCardH, cardW * 1.3);
       const aspect = cardW / Math.max(1, effH);
       const aspectPenalty = aspect > 1.45 ? (aspect - 1.45) * 4500 : 0;
-      const feasible = rawCardH >= 64 && cardW >= 66;
+      const feasible = rawCardH >= 58 && cardW >= 60;
       const score = (feasible ? 1000000 : 0) + cardW * Math.max(20, effH) - aspectPenalty;
 
       if (!best || score > best.score) {
         best = {
           mode: 'stack',
+          effOrient,
+          isLand,
+          useSidebar,
+          sidebarW,
+          sidebarGap,
+          contentX,
+          innerW,
+          bodyTop,
           pageW,
           pageH,
           padX,
@@ -545,7 +628,7 @@ export class ExportUI {
           rows,
           cardGap,
           cardW: Math.floor(cardW),
-          cardH: Math.floor(Math.max(54, Math.min(rawCardH, cardW * 1.3))),
+          cardH: Math.floor(Math.max(50, Math.min(rawCardH, cardW * 1.3))),
           score
         };
       }
@@ -554,31 +637,71 @@ export class ExportUI {
     return best;
   }
 
-  _computeMultiPagePlan(wants, offers, { orientation, includeQr }) {
-    const isLand = orientation === 'landscape';
+  _computeMultiPagePlan(wants, offers, { orientation, includeQr, freeText, freeTextPos }) {
+    const totalCount = wants.length + offers.length;
+    const effOrient =
+      orientation === 'portrait' || orientation === 'landscape'
+        ? orientation
+        : totalCount >= 32
+        ? 'landscape'
+        : 'portrait';
+    const isLand = effOrient === 'landscape';
+    const hasNote = Boolean(String(freeText || '').trim());
+    const noteInHeader = hasNote && freeTextPos !== 'footer';
+    const noteInFooter = hasNote && freeTextPos === 'footer';
+
     const pageW = isLand ? 1123 : 794;
     const pageH = isLand ? 794 : 1123;
-    const padX = isLand ? 22 : 24;
-    const padY = isLand ? 18 : 22;
-    const headerH1 = includeQr ? (isLand ? 82 : 96) : (isLand ? 54 : 62);
+    const padX = isLand ? 20 : 22;
+    const padY = isLand ? 18 : 20;
+
+    const useSidebar1 = isLand && includeQr;
+    const sidebarW = useSidebar1 ? 224 : 0;
+    const sidebarGap = useSidebar1 ? 14 : 0;
+    const headerH1 = useSidebar1
+      ? 0
+      : includeQr
+      ? 218
+      : (isLand ? 52 : 58) + (noteInHeader ? 24 : 0);
     const headerHNext = 34;
-    const footerH = 22;
-    const cols = isLand ? 6 : 4;
+    const footerH = noteInFooter ? 28 : 18;
     const cardGap = 8;
-    const innerW = pageW - padX * 2;
-    const cardW = Math.floor((innerW - (cols - 1) * cardGap) / cols);
-    const cardH = isLand ? 156 : 168;
     const secHeadH = 26;
     const secGap = 10;
 
+    const fullInnerW = pageW - padX * 2;
+    const p1InnerW = fullInnerW - sidebarW - sidebarGap;
+    const cols1 = useSidebar1 ? 5 : isLand ? 6 : 4;
+    const colsNext = isLand ? 6 : 4;
+    const cardW1 = Math.floor((p1InnerW - (cols1 - 1) * cardGap) / cols1);
+    const cardWNext = Math.floor((fullInnerW - (colsNext - 1) * cardGap) / colsNext);
+    const cardH = isLand ? 152 : 164;
+
     const pages = [];
-    let curPage = { isFirst: true, blocks: [] };
-    let remH = pageH - padY * 2 - headerH1 - footerH - 12;
+    let curPage = {
+      isFirst: true,
+      useSidebar: useSidebar1,
+      contentX: padX + sidebarW + sidebarGap,
+      innerW: p1InnerW,
+      cols: cols1,
+      cardW: cardW1,
+      blocks: []
+    };
+    const p1Top = padY + (headerH1 > 0 ? headerH1 + 10 : 14);
+    let remH = pageH - p1Top - padY - footerH - 6;
 
     const startNextPage = () => {
       if (curPage.blocks.length > 0) pages.push(curPage);
-      curPage = { isFirst: false, blocks: [] };
-      remH = pageH - padY * 2 - headerHNext - footerH - 12;
+      curPage = {
+        isFirst: false,
+        useSidebar: false,
+        contentX: padX,
+        innerW: fullInnerW,
+        cols: colsNext,
+        cardW: cardWNext,
+        blocks: []
+      };
+      remH = pageH - padY - headerHNext - 10 - padY - footerH - 6;
     };
 
     const appendSection = (kind, items) => {
@@ -593,9 +716,9 @@ export class ExportUI {
         }
         const availForRows = remH - (curPage.blocks.length > 0 ? secGap : 0) - secHeadH;
         const maxRows = Math.max(1, Math.floor((availForRows + cardGap) / (cardH + cardGap)));
-        const takeCount = Math.min(items.length - offset, maxRows * cols);
+        const takeCount = Math.min(items.length - offset, maxRows * curPage.cols);
         const slice = items.slice(offset, offset + takeCount);
-        const usedRows = Math.ceil(slice.length / cols);
+        const usedRows = Math.ceil(slice.length / curPage.cols);
         const usedH = (curPage.blocks.length > 0 ? secGap : 0) + secHeadH + usedRows * cardH + Math.max(0, usedRows - 1) * cardGap;
 
         curPage.blocks.push({ kind, items: slice, totalInKind: items.length, isCont });
@@ -614,16 +737,19 @@ export class ExportUI {
 
     return {
       mode: 'multipage',
+      effOrient,
+      isLand,
       pageW,
       pageH,
       padX,
       padY,
+      sidebarW,
+      sidebarGap,
       headerH1,
       headerHNext,
       footerH,
-      cols,
+      cols: colsNext,
       cardGap,
-      cardW,
       cardH,
       tier: 'tier-lg',
       pages
@@ -643,6 +769,15 @@ export class ExportUI {
     this._el('#lbl-export-scope').textContent = t('exportScopeLabel', hLang);
     this._el('#lbl-export-lang').textContent = t('exportLangLabel', hLang);
     this._el('#lbl-export-qr').textContent = t('exportQrLabel', hLang);
+    const noteLbl = this._el('#lbl-export-note');
+    if (noteLbl) noteLbl.textContent = t('exportNoteLabel', hLang);
+    const noteInput = this._el('#input-export-freeword');
+    if (noteInput) {
+      noteInput.placeholder = t('exportNotePlaceholder', hLang);
+      if (noteInput.value !== (this.opts.freeText || '')) {
+        noteInput.value = this.opts.freeText || '';
+      }
+    }
 
     const syncGroup = (attr, val) => {
       this._els(`[${attr}]`).forEach((btn) => {
@@ -658,11 +793,13 @@ export class ExportUI {
     syncGroup('data-exp-scope', this.opts.scope);
     syncGroup('data-exp-lang', this.opts.langMode);
     syncGroup('data-exp-qr', this.opts.includeQr ? 'on' : 'off');
+    syncGroup('data-exp-note-pos', this.opts.freeTextPos || 'header');
 
     const setTxt = (sel, key) => {
       const el = this._el(sel);
       if (el) el.textContent = t(key, hLang);
     };
+    setTxt('[data-exp-orient="auto"]', 'exportOrientAuto');
     setTxt('[data-exp-orient="portrait"]', 'exportOrientPortrait');
     setTxt('[data-exp-orient="landscape"]', 'exportOrientLandscape');
     setTxt('[data-exp-fit="onepage"]', 'exportFitOnePage');
@@ -679,9 +816,12 @@ export class ExportUI {
     setTxt('[data-exp-lang="partner"]', 'exportLangPartner');
     setTxt('[data-exp-qr="on"]', 'exportQrOn');
     setTxt('[data-exp-qr="off"]', 'exportQrOff');
+    setTxt('[data-exp-note-pos="header"]', 'exportNoteHeader');
+    setTxt('[data-exp-note-pos="footer"]', 'exportNoteFooter');
 
+    const effOrient = this._resolveOrientation(total);
     const showLandLayout =
-      this.opts.orientation === 'landscape' &&
+      effOrient === 'landscape' &&
       this.opts.fitMode === 'onepage' &&
       this.opts.listTarget === 'both' &&
       wants.length > 0 &&
@@ -695,7 +835,7 @@ export class ExportUI {
     } else {
       summaryEl.classList.remove('is-warn');
       const orientText = t(
-        this.opts.orientation === 'landscape' ? 'exportOrientLandscape' : 'exportOrientPortrait',
+        effOrient === 'landscape' ? 'exportOrientLandscape' : 'exportOrientPortrait',
         hLang
       );
       let detail = '';
@@ -814,7 +954,7 @@ export class ExportUI {
       offers: activeOffers
     });
     const qrCanvas = document.createElement('canvas');
-    renderQrToCanvas(qrCanvas, res.url, { ecc: 'H', targetSize: 380, quietModules: 5 });
+    renderQrToCanvas(qrCanvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 420, quietModules: 4 });
     // Enforce high-contrast pure black (#000000) on pure white (#FFFFFF) for reliable camera scanning
     const qCtx = qrCanvas.getContext('2d');
     if (qCtx) {
@@ -833,12 +973,167 @@ export class ExportUI {
     return qrCanvas;
   }
 
-  _drawPageHeader(ctx, { x, y, w, h, isFirst, pageNum, totalPages, wantsCount, offersCount, qrCanvas, isLand, primaryLang, subLang }) {
+  _drawTopPageNumber(ctx, { pageW, padX, y, pageNum, totalPages }) {
+    if (totalPages <= 1) return;
+    ctx.save();
+    ctx.font = `700 10px ${FONT_MONO}`;
+    ctx.fillStyle = '#64748B';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`${pageNum}/${totalPages}`, pageW - padX, y);
+    ctx.restore();
+  }
+
+  _drawCenteredMessageBox(ctx, { x, y, w, h, text }) {
+    const msg = String(text || '').trim();
+    if (!msg) return;
+    ctx.save();
+    rrectPath(ctx, x, y, w, h, 8);
+    ctx.fillStyle = '#FFFBEB';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#FCD34D';
+    ctx.stroke();
+
+    ctx.font = `700 11px ${FONT_UI}`;
+    ctx.fillStyle = '#78350F';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(truncateText(ctx, msg, w - 16), x + w / 2, y + h / 2);
+    ctx.restore();
+  }
+
+  _drawLeftSidebar(ctx, { x, y, w, h, wantsCount, offersCount, qrCanvas, primaryLang, subLang, freeText, freeTextPos }) {
     const state = this.store.getState();
     const nick = String(state.profile.nickname || '').trim();
     const dateStr = new Date().toISOString().slice(0, 10);
-    const wantLabel = t('pdfWantShort', primaryLang);
-    const offerLabel = t('pdfOfferShort', primaryLang);
+    const wantLabel = t('tabWant', primaryLang);
+    const offerLabel = t('tabOffer', primaryLang);
+
+    rrectPath(ctx, x, y + 3, w, h, 12);
+    ctx.fillStyle = '#14171F';
+    ctx.fill();
+
+    rrectPath(ctx, x, y, w, h, 12);
+    ctx.fillStyle = '#F6F4EE';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#14171F';
+    ctx.stroke();
+
+    const cx = x + w / 2;
+    let curY = y + 20;
+
+    drawPokeballIcon(ctx, cx, curY, 10);
+    curY += 20;
+
+    ctx.font = `900 17px ${FONT_UI}`;
+    ctx.fillStyle = '#14171F';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('PokéTrade Board', cx, curY);
+    curY += 22;
+
+    if (nick) {
+      ctx.font = `800 12px ${FONT_UI}`;
+      const label = truncateText(ctx, nick, w - 34);
+      const pw = Math.min(w - 20, ctx.measureText(label).width + 20);
+      rrectPath(ctx, cx - pw / 2, curY - 11, pw, 22, 11);
+      ctx.fillStyle = '#E0F7F4';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#0F766E';
+      ctx.stroke();
+      ctx.fillStyle = '#064E3B';
+      ctx.fillText(label, cx, curY);
+      curY += 22;
+    }
+
+    ctx.font = `700 11px ${FONT_MONO}`;
+    ctx.fillStyle = '#434A59';
+    ctx.fillText(dateStr, cx, curY);
+    curY += 16;
+
+    // 5cm x 5cm HOST QR (189px at 96dpi)
+    if (qrCanvas) {
+      const qrImgSize = 189;
+      const padQr = 5;
+      const lblH = 12;
+      const boxW = qrImgSize + padQr * 2;
+      const boxH = qrImgSize + lblH + padQr + 2;
+      const bx = cx - boxW / 2;
+      const by = curY;
+
+      rrectPath(ctx, bx, by, boxW, boxH, 8);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#14171F';
+      ctx.stroke();
+
+      ctx.font = `900 9px ${FONT_MONO}`;
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText('HOST QR', cx, by + 2.5);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(bx + padQr, by + lblH + 1, qrImgSize, qrImgSize);
+      ctx.drawImage(qrCanvas, bx + padQr, by + lblH + 1, qrImgSize, qrImgSize);
+      ctx.restore();
+
+      curY += boxH + 12;
+    }
+
+    const msg = freeTextPos !== 'footer' ? String(freeText || '').trim() : '';
+    if (msg) {
+      this._drawCenteredMessageBox(ctx, { x: x + 10, y: curY, w: w - 20, h: 30, text: msg });
+      curY += 40;
+    }
+
+    if (qrCanvas) {
+      const qrHintLang = subLang !== primaryLang ? subLang : primaryLang;
+      const qrHint = t('pdfQrScanHint', qrHintLang);
+      const qrHintSub = subLang !== primaryLang ? t('pdfQrScanHint', primaryLang) : '';
+      const boxH = qrHintSub && qrHintSub !== qrHint ? 52 : 34;
+      rrectPath(ctx, x + 10, curY, w - 20, boxH, 8);
+      ctx.fillStyle = '#EFF6FF';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#93C5FD';
+      ctx.stroke();
+
+      ctx.font = `700 10.5px ${FONT_UI}`;
+      ctx.fillStyle = '#1E40AF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (qrHintSub && qrHintSub !== qrHint) {
+        ctx.fillText(truncateText(ctx, qrHint, w - 30), cx, curY + 17);
+        ctx.font = `700 9.5px ${FONT_UI}`;
+        ctx.fillStyle = '#3B82F6';
+        ctx.fillText(truncateText(ctx, qrHintSub, w - 30), cx, curY + 35);
+      } else {
+        ctx.fillText(truncateText(ctx, qrHint, w - 30), cx, curY + boxH / 2);
+      }
+    }
+
+    // Counts at bottom of sidebar
+    ctx.font = `800 11.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#334155';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(`${wantLabel}: ${wantsCount}  /  ${offerLabel}: ${offersCount}`, cx, y + h - 14);
+    ctx.textAlign = 'left';
+  }
+
+  _drawPageHeader(ctx, { x, y, w, h, isFirst, pageNum, totalPages, wantsCount, offersCount, qrCanvas, isLand, primaryLang, subLang, freeText, freeTextPos }) {
+    const state = this.store.getState();
+    const nick = String(state.profile.nickname || '').trim();
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const wantLabel = t('tabWant', primaryLang);
+    const offerLabel = t('tabOffer', primaryLang);
 
     if (!isFirst) {
       rrectPath(ctx, x, y, w, h, 8);
@@ -848,7 +1143,7 @@ export class ExportUI {
       ctx.strokeStyle = '#14171F';
       ctx.stroke();
 
-      drawPokeballIcon(ctx, x + 16, y + h / 2, 7);
+      drawPokeballIcon(ctx, x + 16, y + h / 2, 7.5);
       ctx.font = `900 13px ${FONT_UI}`;
       ctx.fillStyle = '#14171F';
       ctx.textBaseline = 'middle';
@@ -863,18 +1158,20 @@ export class ExportUI {
         rrectPath(ctx, px, y + h / 2 - 9, nw, 18, 9);
         ctx.fillStyle = '#E0F7F4';
         ctx.fill();
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1;
         ctx.strokeStyle = '#0F766E';
         ctx.stroke();
         ctx.fillStyle = '#064E3B';
         ctx.fillText(truncateText(ctx, nick, nw - 12), px + 8, y + h / 2);
       }
 
-      ctx.font = `700 11px ${FONT_MONO}`;
-      ctx.fillStyle = '#434A59';
-      ctx.textAlign = 'right';
-      ctx.fillText(`${dateStr} · ${pageNum} / ${totalPages}`, x + w - 12, y + h / 2);
-      ctx.textAlign = 'left';
+      if (totalPages > 1) {
+        ctx.font = `700 10px ${FONT_MONO}`;
+        ctx.fillStyle = '#475569';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${pageNum}/${totalPages}`, x + w - 12, y + h / 2);
+        ctx.textAlign = 'left';
+      }
       return;
     }
 
@@ -891,9 +1188,10 @@ export class ExportUI {
 
     let rightLimit = x + w - 14;
     if (qrCanvas) {
-      const qrImgSize = isLand ? 62 : 76;
+      // 5cm x 5cm HOST QR (189px at 96dpi)
+      const qrImgSize = 189;
       const padQr = 5;
-      const lblH = 11;
+      const lblH = 12;
       const boxW = qrImgSize + padQr * 2;
       const boxH = qrImgSize + lblH + padQr + 2;
       const bx = x + w - boxW - 10;
@@ -906,7 +1204,7 @@ export class ExportUI {
       ctx.strokeStyle = '#14171F';
       ctx.stroke();
 
-      ctx.font = `900 8.5px ${FONT_MONO}`;
+      ctx.font = `900 9px ${FONT_MONO}`;
       ctx.fillStyle = '#000000';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
@@ -920,16 +1218,16 @@ export class ExportUI {
       ctx.drawImage(qrCanvas, bx + padQr, by + lblH + 1, qrImgSize, qrImgSize);
       ctx.restore();
 
-      rightLimit = bx - 12;
+      rightLimit = bx - 14;
     }
 
-    const lx = x + 14;
+    const lx = x + 16;
     const textMaxW = Math.max(120, rightLimit - lx);
-    const titleY = y + (qrCanvas ? (isLand ? 20 : 23) : h * 0.36);
+    const titleY = y + (qrCanvas ? 30 : 22);
 
-    drawPokeballIcon(ctx, lx + 10, titleY, isLand ? 9.5 : 10.5);
+    drawPokeballIcon(ctx, lx + 10, titleY, 10.5);
 
-    ctx.font = `900 ${isLand ? 19 : 21}px ${FONT_UI}`;
+    ctx.font = `900 21px ${FONT_UI}`;
     ctx.fillStyle = '#14171F';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -955,20 +1253,52 @@ export class ExportUI {
       }
     }
 
-    const metaY = titleY + (isLand ? 22 : 26);
+    const metaY = titleY + (qrCanvas ? 28 : 22);
     ctx.font = `700 12px ${FONT_MONO}`;
     ctx.fillStyle = '#434A59';
     const metaStr = `${dateStr} · ${wantLabel} ${wantsCount} / ${offerLabel} ${offersCount}`;
     ctx.fillText(truncateText(ctx, metaStr, textMaxW), lx, metaY);
 
+    const msg = freeTextPos !== 'footer' ? String(freeText || '').trim() : '';
+    if (msg) {
+      const msgY = qrCanvas ? metaY + 22 : metaY + 14;
+      this._drawCenteredMessageBox(ctx, { x: lx, y: msgY, w: textMaxW, h: qrCanvas ? 32 : 24, text: msg });
+    }
+
     if (qrCanvas) {
       const qrHintLang = subLang !== primaryLang ? subLang : primaryLang;
       const qrHint = t('pdfQrScanHint', qrHintLang);
       const qrHintSub = subLang !== primaryLang ? t('pdfQrScanHint', primaryLang) : '';
-      const fullHint = qrHintSub && qrHintSub !== qrHint ? `${qrHint} / ${qrHintSub}` : qrHint;
+      const hintBoxY = y + h - 54;
+      rrectPath(ctx, lx, hintBoxY, textMaxW, 42, 8);
+      ctx.fillStyle = '#EFF6FF';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#93C5FD';
+      ctx.stroke();
+
       ctx.font = `700 11px ${FONT_UI}`;
-      ctx.fillStyle = '#555D6E';
-      ctx.fillText(truncateText(ctx, fullHint, textMaxW), lx, metaY + (isLand ? 17 : 20));
+      ctx.fillStyle = '#1E40AF';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      if (qrHintSub && qrHintSub !== qrHint) {
+        ctx.fillText(truncateText(ctx, qrHint, textMaxW - 16), lx + 10, hintBoxY + 14);
+        ctx.font = `700 10px ${FONT_UI}`;
+        ctx.fillStyle = '#3B82F6';
+        ctx.fillText(truncateText(ctx, qrHintSub, textMaxW - 16), lx + 10, hintBoxY + 29);
+      } else {
+        ctx.fillText(truncateText(ctx, qrHint, textMaxW - 16), lx + 10, hintBoxY + 21);
+      }
+    }
+
+    // Small page number at top right when multi-page
+    if (totalPages > 1) {
+      ctx.font = `700 10px ${FONT_MONO}`;
+      ctx.fillStyle = '#475569';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`${pageNum}/${totalPages}`, rightLimit, y + 8);
+      ctx.textAlign = 'left';
     }
   }
 
@@ -1198,8 +1528,9 @@ export class ExportUI {
     ctx.restore();
   }
 
-  _drawPageFooter(ctx, { pageW, pageH, padX, padY, pageNum, totalPages }) {
-    const fy = pageH - padY - 14;
+  _drawPageFooter(ctx, { pageW, pageH, padX, padY, freeText, freeTextPos }) {
+    const msg = freeTextPos === 'footer' ? String(freeText || '').trim() : '';
+    const fy = pageH - padY - (msg ? 22 : 12);
     ctx.beginPath();
     ctx.moveTo(padX, fy);
     ctx.lineTo(pageW - padX, fy);
@@ -1207,11 +1538,17 @@ export class ExportUI {
     ctx.strokeStyle = '#E2E8F0';
     ctx.stroke();
 
-    ctx.font = `700 9.5px ${FONT_MONO}`;
-    ctx.fillStyle = '#64748B';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(`PokéTrade Board · Page ${pageNum} / ${totalPages}`, pageW / 2, fy + 4);
+    if (msg) {
+      ctx.font = `700 11px ${FONT_UI}`;
+      ctx.fillStyle = '#334155';
+      ctx.fillText(truncateText(ctx, msg, pageW - padX * 2 - 16), pageW / 2, fy + 5);
+    } else {
+      ctx.font = `700 9px ${FONT_MONO}`;
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText('PokéTrade Board', pageW / 2, fy + 3);
+    }
     ctx.textAlign = 'left';
   }
 
@@ -1229,8 +1566,9 @@ export class ExportUI {
   _renderAllCanvases({ wants, offers, qrCanvas, forceOnePage = false }) {
     const { primaryLang, subLang } = this._getDisplayLangs();
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
-    const isLand = this.opts.orientation === 'landscape';
     const scale = 2;
+    const freeText = this.opts.freeText || '';
+    const freeTextPos = this.opts.freeTextPos || 'header';
 
     if (effectiveFit === 'multipage') {
       const plan = this._computeMultiPagePlan(wants, offers, this.opts);
@@ -1239,32 +1577,61 @@ export class ExportUI {
 
       plan.pages.forEach((pg, idx) => {
         const { canvas, ctx } = this._createPageCanvas(plan.pageW, plan.pageH, scale);
-        const hH = pg.isFirst ? plan.headerH1 : plan.headerHNext;
-        const innerW = plan.pageW - plan.padX * 2;
+        const fullInnerW = plan.pageW - plan.padX * 2;
+        const pageNum = idx + 1;
 
-        this._drawPageHeader(ctx, {
-          x: plan.padX,
-          y: plan.padY,
-          w: innerW,
-          h: hH,
-          isFirst: pg.isFirst,
-          pageNum: idx + 1,
-          totalPages,
-          wantsCount: wants.length,
-          offersCount: offers.length,
-          qrCanvas: pg.isFirst ? qrCanvas : null,
-          isLand,
-          primaryLang,
-          subLang
-        });
+        if (pg.isFirst && pg.useSidebar) {
+          this._drawLeftSidebar(ctx, {
+            x: plan.padX,
+            y: plan.padY,
+            w: plan.sidebarW,
+            h: plan.pageH - plan.padY * 2 - plan.footerH - 6,
+            wantsCount: wants.length,
+            offersCount: offers.length,
+            qrCanvas,
+            primaryLang,
+            subLang,
+            freeText,
+            freeTextPos
+          });
+          this._drawTopPageNumber(ctx, {
+            pageW: plan.pageW,
+            padX: plan.padX,
+            y: plan.padY - 2,
+            pageNum,
+            totalPages
+          });
+        } else {
+          const hH = pg.isFirst ? plan.headerH1 : plan.headerHNext;
+          this._drawPageHeader(ctx, {
+            x: plan.padX,
+            y: plan.padY,
+            w: fullInnerW,
+            h: hH,
+            isFirst: pg.isFirst,
+            pageNum,
+            totalPages,
+            wantsCount: wants.length,
+            offersCount: offers.length,
+            qrCanvas: pg.isFirst ? qrCanvas : null,
+            isLand: plan.isLand,
+            primaryLang,
+            subLang,
+            freeText,
+            freeTextPos
+          });
+        }
 
-        let curY = plan.padY + hH + 10;
+        let curY = pg.isFirst
+          ? (pg.useSidebar ? plan.padY + (totalPages > 1 ? 14 : 0) : plan.padY + plan.headerH1 + 10)
+          : plan.padY + plan.headerHNext + 10;
+
         pg.blocks.forEach((blk, bIdx) => {
           if (bIdx > 0) curY += 10;
           this._drawSectionHeading(ctx, {
-            x: plan.padX,
+            x: pg.contentX,
             y: curY,
-            w: innerW,
+            w: pg.innerW,
             kind: blk.kind,
             count: blk.totalInKind,
             primaryLang,
@@ -1274,14 +1641,14 @@ export class ExportUI {
           curY += 26;
 
           blk.items.forEach((it, i) => {
-            const col = i % plan.cols;
-            const row = Math.floor(i / plan.cols);
-            const cx = plan.padX + col * (plan.cardW + plan.cardGap);
+            const col = i % pg.cols;
+            const row = Math.floor(i / pg.cols);
+            const cx = pg.contentX + col * (pg.cardW + plan.cardGap);
             const cy = curY + row * (plan.cardH + plan.cardGap);
             this._drawCard(ctx, it, {
               x: cx,
               y: cy,
-              w: plan.cardW,
+              w: pg.cardW,
               h: plan.cardH,
               kind: blk.kind,
               primaryLang,
@@ -1290,7 +1657,7 @@ export class ExportUI {
             });
           });
 
-          const usedRows = Math.ceil(blk.items.length / plan.cols);
+          const usedRows = Math.ceil(blk.items.length / pg.cols);
           curY += usedRows * plan.cardH + Math.max(0, usedRows - 1) * plan.cardGap;
         });
 
@@ -1299,43 +1666,60 @@ export class ExportUI {
           pageH: plan.pageH,
           padX: plan.padX,
           padY: plan.padY,
-          pageNum: idx + 1,
-          totalPages
+          freeText,
+          freeTextPos
         });
         canvases.push(canvas);
       });
 
-      return { canvases, isLand };
+      return { canvases, isLand: plan.isLand };
     }
 
     const layout = this._computeAutoFitLayout(wants.length, offers.length, this.opts);
     const { canvas, ctx } = this._createPageCanvas(layout.pageW, layout.pageH, scale);
-    const innerW = layout.pageW - layout.padX * 2;
 
-    this._drawPageHeader(ctx, {
-      x: layout.padX,
-      y: layout.padY,
-      w: innerW,
-      h: layout.headerH,
-      isFirst: true,
-      pageNum: 1,
-      totalPages: 1,
-      wantsCount: wants.length,
-      offersCount: offers.length,
-      qrCanvas,
-      isLand,
-      primaryLang,
-      subLang
-    });
+    if (layout.useSidebar) {
+      this._drawLeftSidebar(ctx, {
+        x: layout.padX,
+        y: layout.padY,
+        w: layout.sidebarW,
+        h: layout.pageH - layout.padY * 2 - layout.footerH - 6,
+        wantsCount: wants.length,
+        offersCount: offers.length,
+        qrCanvas,
+        primaryLang,
+        subLang,
+        freeText,
+        freeTextPos
+      });
+    } else {
+      this._drawPageHeader(ctx, {
+        x: layout.padX,
+        y: layout.padY,
+        w: layout.pageW - layout.padX * 2,
+        h: layout.headerH,
+        isFirst: true,
+        pageNum: 1,
+        totalPages: 1,
+        wantsCount: wants.length,
+        offersCount: offers.length,
+        qrCanvas,
+        isLand: layout.isLand,
+        primaryLang,
+        subLang,
+        freeText,
+        freeTextPos
+      });
+    }
 
-    const bodyTop = layout.padY + layout.headerH + 10;
+    const bodyTop = layout.bodyTop;
 
     if (layout.mode === 'side') {
       const leftW = layout.wCols * layout.cardW + Math.max(0, layout.wCols - 1) * layout.cardGap;
-      const rightX = layout.padX + leftW + layout.paneGap;
-      const rightW = innerW - leftW - layout.paneGap;
+      const rightX = layout.contentX + leftW + layout.paneGap;
+      const rightW = layout.innerW - leftW - layout.paneGap;
 
-      const divX = layout.padX + leftW + layout.paneGap / 2;
+      const divX = layout.contentX + leftW + layout.paneGap / 2;
       ctx.save();
       ctx.beginPath();
       ctx.setLineDash([4, 4]);
@@ -1347,7 +1731,7 @@ export class ExportUI {
       ctx.restore();
 
       this._drawSectionHeading(ctx, {
-        x: layout.padX,
+        x: layout.contentX,
         y: bodyTop,
         w: leftW,
         kind: 'want',
@@ -1359,7 +1743,7 @@ export class ExportUI {
         const col = i % layout.wCols;
         const row = Math.floor(i / layout.wCols);
         this._drawCard(ctx, it, {
-          x: layout.padX + col * (layout.cardW + layout.cardGap),
+          x: layout.contentX + col * (layout.cardW + layout.cardGap),
           y: bodyTop + 26 + row * (layout.cardH + layout.cardGap),
           w: layout.cardW,
           h: layout.cardH,
@@ -1398,9 +1782,9 @@ export class ExportUI {
       const drawSec = (kind, items) => {
         if (!items.length) return;
         this._drawSectionHeading(ctx, {
-          x: layout.padX,
+          x: layout.contentX,
           y: curY,
-          w: innerW,
+          w: layout.innerW,
           kind,
           count: items.length,
           primaryLang,
@@ -1411,7 +1795,7 @@ export class ExportUI {
           const col = i % layout.cols;
           const row = Math.floor(i / layout.cols);
           this._drawCard(ctx, it, {
-            x: layout.padX + col * (layout.cardW + layout.cardGap),
+            x: layout.contentX + col * (layout.cardW + layout.cardGap),
             y: curY + row * (layout.cardH + layout.cardGap),
             w: layout.cardW,
             h: layout.cardH,
@@ -1433,11 +1817,11 @@ export class ExportUI {
       pageH: layout.pageH,
       padX: layout.padX,
       padY: layout.padY,
-      pageNum: 1,
-      totalPages: 1
+      freeText,
+      freeTextPos
     });
 
-    return { canvases: [canvas], isLand };
+    return { canvases: [canvas], isLand: layout.isLand };
   }
 
   async _deliverFile(blob, filename, mimeType, { fromFreshTap = false } = {}) {
@@ -1589,11 +1973,21 @@ export class ExportUI {
       } else if (btn.dataset.expQr) {
         this.opts.includeQr = btn.dataset.expQr === 'on';
         changed = true;
+      } else if (btn.dataset.expNotePos) {
+        this.opts.freeTextPos = btn.dataset.expNotePos === 'footer' ? 'footer' : 'header';
+        this._saveNote();
+        changed = true;
       }
       if (changed) {
         this._clearLastResult();
         this._renderModal();
       }
+    });
+
+    this._el('#input-export-freeword')?.addEventListener('input', (e) => {
+      this.opts.freeText = String(e.target.value || '').slice(0, 80);
+      this._saveNote();
+      this._clearLastResult();
     });
 
     this._el('#btn-run-export-pdf')?.addEventListener('click', () => this.runExport('pdf'));

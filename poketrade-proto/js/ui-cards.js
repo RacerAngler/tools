@@ -520,6 +520,10 @@ export function renderConfirmedCard(
   if (isOther) {
     const pText = t('otherAnyLabel', primaryLang);
     const sText = t('otherAnyLabel', subLang);
+    const otherNote = String(item?.note || '').trim();
+    const otherMetaHtml = otherNote
+      ? `<div class="cc-meta-line"><span class="cc-meta-item"><span class="cc-meta-lbl">${escapeHtml(t('catalogDetailNoteLabel', primaryLang))}:</span><strong class="cc-meta-val">${escapeHtml(otherNote)}</strong></span></div>`
+      : '';
     return `
       <article class="confirmed-card confirmed-card-other ${variantClass} ${confirmed ? 'is-agreed' : ''} ${animClass}" data-confirmed-side="${escapeHtml(side)}">
         <div class="cc-top">
@@ -536,6 +540,7 @@ export function renderConfirmedCard(
               <span class="cc-name-p">${escapeHtml(pText)}</span>
               ${subLang && subLang !== primaryLang ? `<span class="cc-name-s">${escapeHtml(sText)}</span>` : ''}
             </div>
+            ${otherMetaHtml}
           </div>
         </div>
       </article>

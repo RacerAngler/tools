@@ -138,7 +138,7 @@ export class CatalogUI {
     this._el('#tab-catalog-offers').textContent =
       `${t('catalogTabHostOffers', primaryLang, { host: hostNick })} (${activeOffers.length})${offersPickBadge}`;
     this._el('#tab-catalog-wants').textContent =
-      `${t('catalogTabHostWants', primaryLang, { host: hostNick })} (${activeWants.length})${wantsPickBadge}`;
+      `${t('guestTabYouOffer', primaryLang)} (${activeWants.length})${wantsPickBadge}`;
     this._el('#tab-catalog-offers').classList.toggle('is-active', this.activeTab === 'offers');
     this._el('#tab-catalog-wants').classList.toggle('is-active', this.activeTab === 'wants');
 
@@ -314,7 +314,7 @@ export class CatalogUI {
       ownerLabel:
         tab === 'offers'
           ? t('catalogTabHostOffers', pLang, { host: hostNick })
-          : t('catalogTabHostWants', pLang, { host: hostNick }),
+          : t('guestTabYouOffer', pLang),
       showQty: tab === 'offers',
       isPicked
     });

@@ -7037,3 +7037,17 @@ html[data-theme="dark"] .guest-nick-chip {
 .btn-row.is-single-col {
   grid-template-columns: 1fr;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.13: Optional Note Input for "Other / Any" Trade Confirmation
+   ========================================================================== */
+.confirm-other-note-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.confirm-other-note-wrap .text-input {
+  min-height: 40px;
+  padding: 6px 10px;
+}

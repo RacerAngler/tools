@@ -194,13 +194,15 @@ export class BoardAndToolsUI {
       }))
     ];
 
-    // If coming from Trade Catalog with exactly 1 item picked on a side, auto-highlight it
+    // If coming from Trade Catalog: 1 item -> auto-highlight it; 0 items -> auto-highlight Other/Any
     const availHostItems = hostItems.filter((x) => x.available);
-    const initialHostKey =
-      autoSelectSingle && availHostItems.length === 1 ? availHostItems[0].key : null;
+    const initialHostKey = autoSelectSingle
+      ? (availHostItems.length === 1 ? availHostItems[0].key : availHostItems.length === 0 ? '__other__' : null)
+      : null;
     const availGuestItems = guestItems.filter((x) => !x.paused && !x.deleted);
-    const initialGuestKey =
-      autoSelectSingle && availGuestItems.length === 1 ? availGuestItems[0].key : null;
+    const initialGuestKey = autoSelectSingle
+      ? (availGuestItems.length === 1 ? availGuestItems[0].key : availGuestItems.length === 0 ? '__other__' : null)
+      : null;
 
     this.board = {
       ...this.board,
@@ -584,6 +586,8 @@ export class BoardAndToolsUI {
   // -------------------- Confirm & Handshake Deal Flow (Unified Confirmed Cards + Celebration) --------------------
   _openAgreeConfirm() {
     this.confirmFlipped = false;
+    const noteInput = this._el('#input-confirm-other-note');
+    if (noteInput) noteInput.value = '';
     this._renderAgreeConfirm();
     this._el('#modal-trade-confirm').hidden = false;
     this.syncModalLock();
@@ -619,6 +623,16 @@ export class BoardAndToolsUI {
       confirmed: false,
       celebrate: false
     });
+
+    const hasOtherSide = !hostEntry || !guestEntry;
+    const otherNoteWrap = this._el('#confirm-other-note-wrap');
+    if (otherNoteWrap) {
+      otherNoteWrap.hidden = !hasOtherSide;
+      if (hasOtherSide) {
+        this._el('#lbl-confirm-other-note').textContent = t('boardConfirmOtherNoteLabel', primaryLang);
+        this._el('#input-confirm-other-note').placeholder = t('boardConfirmOtherNotePlaceholder', primaryLang);
+      }
+    }
 
     const stockEl = this._el('#confirm-trade-stock');
     if (hostEntry && typeof hostEntry.item.qty === 'number') {
@@ -692,8 +706,9 @@ export class BoardAndToolsUI {
     const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
     const guestEntry = b.guestItems.find((x) => x.key === b.selectedGuestKey);
 
+    const otherNote = String(this._el('#input-confirm-other-note')?.value || '').trim().slice(0, 32);
     const makeSnap = (entry) => {
-      if (!entry) return { isOther: true };
+      if (!entry) return otherNote ? { isOther: true, note: otherNote } : { isOther: true };
       const it = entry.item;
       return {
         isOther: false,
@@ -1214,10 +1229,11 @@ export class BoardAndToolsUI {
     // Unavailable recovery actions inside Trade Board
     this._el('#btn-board-open-catalog').addEventListener('click', () => {
       const pLang = this.board.partnerLang || this.partnerLang;
+      const reuseId = this.board.source === 'catalog' ? this.board.guestId : null;
       this._hideBoardLockNotice();
       this._el('#modal-trade-board').hidden = true;
       this.syncModalLock();
-      this.onOpenCatalog(pLang);
+      this.onOpenCatalog(pLang, reuseId);
     });
     this._el('#btn-board-sorry-phrase').addEventListener('click', () => {
       const phrase = NEGOTIATION_PHRASES.find((p) => p.id === 'already_traded');

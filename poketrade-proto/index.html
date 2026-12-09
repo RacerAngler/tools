@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p12">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p13">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -702,6 +702,10 @@
           </div>
         </div>
         <div id="confirm-trade-pair" class="deal-pair-stack"></div>
+        <div id="confirm-other-note-wrap" class="confirm-other-note-wrap" hidden>
+          <label class="field-label" id="lbl-confirm-other-note" for="input-confirm-other-note"></label>
+          <input id="input-confirm-other-note" class="text-input" type="text" maxlength="32" autocomplete="off">
+        </div>
         <div class="deal-stock-banner" id="confirm-trade-stock"></div>
         <div class="btn-row deal-actions-row">
           <button id="btn-confirm-trade-cancel" class="btn btn-secondary btn-sm" type="button"></button>
@@ -1495,11 +1499,12 @@
           showToast(t('toastContinueCatalog', store.getState().prefs.hostLang));
         }
       },
-      onOpenCatalog: (partnerLang) => {
+      onOpenCatalog: (partnerLang, existingGuestId = null) => {
         catalogUI.open({
           partnerLang: partnerLang || store.getState().prefs.partnerLang,
           primarySide: 'partner',
-          resetPicks: true
+          resetPicks: true,
+          existingGuestId
         });
       },
       onOpenExport: () => exportUI.open(),
@@ -1529,11 +1534,12 @@
       },
       onOpenTradeBoard: (entry) => boardUI.openActiveBoard(entry),
       onOpenCompletedTrade: (record) => boardUI.openReadOnlyBoard(record),
-      onOpenCatalog: (partnerLang) => {
+      onOpenCatalog: (partnerLang, existingGuestId = null) => {
         catalogUI.open({
           partnerLang: partnerLang || store.getState().prefs.partnerLang,
           primarySide: 'partner',
-          resetPicks: true
+          resetPicks: true,
+          existingGuestId
         });
       },
       onStateChanged: () => renderAll(),

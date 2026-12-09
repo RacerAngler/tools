@@ -449,7 +449,11 @@ export class RequestsUI {
     `;
   }
   _formatSnapLabel(snap, lang) {
-    if (!snap || snap.isOther) return t('otherAnyLabel', lang);
+    if (!snap || snap.isOther) {
+      const baseOther = t('otherAnyLabel', lang);
+      const n = String(snap?.note || '').trim();
+      return n ? `${baseOther} (${n})` : baseOther;
+    }
     const names = snap.name || this.pokedex.getNames(snap.dex);
     const base = names[lang] || names.en || `#${snap.dex}`;
     const shinyMark = snap.shiny ? '✨' : '';
@@ -810,7 +814,8 @@ export class RequestsUI {
       if (e.target.closest('#btn-detail-open-catalog')) {
         const ranked = this.store.getRankedGuests();
         const entry = ranked.find((r) => r.guest.guestId === this.selectedGuestId);
-        this.onOpenCatalog(entry?.guest?.lang || this.partnerLang);
+        const reuseId = entry?.guest?.source === 'catalog' ? entry.guest.guestId : null;
+        this.onOpenCatalog(entry?.guest?.lang || this.partnerLang, reuseId);
         return;
       }
       if (e.target.closest('#btn-open-trade-board')) {

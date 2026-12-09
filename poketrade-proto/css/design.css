@@ -6596,3 +6596,96 @@ html[data-theme="dark"] .export-summary-box.is-warn {
   font-size: 0.76rem;
   min-height: 38px;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.4: Request 2-Tab (Plan A), Card Contrast (Plan C) & Toolbar Balance
+   ========================================================================== */
+.req-toolbar-balanced {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.req-btn-scan-main {
+  flex: 1 1 auto;
+  min-height: 44px;
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+.req-btn-test-sub {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.74rem;
+  opacity: 0.82;
+}
+.req-btn-test-sub:hover {
+  opacity: 1;
+}
+
+.req-subtabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--surface-subtle, rgba(148, 163, 184, 0.12));
+  border: 1px solid var(--border-color);
+}
+.req-subtab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.req-subtab.is-active {
+  background: var(--surface-card);
+  color: var(--ink-primary);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.req-subtab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--accent, #2563eb);
+}
+.req-subtab-badge.is-done {
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+}
+[data-theme="dark"] .req-subtab-badge.is-done {
+  color: #34d399;
+}
+
+/* Plan C: Left Accent Bar & Compact Completed Cards */
+.guest-rank-card.is-pending-card {
+  border-left: 4px solid var(--accent, #3b82f6);
+}
+.guest-rank-card.is-pending-card.has-mutual {
+  border-left: 4px solid #f59e0b;
+}
+.history-card {
+  border-left: 4px solid #10b981;
+  padding: 10px 12px;
+  opacity: 0.94;
+}
+.history-card:hover {
+  opacity: 1;
+}

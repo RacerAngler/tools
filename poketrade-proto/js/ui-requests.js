@@ -47,7 +47,8 @@ export class RequestsUI {
     this.onStateChanged = onStateChanged;
     this.syncModalLock = syncModalLock || (() => {});
 
-    this.selectedGuestId = null; // null = Parent Guest List, string = Child Guest Detail
+    this.selectedGuestId = null;
+    this.activeSubTab = 'pending'; // 'pending' | 'completed' // null = Parent Guest List, string = Child Guest Detail
     this.lastApproachUrl = '';
     this.lastApproachToken = '';
     this.activeStream = null;
@@ -326,20 +327,42 @@ export class RequestsUI {
 
   _renderGuestList(container, ranked) {
     const lang = this.hostLang;
-    const historyHtml = this._renderHistorySection(lang);
+    const trades = this.store.getState().completedTrades || [];
+    const pendingCount = ranked.length;
+    const completedCount = trades.length;
+    const tab = this.activeSubTab === 'completed' ? 'completed' : 'pending';
+
+    const subTabHtml = `
+      <div class="req-subtabs" role="tablist">
+        <button class="req-subtab ${tab === 'pending' ? 'is-active' : ''}" data-req-subtab="pending" type="button" role="tab" aria-selected="${tab === 'pending'}">
+          <span>${escapeHtml(t('requestsTabPending', lang))}</span>
+          <span class="req-subtab-badge">${pendingCount}</span>
+        </button>
+        <button class="req-subtab ${tab === 'completed' ? 'is-active' : ''}" data-req-subtab="completed" type="button" role="tab" aria-selected="${tab === 'completed'}">
+          <span>${escapeHtml(t('requestsTabCompleted', lang))}</span>
+          <span class="req-subtab-badge is-done">${completedCount}</span>
+        </button>
+      </div>
+    `;
+
+    if (tab === 'completed') {
+      container.innerHTML = `${subTabHtml}${this._renderHistorySection(lang)}`;
+      return;
+    }
+
     if (!ranked.length) {
       container.innerHTML = `
+        ${subTabHtml}
         <div class="panel-card empty-requests">
           <div class="section-title">${escapeHtml(t('requestsEmptyTitle', lang))}</div>
           <p class="field-help" style="margin:0;">${escapeHtml(t('requestsEmptySub', lang))}</p>
         </div>
-        ${historyHtml}
       `;
       return;
     }
 
     container.innerHTML = `
-      <div class="field-label" style="margin-bottom:6px;">${escapeHtml(t('guestListTitle', lang))}</div>
+      ${subTabHtml}
       <div class="guest-rank-list">
         ${ranked
           .map((entry, idx) => {
@@ -348,7 +371,7 @@ export class RequestsUI {
             const nick = guest.nickname || t('guestNoNick', lang);
             const timeStr = guest.scannedAt ? new Date(guest.scannedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
             return `
-              <button class="guest-rank-card ${stats.mutualCount > 0 ? 'has-mutual' : ''}"
+              <button class="guest-rank-card is-pending-card ${stats.mutualCount > 0 ? 'has-mutual' : ''}"
                       data-open-guest="${escapeHtml(guest.guestId)}" type="button">
                 <div class="guest-rank-top">
                   <div class="guest-rank-ident">
@@ -377,7 +400,6 @@ export class RequestsUI {
           })
           .join('')}
       </div>
-      ${historyHtml}
     `;
   }
 
@@ -675,6 +697,13 @@ export class RequestsUI {
         if (record && this.onOpenCompletedTrade) this.onOpenCompletedTrade(record);
         return;
       }
+      const subTabBtn = e.target.closest('[data-req-subtab]');
+      if (subTabBtn) {
+        this.activeSubTab = subTabBtn.dataset.reqSubtab === 'completed' ? 'completed' : 'pending';
+        this.render();
+        return;
+      }
+
       const openBtn = e.target.closest('[data-open-guest]');
       if (openBtn) {
         this.selectedGuestId = openBtn.dataset.openGuest;

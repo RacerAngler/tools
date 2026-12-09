@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p10">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p11">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -348,6 +348,7 @@
           <div class="guest-id-banner">
             <span class="guest-role-badge">👤 GUEST</span>
             <span class="guest-id-chip mono" id="guest-id-code">A4</span>
+            <button id="btn-guest-nick-chip" class="guest-nick-chip" type="button" hidden></button>
             <span class="guest-host-chip" id="guest-host-badge" hidden></span>
             <span class="proto-badge proto-only" hidden>PROTO</span>
           </div>
@@ -357,10 +358,13 @@
             <button id="btn-exit-guest-preview" class="btn btn-secondary btn-sm" type="button" hidden></button>
           </div>
         </div>
-        <label class="guest-nick-bar">
-          <span class="guest-nick-label" id="lbl-guest-nickname"></span>
-          <input id="input-guest-nickname" class="text-input" type="text" maxlength="20" autocomplete="off">
-        </label>
+        <div id="guest-nick-bar" class="guest-nick-bar">
+          <label class="guest-nick-label" id="lbl-guest-nickname" for="input-guest-nickname"></label>
+          <div class="guest-nick-input-row">
+            <input id="input-guest-nickname" class="text-input" type="text" maxlength="20" autocomplete="off">
+            <button id="btn-guest-nick-done" class="btn btn-secondary btn-icon guest-nick-done-btn" type="button" hidden>✓</button>
+          </div>
+        </div>
         <div id="guest-host-tabs" class="guest-host-tabs" role="tablist" aria-label="Hosts" hidden></div>
       </header>
 
@@ -389,13 +393,6 @@
             <span id="guest-filter-count" class="filter-count-pill mono"></span>
           </div>
 
-          <div id="guest-you-offer-toolbar" class="action-toolbar action-toolbar-subtle action-toolbar-tight" hidden>
-            <button id="btn-guest-add-custom" class="btn btn-primary btn-sm" type="button"></button>
-            <div class="subtle-actions">
-              <button id="btn-guest-select-all" class="btn btn-ghost btn-xs" type="button"></button>
-              <button id="btn-guest-clear-all" class="btn btn-ghost btn-xs" type="button"></button>
-            </div>
-          </div>
         </div>
 
         <!-- Independent Scrollable Guest Lists -->
@@ -407,6 +404,13 @@
 
           <section id="guest-panel-you-offer" class="tab-panel guest-tab-panel">
             <p class="guide-caption" id="guide-guest-you-offer"></p>
+            <div id="guest-you-offer-toolbar" class="action-toolbar action-toolbar-subtle guest-scroll-toolbar">
+              <button id="btn-guest-add-custom" class="btn btn-primary btn-sm" type="button"></button>
+              <div class="subtle-actions">
+                <button id="btn-guest-select-all" class="btn btn-ghost btn-xs" type="button"></button>
+                <button id="btn-guest-clear-all" class="btn btn-ghost btn-xs" type="button"></button>
+              </div>
+            </div>
             <div id="list-guest-you-offer" class="slim-list"></div>
 
             <div class="guest-custom-section">

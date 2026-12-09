@@ -48,6 +48,7 @@ export class GuestUI {
     this.selectedWantIdx = new Set();  // indices into hostPayload.wants
     this.customOffers = [];            // extra Pokémon proposed by guest
     this.lastReturnPayload = '';
+    this.isEditingNick = false;
 
     // Filter & sort state (aligned with Host & Catalog)
     this.filterQ = '';
@@ -295,25 +296,48 @@ export class GuestUI {
 
     document.documentElement.lang = lang;
 
-    // Header: Row 1 = Guest ID + controls, Row 2 = Marker / Nickname label + input
+    // Header: Row 1 = Guest ID + Nickname Chip (when set) + Host Badge (single-host only)
     this._el('#select-guest-lang').value = lang;
     this._el('#guest-id-code').textContent = state.guestSession.id;
+
+    const hasMultiHostTabs = !this.isPreview && this.savedHosts.length >= 2;
     const hostBadge = this._el('#guest-host-badge');
     if (hostBadge) {
       const hName = (this.hostPayload?.nickname || '').trim();
-      if (hName) {
+      if (hName && !hasMultiHostTabs) {
         hostBadge.textContent = `🏪 ${hName}`;
         hostBadge.hidden = false;
       } else {
         hostBadge.hidden = true;
       }
     }
+
+    const savedNick = String(state.guestSession.nickname || '').trim();
+    const showNickChip = Boolean(savedNick && !this.isEditingNick);
+    const nickChipBtn = this._el('#btn-guest-nick-chip');
+    if (nickChipBtn) {
+      nickChipBtn.hidden = !showNickChip;
+      if (showNickChip) {
+        nickChipBtn.innerHTML = `<span class="guest-nick-chip-ico" aria-hidden="true">🏷️</span><span class="guest-nick-chip-text">${escapeHtml(savedNick)}</span><span class="guest-nick-chip-edit" aria-hidden="true">✎</span>`;
+        nickChipBtn.setAttribute('aria-label', `${t('btnEdit', lang)}: ${savedNick}`);
+      }
+    }
+
+    const nickBar = this._el('#guest-nick-bar');
+    if (nickBar) nickBar.hidden = showNickChip;
+
     this._el('#lbl-guest-nickname').textContent = t('guestNickLabel', lang);
     const nickInput = this._el('#input-guest-nickname');
     if (nickInput.value !== state.guestSession.nickname) {
       nickInput.value = state.guestSession.nickname;
     }
     nickInput.placeholder = t('guestNickPlaceholder', lang);
+
+    const nickDoneBtn = this._el('#btn-guest-nick-done');
+    if (nickDoneBtn) {
+      nickDoneBtn.hidden = !savedNick;
+      nickDoneBtn.setAttribute('aria-label', t('btnSave', lang));
+    }
 
     const exitBtn = this._el('#btn-exit-guest-preview');
     exitBtn.hidden = !this.isPreview;
@@ -687,8 +711,45 @@ export class GuestUI {
       this.onExitPreview();
     });
 
-    this._el('#input-guest-nickname').addEventListener('input', (e) => {
+    this._el('#btn-guest-nick-chip')?.addEventListener('click', () => {
+      this.isEditingNick = true;
+      this.render();
+      const inp = this._el('#input-guest-nickname');
+      if (inp) {
+        inp.focus();
+        inp.select();
+      }
+    });
+
+    const finishNickEdit = () => {
+      const val = String(this.store.getState().guestSession.nickname || '').trim();
+      if (val) {
+        this.isEditingNick = false;
+        this.render();
+      }
+    };
+
+    this._el('#btn-guest-nick-done')?.addEventListener('click', () => finishNickEdit());
+
+    const nickInputEl = this._el('#input-guest-nickname');
+    nickInputEl.addEventListener('input', (e) => {
       this.store.setGuestNickname(e.target.value);
+      const doneBtn = this._el('#btn-guest-nick-done');
+      if (doneBtn) doneBtn.hidden = !String(e.target.value || '').trim();
+    });
+    nickInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        nickInputEl.blur();
+        finishNickEdit();
+      }
+    });
+    nickInputEl.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (document.activeElement !== this._el('#btn-guest-nick-done')) {
+          finishNickEdit();
+        }
+      }, 120);
     });
 
     // Tab switching (reset scroll top cleanly)

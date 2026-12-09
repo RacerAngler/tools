@@ -6950,3 +6950,83 @@ html[data-theme="dark"] .inperson-preview-box {
   flex: 1;
   min-width: 0;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.11: Compact Multi-Host Guest Header & Collapsible Nickname Chip
+   ========================================================================== */
+.guest-nick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 132px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--border-color);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.guest-nick-chip:active {
+  transform: translate(1px, 1px);
+}
+
+.guest-nick-chip-ico,
+.guest-nick-chip-edit {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+}
+
+.guest-nick-chip-edit {
+  opacity: 0.72;
+}
+
+.guest-nick-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.guest-nick-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.guest-nick-input-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.guest-nick-done-btn {
+  flex-shrink: 0;
+  background: var(--confirm-teal);
+  color: #FFFFFF;
+  border-color: var(--border-color);
+}
+
+.guest-scroll-toolbar {
+  margin-bottom: 8px;
+}
+
+html[data-theme="dark"] .guest-nick-chip {
+  background: #1E293B;
+  color: #F1F5F9;
+  border-color: #475569;
+}
+
+@media (max-width: 390px) {
+  .guest-nick-chip {
+    max-width: 108px;
+    font-size: 0.68rem;
+    padding: 2px 7px;
+  }
+}

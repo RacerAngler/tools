@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p4-1">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p4-2">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1760,7 +1760,7 @@
         trainerName: $('#input-trainer-name').value.trim(),
         friendCode: $('#input-friend-code').value.trim()
       });
-      showToast(t('toastSaved', store.getState().prefs.hostLang));
+      showToast(t('toastProfileSaved', store.getState().prefs.hostLang));
     });
     $('#btn-open-friend-from-settings').addEventListener('click', () => {
       boardUI.openFriendExchangeScreen({
@@ -2105,12 +2105,14 @@
 
       const remoteVer = typeof remoteMeta?.version === 'string' ? remoteMeta.version.trim() : '';
       const remoteDate = typeof remoteMeta?.buildDate === 'string' ? remoteMeta.buildDate.trim() : '';
+      const hasRemoteMeta = Boolean(remoteVer || remoteDate);
       const versionDiffers = Boolean(
         (remoteVer && remoteVer !== APP_DISPLAY_VERSION) ||
         (remoteDate && remoteDate !== APP_BUILD_DATE)
       );
+      const effectiveUpdate = hasRemoteMeta ? versionDiffers : Boolean(waiting);
 
-      if (versionDiffers || waiting) {
+      if (effectiveUpdate) {
         updateState.status = 'available';
         if (remoteVer && remoteVer !== APP_DISPLAY_VERSION) {
           updateState.remoteVersion = remoteVer;
@@ -2203,14 +2205,16 @@
       try {
         swRegistration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
         if (swRegistration.waiting) {
-          promptSwUpdate(swRegistration.waiting);
+          updateState.waitingWorker = swRegistration.waiting;
+          checkForAppUpdate({ silent: true });
         }
         swRegistration.addEventListener('updatefound', () => {
           const nw = swRegistration.installing;
           if (!nw) return;
           nw.addEventListener('statechange', () => {
             if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-              promptSwUpdate(nw);
+              updateState.waitingWorker = nw;
+              checkForAppUpdate({ silent: false });
             }
           });
         });

@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.3.0-p4';
+const SW_VERSION = 'v1.3.0-p4-1';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.3.0-p4',
+  './css/design.css?v=1.3.0-p4-1',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -45,12 +45,20 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const appCache = await caches.open(APP_CACHE);
-      await appCache.addAll(CORE_ASSETS);
+      await Promise.all(
+        CORE_ASSETS.map(async (assetUrl) => {
+          const res = await fetch(new Request(assetUrl, { cache: 'reload' }));
+          if (!res || !res.ok) {
+            throw new Error(`Failed to precache ${assetUrl}: ${res?.status || 'network'}`);
+          }
+          await appCache.put(assetUrl, res);
+        })
+      );
 
       const dataCache = await caches.open(DATA_CACHE);
       await Promise.allSettled(
         OPTIONAL_ASSETS.map(async (assetUrl) => {
-          const res = await fetch(assetUrl, { cache: 'no-cache' });
+          const res = await fetch(assetUrl, { cache: 'reload' });
           if (res && res.ok) {
             await dataCache.put(assetUrl, res.clone());
           }

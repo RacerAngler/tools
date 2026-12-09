@@ -688,7 +688,9 @@ export class GuestUI {
     this._el('#guest-return-id-badge').textContent =
       `[${state.guestSession.id}] ${state.guestSession.nickname || t('guestNoNick', lang)}`;
     this._el('#guest-return-zoom-hint').textContent = t('btnZoomQr', lang);
-    this._el('#btn-copy-return-code').textContent = t('btnCopyReturnCode', lang);
+    const copyReturnBtn = this._el('#btn-copy-return-code');
+    copyReturnBtn.textContent = t('btnCopyReturnCode', lang);
+    copyReturnBtn.hidden = !(IS_PROTO || this.isPreview);
 
     const simBtn = this._el('#btn-simulate-host-scan');
     simBtn.hidden = !this.isPreview;

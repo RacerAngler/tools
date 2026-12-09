@@ -7030,3 +7030,10 @@ html[data-theme="dark"] .guest-nick-chip {
     padding: 2px 7px;
   }
 }
+
+/* ==========================================================================
+   v1.3.0-proto.12: Single-Column Fallback When Test Buttons Hidden
+   ========================================================================== */
+.btn-row.is-single-col {
+  grid-template-columns: 1fr;
+}

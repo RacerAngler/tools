@@ -8,7 +8,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.3.0';
-export const APP_PROTO_TAG = 'proto.11';
+export const APP_PROTO_TAG = 'proto.12';
 export const APP_BUILD_DATE = '2026-12-10';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -114,7 +114,8 @@ function createEmptyState() {
       sortOffer: 'recent',
       hostViewMode: 'list',
       catalogViewMode: 'tile',
-      themeMode: 'system'
+      themeMode: 'system',
+      showTestButtons: IS_PROTO
     },
     profile: {
       nickname: '',
@@ -338,6 +339,11 @@ export class Store {
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, clean);
     } catch {}
+  }
+
+  setShowTestButtons(enabled) {
+    this.state.prefs.showTestButtons = Boolean(enabled);
+    this._save();
   }
 
   setViewMode(scope, mode) {

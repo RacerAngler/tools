@@ -502,6 +502,10 @@ export const UI_STRINGS = {
     guestConfirmRemoveHost: '「{host}」のタブを削除しますか？',
     guestConfirmRemoveHostWithCount: '「{host}」のタブを削除しますか？\n選択中の候補・提案（{count}件）も消去されます。',
     guestToastRemovedHost: '「{host}」のタブを削除しました',
+    settingsTestModeTitle: 'テスト・リハーサル機能',
+    settingsTestModeTip: 'イベント前の本番リハーサルや、相手画面・成立QRの表示テストを行いたいときにONにしてください（通常利用時はOFF推奨）。',
+    testModeOff: '非表示（通常）',
+    testModeOn: '表示（テスト用）',
     toastForceRefreshing: '最新データを再取得しています…'
   },
   en: {
@@ -982,6 +986,10 @@ export const UI_STRINGS = {
     guestConfirmRemoveHost: 'Remove the tab for "{host}"?',
     guestConfirmRemoveHostWithCount: 'Remove the tab for "{host}"?\nYour {count} selected item(s) / proposal(s) will also be cleared.',
     guestToastRemovedHost: 'Removed "{host}" tab',
+    settingsTestModeTitle: 'Test & Rehearsal Tools',
+    settingsTestModeTip: 'Turn ON to rehearse before an event or preview Guest screens and Deal QRs (keep OFF for normal use).',
+    testModeOff: 'Hidden (Normal)',
+    testModeOn: 'Show (Test)',
     toastForceRefreshing: 'Refreshing app cache…'
   },
   'zh-TW': {
@@ -1378,6 +1386,10 @@ export const UI_STRINGS = {
     guestConfirmRemoveHost: '確定要移除「{host}」的分頁嗎？',
     guestConfirmRemoveHostWithCount: '確定要移除「{host}」的分頁嗎？\n已選擇的候選與提案（{count} 筆）也會一併清除。',
     guestToastRemovedHost: '已移除「{host}」的分頁',
+    settingsTestModeTitle: '測試與預演功能',
+    settingsTestModeTip: '若想在活動前進行正式預演，或測試訪客畫面與成交 QR 顯示，請開啟此項（一般使用建議關閉）。',
+    testModeOff: '隱藏（一般）',
+    testModeOn: '顯示（測試用）',
     toastForceRefreshing: '正在強制更新快取…'
   },
   'zh-CN': {
@@ -1774,6 +1786,10 @@ export const UI_STRINGS = {
     guestConfirmRemoveHost: '确定要移除“{host}”的标签页吗？',
     guestConfirmRemoveHostWithCount: '确定要移除“{host}”的标签页吗？\n已选择的候选与提议（{count} 项）也将一并清除。',
     guestToastRemovedHost: '已移除“{host}”的标签页',
+    settingsTestModeTitle: '测试与预演功能',
+    settingsTestModeTip: '如需在活动前进行正式预演，或测试访客界面与成交 QR 显示，请开启此项（日常使用建议关闭）。',
+    testModeOff: '隐藏（常规）',
+    testModeOn: '显示（测试用）',
     toastForceRefreshing: '正在刷新缓存…'
   },
   ko: {
@@ -2170,6 +2186,10 @@ export const UI_STRINGS = {
     guestConfirmRemoveHost: '"{host}" 탭을 삭제할까요?',
     guestConfirmRemoveHostWithCount: '"{host}" 탭을 삭제할까요?\n선택한 후보 및 제안({count}건)도 함께 삭제됩니다.',
     guestToastRemovedHost: '"{host}" 탭을 삭제했습니다',
+    settingsTestModeTitle: '테스트 · 리허설 기능',
+    settingsTestModeTip: '행사 전 실전 리허설이나 게스트 화면·성사 QR 표시 테스트가 필요할 때 켜 주세요 (일반 사용 시 꺼 두는 것을 권장합니다).',
+    testModeOff: '숨김 (일반)',
+    testModeOn: '표시 (테스트용)',
     toastForceRefreshing: '최신 캐시를 다시 불러오는 중…'
   },
   th: {
@@ -2566,6 +2586,10 @@ export const UI_STRINGS = {
     guestConfirmRemoveHost: 'ต้องการลบแท็บของ "{host}" หรือไม่?',
     guestConfirmRemoveHostWithCount: 'ต้องการลบแท็บของ "{host}" หรือไม่?\nรายการที่เลือกและข้อเสนอ ({count} รายการ) จะถูกลบไปด้วย',
     guestToastRemovedHost: 'ลบแท็บของ "{host}" แล้ว',
+    settingsTestModeTitle: 'โหมดทดสอบและซ้อมก่อนงาน',
+    settingsTestModeTip: 'เปิดใช้งานเมื่อต้องการซ้อมก่อนวันงาน หรือทดสอบหน้าจอผู้ร่วมแลกและ QR ยืนยันการแลก (แนะนำให้ปิดไว้ในการใช้งานปกติ)',
+    testModeOff: 'ซ่อน (ปกติ)',
+    testModeOn: 'แสดง (ทดสอบ)',
     toastForceRefreshing: 'กำลังรีเฟรชแคชใหม่…'
   },
   de: {
@@ -2962,6 +2986,10 @@ export const UI_STRINGS = {
     guestConfirmRemoveHost: 'Tab für „{host}“ wirklich entfernen?',
     guestConfirmRemoveHostWithCount: 'Tab für „{host}“ wirklich entfernen?\nDeine {count} Auswahl(en) / Vorschläge werden ebenfalls gelöscht.',
     guestToastRemovedHost: 'Tab „{host}“ entfernt',
+    settingsTestModeTitle: 'Test- & Probe-Funktionen',
+    settingsTestModeTip: 'Aktiviere diese Option für eine Generalprobe vor dem Event oder zum Testen von Gast-Ansicht & Tausch-QR (im Normalbetrieb aus empfohlen).',
+    testModeOff: 'Ausblenden (Normal)',
+    testModeOn: 'Anzeigen (Test)',
     toastForceRefreshing: 'App-Cache wird aktualisiert…'
   }
 };

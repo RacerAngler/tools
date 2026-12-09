@@ -825,7 +825,7 @@ export class BoardAndToolsUI {
               <div class="cc-guest-qr-hint">${escapeHtml(t('goSearchGuestQrHint', primaryLang))}</div>
             </div>
           </button>
-          <button class="btn btn-ghost btn-xs cc-guest-preview-btn" data-preview-deal-sheet="1" type="button">${escapeHtml(t('goSearchGuestPreviewBtn', primaryLang))}</button>
+          ${this.store.getState().prefs.showTestButtons ? `<button class="btn btn-ghost btn-xs cc-guest-preview-btn" data-preview-deal-sheet="1" type="button">${escapeHtml(t('goSearchGuestPreviewBtn', primaryLang))}</button>` : ''}
         </div>
       `
       : '';

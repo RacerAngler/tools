@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p11">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p12">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -287,6 +287,17 @@
                   <button id="btn-clear-offer" class="btn btn-danger-ghost btn-sm" type="button" data-i18n="btnClearOffer"></button>
                   <button id="btn-clear-both" class="btn btn-danger-ghost btn-sm" type="button" data-i18n="btnClearBoth"></button>
                 </div>
+              </div>
+            </article>
+
+            <article id="card-settings-test-mode" class="panel-card">
+              <div class="section-title-row">
+                <h2 class="section-title" data-i18n="settingsTestModeTitle"></h2>
+              </div>
+              <p class="field-help" data-i18n="settingsTestModeTip"></p>
+              <div id="test-mode-group" class="segmented-tabs" role="group" aria-label="Test Mode">
+                <button class="seg-tab" data-test-mode="off" type="button" data-i18n="testModeOff" aria-pressed="false"></button>
+                <button class="seg-tab" data-test-mode="on" type="button" data-i18n="testModeOn" aria-pressed="false"></button>
               </div>
             </article>
 
@@ -868,7 +879,7 @@
 
         <p class="privacy-note" id="approach-privacy"></p>
 
-        <div class="btn-row" style="margin-bottom:8px;">
+        <div id="approach-btn-row" class="btn-row" style="margin-bottom:8px;">
           <button id="btn-approach-preview" class="btn btn-accent btn-sm" type="button"></button>
           <button id="btn-approach-copy" class="btn btn-secondary btn-sm" type="button"></button>
         </div>
@@ -896,11 +907,13 @@
           <video id="host-scan-video" playsinline muted autoplay></video>
           <div id="host-scan-status" class="scan-status mono"></div>
         </div>
-        <label class="field-group" style="margin-top:10px;">
-          <span class="field-label" id="lbl-scan-paste"></span>
-          <input id="input-return-paste" class="text-input mono" type="text" placeholder="PTB1:..." autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false">
-        </label>
-        <button id="btn-import-return-paste" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+        <div id="scan-paste-wrap">
+          <label class="field-group" style="margin-top:10px;">
+            <span class="field-label" id="lbl-scan-paste"></span>
+            <input id="input-return-paste" class="text-input mono" type="text" placeholder="PTB1:..." autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false">
+          </label>
+          <button id="btn-import-return-paste" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+        </div>
       </div>
     </div>
 
@@ -1660,6 +1673,16 @@
       $('#input-trainer-name').value = state.profile.trainerName;
       $('#input-friend-code').value = state.profile.friendCode;
       applyGlobalTheme(getStoredThemeMode());
+      const showTest = Boolean(state.prefs.showTestButtons);
+      $$('#test-mode-group [data-test-mode]').forEach((btn) => {
+        const active = (btn.dataset.testMode === 'on') === showTest;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+      const prevGuestBtn = $('#btn-preview-guest');
+      if (prevGuestBtn) prevGuestBtn.hidden = !showTest;
+      const resetSampleBtn = $('#btn-reset-sample');
+      if (resetSampleBtn) resetSampleBtn.hidden = !showTest;
       renderVersionCard();
       renderUpdateStatusUI();
 
@@ -1694,6 +1717,13 @@
       const mode = btn.dataset.themeMode;
       store.setThemeMode(mode);
       applyGlobalTheme(mode);
+    });
+
+    $('#test-mode-group')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-test-mode]');
+      if (!btn) return;
+      store.setShowTestButtons(btn.dataset.testMode === 'on');
+      renderAll();
     });
 
     $$('.nav-item').forEach((btn) => {

@@ -116,7 +116,11 @@ export class RequestsUI {
     const privH = t('approachPrivacyNote', hLang);
     this._el('#approach-privacy').textContent = pLang === hLang ? privP : `${privP} / ${privH}`;
     this._el('#approach-zoom-hint').textContent = t('btnZoomQr', pLang);
-    this._el('#btn-approach-preview').textContent = t('btnPreviewGuest', hLang);
+    const showTest = Boolean(this.store.getState().prefs.showTestButtons);
+    const appPrevBtn = this._el('#btn-approach-preview');
+    appPrevBtn.textContent = t('btnPreviewGuest', hLang);
+    appPrevBtn.hidden = !showTest;
+    this._el('#approach-btn-row')?.classList.toggle('is-single-col', !showTest);
     this._el('#btn-approach-copy').textContent = t('btnCopyUrl', hLang);
     const catBtn = this._el('#btn-approach-open-catalog');
     if (catBtn) catBtn.textContent = t('btnApproachToCatalog', hLang);
@@ -164,6 +168,9 @@ export class RequestsUI {
     this._el('#scan-guide').textContent = t('scanGuide', lang);
     this._el('#btn-start-host-cam').textContent = t('btnStartCamera', lang);
     this._el('#btn-stop-host-cam').textContent = t('btnStopCamera', lang);
+    const showTest = Boolean(this.store.getState().prefs.showTestButtons);
+    const pasteWrap = this._el('#scan-paste-wrap');
+    if (pasteWrap) pasteWrap.hidden = !showTest;
     this._el('#lbl-scan-paste').textContent = t('scanPasteLabel', lang);
     this._el('#btn-import-return-paste').textContent = t('btnImportPaste', lang);
     this._el('#input-return-paste').value = '';

@@ -4,6 +4,7 @@
 // ==========================================================================
 
 import { SUPPORTED_LANGS, t } from './i18n.js';
+import { getArtworkUrl } from './pokedex.js';
 import { escapeHtml, resolveDisplayForm, renderSlimCard } from './ui-cards.js';
 import {
   DEFAULT_QR_ECC,
@@ -34,7 +35,7 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -43,10 +44,12 @@ export class RequestsUI {
     this.onOpenTradeBoard = onOpenTradeBoard;
     this.onOpenCompletedTrade = onOpenCompletedTrade;
     this.onOpenCatalog = onOpenCatalog || (() => {});
+    this.onOpenExport = onOpenExport || (() => {});
     this.onStateChanged = onStateChanged;
     this.syncModalLock = syncModalLock || (() => {});
 
-    this.selectedGuestId = null; // null = Parent Guest List, string = Child Guest Detail
+    this.selectedGuestId = null;
+    this.activeSubTab = 'pending'; // 'pending' | 'completed' // null = Parent Guest List, string = Child Guest Detail
     this.lastApproachUrl = '';
     this.lastApproachToken = '';
     this.activeStream = null;
@@ -113,10 +116,16 @@ export class RequestsUI {
     const privH = t('approachPrivacyNote', hLang);
     this._el('#approach-privacy').textContent = pLang === hLang ? privP : `${privP} / ${privH}`;
     this._el('#approach-zoom-hint').textContent = t('btnZoomQr', pLang);
-    this._el('#btn-approach-preview').textContent = t('btnPreviewGuest', hLang);
+    const showTest = Boolean(this.store.getState().prefs.showTestButtons);
+    const appPrevBtn = this._el('#btn-approach-preview');
+    appPrevBtn.textContent = t('btnPreviewGuest', hLang);
+    appPrevBtn.hidden = !showTest;
+    this._el('#approach-btn-row')?.classList.toggle('is-single-col', !showTest);
     this._el('#btn-approach-copy').textContent = t('btnCopyUrl', hLang);
     const catBtn = this._el('#btn-approach-open-catalog');
     if (catBtn) catBtn.textContent = t('btnApproachToCatalog', hLang);
+    const expBtn = this._el('#btn-approach-export-pdf');
+    if (expBtn) expBtn.textContent = t('btnApproachExportPdf', hLang);
 
     // Inline quick-nickname setup when nickname is blank (for distributed multi-host usage)
     const nickNow = String(this.store.getState().profile.nickname || '').trim();
@@ -159,6 +168,9 @@ export class RequestsUI {
     this._el('#scan-guide').textContent = t('scanGuide', lang);
     this._el('#btn-start-host-cam').textContent = t('btnStartCamera', lang);
     this._el('#btn-stop-host-cam').textContent = t('btnStopCamera', lang);
+    const showTest = Boolean(this.store.getState().prefs.showTestButtons);
+    const pasteWrap = this._el('#scan-paste-wrap');
+    if (pasteWrap) pasteWrap.hidden = !showTest;
     this._el('#lbl-scan-paste').textContent = t('scanPasteLabel', lang);
     this._el('#btn-import-return-paste').textContent = t('btnImportPaste', lang);
     this._el('#input-return-paste').value = '';
@@ -244,7 +256,7 @@ export class RequestsUI {
 
   async importReturnPayload(rawText, { fromCamera = false } = {}) {
     const trimmed = String(rawText || '').trim();
-    if (!trimmed.startsWith(RETURN_QR_PREFIX)) {
+    if (!trimmed.toUpperCase().startsWith(RETURN_QR_PREFIX)) {
       const now = Date.now();
       if (!fromCamera || now - this.lastScanErrorAt > 1800) {
         this.lastScanErrorAt = now;
@@ -321,42 +333,103 @@ export class RequestsUI {
     this._renderGuestList(container, ranked);
   }
 
+  _formatCandidatePreview(items, lang) {
+    if (!Array.isArray(items) || items.length === 0) return '';
+    const first = this._formatSnapLabel(items[0], lang);
+    const extra = items.length - 1;
+    return extra > 0 ? `${first} +${extra}` : first;
+  }
+
   _renderGuestList(container, ranked) {
     const lang = this.hostLang;
-    const historyHtml = this._renderHistorySection(lang);
+    const trades = this.store.getState().completedTrades || [];
+    const pendingCount = ranked.length;
+    const completedCount = trades.length;
+    const tab = this.activeSubTab === 'completed' ? 'completed' : 'pending';
+
+    const subTabHtml = `
+      <div class="req-subtabs" role="tablist">
+        <button class="req-subtab ${tab === 'pending' ? 'is-active' : ''}" data-req-subtab="pending" type="button" role="tab" aria-selected="${tab === 'pending'}">
+          <span>${escapeHtml(t('requestsTabPending', lang))}</span>
+          <span class="req-subtab-badge">${pendingCount}</span>
+        </button>
+        <button class="req-subtab ${tab === 'completed' ? 'is-active' : ''}" data-req-subtab="completed" type="button" role="tab" aria-selected="${tab === 'completed'}">
+          <span>${escapeHtml(t('requestsTabCompleted', lang))}</span>
+          <span class="req-subtab-badge is-done">${completedCount}</span>
+        </button>
+      </div>
+    `;
+
+    const pinnedSlot = this._el('#req-pinned-subtabs');
+    if (pinnedSlot) {
+      pinnedSlot.innerHTML = subTabHtml;
+    }
+
+    if (tab === 'completed') {
+      container.innerHTML = this._renderHistorySection(lang);
+      return;
+    }
+
     if (!ranked.length) {
       container.innerHTML = `
         <div class="panel-card empty-requests">
           <div class="section-title">${escapeHtml(t('requestsEmptyTitle', lang))}</div>
           <p class="field-help" style="margin:0;">${escapeHtml(t('requestsEmptySub', lang))}</p>
         </div>
-        ${historyHtml}
       `;
       return;
     }
 
     container.innerHTML = `
-      <div class="field-label" style="margin-bottom:6px;">${escapeHtml(t('guestListTitle', lang))}</div>
       <div class="guest-rank-list">
         ${ranked
           .map((entry, idx) => {
-            const { guest, stats } = entry;
-            const rankNum = String(idx + 1).padStart(2, '0');
-            const nick = guest.nickname || t('guestNoNick', lang);
+            const { guest, requestedOffers, matchedWants, customOffers, stats } = entry;
+            const isCatalog = guest.source === 'catalog';
+            const seqBadge = isCatalog
+              ? `<span class="inperson-seq-badge mono">${escapeHtml(t('catalogSeqBadge', lang, { n: guest.inPersonSeq || (idx + 1) }))}</span>`
+              : `<span class="mono rank-num">#${String(idx + 1).padStart(2, '0')}</span>`;
+            const memoStr = String(guest.memo || '').trim();
+            const partnerTitle = isCatalog
+              ? (memoStr || guest.nickname || t('catalogDirectPartner', lang))
+              : (guest.nickname || t('guestNoNick', lang));
             const timeStr = guest.scannedAt ? new Date(guest.scannedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+
+            const hostWantPreview = this._formatCandidatePreview(
+              requestedOffers.map((r) => r.item),
+              lang
+            );
+            const guestOfferItems = [
+              ...matchedWants.map((w) => w.item),
+              ...customOffers.map((c) => c.item)
+            ];
+            const guestOfferPreview = this._formatCandidatePreview(guestOfferItems, lang);
+
+            const previewRows = [];
+            if (hostWantPreview) {
+              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('catalogPreviewHostWant', lang))}:</span> <strong>${escapeHtml(hostWantPreview)}</strong></div>`);
+            }
+            if (guestOfferPreview) {
+              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('catalogPreviewGuestOffer', lang))}:</span> <strong>${escapeHtml(guestOfferPreview)}</strong></div>`);
+            }
+            if (!isCatalog && memoStr) {
+              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('guestMemoLabel', lang))}:</span> ${escapeHtml(memoStr)}</div>`);
+            }
+
             return `
-              <button class="guest-rank-card ${stats.mutualCount > 0 ? 'has-mutual' : ''}"
+              <button class="guest-rank-card is-pending-card ${isCatalog ? 'is-inperson-card' : ''} ${stats.mutualCount > 0 ? 'has-mutual' : ''}"
                       data-open-guest="${escapeHtml(guest.guestId)}" type="button">
                 <div class="guest-rank-top">
                   <div class="guest-rank-ident">
-                    <span class="mono rank-num">#${rankNum}</span>
+                    ${seqBadge}
                     ${renderSourceBadge(guest.source || 'qr', lang)}
-                    <span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>
-                    <span class="guest-rank-name">${escapeHtml(nick)}</span>
+                    ${!isCatalog ? `<span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>` : ''}
+                    <span class="guest-rank-name">${escapeHtml(partnerTitle)}</span>
                     <span>${langFlag(guest.lang)}</span>
                   </div>
                   <span class="mono guest-time">${timeStr}</span>
                 </div>
+                ${previewRows.length ? `<div class="inperson-preview-box">${previewRows.join('')}</div>` : ''}
                 <div class="tag-row">
                   <span class="tag ${stats.mutualCount > 0 ? 'tag-mutual' : ''}">
                     🤝 ${escapeHtml(t('badgeMutual', lang, { count: stats.mutualCount }))}
@@ -364,8 +437,7 @@ export class RequestsUI {
                   <span class="tag">
                     ${escapeHtml(t('badgeAvail', lang, { avail: stats.availHostOfferCount, total: stats.totalRequestedCount }))}
                   </span>
-                  ${stats.outOfStockCount > 0 ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}: ${stats.outOfStockCount}</span>` : ''}
-                  ${stats.pausedCount > 0 ? `<span class="tag">${escapeHtml(t('badgePaused', lang))}: ${stats.pausedCount}</span>` : ''}
+                  ${stats.outOfStockCount > 0 ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}</span>` : ''}
                   ${stats.deletedCount > 0 ? `<span class="tag tag-deleted">${escapeHtml(t('badgeDeleted', lang))}: ${stats.deletedCount}</span>` : ''}
                   ${stats.customCount > 0 ? `<span class="tag tag-custom">${escapeHtml(t('badgeCustom', lang, { count: stats.customCount }))}</span>` : ''}
                 </div>
@@ -374,17 +446,33 @@ export class RequestsUI {
           })
           .join('')}
       </div>
-      ${historyHtml}
     `;
   }
-
   _formatSnapLabel(snap, lang) {
-    if (!snap || snap.isOther) return t('otherAnyLabel', lang);
+    if (!snap || snap.isOther) {
+      const baseOther = t('otherAnyLabel', lang);
+      const n = String(snap?.note || '').trim();
+      return n ? `${baseOther} (${n})` : baseOther;
+    }
     const names = snap.name || this.pokedex.getNames(snap.dex);
     const base = names[lang] || names.en || `#${snap.dex}`;
     const shinyMark = snap.shiny ? '✨' : '';
     const formText = resolveDisplayForm(snap, lang);
     return `${shinyMark}${base}${formText ? ` (${formText})` : ''}`;
+  }
+
+  _renderHistoryPokeThumb(snap) {
+    const dex = Number(snap?.dex) || 0;
+    if (!snap || snap.isOther || dex <= 0) {
+      return `<span class="history-poke-thumb is-other" aria-hidden="true">🤝</span>`;
+    }
+    return `
+      <span class="history-poke-thumb ${snap.shiny ? 'is-shiny' : ''}">
+        <img class="history-poke-img" src="${getArtworkUrl(dex, Boolean(snap.shiny))}" alt="" loading="lazy"
+             onerror="window.__pokeImgFallback(this, ${dex});">
+        <span class="sprite-fallback mono" hidden>#${dex}</span>
+      </span>
+    `;
   }
 
   _renderHistorySection(lang) {
@@ -426,14 +514,20 @@ export class RequestsUI {
                     <span class="mono guest-time">${timeStr}</span>
                   </div>
                   <div class="history-pair">
-                    <span class="history-poke">
-                      ${escapeHtml(hostSide)}
-                      ${hostSideSub && hostSideSub !== hostSide ? `<span class="history-poke-sub">${escapeHtml(hostSideSub)}</span>` : ''}
+                    <span class="history-poke-unit">
+                      ${this._renderHistoryPokeThumb(tr.hostOfferSnap)}
+                      <span class="history-poke">
+                        ${escapeHtml(hostSide)}
+                        ${hostSideSub && hostSideSub !== hostSide ? `<span class="history-poke-sub">${escapeHtml(hostSideSub)}</span>` : ''}
+                      </span>
                     </span>
                     <span class="history-arrow">⇄</span>
-                    <span class="history-poke">
-                      ${escapeHtml(guestSide)}
-                      ${guestSideSub && guestSideSub !== guestSide ? `<span class="history-poke-sub">${escapeHtml(guestSideSub)}</span>` : ''}
+                    <span class="history-poke-unit">
+                      ${this._renderHistoryPokeThumb(tr.guestOfferSnap)}
+                      <span class="history-poke">
+                        ${escapeHtml(guestSide)}
+                        ${guestSideSub && guestSideSub !== guestSide ? `<span class="history-poke-sub">${escapeHtml(guestSideSub)}</span>` : ''}
+                      </span>
                     </span>
                   </div>
                   <div class="tag-row">
@@ -456,7 +550,10 @@ export class RequestsUI {
     const state = this.store.getState();
     const hostNick = state.profile.nickname || t('roleHost', lang);
     const { guest, requestedOffers, matchedWants, customOffers, stats } = entry;
-    const guestDisplay = `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
+    const isCatalogDetail = guest.source === 'catalog';
+    const guestDisplay = isCatalogDetail
+      ? (guest.memo || guest.nickname || t('catalogSeqBadge', lang, { n: guest.inPersonSeq || 1 }))
+      : `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
 
     const guestLang = guest.lang || this.partnerLang;
     const renderMiniItem = (item, { outOfStock = false, paused = false, deleted = false, qty = null, extraTag = '' } = {}) => {
@@ -534,9 +631,11 @@ export class RequestsUI {
           ${escapeHtml(t('btnBackToList', lang))}
         </button>
         <div class="guest-rank-ident">
+          ${isCatalogDetail
+            ? `<span class="inperson-seq-badge mono">${escapeHtml(t('catalogSeqBadge', lang, { n: guest.inPersonSeq || 1 }))}</span>`
+            : `<span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>`}
           ${renderSourceBadge(guest.source || 'qr', lang)}
-          <span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>
-          <strong>${escapeHtml(guest.nickname || t('guestNoNick', lang))}</strong>
+          <strong>${escapeHtml(guestDisplay)}</strong>
           <span>${langFlag(guest.lang)}</span>
         </div>
       </div>
@@ -562,6 +661,18 @@ export class RequestsUI {
         <div class="match-stack">${guestOffersHtml}</div>
       </article>
 
+      <article class="panel-card guest-memo-card">
+        <label class="field-label" for="input-guest-memo">${escapeHtml(t('guestMemoLabel', lang))}</label>
+        <div class="guest-memo-row">
+          <input id="input-guest-memo" class="text-input" type="text" maxlength="60" autocomplete="off"
+                 value="${escapeHtml(guest.memo || '')}"
+                 placeholder="${escapeHtml(t('guestMemoPlaceholder', lang))}">
+          <button class="btn btn-secondary btn-sm" id="btn-save-guest-memo" type="button">
+            ${escapeHtml(t('btnSaveProfile', lang))}
+          </button>
+        </div>
+      </article>
+
       <button class="btn btn-danger-outline btn-sm btn-block" id="btn-delete-guest" type="button">
         ${escapeHtml(t('btnDeleteGuest', lang))}
       </button>
@@ -579,6 +690,16 @@ export class RequestsUI {
         this.syncModalLock();
         if (typeof this.onOpenCatalog === 'function') {
           this.onOpenCatalog(this.partnerLang);
+        }
+      });
+    }
+    const appExpBtn = this._el('#btn-approach-export-pdf');
+    if (appExpBtn) {
+      appExpBtn.addEventListener('click', () => {
+        this._el('#modal-approach').hidden = true;
+        this.syncModalLock();
+        if (typeof this.onOpenExport === 'function') {
+          this.onOpenExport();
         }
       });
     }
@@ -652,6 +773,15 @@ export class RequestsUI {
       this.importReturnPayload(this._el('#input-return-paste').value, { fromCamera: false });
     });
 
+    // Delegated clicks on pinned subtabs
+    this._el('#req-pinned-subtabs')?.addEventListener('click', (e) => {
+      const subTabBtn = e.target.closest('[data-req-subtab]');
+      if (!subTabBtn) return;
+      this.activeSubTab = subTabBtn.dataset.reqSubtab === 'completed' ? 'completed' : 'pending';
+      this.selectedGuestId = null;
+      this.render();
+    });
+
     // Delegated clicks inside #list-requests (Parent List <-> Child Detail)
     this._el('#list-requests').addEventListener('click', (e) => {
       const tradeBtn = e.target.closest('[data-open-trade]');
@@ -662,6 +792,14 @@ export class RequestsUI {
         if (record && this.onOpenCompletedTrade) this.onOpenCompletedTrade(record);
         return;
       }
+      const subTabBtn = e.target.closest('[data-req-subtab]');
+      if (subTabBtn) {
+        this.activeSubTab = subTabBtn.dataset.reqSubtab === 'completed' ? 'completed' : 'pending';
+        this.selectedGuestId = null;
+        this.render();
+        return;
+      }
+
       const openBtn = e.target.closest('[data-open-guest]');
       if (openBtn) {
         this.selectedGuestId = openBtn.dataset.openGuest;
@@ -676,13 +814,23 @@ export class RequestsUI {
       if (e.target.closest('#btn-detail-open-catalog')) {
         const ranked = this.store.getRankedGuests();
         const entry = ranked.find((r) => r.guest.guestId === this.selectedGuestId);
-        this.onOpenCatalog(entry?.guest?.lang || this.partnerLang);
+        const reuseId = entry?.guest?.source === 'catalog' ? entry.guest.guestId : null;
+        this.onOpenCatalog(entry?.guest?.lang || this.partnerLang, reuseId);
         return;
       }
       if (e.target.closest('#btn-open-trade-board')) {
         const ranked = this.store.getRankedGuests();
         const entry = ranked.find((r) => r.guest.guestId === this.selectedGuestId);
         if (entry) this.onOpenTradeBoard(entry);
+        return;
+      }
+      if (e.target.closest('#btn-save-guest-memo')) {
+        const memoEl = this._el('#input-guest-memo');
+        if (memoEl && this.selectedGuestId) {
+          this.store.updateGuestMemo(this.selectedGuestId, memoEl.value);
+          this.showToast(t('toastSaved', this.hostLang));
+          this.render();
+        }
         return;
       }
       if (e.target.closest('#btn-delete-guest')) {

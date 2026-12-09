@@ -28,6 +28,7 @@ export class CatalogUI {
     };
     this.pickedOfferIds = new Set();
     this.pickedWantIds = new Set();
+    this.existingGuestId = null;
     this.detailTarget = null; // { tab: 'offers'|'wants', itemId: string }
 
     this._bindEvents();
@@ -45,13 +46,14 @@ export class CatalogUI {
     return document.querySelector(sel);
   }
 
-  open({ partnerLang = null, primarySide = 'partner', resetPicks = false } = {}) {
+  open({ partnerLang = null, primarySide = 'partner', resetPicks = false, existingGuestId = null } = {}) {
     if (partnerLang && partnerLang !== this.partnerLang) {
       this.store.setLanguages({ partnerLang });
       this.onStateChanged();
     }
     const prefs = this.store.getState().prefs;
     this.primarySide = primarySide || 'partner';
+    this.existingGuestId = existingGuestId || null;
     this.flipped = false;
     this.filterQ = '';
     this.filterTags.clear();
@@ -136,7 +138,7 @@ export class CatalogUI {
     this._el('#tab-catalog-offers').textContent =
       `${t('catalogTabHostOffers', primaryLang, { host: hostNick })} (${activeOffers.length})${offersPickBadge}`;
     this._el('#tab-catalog-wants').textContent =
-      `${t('catalogTabHostWants', primaryLang, { host: hostNick })} (${activeWants.length})${wantsPickBadge}`;
+      `${t('guestTabYouOffer', primaryLang)} (${activeWants.length})${wantsPickBadge}`;
     this._el('#tab-catalog-offers').classList.toggle('is-active', this.activeTab === 'offers');
     this._el('#tab-catalog-wants').classList.toggle('is-active', this.activeTab === 'wants');
 
@@ -312,7 +314,7 @@ export class CatalogUI {
       ownerLabel:
         tab === 'offers'
           ? t('catalogTabHostOffers', pLang, { host: hostNick })
-          : t('catalogTabHostWants', pLang, { host: hostNick }),
+          : t('guestTabYouOffer', pLang),
       showQty: tab === 'offers',
       isPicked
     });
@@ -358,33 +360,25 @@ export class CatalogUI {
       this.showToast(t('catalogEmptyPickToast', this.hostLang));
     }
 
-    const syntheticEntry = {
-      guest: {
-        guestId: 'CAT',
-        nickname: t('catalogDirectPartner', this.partnerLang),
-        lang: this.partnerLang,
-        source: 'catalog',
-        requestedOfferIds: chosenOffers.map((o) => o.id),
-        matchedWantIds: chosenWants.map((w) => w.id)
-      },
-      requestedOffers: chosenOffers.map((item) => ({
-        item,
-        available: (Number(item.qty) || 0) >= 1 && !item.paused,
-        outOfStock: (Number(item.qty) || 0) === 0,
-        paused: Boolean(item.paused)
-      })),
-      matchedWants: chosenWants.map((item) => ({
-        item,
-        isExactWantMatch: true
-      })),
-      customOffers: []
-    };
+    const pLang = this.partnerLang;
+    const reuseId = this.existingGuestId;
+    this.pickedOfferIds.clear();
+    this.pickedWantIds.clear();
+    this.existingGuestId = null;
 
     this.close();
-    this.onLaunchBoardFromCatalog(syntheticEntry, {
-      autoSelectSingle: true,
-      primarySide: 'host'
-    });
+    this.onLaunchBoardFromCatalog(
+      {
+        requestedOfferIds: chosenOffers.map((o) => o.id),
+        matchedWantIds: chosenWants.map((w) => w.id),
+        partnerLang: pLang,
+        existingGuestId: reuseId
+      },
+      {
+        autoSelectSingle: true,
+        primarySide: 'host'
+      }
+    );
   }
 
   _bindEvents() {

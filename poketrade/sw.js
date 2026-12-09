@@ -1,12 +1,12 @@
 // ==========================================================================
-// PokéTrade Board v1.2.0 — Offline-First PWA Service Worker
+// PokéTrade Board v1.3.0 — Offline-First PWA Service Worker
 // Cache-First App Shell + Stale-While-Revalidate Data/Libs + Sprite Auto-Cache
 // Isolated per environment (prod vs proto) on same-origin GitHub Pages.
 // ==========================================================================
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.2.0';
+const SW_VERSION = 'v1.3.0';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.2.0',
+  './css/design.css?v=1.3.0',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -27,6 +27,7 @@ const CORE_ASSETS = [
   './js/ui-guest.js',
   './js/ui-host.js',
   './js/ui-requests.js',
+  './js/ui-export.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -44,17 +45,26 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const appCache = await caches.open(APP_CACHE);
-      await appCache.addAll(CORE_ASSETS);
+      await Promise.all(
+        CORE_ASSETS.map(async (assetUrl) => {
+          const res = await fetch(new Request(assetUrl, { cache: 'reload' }));
+          if (!res || !res.ok) {
+            throw new Error(`Failed to precache ${assetUrl}: ${res?.status || 'network'}`);
+          }
+          await appCache.put(assetUrl, res);
+        })
+      );
 
       const dataCache = await caches.open(DATA_CACHE);
       await Promise.allSettled(
         OPTIONAL_ASSETS.map(async (assetUrl) => {
-          const res = await fetch(assetUrl, { cache: 'no-cache' });
+          const res = await fetch(assetUrl, { cache: 'reload' });
           if (res && res.ok) {
             await dataCache.put(assetUrl, res.clone());
           }
         })
       );
+      await self.skipWaiting();
     })()
   );
 });
@@ -123,7 +133,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Same-origin app navigations (supports ?mode=guest&l=...&d=... fully offline!)
+  // 2. Same-origin app navigations (?mode=guest / ?mode=deal):
+  //    Network-First with 2.5s timeout so QR scans get the latest app shell when online,
+  //    while falling back seamlessly to cached index.html when offline or on flaky venue networks.
   if (url.origin === self.location.origin && request.mode === 'navigate') {
     event.respondWith(
       (async () => {
@@ -131,14 +143,24 @@ self.addEventListener('fetch', (event) => {
         const cached =
           (await appCache.match('./index.html', { ignoreSearch: true })) ||
           (await appCache.match('./', { ignoreSearch: true }));
-        if (cached) return cached;
+
         try {
-          const res = await fetch(request);
-          if (res && res.ok) appCache.put('./index.html', res.clone());
-          return res;
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = setTimeout(() => {
+            try { ctrl?.abort(); } catch {}
+          }, 2500);
+          const netRes = await fetch(request, { cache: 'no-cache', signal: ctrl?.signal });
+          clearTimeout(timer);
+          if (netRes && netRes.ok) {
+            appCache.put('./index.html', netRes.clone());
+            return netRes;
+          }
         } catch {
-          return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+          // Offline or timed out -> serve cached shell
         }
+
+        if (cached) return cached;
+        return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
       })()
     );
     return;

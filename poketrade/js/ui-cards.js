@@ -129,7 +129,9 @@ export function renderSlimCard(
     extraClasses = '',
     bodyAttrs = '',
     extraBottomHtml = '',
-    rightHtml = ''
+    rightHtml = '',
+    rightTopHtml = '',
+    rightBottomHtml = ''
   } = {}
 ) {
   const names = item.name || (pokedex ? pokedex.getNames(item.dex) : null) || {};
@@ -142,7 +144,7 @@ export function renderSlimCard(
   const hasCenterMemo = Boolean(showNoteIcon && noteText);
   const icons = renderAttrIcons(item, pokedex, { showNoteIcon: false });
   const memoChipHtml = hasCenterMemo
-    ? `<div class="slim-memo-col"><span class="slim-memo-chip" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="slim-memo-text">${escapeHtml(noteText)}</span></span></div>`
+    ? `<span class="slim-memo-chip" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="slim-memo-text">${escapeHtml(noteText)}</span></span>`
     : '';
 
   if (viewMode === 'tile') {
@@ -207,8 +209,10 @@ export function renderSlimCard(
     `;
   }
 
+  const hasSplitRight = Boolean(rightTopHtml || rightBottomHtml);
   const classes = [
     'slim-card',
+    hasSplitRight ? 'has-split-right' : '',
     item.shiny ? 'is-shiny-card' : '',
     isSelected ? 'is-selected' : '',
     isZero ? 'is-zero' : '',
@@ -225,28 +229,35 @@ export function renderSlimCard(
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       ${isUnown ? `<span class="unown-badge unown-badge-xs mono">${escapeHtml(item.form)}</span>` : ''}
     </div>
-    <div class="slim-main">
-      <div class="slim-line-top">
-        <span class="slim-name">${escapeHtml(pName)}</span>
-        ${formInline ? `<span class="slim-form">${escapeHtml(formInline)}</span>` : ''}
-      </div>
-      <div class="slim-line-bottom">
-        ${showSubName && subLang && subLang !== primaryLang && sName ? `<span class="slim-sub-name">${escapeHtml(sName)}</span>` : ''}
-        ${icons ? `<span class="slim-icons">${icons}</span>` : ''}
-        ${extraBottomHtml}
-      </div>
+    <div class="slim-line-top">
+      <span class="slim-name">${escapeHtml(pName)}</span>
+      ${formInline ? `<span class="slim-form">${escapeHtml(formInline)}</span>` : ''}
     </div>
-    ${memoChipHtml}
+    <div class="slim-line-bottom">
+      ${showSubName && subLang && subLang !== primaryLang && sName ? `<span class="slim-sub-name">${escapeHtml(sName)}</span>` : ''}
+      ${icons ? `<span class="slim-icons">${icons}</span>` : ''}
+      ${extraBottomHtml}
+      ${memoChipHtml}
+    </div>
   `;
 
   const bodyEl = bodyAttrs
     ? `<button class="slim-body-btn" ${bodyAttrs} type="button">${bodyInner}</button>`
     : `<div class="slim-body-static">${bodyInner}</div>`;
 
+  const rightSlotHtml = hasSplitRight
+    ? `
+      ${rightTopHtml ? `<div class="slim-right-top">${rightTopHtml}</div>` : ''}
+      ${rightBottomHtml ? `<div class="slim-right-bottom">${rightBottomHtml}</div>` : ''}
+    `
+    : rightHtml
+    ? `<div class="slim-right">${rightHtml}</div>`
+    : '';
+
   return `
     <article class="${classes}">
       ${bodyEl}
-      ${rightHtml ? `<div class="slim-right">${rightHtml}</div>` : ''}
+      ${rightSlotHtml}
     </article>
   `;
 }
@@ -346,6 +357,138 @@ export function formatPokeDisplayName(item, pokedex, lang) {
 // Unified Rich Confirmed Card shared by:
 // - variant: 'board' (Read-Only Completed Trade Board — Dark/Light, 1-screen fit, NO gray-out)
 // - variant: 'deal'  (Agree Confirm & Handshake Celebration modals — 1-screen fit)
+
+// ==========================================================================
+// 7-Language Pokémon GO Box Search String Builder (v1.3.0)
+// Uses numeric Pokédex # + localized attribute filters.
+// Excludes non-searchable forms (Origin, Unown letter, custom text) & memos.
+// ==========================================================================
+const GO_SEARCH_TERMS = {
+  ja: {
+    shiny: '色違い',
+    bgLocation: 'ロケーション背景',
+    bgSpecial: 'スペシャル背景',
+    gmax: 'キョダイマックス',
+    alola: 'アローラ',
+    galar: 'ガラル',
+    hisui: 'ヒスイ',
+    paldea: 'パルデア',
+    costume: 'イベント',
+    move: '@とくべつ',
+    notTraded: '!交換済み'
+  },
+  en: {
+    shiny: 'shiny',
+    bgLocation: 'locationbackground',
+    bgSpecial: 'specialbackground',
+    gmax: 'gigantamax',
+    alola: 'alola',
+    galar: 'galar',
+    hisui: 'hisui',
+    paldea: 'paldea',
+    costume: 'costume',
+    move: '@special',
+    notTraded: '!traded'
+  },
+  'zh-TW': {
+    shiny: '異色',
+    bgLocation: '地點背景',
+    bgSpecial: '特別背景',
+    gmax: '超極巨化',
+    alola: '阿羅拉',
+    galar: '伽勒爾',
+    hisui: '洗翠',
+    paldea: '帕底亞',
+    costume: '扮裝',
+    move: '@特別',
+    notTraded: '!已交換'
+  },
+  'zh-CN': {
+    shiny: '异色',
+    bgLocation: '地点背景',
+    bgSpecial: '特别背景',
+    gmax: '超极巨化',
+    alola: '阿罗拉',
+    galar: '伽勒尔',
+    hisui: '洗翠',
+    paldea: '帕底亚',
+    costume: '装扮',
+    move: '@特别',
+    notTraded: '!已交换'
+  },
+  ko: {
+    shiny: '색이 다른',
+    bgLocation: '로케이션 배경',
+    bgSpecial: '스페셜 배경',
+    gmax: '거다이맥스',
+    alola: '알로라',
+    galar: '가라르',
+    hisui: '히스이',
+    paldea: '팔데아',
+    costume: '이벤트',
+    move: '@스페셜',
+    notTraded: '!교환됨'
+  },
+  th: {
+    shiny: 'ไชนี',
+    bgLocation: 'พื้นหลังสถานที่',
+    bgSpecial: 'พื้นหลังพิเศษ',
+    gmax: 'กิกะแมกซ์',
+    alola: 'อโลลา',
+    galar: 'กาลาร์',
+    hisui: 'ฮิซุย',
+    paldea: 'พัลเดีย',
+    costume: 'คอสตูม',
+    move: '@พิเศษ',
+    notTraded: '!แลกเปลี่ยนแล้ว'
+  },
+  de: {
+    shiny: 'schillernd',
+    bgLocation: 'ortshintergrund',
+    bgSpecial: 'spezialhintergrund',
+    gmax: 'gigadynamax',
+    alola: 'alola',
+    galar: 'galar',
+    hisui: 'hisui',
+    paldea: 'paldea',
+    costume: 'kostüm',
+    move: '@spezial',
+    notTraded: '!getauscht'
+  }
+};
+
+export function getGoSearchTerms(lang = 'en') {
+  return GO_SEARCH_TERMS[lang] || GO_SEARCH_TERMS.en;
+}
+
+export function buildGoSearchString(
+  item,
+  lang = 'en',
+  { includeNotTraded = true, includeMove = true } = {}
+) {
+  if (!item || item.isOther) return '';
+  const dex = Number(item.dex) || 0;
+  if (dex <= 0) return '';
+
+  const dict = getGoSearchTerms(lang);
+  const parts = [String(dex)];
+
+  if (item.shiny) parts.push(dict.shiny);
+  if (item.bg === 'location') parts.push(dict.bgLocation);
+  if (item.bg === 'special') parts.push(dict.bgSpecial);
+  if (item.gmax) parts.push(dict.gmax);
+
+  const formKey = String(item.form || '').toLowerCase();
+  if (['alola', 'galar', 'hisui', 'paldea', 'costume'].includes(formKey) && dict[formKey]) {
+    parts.push(dict[formKey]);
+  }
+
+  if (includeMove && item.move) parts.push(dict.move);
+  if (includeNotTraded) parts.push(dict.notTraded);
+
+  return parts.join('&');
+}
+
 export function renderConfirmedCard(
   item,
   {
@@ -357,7 +500,8 @@ export function renderConfirmedCard(
     primaryLang = 'en',
     subLang = 'ja',
     confirmed = true,
-    animRole = ''
+    animRole = '',
+    footerHtml = ''
   } = {}
 ) {
   const isBoard = variant === 'board';
@@ -376,6 +520,10 @@ export function renderConfirmedCard(
   if (isOther) {
     const pText = t('otherAnyLabel', primaryLang);
     const sText = t('otherAnyLabel', subLang);
+    const otherNote = String(item?.note || '').trim();
+    const otherMetaHtml = otherNote
+      ? `<div class="cc-meta-line"><span class="cc-meta-item"><span class="cc-meta-lbl">${escapeHtml(t('catalogDetailNoteLabel', primaryLang))}:</span><strong class="cc-meta-val">${escapeHtml(otherNote)}</strong></span></div>`
+      : '';
     return `
       <article class="confirmed-card confirmed-card-other ${variantClass} ${confirmed ? 'is-agreed' : ''} ${animClass}" data-confirmed-side="${escapeHtml(side)}">
         <div class="cc-top">
@@ -392,6 +540,7 @@ export function renderConfirmedCard(
               <span class="cc-name-p">${escapeHtml(pText)}</span>
               ${subLang && subLang !== primaryLang ? `<span class="cc-name-s">${escapeHtml(sText)}</span>` : ''}
             </div>
+            ${otherMetaHtml}
           </div>
         </div>
       </article>
@@ -455,6 +604,7 @@ export function renderConfirmedCard(
           ${metaBits.length ? `<div class="cc-meta-line">${metaBits.join('')}</div>` : ''}
         </div>
       </div>
+      ${footerHtml ? `<div class="cc-footer-slot">${footerHtml}</div>` : ''}
     </article>
   `;
 }
@@ -469,7 +619,9 @@ export function renderConfirmedPairHtml({
   primaryLang,
   subLang,
   confirmed = false,
-  celebrate = false
+  celebrate = false,
+  hostFooterHtml = '',
+  guestFooterHtml = ''
 }) {
   const hostCard = renderConfirmedCard(hostItem, {
     pokedex,
@@ -480,7 +632,8 @@ export function renderConfirmedPairHtml({
     primaryLang,
     subLang,
     confirmed,
-    animRole: celebrate ? 'top' : ''
+    animRole: celebrate ? 'top' : '',
+    footerHtml: hostFooterHtml
   });
 
   const guestCard = renderConfirmedCard(guestItem, {
@@ -492,7 +645,8 @@ export function renderConfirmedPairHtml({
     primaryLang,
     subLang,
     confirmed,
-    animRole: celebrate ? 'bottom' : ''
+    animRole: celebrate ? 'bottom' : '',
+    footerHtml: guestFooterHtml
   });
 
   return `

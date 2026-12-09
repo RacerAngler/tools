@@ -13,13 +13,14 @@ import {
   formatLangSwapPill
 } from './i18n.js';
 import { getArtworkUrl } from './pokedex.js';
-import { renderQrToCanvas } from './qr.js';
+import { renderQrToCanvas, buildDealShareUrl, DEFAULT_QR_ECC } from './qr.js';
 import {
   escapeHtml,
   resolveDisplayForm,
   formatPokeDisplayName,
   renderConfirmedCard,
-  renderConfirmedPairHtml
+  renderConfirmedPairHtml,
+  buildGoSearchString
 } from './ui-cards.js';
 
 const MYMEMORY_LANG_MAP = {
@@ -72,11 +73,25 @@ export function renderGroupedPhrasesHtml(hostLang, partnerLang, attrName) {
 }
 
 export class BoardAndToolsUI {
-  constructor({ store, pokedex, showToast, openPhraseCard, onStateChanged, onGoSettings, onContinueTrade, onOpenCatalog, syncModalLock }) {
+  constructor({
+    store,
+    pokedex,
+    showToast,
+    openPhraseCard,
+    openFullscreenQr,
+    onPreviewDealSheet,
+    onStateChanged,
+    onGoSettings,
+    onContinueTrade,
+    onOpenCatalog,
+    syncModalLock
+  }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.openPhraseCard = openPhraseCard;
+    this.openFullscreenQr = openFullscreenQr || (() => {});
+    this.onPreviewDealSheet = onPreviewDealSheet || (() => {});
     this.onStateChanged = onStateChanged;
     this.onGoSettings = onGoSettings;
     this.onContinueTrade = onContinueTrade || (() => {});
@@ -89,7 +104,6 @@ export class BoardAndToolsUI {
       tradeRecordId: null,
       record: null,
       flipped: false,
-      darkTheme: true, // Default Dark High-Contrast for outdoor glare
       selectedHostKey: null,
       selectedGuestKey: null,
       hostItems: [],
@@ -104,6 +118,10 @@ export class BoardAndToolsUI {
     };
 
     this.lastHandshakeRecord = null;
+    this.handshakeFlipped = false;
+    this.handshakePrimarySide = 'host';
+    this.currentDealQrUrl = '';
+    this.currentDealToken = '';
     this.friendFlipped = false;
     this.confirmFlipped = false;
     this.friendPrimarySide = 'partner';
@@ -135,10 +153,14 @@ export class BoardAndToolsUI {
     const state = this.store.getState();
     const g = guestEntry.guest;
     const hostNick = state.profile.nickname || '';
-    const source = g.source || (g.guestId === 'CAT' ? 'catalog' : 'qr');
+    const source = g.source || (String(g.guestId || '').startsWith('C') ? 'catalog' : 'qr');
+    const seqNum = Number(g.inPersonSeq) || 0;
+    const catDefaultTitle = seqNum > 0
+      ? t('catalogSeqBadge', this.hostLang, { n: seqNum })
+      : t('catalogDirectPartner', this.hostLang);
     const guestLabel =
       source === 'catalog'
-        ? (g.nickname || t('catalogDirectPartner', g.lang || state.prefs.partnerLang || 'en'))
+        ? (g.nickname || catDefaultTitle)
         : g.nickname
           ? `[${g.guestId}] ${g.nickname}`
           : `[${g.guestId}]`;
@@ -172,13 +194,15 @@ export class BoardAndToolsUI {
       }))
     ];
 
-    // If coming from Trade Catalog with exactly 1 item picked on a side, auto-highlight it
+    // If coming from Trade Catalog: 1 item -> auto-highlight it; 0 items -> auto-highlight Other/Any
     const availHostItems = hostItems.filter((x) => x.available);
-    const initialHostKey =
-      autoSelectSingle && availHostItems.length === 1 ? availHostItems[0].key : null;
+    const initialHostKey = autoSelectSingle
+      ? (availHostItems.length === 1 ? availHostItems[0].key : availHostItems.length === 0 ? '__other__' : null)
+      : null;
     const availGuestItems = guestItems.filter((x) => !x.paused && !x.deleted);
-    const initialGuestKey =
-      autoSelectSingle && availGuestItems.length === 1 ? availGuestItems[0].key : null;
+    const initialGuestKey = autoSelectSingle
+      ? (availGuestItems.length === 1 ? availGuestItems[0].key : availGuestItems.length === 0 ? '__other__' : null)
+      : null;
 
     this.board = {
       ...this.board,
@@ -213,37 +237,34 @@ export class BoardAndToolsUI {
   }
 
   openReadOnlyBoard(record) {
-    const hostItems = record.hostOfferSnap?.isOther
-      ? []
-      : [{ key: record.hostOfferId, item: record.hostOfferSnap, available: true, outOfStock: false, qty: null }];
+    this.openDealSheet(record, { celebrate: false });
+  }
 
-    const guestItems = record.guestOfferSnap?.isOther
-      ? []
-      : [{ key: 'ro_guest', item: record.guestOfferSnap, isCustom: false, isSpeciesMatch: false }];
+  openDealSheet(record, { celebrate = false } = {}) {
+    if (!record) return;
+    this.lastHandshakeRecord = record;
+    this.handshakeFlipped = false;
+    this.handshakePrimarySide = 'host';
+    this.board.partnerLang = record.guestLang || this.partnerLang;
+    this.board.primarySide = 'host';
 
-    this.board = {
-      ...this.board,
-      mode: 'readonly',
-      guestId: record.guestId,
-      tradeRecordId: record.id,
-      record,
-      flipped: false,
-      selectedHostKey: record.hostOfferSnap?.isOther ? '__other__' : record.hostOfferId,
-      selectedGuestKey: record.guestOfferSnap?.isOther ? '__other__' : 'ro_guest',
-      hostItems,
-      guestItems,
-      hostNick: record.hostNickname || this.store.getState().profile.nickname || '',
-      guestNickname: record.guestNickname || '',
-      guestLabel: record.guestLabel || `[${record.guestId}]`,
-      source: record.source || (record.guestId === 'CAT' ? 'catalog' : 'qr'),
-      catalogSnapshot: null,
-      partnerLang: record.guestLang || this.partnerLang,
-      primarySide: 'host'
-    };
+    this._el('#modal-trade-confirm').hidden = true;
+    this._el('#modal-trade-board').hidden = true;
 
-    this._hideBoardLockNotice();
-    this._renderBoard();
-    this._el('#modal-trade-board').hidden = false;
+    this._renderHandshakeModal({ celebrate });
+    const modalEl = this._el('#modal-handshake');
+    const cardEl = this._el('#handshake-rotatable');
+    cardEl.classList.remove('is-celebrating');
+    modalEl.hidden = false;
+
+    if (celebrate) {
+      void cardEl.offsetWidth;
+      cardEl.classList.add('is-celebrating');
+      clearTimeout(this._celebrateTimer);
+      this._celebrateTimer = setTimeout(() => {
+        cardEl.classList.remove('is-celebrating');
+      }, 950);
+    }
     this.syncModalLock();
   }
 
@@ -362,10 +383,8 @@ export class BoardAndToolsUI {
       boardFlipBtn.classList.toggle('is-rotated', b.flipped);
       boardFlipBtn.setAttribute('aria-pressed', String(b.flipped));
     }
-    surface.classList.toggle('is-dark', b.darkTheme);
+    surface.classList.toggle('is-dark', document.documentElement.dataset.theme === 'dark');
     surface.classList.toggle('is-readonly', isRO);
-
-    this._el('#btn-board-theme').textContent = b.darkTheme ? '☀️' : '🌙';
 
     // Unified top-right HOST⇄GUEST / EN⇄JP pill toggle (Always visible on Trade Board so JP⇄JP can unlock Guest mode!)
     const boardLangBtn = this._el('#btn-board-lang-toggle');
@@ -567,6 +586,8 @@ export class BoardAndToolsUI {
   // -------------------- Confirm & Handshake Deal Flow (Unified Confirmed Cards + Celebration) --------------------
   _openAgreeConfirm() {
     this.confirmFlipped = false;
+    const noteInput = this._el('#input-confirm-other-note');
+    if (noteInput) noteInput.value = '';
     this._renderAgreeConfirm();
     this._el('#modal-trade-confirm').hidden = false;
     this.syncModalLock();
@@ -602,6 +623,16 @@ export class BoardAndToolsUI {
       confirmed: false,
       celebrate: false
     });
+
+    const hasOtherSide = !hostEntry || !guestEntry;
+    const otherNoteWrap = this._el('#confirm-other-note-wrap');
+    if (otherNoteWrap) {
+      otherNoteWrap.hidden = !hasOtherSide;
+      if (hasOtherSide) {
+        this._el('#lbl-confirm-other-note').textContent = t('boardConfirmOtherNoteLabel', primaryLang);
+        this._el('#input-confirm-other-note').placeholder = t('boardConfirmOtherNotePlaceholder', primaryLang);
+      }
+    }
 
     const stockEl = this._el('#confirm-trade-stock');
     if (hostEntry && typeof hostEntry.item.qty === 'number') {
@@ -675,8 +706,9 @@ export class BoardAndToolsUI {
     const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
     const guestEntry = b.guestItems.find((x) => x.key === b.selectedGuestKey);
 
+    const otherNote = String(this._el('#input-confirm-other-note')?.value || '').trim().slice(0, 32);
     const makeSnap = (entry) => {
-      if (!entry) return { isOther: true };
+      if (!entry) return otherNote ? { isOther: true, note: otherNote } : { isOther: true };
       const it = entry.item;
       return {
         isOther: false,
@@ -705,36 +737,70 @@ export class BoardAndToolsUI {
       catalogSnapshot: b.catalogSnapshot
     });
 
-    this.lastHandshakeRecord = record;
-    this._el('#modal-trade-confirm').hidden = true;
     this.onStateChanged();
+    this.openDealSheet(record, { celebrate: true });
+  }
 
-    // Render with one-shot celebration animation (~0.85s, non-blocking)
-    this._renderHandshakeModal({ celebrate: true });
-    const modalEl = this._el('#modal-handshake');
-    const cardEl = modalEl.querySelector('.handshake-card');
-    cardEl.classList.remove('is-celebrating');
-    modalEl.hidden = false;
-    // Trigger reflow so CSS keyframe animation plays crisply every time
-    void cardEl.offsetWidth;
-    cardEl.classList.add('is-celebrating');
-    clearTimeout(this._celebrateTimer);
-    this._celebrateTimer = setTimeout(() => {
-      cardEl.classList.remove('is-celebrating');
-    }, 950);
-    this.syncModalLock();
+  async _renderGuestDealQr(record, hLang, pLang) {
+    const canvas = this._el('#handshake-guest-qr-canvas');
+    if (!canvas || !record) return;
+    const baseUrl = window.location.origin + window.location.pathname;
+    try {
+      const { url, token } = await buildDealShareUrl({
+        baseUrl,
+        hostNickname: record.hostNickname || this.store.getState().profile.nickname || '',
+        guestLabel: record.guestLabel || '',
+        hostLang: hLang,
+        partnerLang: pLang,
+        hostItem: record.hostOfferSnap,
+        guestItem: record.guestOfferSnap
+      });
+      if (this.lastHandshakeRecord?.id !== record.id) return;
+      this.currentDealQrUrl = url;
+      this.currentDealToken = token;
+      renderQrToCanvas(canvas, url, { ecc: DEFAULT_QR_ECC, targetSize: 72 });
+    } catch (err) {
+      console.error('Deal QR generation failed:', err);
+    }
   }
 
   _renderHandshakeModal({ celebrate = false } = {}) {
     const record = this.lastHandshakeRecord;
     if (!record) return;
-    const b = this.board;
-    const { hLang, pLang, primaryLang, subLang } = this._getBoardLangs();
+    const hLang = this.hostLang;
+    const pLang = record.guestLang || this.board.partnerLang || this.partnerLang;
+    const primarySide = this.handshakePrimarySide || 'host';
+    const primaryLang = primarySide === 'partner' ? pLang : hLang;
+    const subLang = primarySide === 'partner' ? hLang : pLang;
+
+    const hsSurf = this._el('#handshake-rotatable');
+    if (hsSurf) hsSurf.classList.toggle('is-flipped', this.handshakeFlipped);
+    const hsFlipBtn = this._el('#btn-handshake-flip');
+    if (hsFlipBtn) {
+      hsFlipBtn.classList.toggle('is-rotated', this.handshakeFlipped);
+      hsFlipBtn.setAttribute('aria-pressed', String(this.handshakeFlipped));
+    }
 
     this._el('#handshake-title').textContent = t('boardHandshakeTitle', primaryLang);
     const hsLangBtn = this._el('#btn-handshake-lang-toggle');
     hsLangBtn.hidden = hLang === pLang;
-    hsLangBtn.textContent = this._formatToggleBadge(b.primarySide, hLang, pLang);
+    hsLangBtn.textContent = this._formatToggleBadge(primarySide, hLang, pLang);
+
+    const timeEl = this._el('#handshake-time-pill');
+    if (timeEl) {
+      if (record.completedAt) {
+        const dtStr = new Date(record.completedAt).toLocaleString([], {
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        timeEl.textContent = dtStr;
+        timeEl.hidden = false;
+      } else {
+        timeEl.hidden = true;
+      }
+    }
 
     const stockPillText =
       record.stockDecremented && record.stockBefore !== null && record.stockAfter !== null
@@ -742,21 +808,65 @@ export class BoardAndToolsUI {
         : t('historyNoStockChange', primaryLang);
     this._el('#handshake-stock-pill').textContent = stockPillText;
 
+    // Host GO Search Copy bar (strictly formatted in Host's own language hLang!)
+    const hostSearchStr = buildGoSearchString(record.hostOfferSnap, hLang, {
+      includeNotTraded: true,
+      includeMove: true
+    });
+    const hostFooterHtml = hostSearchStr
+      ? `
+        <div class="cc-go-search-bar">
+          <code class="cc-go-search-code mono" title="${escapeHtml(hostSearchStr)}">${escapeHtml(hostSearchStr)}</code>
+          <button class="btn btn-secondary btn-xs cc-go-copy-btn" data-copy-host-go="1" type="button">${escapeHtml(t('goSearchCopyBtn', hLang))}</button>
+        </div>
+      `
+      : '';
+
+    // Guest Inline Deal QR bar (formatted in Partner's language pLang!)
+    const guestSearchStr = buildGoSearchString(record.guestOfferSnap, pLang, {
+      includeNotTraded: true,
+      includeMove: true
+    });
+    this.currentDealQrUrl = '';
+    this.currentDealToken = '';
+    const guestFooterHtml = guestSearchStr
+      ? `
+        <div class="cc-guest-qr-bar">
+          <button class="cc-guest-qr-trigger" data-zoom-deal-qr="1" type="button" aria-label="${escapeHtml(t('goSearchGuestQrTitle', primaryLang))}">
+            <canvas id="handshake-guest-qr-canvas" class="cc-guest-qr-canvas"></canvas>
+            <div class="cc-guest-qr-info">
+              <div class="cc-guest-qr-title">${escapeHtml(t('goSearchGuestQrTitle', primaryLang))}</div>
+              <code class="cc-guest-qr-code mono">${escapeHtml(guestSearchStr)}</code>
+              <div class="cc-guest-qr-hint">${escapeHtml(t('goSearchGuestQrHint', primaryLang))}</div>
+            </div>
+          </button>
+          ${this.store.getState().prefs.showTestButtons ? `<button class="btn btn-ghost btn-xs cc-guest-preview-btn" data-preview-deal-sheet="1" type="button">${escapeHtml(t('goSearchGuestPreviewBtn', primaryLang))}</button>` : ''}
+        </div>
+      `
+      : '';
+
     this._el('#handshake-pair-cards').innerHTML = renderConfirmedPairHtml({
       pokedex: this.pokedex,
       hostItem: record.hostOfferSnap,
       guestItem: record.guestOfferSnap,
-      hostNick: record.hostNickname,
+      hostNick: record.hostNickname || this.store.getState().profile.nickname || t('roleHost', primaryLang),
       guestLabel: record.guestLabel,
       primaryLang,
       subLang,
       confirmed: true,
-      celebrate
+      celebrate,
+      hostFooterHtml,
+      guestFooterHtml
     });
+
+    if (guestSearchStr) {
+      this._renderGuestDealQr(record, hLang, pLang);
+    }
 
     this._el('#handshake-sub').textContent = t('boardHandshakeSub', primaryLang);
     this._el('#btn-handshake-friend').textContent = t('boardHandshakeBtnFriend', primaryLang);
-    this._el('#btn-handshake-continue').textContent = t('btnContinueTrade', primaryLang);
+    this._el('#btn-handshake-continue').textContent = t('btnContinueTradeShort', primaryLang);
+    this._el('#btn-handshake-undo').textContent = t('boardBtnUndoShort', primaryLang);
     this._el('#btn-handshake-close').textContent = t('boardHandshakeBtnClose', primaryLang);
   }
 
@@ -1007,10 +1117,6 @@ export class BoardAndToolsUI {
       this._el('#modal-trade-board').hidden = true;
       this.syncModalLock();
     });
-    this._el('#btn-board-theme').addEventListener('click', () => {
-      this.board.darkTheme = !this.board.darkTheme;
-      this._renderBoard();
-    });
     this._el('#btn-board-flip').addEventListener('click', () => {
       this.board.flipped = !this.board.flipped;
       this.board.primarySide = this.board.flipped ? 'partner' : 'host';
@@ -1038,8 +1144,52 @@ export class BoardAndToolsUI {
       this._renderAgreeConfirm();
     });
     this._el('#btn-handshake-lang-toggle').addEventListener('click', () => {
-      this.board.primarySide = this.board.primarySide === 'partner' ? 'host' : 'partner';
+      this.handshakePrimarySide = this.handshakePrimarySide === 'partner' ? 'host' : 'partner';
       this._renderHandshakeModal();
+    });
+    this._el('#btn-handshake-flip')?.addEventListener('click', () => {
+      this.handshakeFlipped = !this.handshakeFlipped;
+      this.handshakePrimarySide = this.handshakeFlipped ? 'partner' : 'host';
+      this._renderHandshakeModal();
+    });
+    this._el('#handshake-pair-cards')?.addEventListener('click', async (e) => {
+      const copyBtn = e.target.closest('[data-copy-host-go]');
+      if (copyBtn && this.lastHandshakeRecord) {
+        const hLang = this.hostLang;
+        const q = buildGoSearchString(this.lastHandshakeRecord.hostOfferSnap, hLang, {
+          includeNotTraded: true,
+          includeMove: true
+        });
+        if (!q) return;
+        try {
+          await navigator.clipboard?.writeText(q);
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = q;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        copyBtn.textContent = `✓ ${t('goSearchCopyDone', hLang)}`;
+        setTimeout(() => {
+          copyBtn.textContent = t('goSearchCopyBtn', hLang);
+        }, 1400);
+        this.showToast(t('goSearchCopiedToast', hLang, { q }));
+        return;
+      }
+
+      const prevBtn = e.target.closest('[data-preview-deal-sheet]');
+      if (prevBtn && this.currentDealToken) {
+        const pLang = this.lastHandshakeRecord?.guestLang || this.board.partnerLang || this.partnerLang;
+        this.onPreviewDealSheet(this.currentDealToken, pLang);
+        return;
+      }
+
+      const zoomBtn = e.target.closest('[data-zoom-deal-qr]');
+      if (zoomBtn && this.currentDealQrUrl) {
+        this.openFullscreenQr(this.currentDealQrUrl, DEFAULT_QR_ECC);
+      }
     });
 
     this._el('#trade-board-rotatable').addEventListener('click', (e) => {
@@ -1079,10 +1229,11 @@ export class BoardAndToolsUI {
     // Unavailable recovery actions inside Trade Board
     this._el('#btn-board-open-catalog').addEventListener('click', () => {
       const pLang = this.board.partnerLang || this.partnerLang;
+      const reuseId = this.board.source === 'catalog' ? this.board.guestId : null;
       this._hideBoardLockNotice();
       this._el('#modal-trade-board').hidden = true;
       this.syncModalLock();
-      this.onOpenCatalog(pLang);
+      this.onOpenCatalog(pLang, reuseId);
     });
     this._el('#btn-board-sorry-phrase').addEventListener('click', () => {
       const phrase = NEGOTIATION_PHRASES.find((p) => p.id === 'already_traded');
@@ -1132,20 +1283,36 @@ export class BoardAndToolsUI {
     this._el('#btn-confirm-trade-go').addEventListener('click', () => this._executeTradeCompletion());
 
     this._el('#btn-handshake-friend').addEventListener('click', () => {
-      this._el('#modal-handshake').hidden = true;
-      this._el('#modal-trade-board').hidden = true;
+      // Keep Unified Deal Sheet open underneath so closing Friend Screen returns directly here!
+      const pLang = this.lastHandshakeRecord?.guestLang || this.board.partnerLang || this.partnerLang;
       this.openFriendExchangeScreen({
         primarySide: 'partner',
-        partnerLang: this.board.partnerLang
+        partnerLang: pLang
       });
     });
     this._el('#btn-handshake-continue').addEventListener('click', () => {
       const rec = this.lastHandshakeRecord;
-      const side = this.board.primarySide;
+      const side = this.handshakePrimarySide || 'host';
       this._el('#modal-handshake').hidden = true;
       this._el('#modal-trade-board').hidden = true;
       this.syncModalLock();
       if (rec) this.onContinueTrade(rec, { primarySide: side });
+    });
+    this._el('#btn-handshake-undo')?.addEventListener('click', () => {
+      const rec = this.lastHandshakeRecord;
+      if (!rec || !rec.id) return;
+      if (!window.confirm(t('boardUndoConfirm', this.hostLang))) return;
+      const res = this.store.undoCompletedTrade(rec.id);
+      if (res && res.ok) {
+        this._el('#modal-handshake').hidden = true;
+        this._el('#modal-trade-board').hidden = true;
+        this.lastHandshakeRecord = null;
+        this.syncModalLock();
+        this.onStateChanged();
+        this.showToast(
+          t(res.restoredGuest ? 'boardUndoSuccessRestored' : 'boardUndoSuccess', this.hostLang)
+        );
+      }
     });
     this._el('#btn-handshake-close').addEventListener('click', () => {
       this._el('#modal-handshake').hidden = true;

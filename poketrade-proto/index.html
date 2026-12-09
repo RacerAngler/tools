@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p8">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.0-p9">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -136,6 +136,7 @@
               <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
               <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
             </div>
+            <div id="req-pinned-subtabs" class="req-pinned-subtabs-wrap"></div>
           </div>
           <div class="panel-scroll-body">
             <p class="guide-caption" data-i18n="guideHostRequests"></p>
@@ -1528,7 +1529,19 @@
       pokedex,
       showToast,
       onOpenQrModal: () => requestsUI.openApproachModal(),
-      onLaunchBoardFromCatalog: (entry, opts) => boardUI.openActiveBoard(entry, opts),
+      onLaunchBoardFromCatalog: (payload, opts = {}) => {
+        const saved = store.saveCatalogPendingGuest({
+          requestedOfferIds: payload.requestedOfferIds,
+          matchedWantIds: payload.matchedWantIds,
+          partnerLang: payload.partnerLang,
+          existingGuestId: payload.existingGuestId || null
+        });
+        switchHostTab('requests');
+        requestsUI.activeSubTab = 'pending';
+        requestsUI.selectedGuestId = null;
+        renderAll();
+        boardUI.openActiveBoard(saved.entry, opts);
+      },
       onStateChanged: () => renderAll(),
       syncModalLock
     });

@@ -8,7 +8,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.3.0';
-export const APP_PROTO_TAG = 'proto.8';
+export const APP_PROTO_TAG = 'proto.9';
 export const APP_BUILD_DATE = '2026-12-09';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -693,6 +693,91 @@ export class Store {
       restoredFromHistory,
       unavailableCount: evaluated.stats.unavailableCount
     };
+  }
+
+  saveCatalogPendingGuest({
+    requestedOfferIds = [],
+    matchedWantIds = [],
+    partnerLang = null,
+    existingGuestId = null
+  } = {}) {
+    const lang = partnerLang || this.state.prefs.partnerLang || 'en';
+    const offerMap = new Map(this.state.offers.map((o) => [o.id, o]));
+    const wantMap = new Map(this.state.wants.map((w) => [w.id, w]));
+
+    const offerSnaps = {};
+    for (const id of requestedOfferIds) {
+      const it = offerMap.get(id);
+      if (it) offerSnaps[id] = makeLightItemSnap(it);
+    }
+    const wantSnaps = {};
+    for (const id of matchedWantIds) {
+      const it = wantMap.get(id);
+      if (it) wantSnaps[id] = makeLightItemSnap(it);
+    }
+
+    let targetGuest = existingGuestId
+      ? this.state.guests.find((g) => g.guestId === existingGuestId && g.source === 'catalog')
+      : null;
+
+    if (targetGuest) {
+      targetGuest.lang = lang;
+      targetGuest.scannedAt = new Date().toISOString();
+      targetGuest.requestedOfferIds = [...requestedOfferIds];
+      targetGuest.matchedWantIds = [...matchedWantIds];
+      targetGuest.offerSnaps = offerSnaps;
+      targetGuest.wantSnaps = wantSnaps;
+      const idx = this.state.guests.indexOf(targetGuest);
+      if (idx > 0) {
+        this.state.guests.splice(idx, 1);
+        this.state.guests.unshift(targetGuest);
+      }
+    } else {
+      let maxSeq = 0;
+      for (const g of this.state.guests || []) {
+        if (g.source === 'catalog') {
+          const n = Number(g.inPersonSeq) || 0;
+          if (n > maxSeq) maxSeq = n;
+        }
+      }
+      for (const tr of this.state.completedTrades || []) {
+        if (tr.source === 'catalog') {
+          const n = Number(tr.archivedGuest?.inPersonSeq) || 0;
+          if (n > maxSeq) maxSeq = n;
+        }
+      }
+      const nextSeq = maxSeq + 1;
+      const guestId = `C${nextSeq}`;
+      targetGuest = {
+        guestId,
+        inPersonSeq: nextSeq,
+        nickname: '',
+        memo: '',
+        lang,
+        source: 'catalog',
+        scannedAt: new Date().toISOString(),
+        requestedOfferIds: [...requestedOfferIds],
+        matchedWantIds: [...matchedWantIds],
+        offerSnaps,
+        wantSnaps,
+        customOffers: []
+      };
+      this.state.guests.unshift(targetGuest);
+    }
+
+    this._save();
+    return {
+      guest: targetGuest,
+      entry: this.evaluateGuestMatch(targetGuest)
+    };
+  }
+
+  updateGuestMemo(guestId, memo) {
+    const g = this.state.guests.find((x) => x.guestId === guestId);
+    if (!g) return false;
+    g.memo = String(memo || '').trim().slice(0, 60);
+    this._save();
+    return true;
   }
 
   deleteGuest(guestId) {

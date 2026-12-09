@@ -153,10 +153,14 @@ export class BoardAndToolsUI {
     const state = this.store.getState();
     const g = guestEntry.guest;
     const hostNick = state.profile.nickname || '';
-    const source = g.source || (g.guestId === 'CAT' ? 'catalog' : 'qr');
+    const source = g.source || (String(g.guestId || '').startsWith('C') ? 'catalog' : 'qr');
+    const seqNum = Number(g.inPersonSeq) || 0;
+    const catDefaultTitle = seqNum > 0
+      ? t('catalogSeqBadge', this.hostLang, { n: seqNum })
+      : t('catalogDirectPartner', this.hostLang);
     const guestLabel =
       source === 'catalog'
-        ? (g.nickname || t('catalogDirectPartner', g.lang || state.prefs.partnerLang || 'en'))
+        ? (g.nickname || catDefaultTitle)
         : g.nickname
           ? `[${g.guestId}] ${g.nickname}`
           : `[${g.guestId}]`;

@@ -6879,3 +6879,74 @@ html[data-theme="dark"] .export-summary-box.is-warn {
   max-height: 100%;
   object-fit: contain;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.9: Pinned Request Subtabs & In-Person Pending Distinction
+   ========================================================================== */
+.req-pinned-subtabs-wrap .req-subtabs {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+.guest-rank-card.is-inperson-card {
+  background: linear-gradient(180deg, #F0FDFA 0%, var(--bg-surface) 100%);
+  border-color: var(--confirm-teal);
+  border-left: 5px solid var(--confirm-teal);
+  box-shadow: 2px 2px 0 var(--confirm-teal);
+}
+
+html[data-theme="dark"] .guest-rank-card.is-inperson-card {
+  background: linear-gradient(180deg, #0D2F2C 0%, var(--bg-surface) 100%);
+  border-color: var(--confirm-teal);
+  border-left: 5px solid var(--confirm-teal);
+}
+
+.inperson-seq-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--confirm-teal);
+  color: #FFFFFF;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.inperson-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(15, 118, 110, 0.07);
+  border: 1px solid rgba(15, 118, 110, 0.22);
+  font-size: 0.76rem;
+  line-height: 1.32;
+}
+
+html[data-theme="dark"] .inperson-preview-box {
+  background: rgba(20, 184, 166, 0.12);
+  border-color: rgba(20, 184, 166, 0.32);
+}
+
+.inperson-preview-lbl {
+  color: var(--ink-secondary);
+  font-weight: 700;
+}
+
+.guest-memo-card {
+  margin-bottom: 10px;
+}
+
+.guest-memo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.guest-memo-row .text-input {
+  flex: 1;
+  min-width: 0;
+}

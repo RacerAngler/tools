@@ -326,6 +326,13 @@ export class RequestsUI {
     this._renderGuestList(container, ranked);
   }
 
+  _formatCandidatePreview(items, lang) {
+    if (!Array.isArray(items) || items.length === 0) return '';
+    const first = this._formatSnapLabel(items[0], lang);
+    const extra = items.length - 1;
+    return extra > 0 ? `${first} +${extra}` : first;
+  }
+
   _renderGuestList(container, ranked) {
     const lang = this.hostLang;
     const trades = this.store.getState().completedTrades || [];
@@ -346,14 +353,18 @@ export class RequestsUI {
       </div>
     `;
 
+    const pinnedSlot = this._el('#req-pinned-subtabs');
+    if (pinnedSlot) {
+      pinnedSlot.innerHTML = subTabHtml;
+    }
+
     if (tab === 'completed') {
-      container.innerHTML = `${subTabHtml}${this._renderHistorySection(lang)}`;
+      container.innerHTML = this._renderHistorySection(lang);
       return;
     }
 
     if (!ranked.length) {
       container.innerHTML = `
-        ${subTabHtml}
         <div class="panel-card empty-requests">
           <div class="section-title">${escapeHtml(t('requestsEmptyTitle', lang))}</div>
           <p class="field-help" style="margin:0;">${escapeHtml(t('requestsEmptySub', lang))}</p>
@@ -363,27 +374,55 @@ export class RequestsUI {
     }
 
     container.innerHTML = `
-      ${subTabHtml}
       <div class="guest-rank-list">
         ${ranked
           .map((entry, idx) => {
-            const { guest, stats } = entry;
-            const rankNum = String(idx + 1).padStart(2, '0');
-            const nick = guest.nickname || t('guestNoNick', lang);
+            const { guest, requestedOffers, matchedWants, customOffers, stats } = entry;
+            const isCatalog = guest.source === 'catalog';
+            const seqBadge = isCatalog
+              ? `<span class="inperson-seq-badge mono">${escapeHtml(t('catalogSeqBadge', lang, { n: guest.inPersonSeq || (idx + 1) }))}</span>`
+              : `<span class="mono rank-num">#${String(idx + 1).padStart(2, '0')}</span>`;
+            const memoStr = String(guest.memo || '').trim();
+            const partnerTitle = isCatalog
+              ? (memoStr || guest.nickname || t('catalogDirectPartner', lang))
+              : (guest.nickname || t('guestNoNick', lang));
             const timeStr = guest.scannedAt ? new Date(guest.scannedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+
+            const hostWantPreview = this._formatCandidatePreview(
+              requestedOffers.map((r) => r.item),
+              lang
+            );
+            const guestOfferItems = [
+              ...matchedWants.map((w) => w.item),
+              ...customOffers.map((c) => c.item)
+            ];
+            const guestOfferPreview = this._formatCandidatePreview(guestOfferItems, lang);
+
+            const previewRows = [];
+            if (hostWantPreview) {
+              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('catalogPreviewHostWant', lang))}:</span> <strong>${escapeHtml(hostWantPreview)}</strong></div>`);
+            }
+            if (guestOfferPreview) {
+              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('catalogPreviewGuestOffer', lang))}:</span> <strong>${escapeHtml(guestOfferPreview)}</strong></div>`);
+            }
+            if (!isCatalog && memoStr) {
+              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('guestMemoLabel', lang))}:</span> ${escapeHtml(memoStr)}</div>`);
+            }
+
             return `
-              <button class="guest-rank-card is-pending-card ${stats.mutualCount > 0 ? 'has-mutual' : ''}"
+              <button class="guest-rank-card is-pending-card ${isCatalog ? 'is-inperson-card' : ''} ${stats.mutualCount > 0 ? 'has-mutual' : ''}"
                       data-open-guest="${escapeHtml(guest.guestId)}" type="button">
                 <div class="guest-rank-top">
                   <div class="guest-rank-ident">
-                    <span class="mono rank-num">#${rankNum}</span>
+                    ${seqBadge}
                     ${renderSourceBadge(guest.source || 'qr', lang)}
-                    <span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>
-                    <span class="guest-rank-name">${escapeHtml(nick)}</span>
+                    ${!isCatalog ? `<span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>` : ''}
+                    <span class="guest-rank-name">${escapeHtml(partnerTitle)}</span>
                     <span>${langFlag(guest.lang)}</span>
                   </div>
                   <span class="mono guest-time">${timeStr}</span>
                 </div>
+                ${previewRows.length ? `<div class="inperson-preview-box">${previewRows.join('')}</div>` : ''}
                 <div class="tag-row">
                   <span class="tag ${stats.mutualCount > 0 ? 'tag-mutual' : ''}">
                     🤝 ${escapeHtml(t('badgeMutual', lang, { count: stats.mutualCount }))}
@@ -391,8 +430,7 @@ export class RequestsUI {
                   <span class="tag">
                     ${escapeHtml(t('badgeAvail', lang, { avail: stats.availHostOfferCount, total: stats.totalRequestedCount }))}
                   </span>
-                  ${stats.outOfStockCount > 0 ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}: ${stats.outOfStockCount}</span>` : ''}
-                  ${stats.pausedCount > 0 ? `<span class="tag">${escapeHtml(t('badgePaused', lang))}: ${stats.pausedCount}</span>` : ''}
+                  ${stats.outOfStockCount > 0 ? `<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}</span>` : ''}
                   ${stats.deletedCount > 0 ? `<span class="tag tag-deleted">${escapeHtml(t('badgeDeleted', lang))}: ${stats.deletedCount}</span>` : ''}
                   ${stats.customCount > 0 ? `<span class="tag tag-custom">${escapeHtml(t('badgeCustom', lang, { count: stats.customCount }))}</span>` : ''}
                 </div>
@@ -403,7 +441,6 @@ export class RequestsUI {
       </div>
     `;
   }
-
   _formatSnapLabel(snap, lang) {
     if (!snap || snap.isOther) return t('otherAnyLabel', lang);
     const names = snap.name || this.pokedex.getNames(snap.dex);
@@ -502,7 +539,10 @@ export class RequestsUI {
     const state = this.store.getState();
     const hostNick = state.profile.nickname || t('roleHost', lang);
     const { guest, requestedOffers, matchedWants, customOffers, stats } = entry;
-    const guestDisplay = `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
+    const isCatalogDetail = guest.source === 'catalog';
+    const guestDisplay = isCatalogDetail
+      ? (guest.memo || guest.nickname || t('catalogSeqBadge', lang, { n: guest.inPersonSeq || 1 }))
+      : `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
 
     const guestLang = guest.lang || this.partnerLang;
     const renderMiniItem = (item, { outOfStock = false, paused = false, deleted = false, qty = null, extraTag = '' } = {}) => {
@@ -580,9 +620,11 @@ export class RequestsUI {
           ${escapeHtml(t('btnBackToList', lang))}
         </button>
         <div class="guest-rank-ident">
+          ${isCatalogDetail
+            ? `<span class="inperson-seq-badge mono">${escapeHtml(t('catalogSeqBadge', lang, { n: guest.inPersonSeq || 1 }))}</span>`
+            : `<span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>`}
           ${renderSourceBadge(guest.source || 'qr', lang)}
-          <span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>
-          <strong>${escapeHtml(guest.nickname || t('guestNoNick', lang))}</strong>
+          <strong>${escapeHtml(guestDisplay)}</strong>
           <span>${langFlag(guest.lang)}</span>
         </div>
       </div>
@@ -606,6 +648,18 @@ export class RequestsUI {
       <article class="panel-card">
         <h3 class="section-title">${escapeHtml(t('detailSectionGuestOffers', lang, { guest: guestDisplay }))}</h3>
         <div class="match-stack">${guestOffersHtml}</div>
+      </article>
+
+      <article class="panel-card guest-memo-card">
+        <label class="field-label" for="input-guest-memo">${escapeHtml(t('guestMemoLabel', lang))}</label>
+        <div class="guest-memo-row">
+          <input id="input-guest-memo" class="text-input" type="text" maxlength="60" autocomplete="off"
+                 value="${escapeHtml(guest.memo || '')}"
+                 placeholder="${escapeHtml(t('guestMemoPlaceholder', lang))}">
+          <button class="btn btn-secondary btn-sm" id="btn-save-guest-memo" type="button">
+            ${escapeHtml(t('btnSaveProfile', lang))}
+          </button>
+        </div>
       </article>
 
       <button class="btn btn-danger-outline btn-sm btn-block" id="btn-delete-guest" type="button">
@@ -708,6 +762,15 @@ export class RequestsUI {
       this.importReturnPayload(this._el('#input-return-paste').value, { fromCamera: false });
     });
 
+    // Delegated clicks on pinned subtabs
+    this._el('#req-pinned-subtabs')?.addEventListener('click', (e) => {
+      const subTabBtn = e.target.closest('[data-req-subtab]');
+      if (!subTabBtn) return;
+      this.activeSubTab = subTabBtn.dataset.reqSubtab === 'completed' ? 'completed' : 'pending';
+      this.selectedGuestId = null;
+      this.render();
+    });
+
     // Delegated clicks inside #list-requests (Parent List <-> Child Detail)
     this._el('#list-requests').addEventListener('click', (e) => {
       const tradeBtn = e.target.closest('[data-open-trade]');
@@ -721,6 +784,7 @@ export class RequestsUI {
       const subTabBtn = e.target.closest('[data-req-subtab]');
       if (subTabBtn) {
         this.activeSubTab = subTabBtn.dataset.reqSubtab === 'completed' ? 'completed' : 'pending';
+        this.selectedGuestId = null;
         this.render();
         return;
       }
@@ -746,6 +810,15 @@ export class RequestsUI {
         const ranked = this.store.getRankedGuests();
         const entry = ranked.find((r) => r.guest.guestId === this.selectedGuestId);
         if (entry) this.onOpenTradeBoard(entry);
+        return;
+      }
+      if (e.target.closest('#btn-save-guest-memo')) {
+        const memoEl = this._el('#input-guest-memo');
+        if (memoEl && this.selectedGuestId) {
+          this.store.updateGuestMemo(this.selectedGuestId, memoEl.value);
+          this.showToast(t('toastSaved', this.hostLang));
+          this.render();
+        }
         return;
       }
       if (e.target.closest('#btn-delete-guest')) {

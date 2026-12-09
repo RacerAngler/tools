@@ -392,8 +392,7 @@ export class ExportUI {
       scope: 'qr',
       langMode: 'dual',
       includeQr: true,
-      freeText: savedNote.text,
-      freeTextPos: savedNote.pos
+      freeText: savedNote.text
     };
     this.isExporting = false;
     this.imageCache = new Map();
@@ -429,8 +428,7 @@ export class ExportUI {
       window.localStorage.setItem(
         this.noteStorageKey,
         JSON.stringify({
-          text: String(this.opts.freeText || '').slice(0, 80),
-          pos: this.opts.freeTextPos === 'footer' ? 'footer' : 'header'
+          text: String(this.opts.freeText || '').slice(0, 80)
         })
       );
     } catch {
@@ -493,8 +491,7 @@ export class ExportUI {
     return 'tier-xs';
   }
 
-  _computeAutoFitLayout(wantsCount, offersCount, { orientation, landscapeLayout, includeQr, freeText, freeTextPos }) {
-    const totalCount = wantsCount + offersCount;
+  _getLShapeMetrics({ orientation, totalCount, includeQr, freeText }) {
     const effOrient =
       orientation === 'portrait' || orientation === 'landscape'
         ? orientation
@@ -503,81 +500,146 @@ export class ExportUI {
         : 'portrait';
     const isLand = effOrient === 'landscape';
     const hasNote = Boolean(String(freeText || '').trim());
-    const noteInHeader = hasNote && freeTextPos !== 'footer';
-    const noteInFooter = hasNote && freeTextPos === 'footer';
 
     const pageW = isLand ? 1123 : 794;
     const pageH = isLand ? 794 : 1123;
     const padX = isLand ? 20 : 22;
     const padY = isLand ? 18 : 20;
+    const fullInnerW = pageW - padX * 2;
 
-    // Hybrid 5cm QR (189px at 96dpi):
-    // - A4 Landscape + QR: Left Sidebar (224px wide), no top header
-    // - A4 Portrait + QR: Large Top Header (218px tall)
-    const useSidebar = isLand && includeQr;
-    const sidebarW = useSidebar ? 224 : 0;
-    const sidebarGap = useSidebar ? 14 : 0;
-    const headerH = useSidebar
-      ? 0
-      : includeQr
-      ? 218
-      : (isLand ? 52 : 58) + (noteInHeader ? 24 : 0);
-    const footerH = noteInFooter ? 28 : 18;
+    // 5cm x 5cm HOST QR (189px at 96dpi) + frame + label + scan hint
+    const qrImgSize = 189;
+    const qrBoxW = includeQr ? 199 : 0;
+    const qrBoxH = includeQr ? 240 : 0;
+    const qrGap = includeQr ? 12 : 0;
+    const qrBoxX = pageW - padX - qrBoxW;
+    const qrBoxY = padY;
+    const qrClearY = includeQr ? qrBoxY + qrBoxH + 8 : 0;
 
-    const contentX = padX + sidebarW + sidebarGap;
-    const innerW = pageW - padX * 2 - sidebarW - sidebarGap;
-    const bodyTop = padY + (headerH > 0 ? headerH + 10 : 0);
-    const availH = pageH - bodyTop - padY - footerH - 6;
+    // Slim left header beside QR (or full-width if QR is off)
+    const headerW = includeQr ? fullInnerW - qrBoxW - qrGap : fullInnerW;
+    const headerH = isLand
+      ? (hasNote ? 68 : 54)
+      : (hasNote ? 92 : 60);
+    const footerH = 16;
+    const bodyTop = padY + headerH + 8;
+    const maxBottom = pageH - padY - footerH - 4;
 
-    const useSide = isLand && landscapeLayout === 'side' && wantsCount > 0 && offersCount > 0;
+    return {
+      effOrient,
+      isLand,
+      hasNote,
+      includeQr: Boolean(includeQr),
+      pageW,
+      pageH,
+      padX,
+      padY,
+      fullInnerW,
+      qrImgSize,
+      qrBoxW,
+      qrBoxH,
+      qrGap,
+      qrBoxX,
+      qrBoxY,
+      qrClearY,
+      headerW,
+      headerH,
+      footerH,
+      bodyTop,
+      maxBottom
+    };
+  }
+
+  _computeAutoFitLayout(wantsCount, offersCount, { orientation, landscapeLayout, includeQr, freeText }) {
+    const totalCount = wantsCount + offersCount;
+    const m = this._getLShapeMetrics({ orientation, totalCount, includeQr, freeText });
+    const secHeadH = 26;
+    const secGap = 8;
+
+    const useSide = m.isLand && landscapeLayout === 'side' && wantsCount > 0 && offersCount > 0;
 
     if (useSide) {
       const paneGap = 14;
-      const secHeadH = 26;
-      const bodyH = availH - secHeadH - 4;
       let best = null;
 
       for (let totalCols = 4; totalCols <= 12; totalCols++) {
         const cardGap = totalCols >= 10 ? 4 : totalCols >= 8 ? 5 : 7;
         for (let wCols = 1; wCols < totalCols; wCols++) {
           const oCols = totalCols - wCols;
-          const wRows = Math.ceil(wantsCount / wCols);
-          const oRows = Math.ceil(offersCount / oCols);
-          const rows = Math.max(1, wRows, oRows);
-          const cardW = (innerW - paneGap - (totalCols - 2) * cardGap) / totalCols;
-          const rawCardH = (bodyH - (rows - 1) * cardGap) / rows;
-          const effH = Math.min(rawCardH, cardW * 1.28);
-          const aspect = cardW / Math.max(1, effH);
+          const cardW = (m.fullInnerW - paneGap - (totalCols - 2) * cardGap) / totalCols;
+          const leftW = wCols * cardW + Math.max(0, wCols - 1) * cardGap;
+          const rightX = m.padX + leftW + paneGap;
+
+          let oNarrowCols = oCols;
+          let rightStartY = m.bodyTop;
+          if (m.includeQr) {
+            const availBesideQr = (m.qrBoxX - m.qrGap) - rightX;
+            const fitCols = Math.floor((availBesideQr + cardGap) / (cardW + cardGap));
+            if (fitCols >= 1) {
+              oNarrowCols = Math.min(oCols, fitCols);
+            } else {
+              oNarrowCols = 0;
+              rightStartY = m.qrClearY;
+            }
+          }
+
+          const fitsSide = (ch) => {
+            let ly = m.bodyTop + secHeadH;
+            let lRem = wantsCount;
+            let lNarrowCols = wCols;
+            if (m.includeQr && m.padX + leftW > m.qrBoxX - m.qrGap) {
+              const lAvail = (m.qrBoxX - m.qrGap) - m.padX;
+              lNarrowCols = Math.max(1, Math.min(wCols, Math.floor((lAvail + cardGap) / (cardW + cardGap))));
+            }
+            while (lRem > 0) {
+              const rc = m.includeQr && ly < m.qrClearY ? lNarrowCols : wCols;
+              lRem -= rc;
+              ly += ch + (lRem > 0 ? cardGap : 0);
+            }
+            if (ly > m.maxBottom) return false;
+
+            let ry = rightStartY + secHeadH;
+            let rRem = offersCount;
+            while (rRem > 0) {
+              const rc = m.includeQr && ry < m.qrClearY && oNarrowCols > 0 ? oNarrowCols : oCols;
+              rRem -= rc;
+              ry += ch + (rRem > 0 ? cardGap : 0);
+            }
+            return ry <= m.maxBottom;
+          };
+
+          let lo = 44;
+          let hi = cardW * 1.28;
+          let ch = lo;
+          let feasible = false;
+          if (fitsSide(lo)) {
+            for (let it = 0; it < 22; it++) {
+              const mid = (lo + hi) / 2;
+              if (fitsSide(mid)) lo = mid;
+              else hi = mid;
+            }
+            ch = lo;
+            feasible = ch >= 56 && cardW >= 58;
+          }
+
+          const aspect = cardW / Math.max(1, ch);
           const aspectPenalty = aspect > 1.5 ? (aspect - 1.5) * 4000 : 0;
-          const ratioPenalty = Math.abs(wCols / totalCols - wantsCount / (wantsCount + offersCount));
-          const feasible = rawCardH >= 58 && cardW >= 60;
-          const score = (feasible ? 1000000 : 0) + cardW * Math.max(20, effH) - ratioPenalty * 800 - aspectPenalty;
+          const ratioPenalty = Math.abs(wCols / totalCols - wantsCount / totalCount);
+          const score = (feasible ? 1000000 : 0) + cardW * Math.max(20, ch) - ratioPenalty * 800 - aspectPenalty;
 
           if (!best || score > best.score) {
             best = {
               mode: 'side',
-              effOrient,
-              isLand,
-              useSidebar,
-              sidebarW,
-              sidebarGap,
-              contentX,
-              innerW,
-              bodyTop,
-              pageW,
-              pageH,
-              padX,
-              padY,
-              headerH,
-              footerH,
+              ...m,
               totalCols,
               wCols,
               oCols,
-              rows,
+              oNarrowCols,
+              rightStartY,
               cardGap,
               paneGap,
               cardW: Math.floor(cardW),
-              cardH: Math.floor(Math.max(50, Math.min(rawCardH, cardW * 1.28))),
+              cardH: Math.floor(Math.max(46, ch)),
               score
             };
           }
@@ -587,48 +649,63 @@ export class ExportUI {
       return best;
     }
 
-    const secCount = (wantsCount > 0 ? 1 : 0) + (offersCount > 0 ? 1 : 0);
-    const secHeadTotal = secCount * 26 + (secCount > 1 ? 10 : 0);
-    const bodyH = availH - secHeadTotal;
-    const minCols = isLand ? 4 : 3;
-    const maxCols = isLand ? 11 : 9;
+    const minCols = m.isLand ? 4 : 3;
+    const maxCols = m.isLand ? 11 : 8;
     let best = null;
 
     for (let cols = minCols; cols <= maxCols; cols++) {
       const cardGap = cols >= 8 ? 4 : cols >= 6 ? 6 : 8;
-      const wRows = wantsCount > 0 ? Math.ceil(wantsCount / cols) : 0;
-      const oRows = offersCount > 0 ? Math.ceil(offersCount / cols) : 0;
-      const rows = Math.max(1, wRows + oRows);
-      const cardW = (innerW - (cols - 1) * cardGap) / cols;
-      const rawCardH = (bodyH - Math.max(0, rows - 1) * cardGap) / rows;
-      const effH = Math.min(rawCardH, cardW * 1.3);
-      const aspect = cardW / Math.max(1, effH);
+      const cardW = (m.fullInnerW - (cols - 1) * cardGap) / cols;
+      const narrowCols = m.includeQr
+        ? Math.max(1, Math.min(cols, Math.floor((m.headerW + cardGap) / (cardW + cardGap))))
+        : cols;
+
+      const fitsStack = (ch) => {
+        let y = m.bodyTop;
+        const groups = [wantsCount, offersCount];
+        let drawnAny = false;
+        for (const cnt of groups) {
+          if (cnt <= 0) continue;
+          if (drawnAny) y += secGap;
+          drawnAny = true;
+          y += secHeadH;
+          let rem = cnt;
+          while (rem > 0) {
+            const rc = m.includeQr && y < m.qrClearY ? narrowCols : cols;
+            rem -= rc;
+            y += ch + (rem > 0 ? cardGap : 0);
+          }
+        }
+        return y <= m.maxBottom;
+      };
+
+      let lo = 44;
+      let hi = cardW * 1.3;
+      let ch = lo;
+      let feasible = false;
+      if (fitsStack(lo)) {
+        for (let it = 0; it < 22; it++) {
+          const mid = (lo + hi) / 2;
+          if (fitsStack(mid)) lo = mid;
+          else hi = mid;
+        }
+        ch = lo;
+        feasible = ch >= 56 && cardW >= 58;
+      }
+
+      const aspect = cardW / Math.max(1, ch);
       const aspectPenalty = aspect > 1.45 ? (aspect - 1.45) * 4500 : 0;
-      const feasible = rawCardH >= 58 && cardW >= 60;
-      const score = (feasible ? 1000000 : 0) + cardW * Math.max(20, effH) - aspectPenalty;
+      const score = (feasible ? 1000000 : 0) + cardW * Math.max(20, ch) - aspectPenalty;
 
       if (!best || score > best.score) {
         best = {
           mode: 'stack',
-          effOrient,
-          isLand,
-          useSidebar,
-          sidebarW,
-          sidebarGap,
-          contentX,
-          innerW,
-          bodyTop,
-          pageW,
-          pageH,
-          padX,
-          padY,
-          headerH,
-          footerH,
+          ...m,
           cols,
-          rows,
+          narrowCols,
           cardGap,
           cardW: Math.floor(cardW),
-          cardH: Math.floor(Math.max(50, Math.min(rawCardH, cardW * 1.3))),
+          cardH: Math.floor(Math.max(46, ch)),
           score
         };
       }
@@ -637,71 +714,29 @@ export class ExportUI {
     return best;
   }
 
-  _computeMultiPagePlan(wants, offers, { orientation, includeQr, freeText, freeTextPos }) {
+  _computeMultiPagePlan(wants, offers, { orientation, includeQr, freeText }) {
     const totalCount = wants.length + offers.length;
-    const effOrient =
-      orientation === 'portrait' || orientation === 'landscape'
-        ? orientation
-        : totalCount >= 32
-        ? 'landscape'
-        : 'portrait';
-    const isLand = effOrient === 'landscape';
-    const hasNote = Boolean(String(freeText || '').trim());
-    const noteInHeader = hasNote && freeTextPos !== 'footer';
-    const noteInFooter = hasNote && freeTextPos === 'footer';
-
-    const pageW = isLand ? 1123 : 794;
-    const pageH = isLand ? 794 : 1123;
-    const padX = isLand ? 20 : 22;
-    const padY = isLand ? 18 : 20;
-
-    const useSidebar1 = isLand && includeQr;
-    const sidebarW = useSidebar1 ? 224 : 0;
-    const sidebarGap = useSidebar1 ? 14 : 0;
-    const headerH1 = useSidebar1
-      ? 0
-      : includeQr
-      ? 218
-      : (isLand ? 52 : 58) + (noteInHeader ? 24 : 0);
+    const m = this._getLShapeMetrics({ orientation, totalCount, includeQr, freeText });
     const headerHNext = 34;
-    const footerH = noteInFooter ? 28 : 18;
     const cardGap = 8;
     const secHeadH = 26;
     const secGap = 10;
 
-    const fullInnerW = pageW - padX * 2;
-    const p1InnerW = fullInnerW - sidebarW - sidebarGap;
-    const cols1 = useSidebar1 ? 5 : isLand ? 6 : 4;
-    const colsNext = isLand ? 6 : 4;
-    const cardW1 = Math.floor((p1InnerW - (cols1 - 1) * cardGap) / cols1);
-    const cardWNext = Math.floor((fullInnerW - (colsNext - 1) * cardGap) / colsNext);
-    const cardH = isLand ? 152 : 164;
+    const cols = m.isLand ? 6 : 4;
+    const cardW = Math.floor((m.fullInnerW - (cols - 1) * cardGap) / cols);
+    const cardH = m.isLand ? 152 : 164;
+    const narrowCols = m.includeQr
+      ? Math.max(1, Math.min(cols, Math.floor((m.headerW + cardGap) / (cardW + cardGap))))
+      : cols;
 
     const pages = [];
-    let curPage = {
-      isFirst: true,
-      useSidebar: useSidebar1,
-      contentX: padX + sidebarW + sidebarGap,
-      innerW: p1InnerW,
-      cols: cols1,
-      cardW: cardW1,
-      blocks: []
-    };
-    const p1Top = padY + (headerH1 > 0 ? headerH1 + 10 : 14);
-    let remH = pageH - p1Top - padY - footerH - 6;
+    let curPage = { isFirst: true, blocks: [] };
+    let curY = m.bodyTop;
 
     const startNextPage = () => {
       if (curPage.blocks.length > 0) pages.push(curPage);
-      curPage = {
-        isFirst: false,
-        useSidebar: false,
-        contentX: padX,
-        innerW: fullInnerW,
-        cols: colsNext,
-        cardW: cardWNext,
-        blocks: []
-      };
-      remH = pageH - padY - headerHNext - 10 - padY - footerH - 6;
+      curPage = { isFirst: false, blocks: [] };
+      curY = m.padY + headerHNext + 10;
     };
 
     const appendSection = (kind, items) => {
@@ -710,20 +745,39 @@ export class ExportUI {
       let isCont = false;
       while (offset < items.length) {
         const extraGap = curPage.blocks.length > 0 ? secGap : 0;
-        const neededMin = extraGap + secHeadH + cardH;
-        if (remH < neededMin && curPage.blocks.length > 0) {
+        if (curY + extraGap + secHeadH + cardH > m.maxBottom && curPage.blocks.length > 0) {
           startNextPage();
         }
-        const availForRows = remH - (curPage.blocks.length > 0 ? secGap : 0) - secHeadH;
-        const maxRows = Math.max(1, Math.floor((availForRows + cardGap) / (cardH + cardGap)));
-        const takeCount = Math.min(items.length - offset, maxRows * curPage.cols);
-        const slice = items.slice(offset, offset + takeCount);
-        const usedRows = Math.ceil(slice.length / curPage.cols);
-        const usedH = (curPage.blocks.length > 0 ? secGap : 0) + secHeadH + usedRows * cardH + Math.max(0, usedRows - 1) * cardGap;
+        const blockGap = curPage.blocks.length > 0 ? secGap : 0;
+        const headY = curY + blockGap;
+        const headNarrow = curPage.isFirst && m.includeQr && headY < m.qrClearY;
+        let rowY = headY + secHeadH;
 
-        curPage.blocks.push({ kind, items: slice, totalInKind: items.length, isCont });
-        remH -= usedH;
-        offset += takeCount;
+        const rows = [];
+        while (offset < items.length && rowY + cardH <= m.maxBottom) {
+          const rc = curPage.isFirst && m.includeQr && rowY < m.qrClearY ? narrowCols : cols;
+          const slice = items.slice(offset, offset + rc);
+          rows.push({ y: rowY, items: slice, cols: rc });
+          offset += slice.length;
+          rowY += cardH + cardGap;
+        }
+        if (rows.length === 0) {
+          const rc = curPage.isFirst && m.includeQr && rowY < m.qrClearY ? narrowCols : cols;
+          const slice = items.slice(offset, offset + rc);
+          rows.push({ y: rowY, items: slice, cols: rc });
+          offset += slice.length;
+          rowY += cardH + cardGap;
+        }
+
+        curPage.blocks.push({
+          kind,
+          headY,
+          headW: headNarrow ? m.headerW : m.fullInnerW,
+          totalInKind: items.length,
+          isCont,
+          rows
+        });
+        curY = rowY - cardGap;
         isCont = true;
         if (offset < items.length) {
           startNextPage();
@@ -737,19 +791,12 @@ export class ExportUI {
 
     return {
       mode: 'multipage',
-      effOrient,
-      isLand,
-      pageW,
-      pageH,
-      padX,
-      padY,
-      sidebarW,
-      sidebarGap,
-      headerH1,
+      ...m,
       headerHNext,
-      footerH,
-      cols: colsNext,
+      cols,
+      narrowCols,
       cardGap,
+      cardW,
       cardH,
       tier: 'tier-lg',
       pages
@@ -793,7 +840,6 @@ export class ExportUI {
     syncGroup('data-exp-scope', this.opts.scope);
     syncGroup('data-exp-lang', this.opts.langMode);
     syncGroup('data-exp-qr', this.opts.includeQr ? 'on' : 'off');
-    syncGroup('data-exp-note-pos', this.opts.freeTextPos || 'header');
 
     const setTxt = (sel, key) => {
       const el = this._el(sel);
@@ -816,8 +862,6 @@ export class ExportUI {
     setTxt('[data-exp-lang="partner"]', 'exportLangPartner');
     setTxt('[data-exp-qr="on"]', 'exportQrOn');
     setTxt('[data-exp-qr="off"]', 'exportQrOff');
-    setTxt('[data-exp-note-pos="header"]', 'exportNoteHeader');
-    setTxt('[data-exp-note-pos="footer"]', 'exportNoteFooter');
 
     const effOrient = this._resolveOrientation(total);
     const showLandLayout =
@@ -973,17 +1017,6 @@ export class ExportUI {
     return qrCanvas;
   }
 
-  _drawTopPageNumber(ctx, { pageW, padX, y, pageNum, totalPages }) {
-    if (totalPages <= 1) return;
-    ctx.save();
-    ctx.font = `700 10px ${FONT_MONO}`;
-    ctx.fillStyle = '#64748B';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'top';
-    ctx.fillText(`${pageNum}/${totalPages}`, pageW - padX, y);
-    ctx.restore();
-  }
-
   _drawCenteredMessageBox(ctx, { x, y, w, h, text }) {
     const msg = String(text || '').trim();
     if (!msg) return;
@@ -1003,132 +1036,66 @@ export class ExportUI {
     ctx.restore();
   }
 
-  _drawLeftSidebar(ctx, { x, y, w, h, wantsCount, offersCount, qrCanvas, primaryLang, subLang, freeText, freeTextPos }) {
-    const state = this.store.getState();
-    const nick = String(state.profile.nickname || '').trim();
-    const dateStr = new Date().toISOString().slice(0, 10);
-    const wantLabel = t('tabWant', primaryLang);
-    const offerLabel = t('tabOffer', primaryLang);
+  _drawQrBlock(ctx, { x, y, w, h, qrImgSize, qrCanvas, primaryLang, subLang }) {
+    if (!qrCanvas) return;
+    const cx = x + w / 2;
 
-    rrectPath(ctx, x, y + 3, w, h, 12);
+    rrectPath(ctx, x, y + 3, w, h, 10);
     ctx.fillStyle = '#14171F';
     ctx.fill();
 
-    rrectPath(ctx, x, y, w, h, 12);
-    ctx.fillStyle = '#F6F4EE';
+    rrectPath(ctx, x, y, w, h, 10);
+    ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#14171F';
     ctx.stroke();
 
-    const cx = x + w / 2;
-    let curY = y + 20;
+    ctx.font = `900 9.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#0F172A';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('HOST QR', cx, y + 3.5);
 
-    drawPokeballIcon(ctx, cx, curY, 10);
-    curY += 20;
+    const padQr = Math.round((w - qrImgSize) / 2);
+    const qy = y + 15;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x + padQr, qy, qrImgSize, qrImgSize);
+    ctx.drawImage(qrCanvas, x + padQr, qy, qrImgSize, qrImgSize);
+    ctx.restore();
 
-    ctx.font = `900 17px ${FONT_UI}`;
-    ctx.fillStyle = '#14171F';
+    const qrHintLang = subLang !== primaryLang ? subLang : primaryLang;
+    const qrHint = t('pdfQrScanHint', qrHintLang);
+    const qrHintSub = subLang !== primaryLang ? t('pdfQrScanHint', primaryLang) : '';
+    const hy = qy + qrImgSize + 4;
+    const hh = Math.max(22, y + h - hy - 4);
+    rrectPath(ctx, x + 5, hy, w - 10, hh, 6);
+    ctx.fillStyle = '#EFF6FF';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#93C5FD';
+    ctx.stroke();
+
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('PokéTrade Board', cx, curY);
-    curY += 22;
-
-    if (nick) {
-      ctx.font = `800 12px ${FONT_UI}`;
-      const label = truncateText(ctx, nick, w - 34);
-      const pw = Math.min(w - 20, ctx.measureText(label).width + 20);
-      rrectPath(ctx, cx - pw / 2, curY - 11, pw, 22, 11);
-      ctx.fillStyle = '#E0F7F4';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = '#0F766E';
-      ctx.stroke();
-      ctx.fillStyle = '#064E3B';
-      ctx.fillText(label, cx, curY);
-      curY += 22;
-    }
-
-    ctx.font = `700 11px ${FONT_MONO}`;
-    ctx.fillStyle = '#434A59';
-    ctx.fillText(dateStr, cx, curY);
-    curY += 16;
-
-    // 5cm x 5cm HOST QR (189px at 96dpi)
-    if (qrCanvas) {
-      const qrImgSize = 189;
-      const padQr = 5;
-      const lblH = 12;
-      const boxW = qrImgSize + padQr * 2;
-      const boxH = qrImgSize + lblH + padQr + 2;
-      const bx = cx - boxW / 2;
-      const by = curY;
-
-      rrectPath(ctx, bx, by, boxW, boxH, 8);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#14171F';
-      ctx.stroke();
-
-      ctx.font = `900 9px ${FONT_MONO}`;
-      ctx.fillStyle = '#000000';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText('HOST QR', cx, by + 2.5);
-
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(bx + padQr, by + lblH + 1, qrImgSize, qrImgSize);
-      ctx.drawImage(qrCanvas, bx + padQr, by + lblH + 1, qrImgSize, qrImgSize);
-      ctx.restore();
-
-      curY += boxH + 12;
-    }
-
-    const msg = freeTextPos !== 'footer' ? String(freeText || '').trim() : '';
-    if (msg) {
-      this._drawCenteredMessageBox(ctx, { x: x + 10, y: curY, w: w - 20, h: 30, text: msg });
-      curY += 40;
-    }
-
-    if (qrCanvas) {
-      const qrHintLang = subLang !== primaryLang ? subLang : primaryLang;
-      const qrHint = t('pdfQrScanHint', qrHintLang);
-      const qrHintSub = subLang !== primaryLang ? t('pdfQrScanHint', primaryLang) : '';
-      const boxH = qrHintSub && qrHintSub !== qrHint ? 52 : 34;
-      rrectPath(ctx, x + 10, curY, w - 20, boxH, 8);
-      ctx.fillStyle = '#EFF6FF';
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = '#93C5FD';
-      ctx.stroke();
-
-      ctx.font = `700 10.5px ${FONT_UI}`;
+    if (qrHintSub && qrHintSub !== qrHint && hh >= 24) {
+      ctx.font = `700 8.5px ${FONT_UI}`;
       ctx.fillStyle = '#1E40AF';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      if (qrHintSub && qrHintSub !== qrHint) {
-        ctx.fillText(truncateText(ctx, qrHint, w - 30), cx, curY + 17);
-        ctx.font = `700 9.5px ${FONT_UI}`;
-        ctx.fillStyle = '#3B82F6';
-        ctx.fillText(truncateText(ctx, qrHintSub, w - 30), cx, curY + 35);
-      } else {
-        ctx.fillText(truncateText(ctx, qrHint, w - 30), cx, curY + boxH / 2);
-      }
+      ctx.fillText(truncateText(ctx, qrHint, w - 18), cx, hy + hh * 0.32);
+      ctx.font = `700 8px ${FONT_UI}`;
+      ctx.fillStyle = '#3B82F6';
+      ctx.fillText(truncateText(ctx, qrHintSub, w - 18), cx, hy + hh * 0.72);
+    } else {
+      ctx.font = `700 9px ${FONT_UI}`;
+      ctx.fillStyle = '#1E40AF';
+      ctx.fillText(truncateText(ctx, qrHint, w - 18), cx, hy + hh / 2);
     }
-
-    // Counts at bottom of sidebar
-    ctx.font = `800 11.5px ${FONT_MONO}`;
-    ctx.fillStyle = '#334155';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(`${wantLabel}: ${wantsCount}  /  ${offerLabel}: ${offersCount}`, cx, y + h - 14);
     ctx.textAlign = 'left';
   }
 
-  _drawPageHeader(ctx, { x, y, w, h, isFirst, pageNum, totalPages, wantsCount, offersCount, qrCanvas, isLand, primaryLang, subLang, freeText, freeTextPos }) {
+  _drawPageHeader(ctx, { x, y, w, h, isFirst, pageNum, totalPages, wantsCount, offersCount, isLand, primaryLang, freeText }) {
     const state = this.store.getState();
     const nick = String(state.profile.nickname || '').trim();
     const dateStr = new Date().toISOString().slice(0, 10);
@@ -1175,130 +1142,118 @@ export class ExportUI {
       return;
     }
 
-    rrectPath(ctx, x, y + 3, w, h, 12);
+    rrectPath(ctx, x, y + 3, w, h, 10);
     ctx.fillStyle = '#14171F';
     ctx.fill();
 
-    rrectPath(ctx, x, y, w, h, 12);
+    rrectPath(ctx, x, y, w, h, 10);
     ctx.fillStyle = '#F6F4EE';
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#14171F';
     ctx.stroke();
 
-    let rightLimit = x + w - 14;
-    if (qrCanvas) {
-      // 5cm x 5cm HOST QR (189px at 96dpi)
-      const qrImgSize = 189;
-      const padQr = 5;
-      const lblH = 12;
-      const boxW = qrImgSize + padQr * 2;
-      const boxH = qrImgSize + lblH + padQr + 2;
-      const bx = x + w - boxW - 10;
-      const by = y + (h - boxH) / 2;
+    const msg = String(freeText || '').trim();
+    const lx = x + 14;
+    const rx = x + w - 14;
 
-      rrectPath(ctx, bx, by, boxW, boxH, 8);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#14171F';
-      ctx.stroke();
+    if (isLand) {
+      const titleY = y + 20;
+      drawPokeballIcon(ctx, lx + 9, titleY, 9);
+      ctx.font = `900 18px ${FONT_UI}`;
+      ctx.fillStyle = '#14171F';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText('PokéTrade Board', lx + 24, titleY);
 
-      ctx.font = `900 9px ${FONT_MONO}`;
-      ctx.fillStyle = '#000000';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText('HOST QR', bx + boxW / 2, by + 2.5);
+      const subY = y + h - 15;
+      ctx.font = `700 11px ${FONT_MONO}`;
+      ctx.fillStyle = '#0F766E';
+      const hostInfo = nick ? `${nick} · ${dateStr}` : dateStr;
+      ctx.fillText(truncateText(ctx, hostInfo, 240), lx, subY);
+
+      ctx.font = `800 11.5px ${FONT_MONO}`;
+      ctx.fillStyle = '#334155';
+      ctx.textAlign = 'right';
+      const countLine = `${wantLabel} ${wantsCount} / ${offerLabel} ${offersCount}`;
+      ctx.fillText(countLine, rx, totalPages > 1 ? y + h - 15 : y + h / 2);
+      if (totalPages > 1) {
+        ctx.font = `700 10px ${FONT_MONO}`;
+        ctx.fillStyle = '#64748B';
+        ctx.fillText(`${pageNum}/${totalPages}`, rx, y + 16);
+      }
       ctx.textAlign = 'left';
 
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(bx + padQr, by + lblH + 1, qrImgSize, qrImgSize);
-      ctx.drawImage(qrCanvas, bx + padQr, by + lblH + 1, qrImgSize, qrImgSize);
-      ctx.restore();
-
-      rightLimit = bx - 14;
+      if (msg) {
+        const countW = Math.max(130, ctx.measureText(countLine).width + 18);
+        const leftEnd = lx + 220;
+        const msgW = Math.max(160, (rx - countW) - leftEnd - 12);
+        if (msgW >= 140) {
+          this._drawCenteredMessageBox(ctx, {
+            x: leftEnd,
+            y: y + (h - 36) / 2,
+            w: msgW,
+            h: 36,
+            text: msg
+          });
+        }
+      }
+      return;
     }
 
-    const lx = x + 16;
-    const textMaxW = Math.max(120, rightLimit - lx);
-    const titleY = y + (qrCanvas ? 30 : 22);
-
-    drawPokeballIcon(ctx, lx + 10, titleY, 10.5);
-
-    ctx.font = `900 21px ${FONT_UI}`;
+    const titleY = y + 21;
+    drawPokeballIcon(ctx, lx + 9, titleY, 9.5);
+    ctx.font = `900 19px ${FONT_UI}`;
     ctx.fillStyle = '#14171F';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     const brandText = 'PokéTrade Board';
-    ctx.fillText(brandText, lx + 27, titleY);
+    ctx.fillText(brandText, lx + 25, titleY);
+
+    const pageBadgeW = totalPages > 1 ? 38 : 0;
+    const rightLimit = rx - pageBadgeW;
 
     if (nick) {
       const bw = ctx.measureText(brandText).width;
-      const pillX = lx + 37 + bw;
+      const pillX = lx + 34 + bw;
       const maxPillW = Math.max(0, rightLimit - pillX);
-      if (maxPillW > 46) {
-        ctx.font = `800 12px ${FONT_UI}`;
-        const label = truncateText(ctx, nick, maxPillW - 20);
-        const pw = ctx.measureText(label).width + 18;
-        rrectPath(ctx, pillX, titleY - 11, pw, 22, 11);
+      if (maxPillW > 44) {
+        ctx.font = `800 11px ${FONT_UI}`;
+        const label = truncateText(ctx, nick, maxPillW - 18);
+        const pw = ctx.measureText(label).width + 16;
+        rrectPath(ctx, pillX, titleY - 10, pw, 20, 10);
         ctx.fillStyle = '#E0F7F4';
         ctx.fill();
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.4;
         ctx.strokeStyle = '#0F766E';
         ctx.stroke();
         ctx.fillStyle = '#064E3B';
-        ctx.fillText(label, pillX + 9, titleY);
+        ctx.fillText(label, pillX + 8, titleY);
       }
     }
 
-    const metaY = titleY + (qrCanvas ? 28 : 22);
-    ctx.font = `700 12px ${FONT_MONO}`;
-    ctx.fillStyle = '#434A59';
-    const metaStr = `${dateStr} · ${wantLabel} ${wantsCount} / ${offerLabel} ${offersCount}`;
-    ctx.fillText(truncateText(ctx, metaStr, textMaxW), lx, metaY);
-
-    const msg = freeTextPos !== 'footer' ? String(freeText || '').trim() : '';
-    if (msg) {
-      const msgY = qrCanvas ? metaY + 22 : metaY + 14;
-      this._drawCenteredMessageBox(ctx, { x: lx, y: msgY, w: textMaxW, h: qrCanvas ? 32 : 24, text: msg });
-    }
-
-    if (qrCanvas) {
-      const qrHintLang = subLang !== primaryLang ? subLang : primaryLang;
-      const qrHint = t('pdfQrScanHint', qrHintLang);
-      const qrHintSub = subLang !== primaryLang ? t('pdfQrScanHint', primaryLang) : '';
-      const hintBoxY = y + h - 54;
-      rrectPath(ctx, lx, hintBoxY, textMaxW, 42, 8);
-      ctx.fillStyle = '#EFF6FF';
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = '#93C5FD';
-      ctx.stroke();
-
-      ctx.font = `700 11px ${FONT_UI}`;
-      ctx.fillStyle = '#1E40AF';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      if (qrHintSub && qrHintSub !== qrHint) {
-        ctx.fillText(truncateText(ctx, qrHint, textMaxW - 16), lx + 10, hintBoxY + 14);
-        ctx.font = `700 10px ${FONT_UI}`;
-        ctx.fillStyle = '#3B82F6';
-        ctx.fillText(truncateText(ctx, qrHintSub, textMaxW - 16), lx + 10, hintBoxY + 29);
-      } else {
-        ctx.fillText(truncateText(ctx, qrHint, textMaxW - 16), lx + 10, hintBoxY + 21);
-      }
-    }
-
-    // Small page number at top right when multi-page
     if (totalPages > 1) {
       ctx.font = `700 10px ${FONT_MONO}`;
-      ctx.fillStyle = '#475569';
+      ctx.fillStyle = '#64748B';
       ctx.textAlign = 'right';
-      ctx.textBaseline = 'top';
-      ctx.fillText(`${pageNum}/${totalPages}`, rightLimit, y + 8);
+      ctx.fillText(`${pageNum}/${totalPages}`, rx, titleY);
       ctx.textAlign = 'left';
+    }
+
+    const metaY = titleY + 23;
+    ctx.font = `700 11.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#434A59';
+    const metaStr = `${dateStr} · ${wantLabel} ${wantsCount} / ${offerLabel} ${offersCount}`;
+    ctx.fillText(truncateText(ctx, metaStr, w - 28), lx, metaY);
+
+    if (msg) {
+      this._drawCenteredMessageBox(ctx, {
+        x: lx,
+        y: metaY + 13,
+        w: w - 28,
+        h: 26,
+        text: msg
+      });
     }
   }
 
@@ -1528,9 +1483,8 @@ export class ExportUI {
     ctx.restore();
   }
 
-  _drawPageFooter(ctx, { pageW, pageH, padX, padY, freeText, freeTextPos }) {
-    const msg = freeTextPos === 'footer' ? String(freeText || '').trim() : '';
-    const fy = pageH - padY - (msg ? 22 : 12);
+  _drawPageFooter(ctx, { pageW, pageH, padX, padY }) {
+    const fy = pageH - padY - 12;
     ctx.beginPath();
     ctx.moveTo(padX, fy);
     ctx.lineTo(pageW - padX, fy);
@@ -1538,17 +1492,11 @@ export class ExportUI {
     ctx.strokeStyle = '#E2E8F0';
     ctx.stroke();
 
+    ctx.font = `700 9px ${FONT_MONO}`;
+    ctx.fillStyle = '#94A3B8';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    if (msg) {
-      ctx.font = `700 11px ${FONT_UI}`;
-      ctx.fillStyle = '#334155';
-      ctx.fillText(truncateText(ctx, msg, pageW - padX * 2 - 16), pageW / 2, fy + 5);
-    } else {
-      ctx.font = `700 9px ${FONT_MONO}`;
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillText('PokéTrade Board', pageW / 2, fy + 3);
-    }
+    ctx.fillText('PokéTrade Board', pageW / 2, fy + 3);
     ctx.textAlign = 'left';
   }
 
@@ -1568,7 +1516,6 @@ export class ExportUI {
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
     const scale = 2;
     const freeText = this.opts.freeText || '';
-    const freeTextPos = this.opts.freeTextPos || 'header';
 
     if (effectiveFit === 'multipage') {
       const plan = this._computeMultiPagePlan(wants, offers, this.opts);
@@ -1577,97 +1524,68 @@ export class ExportUI {
 
       plan.pages.forEach((pg, idx) => {
         const { canvas, ctx } = this._createPageCanvas(plan.pageW, plan.pageH, scale);
-        const fullInnerW = plan.pageW - plan.padX * 2;
         const pageNum = idx + 1;
 
-        if (pg.isFirst && pg.useSidebar) {
-          this._drawLeftSidebar(ctx, {
-            x: plan.padX,
-            y: plan.padY,
-            w: plan.sidebarW,
-            h: plan.pageH - plan.padY * 2 - plan.footerH - 6,
-            wantsCount: wants.length,
-            offersCount: offers.length,
+        this._drawPageHeader(ctx, {
+          x: plan.padX,
+          y: plan.padY,
+          w: pg.isFirst ? plan.headerW : plan.fullInnerW,
+          h: pg.isFirst ? plan.headerH : plan.headerHNext,
+          isFirst: pg.isFirst,
+          pageNum,
+          totalPages,
+          wantsCount: wants.length,
+          offersCount: offers.length,
+          isLand: plan.isLand,
+          primaryLang,
+          freeText
+        });
+
+        if (pg.isFirst && plan.includeQr && qrCanvas) {
+          this._drawQrBlock(ctx, {
+            x: plan.qrBoxX,
+            y: plan.qrBoxY,
+            w: plan.qrBoxW,
+            h: plan.qrBoxH,
+            qrImgSize: plan.qrImgSize,
             qrCanvas,
             primaryLang,
-            subLang,
-            freeText,
-            freeTextPos
-          });
-          this._drawTopPageNumber(ctx, {
-            pageW: plan.pageW,
-            padX: plan.padX,
-            y: plan.padY - 2,
-            pageNum,
-            totalPages
-          });
-        } else {
-          const hH = pg.isFirst ? plan.headerH1 : plan.headerHNext;
-          this._drawPageHeader(ctx, {
-            x: plan.padX,
-            y: plan.padY,
-            w: fullInnerW,
-            h: hH,
-            isFirst: pg.isFirst,
-            pageNum,
-            totalPages,
-            wantsCount: wants.length,
-            offersCount: offers.length,
-            qrCanvas: pg.isFirst ? qrCanvas : null,
-            isLand: plan.isLand,
-            primaryLang,
-            subLang,
-            freeText,
-            freeTextPos
+            subLang
           });
         }
 
-        let curY = pg.isFirst
-          ? (pg.useSidebar ? plan.padY + (totalPages > 1 ? 14 : 0) : plan.padY + plan.headerH1 + 10)
-          : plan.padY + plan.headerHNext + 10;
-
-        pg.blocks.forEach((blk, bIdx) => {
-          if (bIdx > 0) curY += 10;
+        pg.blocks.forEach((blk) => {
           this._drawSectionHeading(ctx, {
-            x: pg.contentX,
-            y: curY,
-            w: pg.innerW,
+            x: plan.padX,
+            y: blk.headY,
+            w: blk.headW,
             kind: blk.kind,
             count: blk.totalInKind,
             primaryLang,
             subLang,
             isCont: blk.isCont
           });
-          curY += 26;
-
-          blk.items.forEach((it, i) => {
-            const col = i % pg.cols;
-            const row = Math.floor(i / pg.cols);
-            const cx = pg.contentX + col * (pg.cardW + plan.cardGap);
-            const cy = curY + row * (plan.cardH + plan.cardGap);
-            this._drawCard(ctx, it, {
-              x: cx,
-              y: cy,
-              w: pg.cardW,
-              h: plan.cardH,
-              kind: blk.kind,
-              primaryLang,
-              subLang,
-              tier: plan.tier
+          blk.rows.forEach((rw) => {
+            rw.items.forEach((it, cIdx) => {
+              this._drawCard(ctx, it, {
+                x: plan.padX + cIdx * (plan.cardW + plan.cardGap),
+                y: rw.y,
+                w: plan.cardW,
+                h: plan.cardH,
+                kind: blk.kind,
+                primaryLang,
+                subLang,
+                tier: plan.tier
+              });
             });
           });
-
-          const usedRows = Math.ceil(blk.items.length / pg.cols);
-          curY += usedRows * plan.cardH + Math.max(0, usedRows - 1) * plan.cardGap;
         });
 
         this._drawPageFooter(ctx, {
           pageW: plan.pageW,
           pageH: plan.pageH,
           padX: plan.padX,
-          padY: plan.padY,
-          freeText,
-          freeTextPos
+          padY: plan.padY
         });
         canvases.push(canvas);
       });
@@ -1678,135 +1596,154 @@ export class ExportUI {
     const layout = this._computeAutoFitLayout(wants.length, offers.length, this.opts);
     const { canvas, ctx } = this._createPageCanvas(layout.pageW, layout.pageH, scale);
 
-    if (layout.useSidebar) {
-      this._drawLeftSidebar(ctx, {
-        x: layout.padX,
-        y: layout.padY,
-        w: layout.sidebarW,
-        h: layout.pageH - layout.padY * 2 - layout.footerH - 6,
-        wantsCount: wants.length,
-        offersCount: offers.length,
+    this._drawPageHeader(ctx, {
+      x: layout.padX,
+      y: layout.padY,
+      w: layout.headerW,
+      h: layout.headerH,
+      isFirst: true,
+      pageNum: 1,
+      totalPages: 1,
+      wantsCount: wants.length,
+      offersCount: offers.length,
+      isLand: layout.isLand,
+      primaryLang,
+      freeText
+    });
+
+    if (layout.includeQr && qrCanvas) {
+      this._drawQrBlock(ctx, {
+        x: layout.qrBoxX,
+        y: layout.qrBoxY,
+        w: layout.qrBoxW,
+        h: layout.qrBoxH,
+        qrImgSize: layout.qrImgSize,
         qrCanvas,
         primaryLang,
-        subLang,
-        freeText,
-        freeTextPos
-      });
-    } else {
-      this._drawPageHeader(ctx, {
-        x: layout.padX,
-        y: layout.padY,
-        w: layout.pageW - layout.padX * 2,
-        h: layout.headerH,
-        isFirst: true,
-        pageNum: 1,
-        totalPages: 1,
-        wantsCount: wants.length,
-        offersCount: offers.length,
-        qrCanvas,
-        isLand: layout.isLand,
-        primaryLang,
-        subLang,
-        freeText,
-        freeTextPos
+        subLang
       });
     }
 
-    const bodyTop = layout.bodyTop;
-
     if (layout.mode === 'side') {
       const leftW = layout.wCols * layout.cardW + Math.max(0, layout.wCols - 1) * layout.cardGap;
-      const rightX = layout.contentX + leftW + layout.paneGap;
-      const rightW = layout.innerW - leftW - layout.paneGap;
+      const rightX = layout.padX + leftW + layout.paneGap;
+      const rightW = layout.fullInnerW - leftW - layout.paneGap;
 
-      const divX = layout.contentX + leftW + layout.paneGap / 2;
+      const divX = layout.padX + leftW + layout.paneGap / 2;
       ctx.save();
       ctx.beginPath();
       ctx.setLineDash([4, 4]);
-      ctx.moveTo(divX, bodyTop);
-      ctx.lineTo(divX, layout.pageH - layout.padY - layout.footerH - 4);
+      ctx.moveTo(divX, layout.bodyTop);
+      ctx.lineTo(divX, layout.maxBottom);
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = '#CBD5E1';
       ctx.stroke();
       ctx.restore();
 
+      const leftHeadW =
+        layout.includeQr && layout.padX + leftW > layout.qrBoxX - layout.qrGap
+          ? (layout.qrBoxX - layout.qrGap) - layout.padX
+          : leftW;
       this._drawSectionHeading(ctx, {
-        x: layout.contentX,
-        y: bodyTop,
-        w: leftW,
+        x: layout.padX,
+        y: layout.bodyTop,
+        w: leftHeadW,
         kind: 'want',
         count: wants.length,
         primaryLang,
         subLang
       });
-      wants.forEach((it, i) => {
-        const col = i % layout.wCols;
-        const row = Math.floor(i / layout.wCols);
-        this._drawCard(ctx, it, {
-          x: layout.contentX + col * (layout.cardW + layout.cardGap),
-          y: bodyTop + 26 + row * (layout.cardH + layout.cardGap),
-          w: layout.cardW,
-          h: layout.cardH,
-          kind: 'want',
-          primaryLang,
-          subLang,
-          tier: layout.tier
-        });
-      });
 
+      let lNarrowCols = layout.wCols;
+      if (layout.includeQr && layout.padX + leftW > layout.qrBoxX - layout.qrGap) {
+        lNarrowCols = Math.max(1, Math.min(layout.wCols, Math.floor((leftHeadW + layout.cardGap) / (layout.cardW + layout.cardGap))));
+      }
+      let lIdx = 0;
+      let ly = layout.bodyTop + 26;
+      while (lIdx < wants.length) {
+        const rc = layout.includeQr && ly < layout.qrClearY ? lNarrowCols : layout.wCols;
+        for (let c = 0; c < rc && lIdx < wants.length; c++, lIdx++) {
+          this._drawCard(ctx, wants[lIdx], {
+            x: layout.padX + c * (layout.cardW + layout.cardGap),
+            y: ly,
+            w: layout.cardW,
+            h: layout.cardH,
+            kind: 'want',
+            primaryLang,
+            subLang,
+            tier: layout.tier
+          });
+        }
+        ly += layout.cardH + layout.cardGap;
+      }
+
+      const rightHeadNarrow = layout.includeQr && layout.rightStartY < layout.qrClearY;
+      const rightHeadW = rightHeadNarrow
+        ? Math.max(layout.cardW, (layout.qrBoxX - layout.qrGap) - rightX)
+        : rightW;
       this._drawSectionHeading(ctx, {
         x: rightX,
-        y: bodyTop,
-        w: rightW,
+        y: layout.rightStartY,
+        w: rightHeadW,
         kind: 'offer',
         count: offers.length,
         primaryLang,
         subLang
       });
-      offers.forEach((it, i) => {
-        const col = i % layout.oCols;
-        const row = Math.floor(i / layout.oCols);
-        this._drawCard(ctx, it, {
-          x: rightX + col * (layout.cardW + layout.cardGap),
-          y: bodyTop + 26 + row * (layout.cardH + layout.cardGap),
-          w: layout.cardW,
-          h: layout.cardH,
-          kind: 'offer',
-          primaryLang,
-          subLang,
-          tier: layout.tier
-        });
-      });
+
+      let rIdx = 0;
+      let ry = layout.rightStartY + 26;
+      while (rIdx < offers.length) {
+        const rc = layout.includeQr && ry < layout.qrClearY && layout.oNarrowCols > 0 ? layout.oNarrowCols : layout.oCols;
+        for (let c = 0; c < rc && rIdx < offers.length; c++, rIdx++) {
+          this._drawCard(ctx, offers[rIdx], {
+            x: rightX + c * (layout.cardW + layout.cardGap),
+            y: ry,
+            w: layout.cardW,
+            h: layout.cardH,
+            kind: 'offer',
+            primaryLang,
+            subLang,
+            tier: layout.tier
+          });
+        }
+        ry += layout.cardH + layout.cardGap;
+      }
     } else {
-      let curY = bodyTop;
+      let curY = layout.bodyTop;
+      let drawnAny = false;
       const drawSec = (kind, items) => {
         if (!items.length) return;
+        if (drawnAny) curY += 8;
+        drawnAny = true;
+        const headW = layout.includeQr && curY < layout.qrClearY ? layout.headerW : layout.fullInnerW;
         this._drawSectionHeading(ctx, {
-          x: layout.contentX,
+          x: layout.padX,
           y: curY,
-          w: layout.innerW,
+          w: headW,
           kind,
           count: items.length,
           primaryLang,
           subLang
         });
         curY += 26;
-        items.forEach((it, i) => {
-          const col = i % layout.cols;
-          const row = Math.floor(i / layout.cols);
-          this._drawCard(ctx, it, {
-            x: layout.contentX + col * (layout.cardW + layout.cardGap),
-            y: curY + row * (layout.cardH + layout.cardGap),
-            w: layout.cardW,
-            h: layout.cardH,
-            kind,
-            primaryLang,
-            subLang,
-            tier: layout.tier
-          });
-        });
-        const rows = Math.ceil(items.length / layout.cols);
-        curY += rows * layout.cardH + Math.max(0, rows - 1) * layout.cardGap + 10;
+        let idx = 0;
+        while (idx < items.length) {
+          const rc = layout.includeQr && curY < layout.qrClearY ? layout.narrowCols : layout.cols;
+          for (let c = 0; c < rc && idx < items.length; c++, idx++) {
+            this._drawCard(ctx, items[idx], {
+              x: layout.padX + c * (layout.cardW + layout.cardGap),
+              y: curY,
+              w: layout.cardW,
+              h: layout.cardH,
+              kind,
+              primaryLang,
+              subLang,
+              tier: layout.tier
+            });
+          }
+          curY += layout.cardH + (idx < items.length ? layout.cardGap : 0);
+        }
       };
       drawSec('want', wants);
       drawSec('offer', offers);
@@ -1816,9 +1753,7 @@ export class ExportUI {
       pageW: layout.pageW,
       pageH: layout.pageH,
       padX: layout.padX,
-      padY: layout.padY,
-      freeText,
-      freeTextPos
+      padY: layout.padY
     });
 
     return { canvases: [canvas], isLand: layout.isLand };
@@ -1972,10 +1907,6 @@ export class ExportUI {
         changed = true;
       } else if (btn.dataset.expQr) {
         this.opts.includeQr = btn.dataset.expQr === 'on';
-        changed = true;
-      } else if (btn.dataset.expNotePos) {
-        this.opts.freeTextPos = btn.dataset.expNotePos === 'footer' ? 'footer' : 'header';
-        this._saveNote();
         changed = true;
       }
       if (changed) {

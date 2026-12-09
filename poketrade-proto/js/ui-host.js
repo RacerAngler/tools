@@ -313,19 +313,16 @@ export class HostUI {
           </button>
         `;
 
-        const rightHtml =
+        const stockStepperHtml =
           type === 'offer'
             ? `
-              <div class="slim-offer-controls">
-                ${pauseBtnHtml}
-                <div class="slim-stock-stepper">
-                  <button class="btn-stock-slim btn-stock btn-stock-minus" data-stock-id="${escapeHtml(item.id)}" data-delta="-1" type="button" aria-label="Decrease">−</button>
-                  <span class="mono slim-stock-val">×${item.qty}</span>
-                  <button class="btn-stock-slim btn-stock btn-stock-plus" data-stock-id="${escapeHtml(item.id)}" data-delta="1" type="button" aria-label="Increase">+</button>
-                </div>
+              <div class="slim-stock-stepper">
+                <button class="btn-stock-slim btn-stock btn-stock-minus" data-stock-id="${escapeHtml(item.id)}" data-delta="-1" type="button" aria-label="Decrease">−</button>
+                <span class="mono slim-stock-val">×${item.qty}</span>
+                <button class="btn-stock-slim btn-stock btn-stock-plus" data-stock-id="${escapeHtml(item.id)}" data-delta="1" type="button" aria-label="Increase">+</button>
               </div>
             `
-            : pauseBtnHtml;
+            : '';
 
         return renderSlimCard(item, {
           pokedex: this.pokedex,
@@ -337,7 +334,9 @@ export class HostUI {
           isZero,
           isPaused,
           bodyAttrs: `data-edit-type="${type}" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('btnEdit', lang))}"`,
-          rightHtml
+          rightHtml: pauseBtnHtml,
+          rightTopHtml: pauseBtnHtml,
+          rightBottomHtml: stockStepperHtml
         });
       })
       .join('');

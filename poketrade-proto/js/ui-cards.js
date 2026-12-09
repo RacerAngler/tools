@@ -129,7 +129,9 @@ export function renderSlimCard(
     extraClasses = '',
     bodyAttrs = '',
     extraBottomHtml = '',
-    rightHtml = ''
+    rightHtml = '',
+    rightTopHtml = '',
+    rightBottomHtml = ''
   } = {}
 ) {
   const names = item.name || (pokedex ? pokedex.getNames(item.dex) : null) || {};
@@ -142,7 +144,7 @@ export function renderSlimCard(
   const hasCenterMemo = Boolean(showNoteIcon && noteText);
   const icons = renderAttrIcons(item, pokedex, { showNoteIcon: false });
   const memoChipHtml = hasCenterMemo
-    ? `<div class="slim-memo-col"><span class="slim-memo-chip" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="slim-memo-text">${escapeHtml(noteText)}</span></span></div>`
+    ? `<span class="slim-memo-chip" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="slim-memo-text">${escapeHtml(noteText)}</span></span>`
     : '';
 
   if (viewMode === 'tile') {
@@ -207,8 +209,10 @@ export function renderSlimCard(
     `;
   }
 
+  const hasSplitRight = Boolean(rightTopHtml || rightBottomHtml);
   const classes = [
     'slim-card',
+    hasSplitRight ? 'has-split-right' : '',
     item.shiny ? 'is-shiny-card' : '',
     isSelected ? 'is-selected' : '',
     isZero ? 'is-zero' : '',
@@ -225,28 +229,35 @@ export function renderSlimCard(
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       ${isUnown ? `<span class="unown-badge unown-badge-xs mono">${escapeHtml(item.form)}</span>` : ''}
     </div>
-    <div class="slim-main">
-      <div class="slim-line-top">
-        <span class="slim-name">${escapeHtml(pName)}</span>
-        ${formInline ? `<span class="slim-form">${escapeHtml(formInline)}</span>` : ''}
-      </div>
-      <div class="slim-line-bottom">
-        ${showSubName && subLang && subLang !== primaryLang && sName ? `<span class="slim-sub-name">${escapeHtml(sName)}</span>` : ''}
-        ${icons ? `<span class="slim-icons">${icons}</span>` : ''}
-        ${extraBottomHtml}
-      </div>
+    <div class="slim-line-top">
+      <span class="slim-name">${escapeHtml(pName)}</span>
+      ${formInline ? `<span class="slim-form">${escapeHtml(formInline)}</span>` : ''}
     </div>
-    ${memoChipHtml}
+    <div class="slim-line-bottom">
+      ${showSubName && subLang && subLang !== primaryLang && sName ? `<span class="slim-sub-name">${escapeHtml(sName)}</span>` : ''}
+      ${icons ? `<span class="slim-icons">${icons}</span>` : ''}
+      ${extraBottomHtml}
+      ${memoChipHtml}
+    </div>
   `;
 
   const bodyEl = bodyAttrs
     ? `<button class="slim-body-btn" ${bodyAttrs} type="button">${bodyInner}</button>`
     : `<div class="slim-body-static">${bodyInner}</div>`;
 
+  const rightSlotHtml = hasSplitRight
+    ? `
+      ${rightTopHtml ? `<div class="slim-right-top">${rightTopHtml}</div>` : ''}
+      ${rightBottomHtml ? `<div class="slim-right-bottom">${rightBottomHtml}</div>` : ''}
+    `
+    : rightHtml
+    ? `<div class="slim-right">${rightHtml}</div>`
+    : '';
+
   return `
     <article class="${classes}">
       ${bodyEl}
-      ${rightHtml ? `<div class="slim-right">${rightHtml}</div>` : ''}
+      ${rightSlotHtml}
     </article>
   `;
 }

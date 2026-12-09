@@ -4,6 +4,7 @@
 // ==========================================================================
 
 import { SUPPORTED_LANGS, t } from './i18n.js';
+import { getArtworkUrl } from './pokedex.js';
 import { escapeHtml, resolveDisplayForm, renderSlimCard } from './ui-cards.js';
 import {
   DEFAULT_QR_ECC,
@@ -412,6 +413,20 @@ export class RequestsUI {
     return `${shinyMark}${base}${formText ? ` (${formText})` : ''}`;
   }
 
+  _renderHistoryPokeThumb(snap) {
+    const dex = Number(snap?.dex) || 0;
+    if (!snap || snap.isOther || dex <= 0) {
+      return `<span class="history-poke-thumb is-other" aria-hidden="true">🤝</span>`;
+    }
+    return `
+      <span class="history-poke-thumb ${snap.shiny ? 'is-shiny' : ''}">
+        <img class="history-poke-img" src="${getArtworkUrl(dex, Boolean(snap.shiny))}" alt="" loading="lazy"
+             onerror="window.__pokeImgFallback(this, ${dex});">
+        <span class="sprite-fallback mono" hidden>#${dex}</span>
+      </span>
+    `;
+  }
+
   _renderHistorySection(lang) {
     const trades = this.store.getState().completedTrades || [];
     if (!trades.length) {
@@ -451,14 +466,20 @@ export class RequestsUI {
                     <span class="mono guest-time">${timeStr}</span>
                   </div>
                   <div class="history-pair">
-                    <span class="history-poke">
-                      ${escapeHtml(hostSide)}
-                      ${hostSideSub && hostSideSub !== hostSide ? `<span class="history-poke-sub">${escapeHtml(hostSideSub)}</span>` : ''}
+                    <span class="history-poke-unit">
+                      ${this._renderHistoryPokeThumb(tr.hostOfferSnap)}
+                      <span class="history-poke">
+                        ${escapeHtml(hostSide)}
+                        ${hostSideSub && hostSideSub !== hostSide ? `<span class="history-poke-sub">${escapeHtml(hostSideSub)}</span>` : ''}
+                      </span>
                     </span>
                     <span class="history-arrow">⇄</span>
-                    <span class="history-poke">
-                      ${escapeHtml(guestSide)}
-                      ${guestSideSub && guestSideSub !== guestSide ? `<span class="history-poke-sub">${escapeHtml(guestSideSub)}</span>` : ''}
+                    <span class="history-poke-unit">
+                      ${this._renderHistoryPokeThumb(tr.guestOfferSnap)}
+                      <span class="history-poke">
+                        ${escapeHtml(guestSide)}
+                        ${guestSideSub && guestSideSub !== guestSide ? `<span class="history-poke-sub">${escapeHtml(guestSideSub)}</span>` : ''}
+                      </span>
                     </span>
                   </div>
                   <div class="tag-row">

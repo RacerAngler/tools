@@ -6629,29 +6629,30 @@ html[data-theme="dark"] .export-summary-box.is-warn {
   padding: 4px;
   margin-bottom: 10px;
   border-radius: 12px;
-  background: var(--surface-subtle, rgba(148, 163, 184, 0.12));
-  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border-color);
 }
 .req-subtab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 38px;
+  min-height: 40px;
   padding: 6px 10px;
-  border: none;
+  border: 1.5px solid transparent;
   border-radius: 9px;
   background: transparent;
   color: var(--ink-secondary);
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   font-weight: 800;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .req-subtab.is-active {
-  background: var(--surface-card);
+  background: var(--bg-surface);
   color: var(--ink-primary);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  border-color: var(--border-color);
+  box-shadow: 1.5px 1.5px 0 var(--border-color);
 }
 .req-subtab-badge {
   display: inline-flex;
@@ -6725,4 +6726,156 @@ html[data-theme="dark"] .export-summary-box.is-warn {
   min-height: 38px;
   padding: 4px 8px;
   font-size: 16px;
+}
+
+/* ==========================================================================
+   v1.3.0-proto.8: Slim Card 2-Row Grid (Full Pokemon Name + Right-Aligned Memo)
+   & Completed Trade Thumbnail Styles
+   ========================================================================== */
+.slim-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  row-gap: 4px;
+  align-items: center;
+  padding: 6px 8px 6px 6px;
+}
+
+.slim-body-btn,
+.slim-body-static {
+  grid-column: 1 / 3;
+  grid-row: 1 / 3;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  row-gap: 3px;
+  align-items: center;
+  padding: 1px;
+  min-width: 0;
+}
+
+.slim-card:not(:has(.slim-right)):not(.has-split-right) .slim-body-btn,
+.slim-card:not(:has(.slim-right)):not(.has-split-right) .slim-body-static {
+  grid-column: 1 / 4;
+}
+
+.slim-card .slim-icon-wrap {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: center;
+}
+
+.slim-card .slim-line-top {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.slim-card .slim-name {
+  flex-shrink: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.slim-card .slim-form {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slim-card .slim-line-bottom {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.slim-card .slim-sub-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slim-card .slim-icons {
+  flex-shrink: 0;
+}
+
+.slim-card .slim-memo-chip {
+  margin-left: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 155px;
+  padding: 2px 7px;
+  font-size: 0.7rem;
+}
+
+.slim-right {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  align-self: center;
+  justify-self: end;
+}
+
+.slim-right-top {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+}
+
+.slim-right-bottom {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+  align-self: center;
+}
+
+/* Completed Trade Card Thumbnails */
+.history-poke-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.history-poke-thumb {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  background: var(--bg-canvas);
+  border: 1px solid rgba(20, 23, 31, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px;
+}
+
+.history-poke-thumb.is-shiny {
+  background: var(--shiny-gold-soft);
+  border-color: var(--shiny-gold);
+}
+
+.history-poke-thumb.is-other {
+  font-size: 0.95rem;
+}
+
+.history-poke-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
 }

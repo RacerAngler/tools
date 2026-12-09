@@ -5,7 +5,7 @@
 // Multi-Page auto-pagination, Host QR snapshot sync, and 1-Page PNG export.
 // ==========================================================================
 
-import { t } from './i18n.js';
+import { SUPPORTED_LANGS, t } from './i18n.js';
 import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl } from './pokedex.js';
 import {
   DEFAULT_QR_ECC,
@@ -390,10 +390,14 @@ export class ExportUI {
       landscapeLayout: 'side',
       listTarget: 'both',
       scope: 'qr',
-      langMode: 'dual',
+      primaryLang: null,
+      subLang: null,
+      qrLangChoice: 'primary',
       includeQr: true,
       freeText: savedNote.text
     };
+    this._syncedHostLang = null;
+    this._syncedPartnerLang = null;
     this.isExporting = false;
     this.imageCache = new Map();
     this.lastResult = null;
@@ -449,8 +453,30 @@ export class ExportUI {
     if (box) box.hidden = true;
   }
 
+  _syncDefaultLangs(force = false) {
+    const prefs = this.store.getState().prefs;
+    const hLang = prefs.hostLang || 'ja';
+    const pLang = prefs.partnerLang || 'en';
+    if (
+      force ||
+      !this.opts.primaryLang ||
+      this._syncedHostLang !== hLang ||
+      this._syncedPartnerLang !== pLang
+    ) {
+      this.opts.primaryLang = hLang;
+      this.opts.subLang = pLang && pLang !== hLang ? pLang : 'none';
+      this.opts.qrLangChoice = 'primary';
+      this._syncedHostLang = hLang;
+      this._syncedPartnerLang = pLang;
+    }
+    if (this.opts.subLang === this.opts.primaryLang) {
+      this.opts.subLang = 'none';
+    }
+  }
+
   open() {
     this._clearLastResult();
+    this._syncDefaultLangs(false);
     this._renderModal();
     this._el('#modal-export-pdf').hidden = false;
     this.syncModalLock();
@@ -464,12 +490,20 @@ export class ExportUI {
   }
 
   _getDisplayLangs() {
+    this._syncDefaultLangs(false);
     const prefs = this.store.getState().prefs;
     const hLang = prefs.hostLang || 'ja';
     const pLang = prefs.partnerLang || 'en';
-    if (this.opts.langMode === 'host') return { primaryLang: hLang, subLang: hLang, hLang, pLang };
-    if (this.opts.langMode === 'partner') return { primaryLang: pLang, subLang: pLang, hLang, pLang };
-    return { primaryLang: hLang, subLang: pLang, hLang, pLang };
+    const primaryLang = this.opts.primaryLang || hLang;
+    const rawSub = this.opts.subLang || 'none';
+    const hasSub = rawSub !== 'none' && rawSub !== primaryLang;
+    const subLang = hasSub ? rawSub : primaryLang;
+    const showQrLangChoice = Boolean(this.opts.includeQr && hasSub && primaryLang === hLang);
+    if (!showQrLangChoice && this.opts.qrLangChoice !== 'primary') {
+      this.opts.qrLangChoice = 'primary';
+    }
+    const qrLang = showQrLangChoice && this.opts.qrLangChoice === 'sub' ? subLang : primaryLang;
+    return { primaryLang, subLang, qrLang, showQrLangChoice, hasSub, hLang, pLang };
   }
 
   _getTargetItems() {
@@ -814,8 +848,45 @@ export class ExportUI {
     this._el('#lbl-export-land-layout').textContent = t('exportLandLayoutLabel', hLang);
     this._el('#lbl-export-list').textContent = t('exportListLabel', hLang);
     this._el('#lbl-export-scope').textContent = t('exportScopeLabel', hLang);
-    this._el('#lbl-export-lang').textContent = t('exportLangLabel', hLang);
+    const { primaryLang, subLang, showQrLangChoice } = this._getDisplayLangs();
+    this._el('#lbl-export-primary-lang').textContent = t('exportPrimaryLangLabel', hLang);
+    this._el('#lbl-export-sub-lang').textContent = t('exportSubLangLabel', hLang);
     this._el('#lbl-export-qr').textContent = t('exportQrLabel', hLang);
+
+    const priSel = this._el('#select-export-primary-lang');
+    if (priSel) {
+      priSel.innerHTML = SUPPORTED_LANGS.map(
+        (l) => `<option value="${l.code}">${l.flag} ${l.nativeName}</option>`
+      ).join('');
+      priSel.value = primaryLang;
+    }
+
+    const subSel = this._el('#select-export-sub-lang');
+    if (subSel) {
+      const subOptions = [
+        `<option value="none">${t('exportSubLangNone', hLang)}</option>`,
+        ...SUPPORTED_LANGS.filter((l) => l.code !== primaryLang).map(
+          (l) => `<option value="${l.code}">${l.flag} ${l.nativeName}</option>`
+        )
+      ];
+      subSel.innerHTML = subOptions.join('');
+      subSel.value = this.opts.subLang && this.opts.subLang !== primaryLang ? this.opts.subLang : 'none';
+    }
+
+    const qrLangWrap = this._el('#export-qr-lang-wrap');
+    if (qrLangWrap) {
+      qrLangWrap.hidden = !showQrLangChoice;
+      if (showQrLangChoice) {
+        const qrLangLbl = this._el('#lbl-export-qr-lang');
+        if (qrLangLbl) qrLangLbl.textContent = t('exportQrLangLabel', hLang);
+        const priMeta = SUPPORTED_LANGS.find((l) => l.code === primaryLang);
+        const subMeta = SUPPORTED_LANGS.find((l) => l.code === subLang);
+        const btnPri = this._el('[data-exp-qr-lang="primary"]');
+        const btnSub = this._el('[data-exp-qr-lang="sub"]');
+        if (btnPri && priMeta) btnPri.textContent = `${priMeta.flag} ${priMeta.nativeName}`;
+        if (btnSub && subMeta) btnSub.textContent = `${subMeta.flag} ${subMeta.nativeName}`;
+      }
+    }
     const noteLbl = this._el('#lbl-export-note');
     if (noteLbl) noteLbl.textContent = t('exportNoteLabel', hLang);
     const noteInput = this._el('#input-export-freeword');
@@ -838,7 +909,7 @@ export class ExportUI {
     syncGroup('data-exp-land-layout', this.opts.landscapeLayout);
     syncGroup('data-exp-list', this.opts.listTarget);
     syncGroup('data-exp-scope', this.opts.scope);
-    syncGroup('data-exp-lang', this.opts.langMode);
+    syncGroup('data-exp-qr-lang', this.opts.qrLangChoice || 'primary');
     syncGroup('data-exp-qr', this.opts.includeQr ? 'on' : 'off');
 
     const setTxt = (sel, key) => {
@@ -857,9 +928,6 @@ export class ExportUI {
     setTxt('[data-exp-list="offer"]', 'exportListOffer');
     setTxt('[data-exp-scope="qr"]', 'exportScopeQr');
     setTxt('[data-exp-scope="all"]', 'exportScopeAll');
-    setTxt('[data-exp-lang="dual"]', 'exportLangDual');
-    setTxt('[data-exp-lang="host"]', 'exportLangHost');
-    setTxt('[data-exp-lang="partner"]', 'exportLangPartner');
     setTxt('[data-exp-qr="on"]', 'exportQrOn');
     setTxt('[data-exp-qr="off"]', 'exportQrOff');
 
@@ -985,6 +1053,7 @@ export class ExportUI {
   async _generateHostQrCanvas() {
     if (!this.opts.includeQr) return null;
     const state = this.store.getState();
+    const { qrLang } = this._getDisplayLangs();
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
     const res = await buildHostShareUrl({
@@ -993,7 +1062,7 @@ export class ExportUI {
       snapId,
       nickname: state.profile.nickname || '',
       hostLang: state.prefs.hostLang,
-      partnerLang: state.prefs.partnerLang,
+      partnerLang: qrLang,
       wants: activeWants,
       offers: activeOffers
     });
@@ -1036,7 +1105,7 @@ export class ExportUI {
     ctx.restore();
   }
 
-  _drawQrBlock(ctx, { x, y, w, h, qrImgSize, qrCanvas, primaryLang, subLang }) {
+  _drawQrBlock(ctx, { x, y, w, h, qrImgSize, qrCanvas, primaryLang, subLang, qrLang }) {
     if (!qrCanvas) return;
     const cx = x + w / 2;
 
@@ -1066,9 +1135,11 @@ export class ExportUI {
     ctx.drawImage(qrCanvas, x + padQr, qy, qrImgSize, qrImgSize);
     ctx.restore();
 
-    const qrHintLang = subLang !== primaryLang ? subLang : primaryLang;
+    const hasSub = subLang && subLang !== primaryLang;
+    const qrHintLang = qrLang || (hasSub ? subLang : primaryLang);
+    const otherLang = hasSub ? (qrHintLang === primaryLang ? subLang : primaryLang) : '';
     const qrHint = t('pdfQrScanHint', qrHintLang);
-    const qrHintSub = subLang !== primaryLang ? t('pdfQrScanHint', primaryLang) : '';
+    const qrHintSub = otherLang ? t('pdfQrScanHint', otherLang) : '';
     const hy = qy + qrImgSize + 4;
     const hh = Math.max(22, y + h - hy - 4);
     rrectPath(ctx, x + 5, hy, w - 10, hh, 6);
@@ -1512,7 +1583,7 @@ export class ExportUI {
   }
 
   _renderAllCanvases({ wants, offers, qrCanvas, forceOnePage = false }) {
-    const { primaryLang, subLang } = this._getDisplayLangs();
+    const { primaryLang, subLang, qrLang } = this._getDisplayLangs();
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
     const scale = 2;
     const freeText = this.opts.freeText || '';
@@ -1550,7 +1621,8 @@ export class ExportUI {
             qrImgSize: plan.qrImgSize,
             qrCanvas,
             primaryLang,
-            subLang
+            subLang,
+            qrLang
           });
         }
 
@@ -1620,7 +1692,8 @@ export class ExportUI {
         qrImgSize: layout.qrImgSize,
         qrCanvas,
         primaryLang,
-        subLang
+        subLang,
+        qrLang
       });
     }
 
@@ -1902,8 +1975,8 @@ export class ExportUI {
       } else if (btn.dataset.expScope) {
         this.opts.scope = btn.dataset.expScope;
         changed = true;
-      } else if (btn.dataset.expLang) {
-        this.opts.langMode = btn.dataset.expLang;
+      } else if (btn.dataset.expQrLang) {
+        this.opts.qrLangChoice = btn.dataset.expQrLang === 'sub' ? 'sub' : 'primary';
         changed = true;
       } else if (btn.dataset.expQr) {
         this.opts.includeQr = btn.dataset.expQr === 'on';
@@ -1913,6 +1986,25 @@ export class ExportUI {
         this._clearLastResult();
         this._renderModal();
       }
+    });
+
+    this._el('#select-export-primary-lang')?.addEventListener('change', (e) => {
+      const nextPri = e.target.value || 'ja';
+      this.opts.primaryLang = nextPri;
+      if (this.opts.subLang === nextPri) {
+        this.opts.subLang = 'none';
+      }
+      this.opts.qrLangChoice = 'primary';
+      this._clearLastResult();
+      this._renderModal();
+    });
+
+    this._el('#select-export-sub-lang')?.addEventListener('change', (e) => {
+      const nextSub = e.target.value || 'none';
+      this.opts.subLang = nextSub === this.opts.primaryLang ? 'none' : nextSub;
+      this.opts.qrLangChoice = 'primary';
+      this._clearLastResult();
+      this._renderModal();
     });
 
     this._el('#input-export-freeword')?.addEventListener('input', (e) => {

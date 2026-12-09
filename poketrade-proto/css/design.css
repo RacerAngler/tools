@@ -6712,3 +6712,17 @@ html[data-theme="dark"] .export-summary-box.is-warn {
   font-size: 0.84rem;
   padding: 8px 10px;
 }
+
+/* ==========================================================================
+   v1.3.0-proto.7: Export Modal Primary / Secondary Language Dropdowns
+   ========================================================================== */
+.export-lang-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.export-lang-select {
+  min-height: 38px;
+  padding: 4px 8px;
+  font-size: 16px;
+}

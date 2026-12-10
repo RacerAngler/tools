@@ -498,7 +498,7 @@ export class ExportUI {
     const rawSub = this.opts.subLang || 'none';
     const hasSub = rawSub !== 'none' && rawSub !== primaryLang;
     const subLang = hasSub ? rawSub : primaryLang;
-    const showQrLangChoice = Boolean(this.opts.includeQr && hasSub && primaryLang === hLang);
+    const showQrLangChoice = false;
     if (!showQrLangChoice && this.opts.qrLangChoice !== 'primary') {
       this.opts.qrLangChoice = 'primary';
     }

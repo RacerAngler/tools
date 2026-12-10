@@ -230,9 +230,7 @@ export class HelpUI {
   openHostHelp({ lang = 'ja', tab = 'guide', sectionId = null, itemId = null } = {}) {
     this.lang = lang || 'ja';
     this.activeTab = tab === 'tutorial' ? 'tutorial' : 'guide';
-    if (tab === 'tutorial') {
-      this.tutStep = 0;
-    }
+    this.tutStep = 0;
     let sec = sectionId;
     let item = itemId;
     if (typeof sec === 'string' && sec.includes('#')) {
@@ -434,6 +432,8 @@ export class HelpUI {
     this._el('#btn-close-help').addEventListener('click', () => this.closeHostHelp());
     this._el('#tab-help-tutorial').addEventListener('click', () => {
       this.activeTab = 'tutorial';
+      this.tutStep = 0;
+      this._renderTutorialStep();
       this._applyActiveTab();
       const sb = this._el('#help-body-scroll');
       if (sb) sb.scrollTop = 0;

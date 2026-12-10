@@ -7121,3 +7121,89 @@ html[data-theme="dark"] .guest-nick-chip {
   font-size: 0.76rem;
   opacity: 0.85;
 }
+
+/* ==========================================================================
+   v1.3.1-proto.4: Unified Bottom CTA Footers, Right-Aligned Toolbar & Guest Header
+   ========================================================================== */
+.toolbar-right-group {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbar-right-group .qr-meter {
+  margin-left: 0;
+}
+
+.req-detail-header-wrap .detail-header-pinned {
+  margin-bottom: 0;
+}
+
+.req-detail-footer {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  background: var(--bg-canvas);
+  border-top: var(--border-width) solid var(--border-color);
+}
+
+.req-board-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.req-mutual-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.catalog-footer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.catalog-footer .catalog-pick-summary {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.guest-header-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.guest-host-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.guest-header-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.guest-actions-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

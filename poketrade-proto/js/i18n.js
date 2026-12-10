@@ -13,6 +13,28 @@ export const SUPPORTED_LANGS = [
   { code: 'de', flag: '🇩🇪', nativeName: 'Deutsch', speech: 'de-DE' }
 ];
 
+export function detectSystemLang() {
+  try {
+    const rawList = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || 'en'];
+    for (const raw of rawList) {
+      const code = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+      if (!code) continue;
+      if (code === 'ja' || code.startsWith('ja-')) return 'ja';
+      if (code === 'zh-tw' || code === 'zh-hk' || code === 'zh-mo' || code.includes('hant')) return 'zh-TW';
+      if (code === 'zh' || code.startsWith('zh-')) return 'zh-CN';
+      if (code === 'ko' || code.startsWith('ko-')) return 'ko';
+      if (code === 'th' || code.startsWith('th-')) return 'th';
+      if (code === 'de' || code.startsWith('de-')) return 'de';
+      if (code === 'en' || code.startsWith('en-')) return 'en';
+    }
+  } catch {
+    // Fallback to English
+  }
+  return 'en';
+}
+
 export const FORM_LABELS = {
   normal:  { ja: '通常', en: 'Normal', 'zh-TW': '一般', 'zh-CN': '普通', ko: '일반', th: 'ปกติ', de: 'Normal' },
   alola:   { ja: 'アローラ', en: 'Alola', 'zh-TW': '阿羅拉', 'zh-CN': '阿罗拉', ko: '알로라', th: 'อโลลา', de: 'Alola' },
@@ -513,6 +535,7 @@ export const UI_STRINGS = {
     tutStep2Chips: '🖨️ 紙ボード印刷|🌍 7言語対応|📷 返送QRを読取',
     tutStep3Chips: '↻ 180°回転|📦 在庫自動-1|🔍 GO検索コピー',
     btnStartNow: '始める',
+    detailMutualShort: '相互マッチ {count}件',
     toastForceRefreshing: '最新データを再取得しています…'
   },
   en: {
@@ -1004,6 +1027,7 @@ export const UI_STRINGS = {
     tutStep2Chips: '🖨️ Paper Board|🌍 7 Languages|📷 Scan Return QR',
     tutStep3Chips: '↻ 180° Flip|📦 Auto Stock -1|🔍 GO Search Copy',
     btnStartNow: 'Start',
+    detailMutualShort: '{count} Mutual',
     toastForceRefreshing: 'Refreshing app cache…'
   },
   'zh-TW': {
@@ -1411,6 +1435,7 @@ export const UI_STRINGS = {
     tutStep2Chips: '🖨️ 紙本看板|🌍 支援7語|📷 掃描回傳QR',
     tutStep3Chips: '↻ 180°翻轉|📦 自動扣庫存|🔍 GO搜尋複製',
     btnStartNow: '開始使用',
+    detailMutualShort: '互相配對 {count}件',
     toastForceRefreshing: '正在強制更新快取…'
   },
   'zh-CN': {
@@ -1818,6 +1843,7 @@ export const UI_STRINGS = {
     tutStep2Chips: '🖨️ 纸质看板|🌍 支持7语|📷 扫描回传码',
     tutStep3Chips: '↻ 180°翻转|📦 自动减库存|🔍 GO搜索复制',
     btnStartNow: '开始使用',
+    detailMutualShort: '互相匹配 {count}件',
     toastForceRefreshing: '正在刷新缓存…'
   },
   ko: {
@@ -2225,6 +2251,7 @@ export const UI_STRINGS = {
     tutStep2Chips: '🖨️ 종이 보드|🌍 7개 언어 지원|📷 응답 QR 스캔',
     tutStep3Chips: '↻ 180° 회전|📦 재고 자동 -1|🔍 GO 검색 복사',
     btnStartNow: '시작하기',
+    detailMutualShort: '상호 매칭 {count}건',
     toastForceRefreshing: '최신 캐시를 다시 불러오는 중…'
   },
   th: {
@@ -2632,6 +2659,7 @@ export const UI_STRINGS = {
     tutStep2Chips: '🖨️ บอร์ดกระดาษ|🌍 รองรับ 7 ภาษา|📷 สแกน QR ตอบกลับ',
     tutStep3Chips: '↻ หมุน 180°|📦 ตัดสต็อก -1|🔍 คัดลอกค้นหา GO',
     btnStartNow: 'เริ่มต้น',
+    detailMutualShort: 'ตรงกัน {count}',
     toastForceRefreshing: 'กำลังรีเฟรชแคชใหม่…'
   },
   de: {
@@ -3039,6 +3067,7 @@ export const UI_STRINGS = {
     tutStep2Chips: '🖨️ Papier-Board|🌍 7 Sprachen|📷 Antwort-QR scannen',
     tutStep3Chips: '↻ 180° drehen|📦 Bestand -1|🔍 GO-Suche kopieren',
     btnStartNow: 'Starten',
+    detailMutualShort: '{count} Treffer',
     toastForceRefreshing: 'App-Cache wird aktualisiert…'
   }
 };

@@ -867,7 +867,7 @@ export class BoardAndToolsUI {
     this._el('#btn-handshake-friend').textContent = t('boardHandshakeBtnFriend', primaryLang);
     this._el('#btn-handshake-continue').textContent = t('btnContinueTradeShort', primaryLang);
     this._el('#btn-handshake-undo').textContent = t('boardBtnUndoShort', primaryLang);
-    this._el('#btn-handshake-close').textContent = t('boardHandshakeBtnClose', primaryLang);
+    this._el('#btn-handshake-close').setAttribute('aria-label', t('boardHandshakeBtnClose', primaryLang));
   }
 
   // ==========================================================================

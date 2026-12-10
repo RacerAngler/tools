@@ -1,3 +1,5 @@
+import { detectSystemLang } from './i18n.js';
+
 // ==========================================================================
 // PokéTrade Board — Local-Only State, Guest Sync & Trade History (Phase 4)
 // Zero Backend / No GAS. Calibrated from Phase 1.5 real-device tests.
@@ -8,7 +10,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.3.1';
-export const APP_PROTO_TAG = 'proto.3';
+export const APP_PROTO_TAG = 'proto.4';
 export const APP_BUILD_DATE = '2026-12-10';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -105,11 +107,12 @@ function uid(prefix) {
 }
 
 function createEmptyState() {
+  const sysLang = detectSystemLang();
   return {
     version: STATE_SCHEMA_VERSION,
     prefs: {
-      hostLang: 'ja',
-      partnerLang: 'en',
+      hostLang: sysLang,
+      partnerLang: sysLang === 'en' ? 'ja' : 'en',
       sortWant: 'recent',
       sortOffer: 'recent',
       hostViewMode: 'list',

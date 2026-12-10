@@ -341,6 +341,14 @@ export class RequestsUI {
   }
 
   _renderGuestList(container, ranked) {
+    const listControls = this._el('#req-list-controls');
+    const listGuide = this._el('#req-list-guide');
+    const detailHeader = this._el('#req-detail-header');
+    const detailFooter = this._el('#req-detail-footer');
+    if (listControls) listControls.hidden = false;
+    if (listGuide) listGuide.hidden = false;
+    if (detailHeader) { detailHeader.hidden = true; detailHeader.innerHTML = ''; }
+    if (detailFooter) { detailFooter.hidden = true; detailFooter.innerHTML = ''; }
     const lang = this.hostLang;
     const trades = this.store.getState().completedTrades || [];
     const pendingCount = ranked.length;
@@ -625,30 +633,51 @@ export class RequestsUI {
       ? guestOffersParts.join('')
       : `<div class="empty-card">${escapeHtml(t('detailNoItems', lang))}</div>`;
 
-    container.innerHTML = `
-      <div class="detail-header-bar">
-        <button class="btn btn-secondary btn-sm" id="btn-back-guest-list" type="button">
-          ${escapeHtml(t('btnBackToList', lang))}
-        </button>
-        <div class="guest-rank-ident">
-          ${isCatalogDetail
-            ? `<span class="inperson-seq-badge mono">${escapeHtml(t('catalogSeqBadge', lang, { n: guest.inPersonSeq || 1 }))}</span>`
-            : `<span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>`}
-          ${renderSourceBadge(guest.source || 'qr', lang)}
-          <strong>${escapeHtml(guestDisplay)}</strong>
-          <span>${langFlag(guest.lang)}</span>
+    const listControls = this._el('#req-list-controls');
+    const listGuide = this._el('#req-list-guide');
+    const detailHeader = this._el('#req-detail-header');
+    const detailFooter = this._el('#req-detail-footer');
+    if (listControls) listControls.hidden = true;
+    if (listGuide) listGuide.hidden = true;
+
+    const seqText = t('catalogSeqBadge', lang, { n: guest.inPersonSeq || 1 });
+    const showSeqBadge = isCatalogDetail && guestDisplay !== seqText;
+
+    if (detailHeader) {
+      detailHeader.hidden = false;
+      detailHeader.innerHTML = `
+        <div class="detail-header-bar detail-header-pinned">
+          <button class="btn btn-secondary btn-sm" id="btn-back-guest-list" type="button">
+            ${escapeHtml(t('btnBackToList', lang))}
+          </button>
+          <div class="guest-rank-ident">
+            ${isCatalogDetail
+              ? (showSeqBadge ? `<span class="inperson-seq-badge mono">${escapeHtml(seqText)}</span>` : '')
+              : `<span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>`}
+            ${renderSourceBadge(guest.source || 'qr', lang)}
+            <strong>${escapeHtml(guestDisplay)}</strong>
+            <span>${langFlag(guest.lang)}</span>
+          </div>
         </div>
-      </div>
+      `;
+    }
 
-      <div class="mutual-banner">
-        🤝 ${escapeHtml(t('detailMutualBanner', lang, { count: stats.mutualCount }))}
-      </div>
+    const mutualBadgeHtml = stats.mutualCount > 0
+      ? `<span class="req-mutual-pill">${escapeHtml(t('detailMutualShort', lang, { count: stats.mutualCount }))}</span>`
+      : '';
 
+    if (detailFooter) {
+      detailFooter.hidden = false;
+      detailFooter.innerHTML = `
+        <button class="btn btn-primary btn-block req-board-cta" id="btn-open-trade-board" type="button">
+          <span>${escapeHtml(t('btnOpenTradeBoard', lang))}</span>
+          ${mutualBadgeHtml}
+        </button>
+      `;
+    }
+
+    container.innerHTML = `
       ${detailUnavailHtml}
-
-      <button class="btn btn-primary btn-block" id="btn-open-trade-board" type="button" style="margin-bottom:12px;">
-        ${escapeHtml(t('btnOpenTradeBoard', lang))}
-      </button>
 
       <article class="panel-card">
         <h3 class="section-title">${escapeHtml(t('detailSectionHostOffers', lang, { host: hostNick }))}</h3>
@@ -774,6 +803,21 @@ export class RequestsUI {
     });
 
     // Delegated clicks on pinned subtabs
+    this._el('#req-detail-header')?.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-back-guest-list')) {
+        this.selectedGuestId = null;
+        this.render();
+      }
+    });
+
+    this._el('#req-detail-footer')?.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-open-trade-board')) {
+        const ranked = this.store.getRankedGuests();
+        const entry = ranked.find((r) => r.guest.guestId === this.selectedGuestId);
+        if (entry) this.onOpenTradeBoard(entry);
+      }
+    });
+
     this._el('#req-pinned-subtabs')?.addEventListener('click', (e) => {
       const subTabBtn = e.target.closest('[data-req-subtab]');
       if (!subTabBtn) return;

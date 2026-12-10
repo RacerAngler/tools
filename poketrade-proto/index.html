@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.1-p3">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.1-p4">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -68,8 +68,10 @@
             <div class="action-toolbar action-toolbar-tight">
               <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
               <button id="btn-bulk-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
-              <button id="btn-print-want" class="btn btn-secondary btn-sm btn-toolbar-print" type="button" data-i18n="btnToolbarPrint"></button>
-              <div class="qr-meter" id="qr-meter-want"></div>
+              <div class="toolbar-right-group">
+                <button id="btn-print-want" class="btn btn-secondary btn-sm btn-toolbar-print" type="button" data-i18n="btnToolbarPrint"></button>
+                <div class="qr-meter" id="qr-meter-want"></div>
+              </div>
             </div>
             <div id="filter-bar-want" class="filter-strip filter-strip-tight">
               <div class="search-sort-voice-row">
@@ -103,8 +105,10 @@
             <div class="action-toolbar action-toolbar-tight">
               <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
               <button id="btn-bulk-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
-              <button id="btn-print-offer" class="btn btn-secondary btn-sm btn-toolbar-print" type="button" data-i18n="btnToolbarPrint"></button>
-              <div class="qr-meter" id="qr-meter-offer"></div>
+              <div class="toolbar-right-group">
+                <button id="btn-print-offer" class="btn btn-secondary btn-sm btn-toolbar-print" type="button" data-i18n="btnToolbarPrint"></button>
+                <div class="qr-meter" id="qr-meter-offer"></div>
+              </div>
             </div>
             <div id="filter-bar-offer" class="filter-strip filter-strip-tight">
               <div class="search-sort-voice-row">
@@ -134,16 +138,20 @@
         <!-- Tab 3: Requests — Pinned Scan Bar + Independent Scroll -->
         <section id="panel-requests" class="tab-panel" data-tab="requests">
           <div class="panel-pinned-controls">
-            <div class="action-toolbar action-toolbar-tight req-toolbar-balanced">
-              <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
-              <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
+            <div id="req-list-controls">
+              <div class="action-toolbar action-toolbar-tight req-toolbar-balanced">
+                <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
+                <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
+              </div>
+              <div id="req-pinned-subtabs" class="req-pinned-subtabs-wrap"></div>
             </div>
-            <div id="req-pinned-subtabs" class="req-pinned-subtabs-wrap"></div>
+            <div id="req-detail-header" class="req-detail-header-wrap" hidden></div>
           </div>
           <div class="panel-scroll-body">
-            <p class="guide-caption" data-i18n="guideHostRequests"></p>
+            <p id="req-list-guide" class="guide-caption" data-i18n="guideHostRequests"></p>
             <div id="list-requests" class="stack-list"></div>
           </div>
+          <footer id="req-detail-footer" class="req-detail-footer" hidden></footer>
         </section>
 
         <!-- Tab 4: Negotiate & Translate -->
@@ -357,18 +365,22 @@
     <!-- ==================== GUEST SHELL (Partner's Language · Pinned + Slim) ==================== -->
     <div id="guest-shell" class="role-shell" hidden>
       <header class="app-header guest-header">
-        <div class="header-top">
+        <div class="header-top guest-header-row-top">
           <div class="guest-id-banner">
             <span class="guest-role-badge">👤 GUEST</span>
             <span class="guest-id-chip mono" id="guest-id-code">A4</span>
             <button id="btn-guest-nick-chip" class="guest-nick-chip" type="button" hidden></button>
+          </div>
+          <div class="guest-host-right">
             <span class="guest-host-chip" id="guest-host-badge" hidden></span>
             <span class="proto-badge proto-only" hidden>PROTO</span>
           </div>
-          <div class="header-actions">
-            <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
-            <button id="btn-guest-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
+        </div>
+        <div class="guest-header-row-actions">
+          <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
+          <div class="header-actions guest-actions-right">
             <button id="btn-exit-guest-preview" class="btn btn-secondary btn-sm" type="button" hidden></button>
+            <button id="btn-guest-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
           </div>
         </div>
         <div id="guest-nick-bar" class="guest-nick-bar">
@@ -541,7 +553,7 @@
             </div>
             <button id="btn-catalog-clear-picks" class="btn btn-icon" type="button" aria-label="Clear picks" hidden>🗑</button>
           </div>
-          <button id="btn-catalog-to-board" class="btn btn-primary btn-sm" type="button"></button>
+          <button id="btn-catalog-to-board" class="btn btn-primary btn-block" type="button"></button>
         </footer>
       </div>
     </div>
@@ -732,6 +744,7 @@
             <div class="deal-head-actions">
               <button id="btn-handshake-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
               <button id="btn-handshake-flip" class="btn btn-icon btn-flip-mini" type="button" aria-label="Rotate 180" aria-pressed="false">↻</button>
+              <button id="btn-handshake-close" class="btn btn-icon" type="button" aria-label="Close">✕</button>
             </div>
           </div>
         </div>
@@ -739,10 +752,9 @@
         <p class="handshake-sub-compact" id="handshake-sub"></p>
         <div class="handshake-actions">
           <button id="btn-handshake-friend" class="btn btn-primary btn-block" type="button"></button>
-          <div class="handshake-actions-sub handshake-actions-tri">
+          <div class="handshake-actions-sub">
             <button id="btn-handshake-continue" class="btn btn-accent btn-sm" type="button"></button>
             <button id="btn-handshake-undo" class="btn btn-danger-ghost btn-sm" type="button"></button>
-            <button id="btn-handshake-close" class="btn btn-secondary btn-sm" type="button"></button>
           </div>
         </div>
       </div>
@@ -1291,7 +1303,8 @@
     import {
       SUPPORTED_LANGS,
       NEGOTIATION_PHRASES,
-      t
+      t,
+      detectSystemLang
     } from './js/i18n.js';
     import {
       Store,
@@ -2553,13 +2566,11 @@
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'deal' && params.get('d')) {
-      const qLang = params.get('l') || params.get('lang') || 'en';
-      const validLang = SUPPORTED_LANGS.some((l) => l.code === qLang) ? qLang : 'en';
+      const validLang = detectSystemLang();
       isGuestMode = true;
       openDealSheetMode(params.get('d'), { lang: validLang, isPreview: false });
     } else if (params.get('mode') === 'guest' && params.get('d')) {
-      const qLang = params.get('l') || params.get('lang') || 'en';
-      const validLang = SUPPORTED_LANGS.some((l) => l.code === qLang) ? qLang : 'en';
+      const validLang = detectSystemLang();
       isGuestMode = true;
       $('#host-shell').hidden = true;
       $('#guest-shell').hidden = false;

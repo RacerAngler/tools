@@ -7080,3 +7080,44 @@ html[data-theme="dark"] .guest-nick-chip {
     width: 68px;
   }
 }
+
+/* ==========================================================================
+   v1.3.1-proto.2: Punchy 3-Step Tutorial (Pop Animation & 3-Second Chips)
+   ========================================================================== */
+@keyframes tutSvgPop {
+  0% { transform: scale(0.92); opacity: 0.4; }
+  65% { transform: scale(1.03); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.tut-svg.is-pop {
+  animation: tutSvgPop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tut-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+
+.tut-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border-color);
+  color: var(--ink-primary);
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.tut-guide-link-btn {
+  display: block;
+  margin: 0 auto 4px;
+  font-size: 0.76rem;
+  opacity: 0.85;
+}

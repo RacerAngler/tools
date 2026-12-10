@@ -83,10 +83,11 @@ const HELP_SECTIONS_JA = [
     html: `
       <ul class="help-list">
         <li data-help-item="shop-guest"><strong>お店と客の関係でイメージ：</strong>あなたは<strong>「お店（HOST）」</strong>、交換相手は<strong>「お客さん（GUEST）」</strong>です。</li>
-        <li data-help-item="two-modes"><strong>2つの使い方を選べます：</strong>
+        <li data-help-item="two-modes"><strong>場面に合わせて3つの動線を使い分けられます（おすすめ順）：</strong>
           <ul class="help-sublist">
-            <li><strong>📱 QR声掛け（スマホ2台）：</strong>テーブルに置く「メニューQR」と同じです。お客さんが自分の言語で選び、「注文票（返送QR）」を返してくれます。複数人へ同時に配っても、条件が合う相手から自動で上位に並びます。</li>
-            <li><strong>📖 交換カタログ（スマホ1台）：</strong>目の前で見せる「タブレットメニュー」です。1対1ですぐ見せたいときや、相手が初回×圏外でQRを開けないときに使います。</li>
+            <li><strong>① 📖 交換カタログ（スマホ1台・普段の主流）：</strong>目の前で見せる「タブレットメニュー」です。相手の操作不要・完全オフラインで最速スタートできます。</li>
+            <li><strong>② 🖨️ 紙ボード印刷（大型イベント向け）：</strong>リスト画面の「🖨️ 印刷」からA4紙ボード（PDF/PNG）を作成できます。待ち時間や人混みでも複数人に同時アプローチでき、相手が撮ったQRから返送してもらえます。</li>
+            <li><strong>③ 📱 声掛けQR（スマホ2台・予備動線）：</strong>紙ボードがない日に、相手が自分のスマホ・母国語でじっくり選びたいときに使います。返送QRを読み取ると条件が合う順に並びます。</li>
           </ul>
         </li>
         <li data-help-item="no-login"><strong>登録不要・完全ローカル：</strong>アカウント作成もサーバー保存もありません。トレーナー名やフレンドコードはQRに一切入らず、交換成立後の専用画面であなたのスマホにだけ表示されます。</li>

@@ -5985,9 +5985,13 @@ html[data-theme="dark"] .qr-stage {
   color: #14171F;
   border-color: #475569;
 }
-html[data-theme="dark"] .qr-stage .field-help,
-html[data-theme="dark"] .qr-stage .mono-badge {
+html[data-theme="dark"] .qr-stage .field-help {
   color: #334155;
+}
+html[data-theme="dark"] .qr-stage .mono-badge {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+  color: #1E293B;
 }
 html[data-theme="dark"] .qr-fullscreen {
   background: #FFFFFF;
@@ -6671,6 +6675,10 @@ html[data-theme="dark"] .export-summary-box.is-warn {
   background: rgba(16, 185, 129, 0.16);
   color: #059669;
 }
+[data-theme="dark"] .req-subtab-badge {
+  background: rgba(96, 165, 250, 0.22);
+  color: #93C5FD;
+}
 [data-theme="dark"] .req-subtab-badge.is-done {
   color: #34d399;
 }
@@ -7050,4 +7058,25 @@ html[data-theme="dark"] .guest-nick-chip {
 .confirm-other-note-wrap .text-input {
   min-height: 40px;
   padding: 6px 10px;
+}
+
+/* ==========================================================================
+   v1.3.1-proto.1: Compact Paper Board Print Shortcut in Want/Offer Toolbars
+   ========================================================================== */
+.btn-toolbar-print {
+  padding: 5px 8px;
+  white-space: nowrap;
+}
+
+@media (max-width: 390px) {
+  .action-toolbar-tight {
+    gap: 4px;
+  }
+  .action-toolbar-tight .btn-sm {
+    padding: 5px 7px;
+    font-size: 0.76rem;
+  }
+  .action-toolbar-tight .qr-meter-track {
+    width: 68px;
+  }
 }

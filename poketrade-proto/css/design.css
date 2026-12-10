@@ -7222,3 +7222,24 @@ html[data-theme="dark"] .guest-nick-chip {
   font-size: 0.7rem;
   padding: 3px 8px;
 }
+
+/* ==========================================================================
+   v1.3.1-proto.6: Unified 1-Row Footer CTA (Catalog & Guest match Request Detail)
+   ========================================================================== */
+.catalog-footer {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.catalog-footer .catalog-clear-btn {
+  flex-shrink: 0;
+  min-width: 44px;
+  height: 44px;
+  font-size: 1.05rem;
+}
+
+.catalog-footer .req-board-cta {
+  flex: 1;
+  min-width: 0;
+}

@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.1-p5">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.1-p6">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -447,7 +447,7 @@
       </main>
 
       <footer class="guest-footer">
-        <button id="btn-generate-return-qr" class="btn btn-primary btn-block" type="button"></button>
+        <button id="btn-generate-return-qr" class="btn btn-primary btn-block req-board-cta" type="button"></button>
       </footer>
     </div>
 
@@ -542,18 +542,8 @@
         </div>
 
         <footer class="catalog-footer">
-          <div class="catalog-pick-summary">
-            <div class="catalog-pick-stat">
-              <span class="catalog-pick-lbl" id="catalog-picked-offers-lbl"></span>
-              <span class="catalog-pick-num mono" id="catalog-picked-offers-val">0</span>
-            </div>
-            <div class="catalog-pick-stat">
-              <span class="catalog-pick-lbl" id="catalog-picked-wants-lbl"></span>
-              <span class="catalog-pick-num mono" id="catalog-picked-wants-val">0</span>
-            </div>
-            <button id="btn-catalog-clear-picks" class="btn btn-icon" type="button" aria-label="Clear picks" hidden>🗑</button>
-          </div>
-          <button id="btn-catalog-to-board" class="btn btn-primary btn-block" type="button"></button>
+          <button id="btn-catalog-clear-picks" class="btn btn-icon catalog-clear-btn" type="button" aria-label="Clear picks" hidden>🗑️</button>
+          <button id="btn-catalog-to-board" class="btn btn-primary btn-block req-board-cta" type="button"></button>
         </footer>
       </div>
     </div>

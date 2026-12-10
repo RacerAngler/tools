@@ -250,14 +250,15 @@ export class CatalogUI {
         .join('');
     }
 
-    // Sticky footer counts & CTA (now fully localized to primaryLang!)
-    this._el('#catalog-picked-offers-lbl').textContent = t('catalogPickedOffers', primaryLang);
-    this._el('#catalog-picked-offers-val').textContent = String(this.pickedOfferIds.size);
-    this._el('#catalog-picked-wants-lbl').textContent = t('catalogPickedWants', primaryLang);
-    this._el('#catalog-picked-wants-val').textContent = String(this.pickedWantIds.size);
-    this._el('#btn-catalog-clear-picks').hidden =
-      this.pickedOfferIds.size === 0 && this.pickedWantIds.size === 0;
-    this._el('#btn-catalog-to-board').textContent = t('catalogBtnToBoard', primaryLang);
+    // Sticky footer counts & CTA (unified 1-row pill style with Request Detail)
+    const wCount = this.pickedOfferIds.size;
+    const oCount = this.pickedWantIds.size;
+    this._el('#btn-catalog-clear-picks').hidden = wCount === 0 && oCount === 0;
+    const pillHtml = (wCount > 0 || oCount > 0)
+      ? `<span class="req-mutual-pill mono">★${wCount} ⇄${oCount}</span>`
+      : '';
+    this._el('#btn-catalog-to-board').innerHTML =
+      `<span>${escapeHtml(t('catalogBtnToBoard', primaryLang))}</span>${pillHtml}`;
   }
 
   _togglePick(tab, itemId, { silent = false } = {}) {

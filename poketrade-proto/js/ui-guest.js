@@ -436,12 +436,15 @@ export class GuestUI {
     this._persistCurrentHostSession();
     this._renderHostTabs(lang);
 
-    // Footer CTA with live counts
+    // Footer CTA with live counts (unified 1-row pill style with Request Detail)
     const genBtn = this._el('#btn-generate-return-qr');
-    genBtn.textContent = t('guestFooterSummary', lang, {
-      w: this.selectedOfferIdx.size,
-      o: youOfferTotal
-    });
+    const wCount = this.selectedOfferIdx.size;
+    const oCount = youOfferTotal;
+    const pillHtml = (wCount > 0 || oCount > 0)
+      ? `<span class="req-mutual-pill mono">★${wCount} ⇄${oCount}</span>`
+      : '';
+    genBtn.innerHTML =
+      `<span>${escapeHtml(t('btnGenerateReturnQr', lang))}</span>${pillHtml}`;
   }
 
   _renderSelectableSlimCard(item, kind, lang, hostLang) {

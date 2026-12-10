@@ -14,7 +14,7 @@ const TUTORIAL_SVGS = [
     <circle cx="70" cy="98" r="5" fill="#C81E2B"/>
     <text x="128" y="72" text-anchor="middle" font-size="26">👆</text>
     <rect x="150" y="24" width="88" height="44" rx="12" fill="#0F766E" stroke="#14171F" stroke-width="2.5"/>
-    <text x="194" y="53" text-anchor="middle" font-size="20" font-weight="900" fill="#FFFFFF">OK! ⚡</text>
+    <text x="194" y="53" text-anchor="middle" font-size="20" font-weight="900" fill="#FFFFFF">OK!</text>
     <rect x="154" y="78" width="80" height="24" rx="12" fill="#14171F"/>
     <text x="194" y="94" text-anchor="middle" font-size="10" font-weight="800" fill="#FEF08A">OFFLINE OK</text>
   </svg>`,
@@ -29,10 +29,10 @@ const TUTORIAL_SVGS = [
     <text x="58" y="88" text-anchor="middle" font-size="10" font-weight="900" fill="#14171F">🖨️ A4 / QR</text>
     <path d="M104 42 L142 36 M104 65 L142 65 M104 88 L142 94" stroke="#C81E2B" stroke-width="3" stroke-linecap="round"/>
     <rect x="150" y="20" width="90" height="36" rx="10" fill="#FEF08A" stroke="#14171F" stroke-width="2.5"/>
-    <text x="195" y="43" text-anchor="middle" font-size="13" font-weight="900" fill="#14171F">★ 1位 MATCH</text>
+    <text x="195" y="43" text-anchor="middle" font-size="13" font-weight="900" fill="#14171F">★ #1 MATCH</text>
     <rect x="150" y="64" width="90" height="30" rx="10" fill="#FFFFFF" stroke="#14171F" stroke-width="2"/>
-    <text x="195" y="83" text-anchor="middle" font-size="11" font-weight="800" fill="#475569">★ 2位 MATCH</text>
-    <text x="195" y="112" text-anchor="middle" font-size="10" font-weight="900" fill="#C81E2B">AUTO RANKING 🔥</text>
+    <text x="195" y="83" text-anchor="middle" font-size="11" font-weight="800" fill="#475569">★ #2 MATCH</text>
+    <text x="195" y="112" text-anchor="middle" font-size="10" font-weight="900" fill="#C81E2B">AUTO RANKING</text>
   </svg>`,
   `<svg viewBox="0 0 260 130" class="tut-svg is-pop" aria-hidden="true">
     <rect x="6" y="6" width="248" height="118" rx="14" fill="#0F172A" stroke="#14171F" stroke-width="2.5"/>
@@ -43,8 +43,8 @@ const TUTORIAL_SVGS = [
     <rect x="164" y="22" width="76" height="52" rx="10" fill="#1E293B" stroke="#34D399" stroke-width="2.5"/>
     <text x="202" y="46" text-anchor="middle" font-size="12" font-weight="900" fill="#6EE7B7">GUEST</text>
     <text x="202" y="64" text-anchor="middle" font-size="16">🟢</text>
-    <rect x="24" y="84" width="212" height="28" rx="14" fill="#10B981" stroke="#FFFFFF" stroke-width="2"/>
-    <text x="130" y="103" text-anchor="middle" font-size="13" font-weight="900" fill="#FFFFFF">🤝 DEAL!  在庫-1 · GO検索</text>
+    <rect x="20" y="84" width="220" height="28" rx="14" fill="#10B981" stroke="#FFFFFF" stroke-width="2"/>
+    <text x="130" y="102" text-anchor="middle" font-size="11.5" font-weight="900" fill="#FFFFFF">🤝 DEAL!  STOCK -1 · GO SEARCH</text>
   </svg>`
 ];
 

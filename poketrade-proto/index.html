@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.1-p4">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.1-p5">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -844,14 +844,17 @@
           <div class="guest-help-card">
             <h3 id="guest-help-step-1-title" class="guest-help-step-title"></h3>
             <p id="guest-help-step-1-body" class="guest-help-step-body"></p>
+            <div id="guest-help-step-1-chips" class="guest-help-chips"></div>
           </div>
           <div class="guest-help-card">
             <h3 id="guest-help-step-2-title" class="guest-help-step-title"></h3>
             <p id="guest-help-step-2-body" class="guest-help-step-body"></p>
+            <div id="guest-help-step-2-chips" class="guest-help-chips"></div>
           </div>
           <div class="guest-help-card">
             <h3 id="guest-help-step-3-title" class="guest-help-step-title"></h3>
             <p id="guest-help-step-3-body" class="guest-help-step-body"></p>
+            <div id="guest-help-step-3-chips" class="guest-help-chips"></div>
           </div>
         </div>
         <button id="btn-guest-help-done" class="btn btn-primary btn-block" type="button"></button>
@@ -1012,7 +1015,10 @@
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="add-modal-title"></h2>
-          <button id="btn-close-add" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div class="header-actions">
+            <button id="btn-help-add" class="btn btn-icon" type="button" data-help-jump="sec2#reg-methods" aria-label="Help">?</button>
+            <button id="btn-close-add" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
         </div>
 
         <div id="add-quick-specials-wrap" class="field-group">
@@ -1170,7 +1176,10 @@
       <div class="modal-sheet export-modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="export-modal-title"></h2>
-          <button id="btn-close-export-pdf" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div class="header-actions">
+            <button id="btn-help-export" class="btn btn-icon" type="button" data-help-jump="sec3#paper-board" aria-label="Help">?</button>
+            <button id="btn-close-export-pdf" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
         </div>
 
         <div class="export-opt-grid">

@@ -7207,3 +7207,18 @@ html[data-theme="dark"] .guest-nick-chip {
   align-items: center;
   gap: 6px;
 }
+
+/* ==========================================================================
+   v1.3.1-proto.5: Guest Help 3-Second Chips
+   ========================================================================== */
+.guest-help-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.guest-help-chip {
+  font-size: 0.7rem;
+  padding: 3px 8px;
+}

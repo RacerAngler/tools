@@ -189,6 +189,66 @@ const HELP_SECTIONS_JA = [
   }
 ];
 
+const HELP_EN_BUILTIN = {
+  "quick": {
+    "title": "⚡ Quick Rescue at the Venue",
+    "items": [
+      {
+        "lead": "Partner cannot open QR (no signal / crowded)",
+        "text": "Switch to <strong>\"📖 Trade Catalog\"</strong> on your own phone."
+      },
+      {
+        "lead": "Cannot tap buttons on Trade Board",
+        "text": "Tap <strong>\"HOST ⇄ GUEST\"</strong> or <strong>\"↻ 180°\"</strong> at the top to return to Host view."
+      },
+      {
+        "lead": "Out of stock / removed item appears",
+        "text": "Tap <strong>\"Browse Catalog\"</strong> on the screen to suggest another Pokémon."
+      }
+    ]
+  },
+  "sections": [
+    {
+      "id": "sec1",
+      "num": "01",
+      "title": "How It Works (Basic Flow)",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"shop-guest\"><strong>Role Labels:</strong> The person showing the list is <strong>HOST (you)</strong>, and the person choosing is <strong>GUEST (partner)</strong>.</li>\n        <li data-help-item=\"two-modes\"><strong>Choose from 3 Flows (Recommended Order):</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>1. 📖 Trade Catalog (1-on-1 / Everyday Main)</strong>: Show your own phone screen directly. No action needed from your partner; works 100% offline.</li>\n            <li><strong>2. 🖨️ Paper Board Print (Big Events / Queues)</strong>: Create an A4 paper board (PDF / PNG) from \"🖨️ QR Target\" on the list screen. Reach multiple trainers at once and let them scan the QR.</li>\n            <li><strong>3. 📱 Approach QR (No Paper / Other Languages)</strong>: Show a QR on your phone so your partner can browse in their own language. Scan their Return QR to auto-rank by mutual matches.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"no-login\"><strong>No Login & Auto 7 Languages:</strong> No accounts or servers. On first launch or when a guest scans a QR, each phone's system language (7 supported languages) is applied automatically.</li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec2",
+      "num": "02",
+      "title": "Adding Lists & Bulk Import Tips",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"reg-methods\"><strong>3 Ways to Add:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>+ Add</strong>: Add one by one with Shiny, Background, Gigantamax, Legacy Move, stock count, and short note. You can also use \"Other / Ask Me\" with a 1-line note.</li>\n            <li><strong>Quick Tap Add (in Bulk Add)</strong>: Tap popular trade picks or search results to add multiple Pokémon at once.</li>\n            <li><strong>Text / CSV Import (in Bulk Add)</strong>: Copy the built-in prompt, send it with box screenshots to your own AI app (ChatGPT, Gemini, etc.) to generate CSV, then paste it here (*hide personal info/location).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"bulk-spec\"><strong>Bulk Import Rules:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Append (Default)</strong>: Identical Pokémon are merged by adding to stock count instead of duplicating.</li>\n            <li><strong>Replace (Overwrite)</strong>: Clears existing items in the target list before importing.</li>\n            <li><strong>Auto-Exclude Mythicals</strong>: Untradable Mythical Pokémon are automatically skipped (except Meltan & Melmetal).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"qr-limit\"><strong>QR Limit & \"Pause\":</strong> Up to <strong>65 recommended (80 max)</strong> total Pokémon per QR. Use \"Pause\" to exclude items from QR without deleting them (0-stock Offers are also auto-excluded). Tap <strong>\"🖨️ QR Target\"</strong> in the toolbar to jump straight to paper board printing.</li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec3",
+      "num": "03",
+      "title": "Pre-Event Prep (Paper Board, Offline, Practice)",
+      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>Create a Paper Board (PDF / PNG)</strong><br>Open from \"🖨️ QR Target\" on the list screen or Settings. Supports A4 print and PNG save, with custom free-text and language options.</li>\n        <li data-help-item=\"install\"><strong>Open in Standard Browser & \"Add to Home Screen\"</strong><br>In-app browsers (LINE, Campfire) or Private mode may clear data. Open in <strong>Safari</strong> (iPhone) or <strong>Chrome</strong> (Android) and add to Home Screen.</li>\n        <li data-help-item=\"backup\"><strong>Save a Backup via \"Export JSON\"</strong><br>Data lives only on your device. Back it up from Settings → \"Export JSON\" (*contains Trainer Name & Friend Code; do not share).</li>\n        <li data-help-item=\"precache\"><strong>Pre-cache Images on Wi-Fi</strong><br>Tap Settings → \"📦 Pre-cache Registered Pokémon Images\" so icons load even with zero signal.</li>\n        <li data-help-item=\"test-mode\"><strong>Practice with Test / Rehearsal Mode</strong><br>Enable \"Test / Rehearsal Controls\" in Settings to try Guest Preview and sample data before the event. Turn it OFF at the venue for a cleaner screen.</li>\n        <li data-help-item=\"update\"><strong>Check for Updates</strong><br>Use Settings → \"🔍 Check for Updates\". Updating or Force Refreshing Cache never deletes your lists, history, or cached images.</li>\n      </ol>\n                "
+    },
+    {
+      "id": "sec4",
+      "num": "04",
+      "title": "At the Venue (Show → Negotiate → Deal)",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"catalog\"><strong>1. 📖 Trade Catalog (1 Phone / Main):</strong> Open \"📖 Trade Catalog\" in the header to show your list in your partner's language. Tap cards to check details and select, then tap \"🤝 Open Trade Board\" at the bottom.</li>\n        <li data-help-item=\"qr-approach\"><strong>2. 🖨️ Paper Board & 📱 Approach QR (Events / Multi-Partner):</strong> When a partner scans your QR, your list opens in their phone's language (guests can switch multiple hosts via tabs). Scan their Return QR in the Requests tab (\"📷 Scan Guest QR\") to rank by mutual matches, then tap \"🤝 Open Trade Board\" at the bottom.</li>\n        <li data-help-item=\"board-lock\"><strong>3. Trade Board & Accidental-Tap Lock:</strong> Tap \"↻ 180°\" at the top to flip for your partner. In GUEST view, deal confirmation and host-side edits are automatically locked.</li>\n        <li data-help-item=\"after-deal\"><strong>4. After a Deal:</strong> Tapping \"🤝 Agree & Complete Trade\" reduces Offer stock by 1 and opens the private Friend Exchange screen (Code & QR) plus Pokémon GO search copy. You can undo mistakes from History (\"↩ Undo (Stock +1)\").</li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec5",
+      "num": "05",
+      "title": "🔒 Data Privacy & Safety",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"local-only\"><strong>Local-Only Storage (No Server):</strong> Lists, profile, and history are stored solely in your phone's browser. No server uploads or analytics. QRs contain only Pokémon data—never your Trainer Name or Friend Code.</li>\n        <li data-help-item=\"host-id\"><strong>Preventing Mix-ups in Crowds:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>HostID</strong>: A random 8-character ID at the bottom of Settings (not personal info). Prevents scanning another host's Return QR by mistake.</li>\n            <li><strong>Snapshot Protection</strong>: Keeps your last 10 QR list snapshots locally so later edits never misalign incoming Return QRs.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"mic-cam\"><strong>Microphone & Camera:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Voice Input</strong>: Uses your OS's built-in dictation only; no audio is recorded or uploaded.</li>\n            <li><strong>Camera</strong>: Used solely for QR scanning; video is never saved or transmitted.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"external-comm\"><strong>When External Network Is Used:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>\"Translate\" Button</strong>: Sends only the typed phrase to MyMemory free translation API. Do not enter personal info (preset phrases work offline).</li>\n            <li><strong>\"Open in Google Translate\"</strong>: Opens Google Translate in a new tab.</li>\n            <li><strong>Images / Update Check</strong>: Fetches Pokémon sprites and version info only (your list is never sent).</li>\n          </ul>\n        </li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec6",
+      "num": "06",
+      "title": "Troubleshooting (FAQ)",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"faq-qr-lang\"><strong>What language opens when an overseas trainer scans my Paper Board QR?</strong><br>It automatically opens in their phone's system language (7 supported languages; English fallback). They can also switch manually.</li>\n        <li data-help-item=\"faq-ios-diff\"><strong>Any difference between iPhone and Android?</strong><br>Features are identical. Only \"Add to Home Screen\" differs: Safari Share menu on iPhone, Chrome menu → Install App on Android.</li>\n        <li data-help-item=\"faq-lost\"><strong>My data disappeared</strong><br>You may have opened an in-app browser, Private mode, or cleared browser site data. Open in your normal browser and restore via Settings → \"Import JSON\".</li>\n        <li data-help-item=\"faq-stock\"><strong>Out-of-stock or deleted Pokémon in Requests</strong><br>Stock updates reflect in real time across all requests. Tap \"Browse Catalog\" on the detail screen to offer an alternative.</li>\n        <li data-help-item=\"faq-scan\"><strong>Camera cannot scan QR</strong><br>Check browser camera permission. In dark areas or glare, lowering the other phone's screen brightness slightly helps.</li>\n        <li data-help-item=\"faq-guest-offline\"><strong>Partner has no signal to open QR</strong><br>Initial load requires internet. Switch to \"📖 Trade Catalog\" on your own phone to proceed completely offline.</li>\n        <li data-help-item=\"faq-update\"><strong>Update button does not change version</strong><br>Try Settings → \"🔄 Force Refresh Cache\". Your lists and history will not be deleted.</li>\n      </ul>\n                "
+    }
+  ]
+};
+
+const HELP_CACHE_NAME = 'poketrade-help-v1';
+
 export class HelpUI {
   constructor({ store, syncModalLock }) {
     this.store = store;
@@ -196,7 +256,8 @@ export class HelpUI {
     this.lang = 'ja';
     this.activeTab = 'tutorial';
     this.tutStep = 0;
-    this._guideRendered = false;
+    this._guideLang = null;
+    this._helpMemCache = new Map();
     this._focusTimer = null;
     this._bindEvents();
   }
@@ -219,21 +280,17 @@ export class HelpUI {
 
     this._renderHostHelpChrome();
     this._renderTutorialStep();
-    this._ensureGuideRendered();
     this._applyActiveTab();
 
     const modal = this._el('#modal-help');
     modal.hidden = false;
     this.syncModalLock();
 
-    if (this.activeTab === 'guide') {
-      const scrollBox = this._el('#help-body-scroll');
-      if (sec) {
-        this._openAndFocusSection(sec, item);
-      } else if (scrollBox) {
-        scrollBox.scrollTop = 0;
-      }
-    }
+    this._loadAndRenderGuide({
+      sec: this.activeTab === 'guide' ? sec : null,
+      item: this.activeTab === 'guide' ? item : null,
+      resetScroll: this.activeTab === 'guide' && !sec
+    });
   }
 
   openGuestHelp(lang = 'en') {
@@ -280,8 +337,7 @@ export class HelpUI {
     this._el('#tab-help-guide').textContent = t('helpTabGuide', lang);
     const notice = this._el('#help-ja-preview-notice');
     if (notice) {
-      notice.hidden = lang === 'ja';
-      notice.textContent = t('helpJaPreviewNotice', lang);
+      notice.hidden = true;
     }
   }
 
@@ -333,14 +389,45 @@ export class HelpUI {
     }
   }
 
-  _ensureGuideRendered() {
-    if (this._guideRendered) return;
+  async _fetchHelpPack(lang) {
+    if (lang === 'ja') return { data: { quick: QUICK_HELP_JA, sections: HELP_SECTIONS_JA }, fallback: false };
+    if (lang === 'en') return { data: HELP_EN_BUILTIN, fallback: false };
+    if (this._helpMemCache.has(lang)) {
+      return { data: this._helpMemCache.get(lang), fallback: false };
+    }
+    const url = `./data/help/${encodeURIComponent(lang)}.json`;
+    try {
+      if ('caches' in window) {
+        const cache = await caches.open(HELP_CACHE_NAME);
+        const cached = await cache.match(url);
+        if (cached) {
+          const json = await cached.json();
+          this._helpMemCache.set(lang, json);
+          return { data: json, fallback: false };
+        }
+      }
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const clone = res.clone();
+      const json = await res.json();
+      this._helpMemCache.set(lang, json);
+      if ('caches' in window) {
+        const cache = await caches.open(HELP_CACHE_NAME);
+        cache.put(url, clone).catch(() => {});
+      }
+      return { data: json, fallback: false };
+    } catch {
+      return { data: HELP_EN_BUILTIN, fallback: true };
+    }
+  }
+
+  _renderGuideData(data) {
     const quickBox = this._el('#help-quick-card');
-    if (quickBox) {
+    if (quickBox && data?.quick) {
       quickBox.innerHTML = `
-        <div class="help-quick-title">${QUICK_HELP_JA.title}</div>
+        <div class="help-quick-title">${data.quick.title}</div>
         <ul class="help-quick-list">
-          ${QUICK_HELP_JA.items
+          ${(data.quick.items || [])
             .map(
               (it) =>
                 `<li><strong>${it.lead}</strong> <span class="help-quick-arrow">→</span> ${it.text}</li>`
@@ -351,8 +438,8 @@ export class HelpUI {
     }
 
     const accWrap = this._el('#help-accordion-list');
-    if (accWrap) {
-      accWrap.innerHTML = HELP_SECTIONS_JA.map(
+    if (accWrap && Array.isArray(data?.sections)) {
+      accWrap.innerHTML = data.sections.map(
         (sec) => `
           <details class="help-acc" data-help-sec="${sec.id}">
             <summary class="help-acc-summary">
@@ -365,7 +452,30 @@ export class HelpUI {
         `
       ).join('');
     }
-    this._guideRendered = true;
+  }
+
+  async _loadAndRenderGuide({ sec = null, item = null, resetScroll = false } = {}) {
+    const reqLang = this.lang;
+    const notice = this._el('#help-ja-preview-notice');
+    if (this._guideLang !== reqLang) {
+      const { data, fallback } = await this._fetchHelpPack(reqLang);
+      if (this.lang !== reqLang) return;
+      this._renderGuideData(data);
+      this._guideLang = fallback ? null : reqLang;
+      if (notice) {
+        notice.hidden = !fallback;
+        if (fallback) notice.textContent = t('helpOfflineFallbackNotice', reqLang);
+      }
+    } else if (notice) {
+      notice.hidden = true;
+    }
+
+    const scrollBox = this._el('#help-body-scroll');
+    if (sec) {
+      this._openAndFocusSection(sec, item);
+    } else if (resetScroll && scrollBox) {
+      scrollBox.scrollTop = 0;
+    }
   }
 
   _openAndFocusSection(sectionId, itemId = null) {

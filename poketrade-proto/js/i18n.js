@@ -544,6 +544,7 @@ export const UI_STRINGS = {
     tutSvgRank2: '★ 2位',
     tutSvgAutoRank: '自動ランキング',
     tutSvgDealBar: '🤝 成立! 在庫-1 · GO検索',
+    helpOfflineFallbackNotice: 'オフラインのため英語版で表示しています。オンライン時に再表示すると自動で日本語以外も読み込まれます。',
     toastForceRefreshing: '最新データを再取得しています…'
   },
   en: {
@@ -1044,6 +1045,7 @@ export const UI_STRINGS = {
     tutSvgRank2: '★ #2 MATCH',
     tutSvgAutoRank: 'AUTO RANKING',
     tutSvgDealBar: '🤝 DEAL! STOCK -1 · GO SEARCH',
+    helpOfflineFallbackNotice: 'Showing English guide while offline.',
     toastForceRefreshing: 'Refreshing app cache…'
   },
   'zh-TW': {
@@ -1460,6 +1462,7 @@ export const UI_STRINGS = {
     tutSvgRank2: '★ 第2名',
     tutSvgAutoRank: '自動排序',
     tutSvgDealBar: '🤝 成交! 庫存-1 · GO搜尋',
+    helpOfflineFallbackNotice: '目前離線，暫時以英文顯示詳細說明。連線後重新開啟即可自動載入繁體中文並快取。',
     toastForceRefreshing: '正在強制更新快取…'
   },
   'zh-CN': {
@@ -1876,6 +1879,7 @@ export const UI_STRINGS = {
     tutSvgRank2: '★ 第2名',
     tutSvgAutoRank: '自动排序',
     tutSvgDealBar: '🤝 成交! 库存-1 · GO搜索',
+    helpOfflineFallbackNotice: '当前离线，暂时以英文显示详细说明。联网后重新打开即可自动加载简体中文并缓存。',
     toastForceRefreshing: '正在刷新缓存…'
   },
   ko: {
@@ -2292,6 +2296,7 @@ export const UI_STRINGS = {
     tutSvgRank2: '★ 2위',
     tutSvgAutoRank: '자동 랭킹',
     tutSvgDealBar: '🤝 성사! 재고-1 · GO검색',
+    helpOfflineFallbackNotice: '오프라인 상태여서 영어로 표시 중입니다. 온라인에서 다시 열면 한국어가 자동 로드되어 저장됩니다.',
     toastForceRefreshing: '최신 캐시를 다시 불러오는 중…'
   },
   th: {
@@ -2708,6 +2713,7 @@ export const UI_STRINGS = {
     tutSvgRank2: '★ อันดับ 2',
     tutSvgAutoRank: 'จัดอันดับอัตโนมัติ',
     tutSvgDealBar: '🤝 สำเร็จ! สต็อก-1 · ค้นหา GO',
+    helpOfflineFallbackNotice: 'ขณะนี้ออฟไลน์ จึงแสดงคู่มือเป็นภาษาอังกฤษ เมื่อเชื่อมต่อเน็ตแล้วเปิดใหม่จะโหลดภาษาไทยให้อัตโนมัติ',
     toastForceRefreshing: 'กำลังรีเฟรชแคชใหม่…'
   },
   de: {
@@ -3124,6 +3130,7 @@ export const UI_STRINGS = {
     tutSvgRank2: '★ #2 TREFFER',
     tutSvgAutoRank: 'AUTO-RANKING',
     tutSvgDealBar: '🤝 DEAL! BESTAND -1 · GO-SUCHE',
+    helpOfflineFallbackNotice: 'Offline-Modus: Anleitung wird auf Englisch angezeigt. Online erneut öffnen lädt Deutsch automatisch.',
     toastForceRefreshing: 'App-Cache wird aktualisiert…'
   }
 };

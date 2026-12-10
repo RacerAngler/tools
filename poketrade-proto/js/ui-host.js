@@ -142,8 +142,8 @@ export class HostUI {
     const lang = this.lang;
     const stats = this.store.getQrTargetStats();
 
-    this._renderQrMeter('#qr-meter-want', '#qr-alert-want', stats, lang);
-    this._renderQrMeter('#qr-meter-offer', '#qr-alert-offer', stats, lang);
+    this._renderQrMeter('#btn-print-want', '#qr-alert-want', stats, lang);
+    this._renderQrMeter('#btn-print-offer', '#qr-alert-offer', stats, lang);
 
     this._renderFilterBar('want', lang);
     this._renderFilterBar('offer', lang);
@@ -159,9 +159,9 @@ export class HostUI {
 
     const ratio = Math.min(100, Math.round((stats.total / stats.max) * 100));
     const level = stats.isOverMax ? 'is-danger' : stats.isWarn ? 'is-warn' : '';
-    el.className = `qr-meter ${level}`;
+    el.className = `btn btn-secondary btn-sm qr-meter-btn ${level}`;
     el.innerHTML = `
-      <span class="mono">${escapeHtml(t('qrTargetLabel', lang))}: ${stats.total}/${stats.max}</span>
+      <span class="qr-meter-btn-label mono">🖨️ ${escapeHtml(t('qrTargetLabel', lang))}: ${stats.total}/${stats.max}</span>
       <span class="qr-meter-track"><span class="qr-meter-fill" style="width:${ratio}%"></span></span>
     `;
 

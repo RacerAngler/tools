@@ -1008,7 +1008,7 @@ export class ExportUI {
     const uniqueTargets = [];
     const seen = new Set();
     for (const it of items) {
-      const url = getArtworkUrl(it.dex, it.shiny);
+      const url = getArtworkUrl(it.dex, it.shiny, { form: it.form, gmax: it.gmax });
       if (!url || seen.has(url) || this.imageCache.has(url)) continue;
       seen.add(url);
       uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), url });
@@ -1026,7 +1026,7 @@ export class ExportUI {
         const target = uniqueTargets[idx];
         let img = await fetchImageElement(target.url, 5500);
         if (!img && target.shiny) {
-          const fallbackUrl = getNormalArtworkUrl(target.dex);
+          const fallbackUrl = getNormalArtworkUrl(target.dex, { form: target.form, gmax: target.gmax });
           if (fallbackUrl && fallbackUrl !== target.url) {
             img = await fetchImageElement(fallbackUrl, 4500);
           }
@@ -1451,7 +1451,7 @@ export class ExportUI {
     const artTop = topY + cfg.ico + 2;
     const artBottom = footTop - 2;
     const artH = artBottom - artTop;
-    const artUrl = getArtworkUrl(item.dex, item.shiny);
+    const artUrl = getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
     const img = this.imageCache.get(artUrl) || null;
 
     if (artH >= 14) {

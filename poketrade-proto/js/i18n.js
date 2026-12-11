@@ -545,6 +545,8 @@ export const UI_STRINGS = {
     tutSvgAutoRank: '自動ランキング',
     tutSvgDealBar: '🤝 成立! 在庫-1 · GO検索',
     helpOfflineFallbackNotice: 'オフラインのため英語版で表示しています。オンライン時に再表示すると自動で日本語以外も読み込まれます。',
+    regionAll: 'すべて',
+    btnShowMore: 'さらに表示（残り {rem}）',
     regionPopular: '人気',
     regionGen1: 'カントー',
     regionGen2: 'ジョウト',
@@ -1057,6 +1059,8 @@ export const UI_STRINGS = {
     tutSvgAutoRank: 'AUTO RANKING',
     tutSvgDealBar: '🤝 DEAL! STOCK -1 · GO SEARCH',
     helpOfflineFallbackNotice: 'Showing English guide while offline.',
+    regionAll: 'All',
+    btnShowMore: 'Show More ({rem} left)',
     regionPopular: 'Popular',
     regionGen1: 'Kanto',
     regionGen2: 'Johto',
@@ -1485,6 +1489,8 @@ export const UI_STRINGS = {
     tutSvgAutoRank: '自動排序',
     tutSvgDealBar: '🤝 成交! 庫存-1 · GO搜尋',
     helpOfflineFallbackNotice: '目前離線，暫時以英文顯示詳細說明。連線後重新開啟即可自動載入繁體中文並快取。',
+    regionAll: '全部',
+    btnShowMore: '顯示更多（剩餘 {rem}）',
     regionPopular: '熱門',
     regionGen1: '關都',
     regionGen2: '城都',
@@ -1913,6 +1919,8 @@ export const UI_STRINGS = {
     tutSvgAutoRank: '自动排序',
     tutSvgDealBar: '🤝 成交! 库存-1 · GO搜索',
     helpOfflineFallbackNotice: '当前离线，暂时以英文显示详细说明。联网后重新打开即可自动加载简体中文并缓存。',
+    regionAll: '全部',
+    btnShowMore: '显示更多（剩余 {rem}）',
     regionPopular: '热门',
     regionGen1: '关都',
     regionGen2: '城都',
@@ -2341,6 +2349,8 @@ export const UI_STRINGS = {
     tutSvgAutoRank: '자동 랭킹',
     tutSvgDealBar: '🤝 성사! 재고-1 · GO검색',
     helpOfflineFallbackNotice: '오프라인 상태여서 영어로 표시 중입니다. 온라인에서 다시 열면 한국어가 자동 로드되어 저장됩니다.',
+    regionAll: '전체',
+    btnShowMore: '더 보기 ({rem}마리 남음)',
     regionPopular: '인기',
     regionGen1: '관동',
     regionGen2: '성도',
@@ -2769,6 +2779,8 @@ export const UI_STRINGS = {
     tutSvgAutoRank: 'จัดอันดับอัตโนมัติ',
     tutSvgDealBar: '🤝 สำเร็จ! สต็อก-1 · ค้นหา GO',
     helpOfflineFallbackNotice: 'ขณะนี้ออฟไลน์ จึงแสดงคู่มือเป็นภาษาอังกฤษ เมื่อเชื่อมต่อเน็ตแล้วเปิดใหม่จะโหลดภาษาไทยให้อัตโนมัติ',
+    regionAll: 'ทั้งหมด',
+    btnShowMore: 'แสดงเพิ่มเติม (เหลือ {rem})',
     regionPopular: 'ยอดนิยม',
     regionGen1: 'คันโต',
     regionGen2: 'โจโต',
@@ -3197,6 +3209,8 @@ export const UI_STRINGS = {
     tutSvgAutoRank: 'AUTO-RANKING',
     tutSvgDealBar: '🤝 DEAL! BESTAND -1 · GO-SUCHE',
     helpOfflineFallbackNotice: 'Offline-Modus: Anleitung wird auf Englisch angezeigt. Online erneut öffnen lädt Deutsch automatisch.',
+    regionAll: 'Alle',
+    btnShowMore: 'Mehr anzeigen (noch {rem})',
     regionPopular: 'Beliebt',
     regionGen1: 'Kanto',
     regionGen2: 'Johto',
@@ -3220,6 +3234,7 @@ Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note
 Rules:
 - Type: LF (Looking For) or FT (For Trade; default FT)
 - PokemonName: Official English Pokémon name (e.g., Rayquaza, Zapdos, Unown, Kartana)
+- Put regional prefix in Form, not PokemonName (e.g., Alolan Vulpix -> Vulpix,Alola)
 - Form: Normal / Alola / Galar / Hisui / Paldea / Origin / Costume / Unown letter (A-Z,!,?) / Vivillon pattern / Furfrou trim / Spinda pattern / Oricorio style
 - Shiny: Yes / No (Yes only if shiny sparkles are visible)
 - Background: Location BG / Special BG / No

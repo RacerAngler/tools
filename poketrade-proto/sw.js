@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.3.1-p9';
+const SW_VERSION = 'v1.3.1-p11';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.3.1-p9',
+  './css/design.css?v=1.3.1-p11',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -31,7 +31,8 @@ const CORE_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/apple-touch-icon.png',
+  './data/forms-artwork.json'
 ];
 
 // Optional offline-bundled assets (populated by GitHub Actions; never fail install if missing)

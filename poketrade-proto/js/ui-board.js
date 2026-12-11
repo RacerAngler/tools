@@ -279,7 +279,7 @@ export class BoardAndToolsUI {
     const formP = resolveDisplayForm(item, pLang);
     const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
     const meta = [isUnown ? '' : formP, item.note].filter(Boolean).join(' · ');
-    const artUrl = getArtworkUrl(item.dex, item.shiny);
+    const artUrl = getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
     const cls = this.pokedex.getClassification(item.dex);
 
     const badges = [

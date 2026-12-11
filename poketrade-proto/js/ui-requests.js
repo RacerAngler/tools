@@ -476,7 +476,7 @@ export class RequestsUI {
     }
     return `
       <span class="history-poke-thumb ${snap.shiny ? 'is-shiny' : ''}">
-        <img class="history-poke-img" src="${getArtworkUrl(dex, Boolean(snap.shiny))}" alt="" loading="lazy"
+        <img class="history-poke-img" src="${getArtworkUrl(dex, Boolean(snap.shiny), { form: snap.form, gmax: snap.gmax })}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${dex});">
         <span class="sprite-fallback mono" hidden>#${dex}</span>
       </span>

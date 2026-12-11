@@ -9,6 +9,8 @@ import {
   getSpecialFormLabel,
   getArtworkUrl,
   getSpriteUrl,
+  getAvailableFormsForDex,
+  hasGmaxForDex,
   normalizeQuery,
   sortPokemonItems
 } from './pokedex.js';
@@ -98,7 +100,8 @@ export class HostUI {
       move: false,
       qty: 1,
       note: '',
-      region: 'popular'
+      region: 'popular',
+      regionLimit: 120
     };
 
     // Bulk modal state (Append default / Replace selectable)
@@ -109,6 +112,7 @@ export class HostUI {
       csvParsed: [],
       rapidTarget: 'offer',
       rapidRegion: 'popular',
+      rapidRegionLimit: 120,
       rapidQueue: []
     };
 
@@ -409,6 +413,9 @@ export class HostUI {
     } else {
       this.editor.form = 'normal';
     }
+    if (!hasGmaxForDex(id)) {
+      this.editor.gmax = false;
+    }
     this._renderAddModal();
   }
 
@@ -463,7 +470,7 @@ export class HostUI {
       const names = this.pokedex.getNames(ed.selectedDex);
       selBox.hidden = false;
       selBox.innerHTML = `
-        <img class="poke-sprite-sm" src="${getArtworkUrl(ed.selectedDex, ed.shiny)}" alt=""
+        <img class="poke-sprite-sm" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: ed.form, gmax: ed.gmax })}" alt=""
              onerror="window.__pokeImgFallback(this, ${ed.selectedDex});">
         <span class="sprite-fallback mono" hidden>#${ed.selectedDex}</span>
         <div>
@@ -510,7 +517,11 @@ export class HostUI {
     } else {
       baseWrap.hidden = false;
       specialWrap.hidden = true;
-      baseWrap.innerHTML = BASE_FORMS.map(
+      const availForms = ed.selectedDex ? new Set(getAvailableFormsForDex(ed.selectedDex)) : new Set();
+      const visibleForms = BASE_FORMS.filter(
+        (f) => f === 'normal' || f === 'costume' || availForms.has(f) || ed.form === f
+      );
+      baseWrap.innerHTML = visibleForms.map(
         (f) =>
           `<button class="chip ${ed.form === f ? 'is-active' : ''}" data-base-form="${f}" type="button">${escapeHtml(getFormLabel(f, lang))}</button>`
       ).join('');
@@ -520,8 +531,11 @@ export class HostUI {
 
     this._el('#toggle-shiny').textContent = t('attrShiny', lang);
     this._el('#toggle-shiny').classList.toggle('is-active', ed.shiny);
-    this._el('#toggle-gmax').textContent = t('attrGmax', lang);
-    this._el('#toggle-gmax').classList.toggle('is-active', ed.gmax);
+    const gmaxBtn = this._el('#toggle-gmax');
+    const gmaxAllowed = !ed.selectedDex || hasGmaxForDex(ed.selectedDex) || ed.gmax;
+    gmaxBtn.hidden = !gmaxAllowed;
+    gmaxBtn.textContent = t('attrGmax', lang);
+    gmaxBtn.classList.toggle('is-active', ed.gmax);
     this._el('#toggle-move').textContent = t('attrMove', lang);
     this._el('#toggle-move').classList.toggle('is-active', ed.move);
 
@@ -555,12 +569,19 @@ export class HostUI {
     const q = this._el('#input-add-search').value;
     const hasQuery = Boolean(q.trim());
     this._renderRegionChips('#add-region-chips', this.editor.region, 'data-add-region', lang, hasQuery);
-    const hits = hasQuery
+    const allHits = hasQuery
       ? this.pokedex.search(q, lang, 30)
       : this.pokedex.getByRegion(this.editor.region);
+    const isAllMode = !hasQuery && this.editor.region === 'all';
+    const visibleHits = isAllMode ? allHits.slice(0, this.editor.regionLimit) : allHits;
+    const remCount = Math.max(0, allHits.length - visibleHits.length);
     const listEl = this._el('#add-search-results');
 
-    listEl.innerHTML = hits
+    const moreBtnHtml = remCount > 0
+      ? `<button class="btn btn-secondary btn-sm btn-show-more-grid" data-add-show-more="1" type="button">${escapeHtml(t('btnShowMore', lang, { rem: remCount }))}</button>`
+      : '';
+
+    listEl.innerHTML = visibleHits
       .map((entry) => {
         const untradable = this.pokedex.isUntradableMythical(entry.dex);
         const active = !untradable && this.editor.selectedDex === entry.dex;
@@ -576,7 +597,7 @@ export class HostUI {
           </button>
         `;
       })
-      .join('');
+      .join('') + moreBtnHtml;
   }
 
   _saveAddModal() {
@@ -874,9 +895,12 @@ export class HostUI {
     const hasQuery = Boolean(q.trim());
     this._renderRegionChips('#rapid-region-chips', this.bulk.rapidRegion, 'data-rapid-region', lang, hasQuery);
 
-    const hits = hasQuery
+    const allHits = hasQuery
       ? this.pokedex.search(q, lang, 40)
       : this.pokedex.getByRegion(this.bulk.rapidRegion);
+    const isAllMode = !hasQuery && this.bulk.rapidRegion === 'all';
+    const visibleHits = isAllMode ? allHits.slice(0, this.bulk.rapidRegionLimit) : allHits;
+    const remCount = Math.max(0, allHits.length - visibleHits.length);
 
     if (hasQuery) {
       this._el('#rapid-list-label').textContent = t('bulkSearchLabel', lang);
@@ -885,11 +909,17 @@ export class HostUI {
     } else {
       const reg = this.pokedex.getAvailableRegions().find((r) => r.id === this.bulk.rapidRegion);
       const regName = reg ? t(reg.i18nKey, lang) : '';
-      this._el('#rapid-list-label').textContent = `${regName} (${hits.length})`;
+      this._el('#rapid-list-label').textContent = isAllMode
+        ? `${regName} (${visibleHits.length}/${allHits.length})`
+        : `${regName} (${allHits.length})`;
     }
 
+    const moreBtnHtml = remCount > 0
+      ? `<button class="btn btn-secondary btn-sm btn-show-more-grid" data-rapid-show-more="1" type="button">${escapeHtml(t('btnShowMore', lang, { rem: remCount }))}</button>`
+      : '';
+
     const shinyOn = this._el('#chk-rapid-shiny').checked;
-    this._el('#rapid-tap-grid').innerHTML = hits
+    this._el('#rapid-tap-grid').innerHTML = visibleHits
       .map((entry) => {
         const untradable = this.pokedex.isUntradableMythical(entry.dex);
         const queuedCount = untradable
@@ -909,7 +939,7 @@ export class HostUI {
           </div>
         `;
       })
-      .join('');
+      .join('') + moreBtnHtml;
   }
 
   _renderRapidQueueBar() {
@@ -1033,6 +1063,7 @@ export class HostUI {
       const btn = e.target.closest('[data-add-region]');
       if (!btn) return;
       this.editor.region = btn.dataset.addRegion;
+      this.editor.regionLimit = 120;
       this._el('#input-add-search').value = '';
       this._renderAddSearchResults();
       const listEl = this._el('#add-search-results');
@@ -1040,6 +1071,11 @@ export class HostUI {
     });
 
     this._el('#add-search-results').addEventListener('click', (e) => {
+      if (e.target.closest('[data-add-show-more]')) {
+        this.editor.regionLimit += 120;
+        this._renderAddSearchResults();
+        return;
+      }
       const btn = e.target.closest('[data-pick-dex]');
       if (btn) this._selectDexInEditor(btn.dataset.pickDex);
     });
@@ -1191,6 +1227,7 @@ export class HostUI {
       const btn = e.target.closest('[data-rapid-region]');
       if (!btn) return;
       this.bulk.rapidRegion = btn.dataset.rapidRegion;
+      this.bulk.rapidRegionLimit = 120;
       this._el('#input-rapid-search').value = '';
       this._renderRapidGrid();
       const gridEl = this._el('#rapid-tap-grid');
@@ -1198,6 +1235,11 @@ export class HostUI {
     });
 
     this._el('#rapid-tap-grid').addEventListener('click', (e) => {
+      if (e.target.closest('[data-rapid-show-more]')) {
+        this.bulk.rapidRegionLimit += 120;
+        this._renderRapidGrid();
+        return;
+      }
       const decBtn = e.target.closest('[data-rapid-dec]');
       if (decBtn) {
         e.stopPropagation();

@@ -7318,3 +7318,12 @@ html[data-theme="dark"] .guest-nick-chip {
   color: #FFFFFF;
   border-color: var(--signal-red);
 }
+
+/* ==========================================================================
+   v1.3.1-proto.11: Incremental Show-More Button inside Search & Rapid Grids
+   ========================================================================== */
+.btn-show-more-grid {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-top: 4px;
+}

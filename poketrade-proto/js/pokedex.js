@@ -255,22 +255,70 @@ export function getSpecialFormLabel(dex, code) {
   return picker.items.find((it) => it.code === code)?.label || code;
 }
 
-export function getArtworkUrl(dex, shiny = false) {
+// Externalized regional / origin / Gigantamax artwork mapping (data/forms-artwork.json)
+let FORMS_ARTWORK_MAP = { forms: {}, gmax: {} };
+
+export async function loadFormsArtworkMap() {
+  try {
+    const res = await fetch('./data/forms-artwork.json');
+    if (res.ok) {
+      const json = await res.json();
+      if (json && typeof json === 'object') {
+        FORMS_ARTWORK_MAP = {
+          forms: json.forms || {},
+          gmax: json.gmax || {}
+        };
+      }
+    }
+  } catch {
+    // Fallback gracefully to base dex artwork
+  }
+  return FORMS_ARTWORK_MAP;
+}
+
+export function getAvailableFormsForDex(dex) {
+  const key = String(Number(dex) || 0);
+  const entry = FORMS_ARTWORK_MAP.forms?.[key];
+  return entry ? Object.keys(entry) : [];
+}
+
+export function hasGmaxForDex(dex) {
+  const key = String(Number(dex) || 0);
+  return Boolean(FORMS_ARTWORK_MAP.gmax?.[key]);
+}
+
+export function resolveArtworkDex(dex, opts = null) {
   const id = Number(dex) || 0;
+  if (!id) return 0;
+  if (opts && typeof opts === 'object') {
+    const key = String(id);
+    if (opts.gmax && FORMS_ARTWORK_MAP.gmax?.[key]) {
+      return Number(FORMS_ARTWORK_MAP.gmax[key]);
+    }
+    const form = String(opts.form || '').toLowerCase();
+    if (form && form !== 'normal' && FORMS_ARTWORK_MAP.forms?.[key]?.[form]) {
+      return Number(FORMS_ARTWORK_MAP.forms[key][form]);
+    }
+  }
+  return id;
+}
+
+export function getArtworkUrl(dex, shiny = false, opts = null) {
+  const id = resolveArtworkDex(dex, opts);
   if (!id) return '';
   return shiny
     ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${id}.png`
     : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 }
 
-export function getNormalArtworkUrl(dex) {
-  const id = Number(dex) || 0;
+export function getNormalArtworkUrl(dex, opts = null) {
+  const id = resolveArtworkDex(dex, opts);
   if (!id) return '';
   return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 }
 
-export function getSpriteUrl(dex, shiny = false) {
-  const id = Number(dex) || 0;
+export function getSpriteUrl(dex, shiny = false, opts = null) {
+  const id = resolveArtworkDex(dex, opts);
   if (!id) return '';
   return shiny
     ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${id}.png`
@@ -475,7 +523,10 @@ export class PokedexService {
 
   // Returns regions that have entries in current dex + auto-catches future dex# > last end
   getAvailableRegions() {
-    const out = [{ id: 'popular', i18nKey: 'regionPopular', icon: '🔥' }];
+    const out = [
+      { id: 'popular', i18nKey: 'regionPopular', icon: '🔥' },
+      { id: 'all', i18nKey: 'regionAll', icon: '📖' }
+    ];
     let maxDefined = 0;
     for (const r of POKEDEX_REGIONS) {
       if (r.end > maxDefined) maxDefined = r.end;
@@ -491,6 +542,7 @@ export class PokedexService {
 
   getByRegion(regionId) {
     if (!regionId || regionId === 'popular') return this.getPopularList();
+    if (regionId === 'all') return this.list;
     const def = POKEDEX_REGIONS.find((r) => r.id === regionId);
     if (def) {
       return this.list.filter((e) => e.dex >= def.start && e.dex <= def.end);

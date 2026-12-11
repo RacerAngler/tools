@@ -7327,3 +7327,54 @@ html[data-theme="dark"] .guest-nick-chip {
   width: 100%;
   margin-top: 4px;
 }
+
+/* ==========================================================================
+   v1.3.1-proto.13: Collapsible Maintenance & Details inside Offline Prep
+   ========================================================================== */
+.offline-maint-details {
+  margin-top: 10px;
+  border-top: 1px dashed var(--border-color);
+  padding-top: 8px;
+}
+
+.offline-maint-summary {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px;
+  user-select: none;
+}
+
+.offline-maint-summary::-webkit-details-marker {
+  display: none;
+}
+
+.offline-maint-summary::after {
+  content: '▾';
+  font-size: 0.85rem;
+  transition: transform 0.15s ease;
+}
+
+.offline-maint-details[open] .offline-maint-summary::after {
+  transform: rotate(180deg);
+}
+
+.offline-maint-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.offline-tech-status {
+  margin-top: 4px;
+  padding: 8px 10px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}

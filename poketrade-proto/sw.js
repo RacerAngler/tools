@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.3.1-p11';
+const SW_VERSION = 'v1.3.1-p12';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.3.1-p11',
+  './css/design.css?v=1.3.1-p12',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -101,23 +101,39 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // 1. PokeAPI sprites & official artwork: Cache-First persistent sprite cache
+  // 1. PokeAPI sprites & official artwork: Cache-First persistent sprite cache (CORS-safe)
   if (
     url.origin === 'https://raw.githubusercontent.com' &&
     url.pathname.startsWith('/PokeAPI/sprites/')
   ) {
     event.respondWith(
       caches.open(SPRITE_CACHE).then(async (cache) => {
-        const cached = await cache.match(request);
-        if (cached) return cached;
+        const isCorsReq = request.mode === 'cors';
+        const cached = await cache.match(request.url);
+        // Never serve an opaque response to a CORS request (breaks Canvas print/export)
+        if (cached && (!isCorsReq || cached.type !== 'opaque')) {
+          return cached;
+        }
         try {
-          const res = await fetch(request);
-          if (res && (res.ok || res.type === 'opaque')) {
-            cache.put(request, res.clone());
+          const corsRes = await fetch(request.url, { mode: 'cors', credentials: 'omit' });
+          if (corsRes && corsRes.ok) {
+            cache.put(request.url, corsRes.clone());
+            return corsRes;
           }
-          return res;
         } catch {
-          return new Response('', { status: 504, statusText: 'Offline' });
+          // Fall through to original request if CORS fetch fails
+        }
+        if (cached && !isCorsReq) return cached;
+        try {
+          const fallbackRes = await fetch(request);
+          if (fallbackRes && fallbackRes.ok) {
+            cache.put(request.url, fallbackRes.clone());
+          }
+          return fallbackRes;
+        } catch {
+          return cached && !isCorsReq
+            ? cached
+            : new Response('', { status: 504, statusText: 'Offline' });
         }
       })
     );

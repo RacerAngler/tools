@@ -5,57 +5,53 @@
 
 import { t } from './i18n.js';
 
-const TUTORIAL_SVGS = [
-  `<svg viewBox="0 0 260 130" class="tut-svg" aria-hidden="true">
-    <rect x="8" y="8" width="244" height="114" rx="12" fill="#F6F4EE" stroke="#14171F" stroke-width="2"/>
-    <rect x="26" y="22" width="76" height="86" rx="10" fill="#FFFFFF" stroke="#14171F" stroke-width="2"/>
-    <rect x="38" y="34" width="52" height="52" rx="4" fill="#ECE8DE" stroke="#14171F" stroke-width="1.5"/>
-    <rect x="44" y="40" width="14" height="14" fill="#14171F"/>
-    <rect x="70" y="40" width="14" height="14" fill="#14171F"/>
-    <rect x="44" y="66" width="14" height="14" fill="#14171F"/>
-    <rect x="64" y="60" width="8" height="8" fill="#C81E2B"/>
-    <rect x="76" y="72" width="8" height="8" fill="#14171F"/>
-    <circle cx="64" cy="96" r="4" fill="#C81E2B"/>
-    <path d="M114 65 L142 65" stroke="#0F766E" stroke-width="3" stroke-dasharray="5 4"/>
-    <polygon points="142,59 152,65 142,71" fill="#0F766E"/>
-    <rect x="160" y="28" width="76" height="32" rx="8" fill="#E0F7F4" stroke="#0F766E" stroke-width="2"/>
-    <text x="198" y="48" text-anchor="middle" font-size="11" font-weight="700" fill="#14171F">CATALOG</text>
-    <rect x="160" y="70" width="76" height="32" rx="8" fill="#FFF5D6" stroke="#B47B00" stroke-width="2"/>
-    <text x="198" y="90" text-anchor="middle" font-size="11" font-weight="700" fill="#14171F">OFFLINE QR</text>
-  </svg>`,
-  `<svg viewBox="0 0 260 130" class="tut-svg" aria-hidden="true">
-    <rect x="8" y="8" width="244" height="114" rx="12" fill="#F6F4EE" stroke="#14171F" stroke-width="2"/>
-    <rect x="26" y="20" width="74" height="90" rx="10" fill="#FFFFFF" stroke="#14171F" stroke-width="2"/>
-    <rect x="35" y="31" width="56" height="18" rx="4" fill="#E0F7F4" stroke="#0F766E" stroke-width="1.5"/>
-    <circle cx="44" cy="40" r="4" fill="#0F766E"/>
-    <rect x="52" y="38" width="32" height="4" rx="2" fill="#14171F"/>
-    <rect x="35" y="55" width="56" height="18" rx="4" fill="#E0F7F4" stroke="#0F766E" stroke-width="1.5"/>
-    <circle cx="44" cy="64" r="4" fill="#0F766E"/>
-    <rect x="52" y="62" width="28" height="4" rx="2" fill="#14171F"/>
-    <rect x="35" y="81" width="56" height="18" rx="5" fill="#C81E2B"/>
-    <text x="63" y="93" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">RETURN QR</text>
-    <path d="M112 65 L146 65" stroke="#14171F" stroke-width="3"/>
-    <polygon points="146,59 156,65 146,71" fill="#14171F"/>
-    <rect x="164" y="22" width="70" height="86" rx="10" fill="#14171F"/>
-    <rect x="174" y="34" width="50" height="48" rx="4" fill="#2A3142" stroke="#0F766E" stroke-width="2"/>
-    <line x1="176" y1="58" x2="222" y2="58" stroke="#C81E2B" stroke-width="2"/>
-    <text x="199" y="98" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">SCAN</text>
-  </svg>`,
-  `<svg viewBox="0 0 260 130" class="tut-svg" aria-hidden="true">
-    <rect x="8" y="8" width="244" height="114" rx="12" fill="#0F172A" stroke="#14171F" stroke-width="2"/>
-    <rect x="22" y="26" width="66" height="58" rx="8" fill="#1E293B" stroke="#F87171" stroke-width="2.5"/>
-    <circle cx="55" cy="48" r="12" fill="#F87171" opacity="0.25" stroke="#F87171" stroke-width="1.5"/>
-    <text x="55" y="74" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">HOST</text>
-    <text x="108" y="61" text-anchor="middle" font-size="22" font-weight="900" fill="#6EE7B7">⇄</text>
-    <rect x="128" y="26" width="66" height="58" rx="8" fill="#1E293B" stroke="#34D399" stroke-width="2.5"/>
-    <circle cx="161" cy="48" r="12" fill="#34D399" opacity="0.25" stroke="#34D399" stroke-width="1.5"/>
-    <text x="161" y="74" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">GUEST</text>
-    <rect x="202" y="34" width="40" height="42" rx="8" fill="#FEF3C7" stroke="#FBBF24" stroke-width="2"/>
-    <text x="222" y="60" text-anchor="middle" font-size="18">🤝</text>
-    <rect x="22" y="93" width="220" height="20" rx="6" fill="#0F766E"/>
-    <text x="132" y="106" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">STOCK -1  ·  PRIVATE FRIEND CODE</text>
-  </svg>`
-];
+function getTutorialSvg(step, lang) {
+  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (step === 0) {
+    return `<svg viewBox="0 0 260 130" class="tut-svg is-pop" aria-hidden="true">
+      <rect x="6" y="6" width="248" height="118" rx="14" fill="#FFFBEB" stroke="#14171F" stroke-width="2.5"/>
+      <rect x="28" y="18" width="84" height="94" rx="12" fill="#FFFFFF" stroke="#14171F" stroke-width="2.5"/>
+      <rect x="38" y="28" width="64" height="58" rx="8" fill="#E0F7F4" stroke="#0F766E" stroke-width="2"/>
+      <text x="70" y="64" text-anchor="middle" font-size="28">📖</text>
+      <circle cx="70" cy="98" r="5" fill="#C81E2B"/>
+      <text x="128" y="72" text-anchor="middle" font-size="26">👆</text>
+      <rect x="150" y="24" width="88" height="44" rx="12" fill="#0F766E" stroke="#14171F" stroke-width="2.5"/>
+      <text x="194" y="53" text-anchor="middle" font-size="20" font-weight="900" fill="#FFFFFF">OK!</text>
+      <rect x="150" y="78" width="88" height="24" rx="12" fill="#14171F"/>
+      <text x="194" y="94" text-anchor="middle" font-size="10" font-weight="800" fill="#FEF08A">${esc(t('tutSvgOffline', lang))}</text>
+    </svg>`;
+  }
+  if (step === 1) {
+    return `<svg viewBox="0 0 260 130" class="tut-svg is-pop" aria-hidden="true">
+      <rect x="6" y="6" width="248" height="118" rx="14" fill="#FEF2F2" stroke="#14171F" stroke-width="2.5"/>
+      <rect x="20" y="18" width="76" height="94" rx="8" fill="#FFFFFF" stroke="#14171F" stroke-width="2.5"/>
+      <rect x="30" y="28" width="56" height="42" rx="4" fill="#F1F5F9" stroke="#14171F" stroke-width="1.5"/>
+      <rect x="36" y="34" width="12" height="12" fill="#14171F"/>
+      <rect x="68" y="34" width="12" height="12" fill="#14171F"/>
+      <rect x="36" y="52" width="12" height="12" fill="#14171F"/>
+      <rect x="54" y="46" width="10" height="10" fill="#C81E2B"/>
+      <text x="58" y="88" text-anchor="middle" font-size="10" font-weight="900" fill="#14171F">🖨️ A4 / QR</text>
+      <path d="M104 42 L142 36 M104 65 L142 65 M104 88 L142 94" stroke="#C81E2B" stroke-width="3" stroke-linecap="round"/>
+      <rect x="148" y="20" width="94" height="36" rx="10" fill="#FEF08A" stroke="#14171F" stroke-width="2.5"/>
+      <text x="195" y="43" text-anchor="middle" font-size="12" font-weight="900" fill="#14171F">${esc(t('tutSvgRank1', lang))}</text>
+      <rect x="148" y="64" width="94" height="30" rx="10" fill="#FFFFFF" stroke="#14171F" stroke-width="2"/>
+      <text x="195" y="83" text-anchor="middle" font-size="11" font-weight="800" fill="#475569">${esc(t('tutSvgRank2', lang))}</text>
+      <text x="195" y="112" text-anchor="middle" font-size="9.5" font-weight="900" fill="#C81E2B">${esc(t('tutSvgAutoRank', lang))}</text>
+    </svg>`;
+  }
+  return `<svg viewBox="0 0 260 130" class="tut-svg is-pop" aria-hidden="true">
+    <rect x="6" y="6" width="248" height="118" rx="14" fill="#0F172A" stroke="#14171F" stroke-width="2.5"/>
+    <rect x="20" y="22" width="76" height="52" rx="10" fill="#1E293B" stroke="#FB7185" stroke-width="2.5"/>
+    <text x="58" y="46" text-anchor="middle" font-size="12" font-weight="900" fill="#FDA4AF">HOST</text>
+    <text x="58" y="64" text-anchor="middle" font-size="16">🔴</text>
+    <text x="130" y="55" text-anchor="middle" font-size="28" font-weight="900" fill="#34D399">↻</text>
+    <rect x="164" y="22" width="76" height="52" rx="10" fill="#1E293B" stroke="#34D399" stroke-width="2.5"/>
+    <text x="202" y="46" text-anchor="middle" font-size="12" font-weight="900" fill="#6EE7B7">GUEST</text>
+    <text x="202" y="64" text-anchor="middle" font-size="16">🟢</text>
+    <rect x="16" y="84" width="228" height="28" rx="14" fill="#10B981" stroke="#FFFFFF" stroke-width="2"/>
+    <text x="130" y="102" text-anchor="middle" font-size="10.5" font-weight="900" fill="#FFFFFF">${esc(t('tutSvgDealBar', lang))}</text>
+  </svg>`;
+}
 
 const QUICK_HELP_JA = {
   title: '⚡ 会場で困ったら',
@@ -79,17 +75,18 @@ const HELP_SECTIONS_JA = [
   {
     id: 'sec1',
     num: '01',
-    title: 'ざっくり仕組み（お店＝HOST と お客さん＝GUEST）',
+    title: 'ざっくり仕組み（基本の流れ）',
     html: `
       <ul class="help-list">
-        <li data-help-item="shop-guest"><strong>お店と客の関係でイメージ：</strong>あなたは<strong>「お店（HOST）」</strong>、交換相手は<strong>「お客さん（GUEST）」</strong>です。</li>
-        <li data-help-item="two-modes"><strong>2つの使い方を選べます：</strong>
+        <li data-help-item="shop-guest"><strong>画面の役割表記：</strong>リストを見せる側を<strong>HOST（あなた）</strong>、選ぶ側を<strong>GUEST（相手）</strong>と表示します。</li>
+        <li data-help-item="two-modes"><strong>場面に合わせて3つの動線を使い分け（おすすめ順）：</strong>
           <ul class="help-sublist">
-            <li><strong>📱 QR声掛け（スマホ2台）：</strong>テーブルに置く「メニューQR」と同じです。お客さんが自分の言語で選び、「注文票（返送QR）」を返してくれます。複数人へ同時に配っても、条件が合う相手から自動で上位に並びます。</li>
-            <li><strong>📖 交換カタログ（スマホ1台）：</strong>目の前で見せる「タブレットメニュー」です。1対1ですぐ見せたいときや、相手が初回×圏外でQRを開けないときに使います。</li>
+            <li><strong>① 📖 交換カタログ（普段の1対1・主流）</strong>：自分のスマホ画面をそのまま見せて選んでもらいます。相手の操作不要・完全オフラインで最速スタートできます。</li>
+            <li><strong>② 🖨️ 紙ボード印刷（大型イベント・待ち時間）</strong>：リスト画面の「🖨️ 印刷」からA4紙ボード（PDF / PNG）を作成できます。人混みでも複数人に同時に見てもらい、QRから返送してもらえます。</li>
+            <li><strong>③ 📱 声掛けQR（紙がない日・別言語の相手）</strong>：スマホにQRを表示し、相手のスマホでじっくり選んでもらいます。返送QRを読み取ると条件が合う順に自動で並びます。</li>
           </ul>
         </li>
-        <li data-help-item="no-login"><strong>登録不要・完全ローカル：</strong>アカウント作成もサーバー保存もありません。トレーナー名やフレンドコードはQRに一切入らず、交換成立後の専用画面であなたのスマホにだけ表示されます。</li>
+        <li data-help-item="no-login"><strong>登録不要・7言語自動対応：</strong>アカウント作成やサーバー保存はありません。初回起動やゲストのQR読取時は、それぞれのスマホのシステム言語（対応7言語）が自動で適用されます。</li>
       </ul>
     `
   },
@@ -101,56 +98,47 @@ const HELP_SECTIONS_JA = [
       <ul class="help-list">
         <li data-help-item="reg-methods"><strong>3つの登録方法：</strong>
           <ul class="help-sublist">
-            <li><strong>＋追加：</strong>色違い・背景・キョダイマックス・特別わざ・在庫数・短いメモを細かく指定して1体ずつ登録します。</li>
-            <li><strong>連続タップ追加（一括追加内）：</strong>人気の交換枠や検索結果からタップするだけでまとめて登録できます。</li>
-            <li><strong>テキスト/CSV取込（一括追加内）：</strong>専用プロンプトをコピーし、手元のAIアプリ（ChatGPT、Gemini等）へボックスのスクショと一緒に渡してCSV化→貼り付けるだけで一気に登録できます（※個人情報や場所が写る部分はトリミング推奨）。</li>
+            <li><strong>＋追加</strong>：色違い・背景・キョダイマックス・特別わざ・在庫数・短いメモを指定して1体ずつ登録します。「その他／お任せ」枠に1行メモを添えることもできます。</li>
+            <li><strong>連続タップ追加（一括追加内）</strong>：人気の交換枠や検索結果からタップだけでまとめて登録できます。</li>
+            <li><strong>テキスト / CSV取込（一括追加内）</strong>：専用プロンプトをコピーし、手元のAIアプリ（ChatGPT・Gemini等）へボックスのスクショと一緒に渡してCSV化→貼り付けるだけで一気に登録できます（※個人情報や場所が写る部分は隠してご利用ください）。</li>
           </ul>
         </li>
-        <li data-help-item="bulk-spec"><strong>一括追加の仕様：</strong>
+        <li data-help-item="bulk-spec"><strong>一括追加のルール：</strong>
           <ul class="help-sublist">
-            <li><strong>追加（デフォルト）：</strong>同じ条件のポケモンがすでに登録されている場合は、重複せず在庫数へ自動で合算されます。</li>
-            <li><strong>差替え（上書き）：</strong>対象リストの既存データをすべて消去してから取り込みます。</li>
-            <li><strong>幻ポケモンの自動除外：</strong>交換できない幻のポケモンは自動で除外されます（交換可能なメルタン・メルメタルを除く）。</li>
+            <li><strong>追加（既定）</strong>：同じ条件のポケモンが既にある場合、重複せず在庫数へ自動で合算されます。</li>
+            <li><strong>差替え（上書き）</strong>：対象リストの既存データをすべて消去してから取り込みます。</li>
+            <li><strong>幻ポケモンの自動除外</strong>：交換できない幻のポケモンは自動で除外されます（メルタン・メルメタルを除く）。</li>
           </ul>
         </li>
-        <li data-help-item="qr-limit"><strong>QR上限と「一時OFF」：</strong>1枚のQRに安定して入る目安は<strong>合計65体（最大80体）</strong>です。今回は出さないポケモンは削除せず<strong>「一時OFF」</strong>にすると、リストへ残したままQR対象から外せます（「出せる」の在庫0も自動でQR対象外になります）。</li>
+        <li data-help-item="qr-limit"><strong>QR上限と「一時OFF」：</strong>1枚のQRに安定して入る目安は<strong>合計65体（最大80体）</strong>です。今回出さないポケモンは削除せず「一時OFF」にするとリストへ残したままQR対象から外せます（「出せる」の在庫0も自動で対象外）。登録が終わったら右上の<strong>「🖨️ 印刷」</strong>からそのまま紙ボード作成へ進めます。</li>
       </ul>
     `
   },
   {
     id: 'sec3',
     num: '03',
-    title: 'イベント前の準備（オフライン対策・データ保護）',
+    title: 'イベント前の準備（紙ボード・オフライン対策・練習）',
     html: `
-      <p class="help-lead">会場の電波混雑やデータ消失を防ぐため、出発前にWi-Fi環境で次の4つを済ませておくと安心です。</p>
       <ol class="help-ol">
-        <li data-help-item="install"><strong>必ず通常のブラウザで開き、「ホーム画面に追加」する</strong><br>
-          LINE や Campfire などのアプリ内ブラウザや、シークレットモードで開くとデータが消えやすいため、iPhone は <strong>Safari</strong>、Android は <strong>Chrome</strong> で開いてホーム画面へ追加します。<br>
-          ・<strong>iPhone（Safari）：</strong>画面下の<strong>共有アイコン（四角に上矢印 ↑）</strong> → <strong>「ホーム画面に追加」</strong> → 右上の<strong>「追加」</strong>を押します（※LINE や Campfire 等から開いた場合は、先に「Safari で開く」を選んでください）。Safari のタブだけで7日以上開かないと iOS の仕様でデータが消えることがありますが、ホーム画面アプリから使うと消えにくくなります。<br>
-          ・<strong>Android（Chrome）：</strong>右上の<strong>メニュー（︙）</strong> → <strong>「アプリをインストール（またはホーム画面に追加）」</strong>を押します（設定タブに表示される<strong>「📲 ホーム画面へインストール」</strong>ボタンからも追加できます）。Chrome で登録したリストはそのまま引き継がれます。
-        </li>
-        <li data-help-item="backup"><strong>「JSON書き出し」で控えを保存する</strong><br>
-          データは端末内だけに保存されるため、登録が増えたら<strong>設定タブ →「JSON書き出し」</strong>でバックアップを保存しておきます（※書き出したファイルにはトレーナー名やフレンドコードも含まれるため、他人には渡さないでください）。
-        </li>
-        <li data-help-item="precache"><strong>Wi-Fiでポケモン画像を事前保存する</strong><br>
-          <strong>設定タブ →「📦 登録ポケモンの画像を事前保存」</strong>を押しておくと、会場が完全圏外でも画像付きで表示されます。
-        </li>
-        <li data-help-item="update"><strong>アプリの最新版を確認する</strong><br>
-          <strong>設定タブ →「🔍 更新を確認」</strong>から最新版のチェックとアップデートができます。<strong>アップデートや「キャッシュ強制更新」を押しても、登録リスト・履歴・保存済み画像は消えません。</strong>
-        </li>
+        <li data-help-item="paper-board"><strong>紙ボード（PDF / PNG）を作成する</strong><br>リスト画面の「🖨️ 印刷」または設定タブから作成できます。A4印刷・画像保存の両方に対応し、フリーワードや表示言語も選べます。</li>
+        <li data-help-item="install"><strong>通常ブラウザで開き「ホーム画面に追加」する</strong><br>LINEやCampfireのアプリ内ブラウザやシークレットモードはデータが消えやすいため、iPhoneは<strong>Safari</strong>、Androidは<strong>Chrome</strong>で開いてホーム画面に追加しておきます。</li>
+        <li data-help-item="backup"><strong>「JSON書き出し」で控えを保存する</strong><br>データは端末内だけに保存されるため、登録が増えたら設定タブ →「JSON書き出し」でバックアップを保存しておきます（※トレーナー名やフレンドコードも含まれるため他人と共有しないでください）。</li>
+        <li data-help-item="precache"><strong>Wi-Fiでポケモン画像を事前保存する</strong><br>設定タブ →「📦 登録ポケモンの画像を事前保存」を押しておくと、会場が圏外でも画像付きで表示されます。</li>
+        <li data-help-item="test-mode"><strong>テスト機能で事前練習する</strong><br>設定タブの「テスト・リハーサル機能」をONにすると、ゲスト画面テストやサンプルデータで事前練習できます。会場ではOFFにしておくと画面がすっきりします。</li>
+        <li data-help-item="update"><strong>最新版を確認する</strong><br>設定タブ →「🔍 更新を確認」からアップデートできます。更新やキャッシュ強制更新を行っても、登録リスト・履歴・保存済み画像は消えません。</li>
       </ol>
     `
   },
   {
     id: 'sec4',
     num: '04',
-    title: '会場での使い方（声掛け〜交渉・成立）',
+    title: '会場での使い方（見せる〜交渉・成立）',
     html: `
       <ul class="help-list">
-        <li data-help-item="qr-approach"><strong>QR声掛けのコツ：</strong>ヘッダーの<strong>「QR声掛け」</strong>を押し、相手の言語を選ぶだけで挨拶とメニューのQRを出せます。<strong>QRをタップすると全画面拡大</strong>できるため、少し離れた相手や複数人へ同時に読み取ってもらえます。返送QRは<strong>「リクエスト」タブ →「📷 ゲストQR読取」</strong>で何人分でも先にまとめてスキャンでき、マッチ度が高い相手から交渉を始められます。もし相手が初回×圏外でQRを開けない場合は、QR画面下の<strong>「📖 1台で見せる（交換カタログ）」</strong>からすぐ1台運用へ切り替えられます。</li>
-        <li data-help-item="catalog"><strong>交換カタログ（1台運用）のコツ：</strong>ヘッダーの<strong>「交換カタログ」</strong>を開くと相手の言語でメニューが表示されます。カードをタップして詳細を確認・チェックし、下の<strong>「🤝 交換ボードへ」</strong>を押すとそのまま交渉へ進めます。</li>
-        <li data-help-item="board-lock"><strong>交換ボードでの交渉と誤操作ロック：</strong>上部の<strong>「↻ 180°」</strong>を押すと相手向きに反転します。相手表示（GUEST）の間は、誤って成立ボタンを押したりホスト側のポケモンを変えたりできないよう自動でロックされます。日本語同士など同じ言語で使うときは、右上の<strong>「HOST ⇄ GUEST」</strong>ボタン（または「↻ 180°」）でホスト操作へ戻せます。下部の<strong>クイック返答・定型フレーズ・簡易翻訳</strong>で、言葉が通じなくても条件確認がスムーズです。</li>
-        <li data-help-item="after-deal"><strong>成立後の処理：</strong><strong>「🤝 合意して交換成立」</strong>を押すと出せる側の在庫が自動で1減り、<strong>非公開のフレンド交換画面（コード＆QR）</strong>をそのまま提示できます。間違えて確定したときは履歴から<strong>「↩ 取り消し（在庫+1）」</strong>で元に戻せます。同じ相手と続けて2体目を交渉したいときは<strong>「続けて交渉」</strong>が使えます。</li>
+        <li data-help-item="catalog"><strong>① 📖 交換カタログ（スマホ1台・普段の主流）：</strong>ヘッダーの「📖 交換カタログ」を開くと相手言語でリストが表示されます。カードをタップして詳細確認・チェックし、画面下部の「🤝 交換ボードへ」を押すとそのまま交渉へ進めます。</li>
+        <li data-help-item="qr-approach"><strong>② 🖨️ 紙ボード＆📱 声掛けQR（大型イベント・複数人）：</strong>紙ボードのQRやヘッダーの「QR声掛け」を相手が読み取ると、相手のスマホ言語でリストが開きます（ゲスト側は複数人のQRをタブで切り替えられます）。返送QRを「リクエスト」タブの「📷 ゲストQR読取」で読み取ると条件が合う順に並び、詳細画面下部の「🤝 交換ボードを開く」から交渉へ進めます。</li>
+        <li data-help-item="board-lock"><strong>③ 交換ボードでの交渉と誤操作ロック：</strong>上部の「↻ 180°」を押すと相手向きに反転します。相手表示（GUEST）の間は、誤って成立ボタンを押したりホスト側のポケモンを変えたりできないよう自動でロックされます。</li>
+        <li data-help-item="after-deal"><strong>④ 成立後の処理：</strong>「🤝 合意して交換成立」を押すと出せる側の在庫が自動で1減り、非公開のフレンド交換画面（コード＆QR）やポケモンGO検索コピーへ進めます。間違えて確定したときは履歴から「↩ 取り消し（在庫+1）」で元に戻せます。</li>
       </ul>
     `
   },
@@ -160,25 +148,24 @@ const HELP_SECTIONS_JA = [
     title: '🔒 データの扱いと安全性',
     html: `
       <ul class="help-list">
-        <li data-help-item="local-only"><strong>データはお使いのスマホの中だけ（外部保存なし）：</strong>登録リスト・プロフィール・交換履歴はすべてお使いのスマホ（ブラウザ内）だけに保存され、運営サーバーへの送信やアクセス解析は一切ありません。声掛けQR・返送QRに入るのはポケモンの条件と識別番号だけで、トレーナー名やフレンドコードはQRにもURLにも含まれません。</li>
-        <li data-help-item="host-id"><strong>たくさんの人がいる会場でも混ざらない仕組み：</strong>
+        <li data-help-item="local-only"><strong>データはこのスマホ内だけ（外部保存なし）：</strong>登録リスト・プロフィール・交換履歴はすべてお使いのスマホ（ブラウザ内）だけに保存され、運営サーバーへの送信やアクセス解析は一切ありません。QRに入るのはポケモン情報のみで、トレーナー名やフレンドコードは含まれません。トレーナー名・トレーナーコードは任意です（未入力の場合、コード提示画面は表示されません）。</li>
+        <li data-help-item="host-id"><strong>会場で他の人と混ざらない仕組み：</strong>
           <ul class="help-sublist">
-            <li><strong>お店ごとの識別番号（HostID）：</strong>設定画面の一番下にあるランダムな8桁の英数字です（個人を特定する情報ではありません）。お店とお客さんのQR同士を照合するため、<strong>別の人の返送QRをうっかり読み取っても自動で弾きます。</strong></li>
-            <li><strong>メニュー変更のズレ防止：</strong>QRを見せた時点のリストの控えを直近10回分だけスマホ内に記憶しています。あとからリストを編集しても、時間差で戻ってきた注文票とポケモンが取り違えられることはありません。</li>
+            <li><strong>識別番号（HostID）</strong>：設定画面最下部にあるランダムな8桁の英数字です（個人特定情報ではありません）。別の人の返送QRを誤って読み込むのを防ぎます。</li>
+            <li><strong>メニュー変更のズレ防止</strong>：QR発行時のリスト控えを直近10回分だけ端末内に記憶しているため、後からリストを編集しても時間差で戻ってきた返送QRと取り違えません。</li>
           </ul>
         </li>
-        <li data-help-item="mic-cam"><strong>マイク（音声入力）とカメラについて：</strong>
+        <li data-help-item="mic-cam"><strong>マイクとカメラについて：</strong>
           <ul class="help-sublist">
-            <li><strong>音声入力：</strong>スマホにもともと入っている音声入力機能（iPhone / Android の機能）を使って文字にしています。<strong>PokéTrade が声を録音・保存したり外部へ送ったりすることは一切ありません。</strong>（※文字変換の処理はスマホ本体の機能側が担当するため、端末設定によっては通信が必要になり、圏外では使えないことがあります）</li>
-            <li><strong>カメラ：</strong>QRコードを読み取るためだけに使い、映像の保存や外部送信は一切行いません。</li>
+            <li><strong>音声入力</strong>：端末標準の音声入力機能のみを使用し、録音・保存・外部送信は行いません。</li>
+            <li><strong>カメラ</strong>：QRコードの読み取りのみに使用し、映像の保存や外部送信は行いません。</li>
           </ul>
         </li>
         <li data-help-item="external-comm"><strong>例外的に外部と通信する場面：</strong>
           <ul class="help-sublist">
-            <li><strong>「翻訳」ボタンを押したとき：</strong>入力した文章だけが外部の無料翻訳サービス（MyMemory）へ送られます。<strong>トレーナー名やフレンドコードなど個人情報は入力しないでください</strong>（定型フレーズは内蔵のため通信しません）。</li>
-            <li><strong>「Google翻訳で開く」を押したとき：</strong>外部の Google 翻訳ページを別タブで開きます。</li>
-            <li><strong>画像表示・事前保存／更新確認：</strong>ポケモン画像や最新版の有無だけを取得します（あなたのリスト内容は一切送られません）。</li>
-            <li><strong>一括追加のAIプロンプト：</strong>アプリからスクショを送信する機能ではなく、プロンプトをコピーしてご自身のAIアプリで使う仕組みです。</li>
+            <li><strong>「翻訳」ボタン</strong>：入力した文章のみ無料翻訳サービス（MyMemory）へ送信されます。個人情報は入力しないでください（定型フレーズは内蔵のため通信なし）。</li>
+            <li><strong>「Google翻訳で開く」</strong>：外部のGoogle翻訳ページを別タブで開きます。</li>
+            <li><strong>画像表示・事前保存／更新確認</strong>：ポケモン画像や最新版の有無のみを取得します（あなたのリスト内容は送信されません）。</li>
           </ul>
         </li>
       </ul>
@@ -189,35 +176,78 @@ const HELP_SECTIONS_JA = [
     num: '06',
     title: '困ったとき（よくある質問・FAQ）',
     html: `
-      <div class="help-faq-list">
-        <div class="help-faq-item" data-help-item="faq-ios-diff">
-          <div class="help-faq-q">Q. iPhone で Safari とホーム画面アプリのリストが違う／消えて見える</div>
-          <div class="help-faq-a">A. iPhone では Safari 本体とホーム画面アプリの保存場所が別々になります。データが入っている側の<strong>設定タブ →「JSON書き出し」</strong>で保存し、使う側の<strong>「JSON読み込み」</strong>で移してください。</div>
-        </div>
-        <div class="help-faq-item" data-help-item="faq-lost">
-          <div class="help-faq-q">Q. リストが消えてしまった原因は？</div>
-          <div class="help-faq-a">A. 主な原因は「LINE 等のアプリ内ブラウザやシークレットモードで開いた」「ブラウザの履歴・サイトデータを消去した」「iPhone でホーム画面のアイコンを削除した」「Safari のタブだけで7日以上開かなかった」のいずれかです。普段はホーム画面アプリから使い、定期的な JSON 書き出しをおすすめします。</div>
-        </div>
-        <div class="help-faq-item" data-help-item="faq-stock">
-          <div class="help-faq-q">Q. 相手が選んだポケモンがすでに「在庫切れ・削除済み」だった</div>
-          <div class="help-faq-a">A. 時間差で他の人と交換済みになっても、詳細画面や交換ボードに赤枠の案内が出ます。その場の<strong>「📖 カタログで別候補を見る」</strong>や終了済みメッセージの提示で、スムーズに別提案へ切り替えられます。</div>
-        </div>
-        <div class="help-faq-item" data-help-item="faq-scan">
-          <div class="help-faq-q">Q. 返送QRのスキャンで「別ホスト」「古いリスト」と出た</div>
-          <div class="help-faq-a">A. 別の人向けのQRを読んだか、リスト更新が10回以上前の古いQRです。最新の「QR声掛け」をもう一度読み取ってもらってください。</div>
-        </div>
-        <div class="help-faq-item" data-help-item="faq-guest-offline">
-          <div class="help-faq-q">Q. ゲスト側が会場の電波不足でQRページを開けない</div>
-          <div class="help-faq-a">A. 初めて開く1回目だけは最低限の通信が必要です。開けない場合は、QR画面下の<strong>「📖 1台で見せる（交換カタログ）」</strong>からあなたのスマホ1台運用へ切り替えてください。なお、イベント前に電波がある場所で1度でもURLを開いておけば、以降は完全圏外でも誰のQRでも開けます。</div>
-        </div>
-        <div class="help-faq-item" data-help-item="faq-update">
-          <div class="help-faq-q">Q. 全画面アプリで最新版や図鑑が反映されない</div>
-          <div class="help-faq-a">A. オンライン環境で<strong>設定タブ →「🔍 更新を確認」</strong>からアップデートしてください。それでも表示が変わらないときは<strong>「🔄 キャッシュ強制更新」</strong>を1回押します（リストや画像は消えません）。</div>
-        </div>
-      </div>
+      <ul class="help-list">
+        <li data-help-item="faq-qr-lang"><strong>紙ボードのQRを海外の人が撮ったら何語で開く？</strong><br>相手のスマホのシステム言語（対応7言語／非対応は英語）で自動的に開きます。画面上の言語メニューから手動切替もできます。</li>
+        <li data-help-item="faq-ios-diff"><strong>iPhoneとAndroidで違いはある？</strong><br>どちらも同じように使えます。ホーム画面への追加手順のみ異なり、iPhoneはSafariの「共有 → ホーム画面に追加」、AndroidはChromeの「メニュー → アプリをインストール」から行えます。</li>
+        <li data-help-item="faq-lost"><strong>データが消えてしまった</strong><br>アプリ内ブラウザやシークレットモードで開いた、またはブラウザの履歴・サイトデータを削除した可能性があります。通常ブラウザで開き、設定タブ →「JSON読み込み」からバックアップを復元してください。</li>
+        <li data-help-item="faq-stock"><strong>在庫0や削除済みのポケモンがリクエストに出た</strong><br>他の人との交換で在庫が変動すると自動でリアルタイム反映されます。詳細画面の「カタログで別候補を見る」から別のポケモンを提案できます。</li>
+        <li data-help-item="faq-scan"><strong>カメラでQRが読み取れない</strong><br>ブラウザのカメラ権限が許可されているか確認してください。暗い場所や画面反射がある場合は、相手の画面輝度を少し下げると読み取りやすくなります。</li>
+        <li data-help-item="faq-guest-offline"><strong>相手が圏外でQRを開けない</strong><br>初回アクセス時のみ通信が必要です。相手が開けない場合は、ホスト側の「📖 交換カタログ」に切り替えてスマホ1台で進行してください。</li>
+        <li data-help-item="faq-update"><strong>更新ボタンを押しても変わらない</strong><br>設定タブ →「🔄 キャッシュ強制更新」を試してください。登録データや履歴は消えません。</li>
+      </ul>
     `
   }
 ];
+
+const HELP_EN_BUILTIN = {
+  "quick": {
+    "title": "⚡ Quick Rescue at the Venue",
+    "items": [
+      {
+        "lead": "Partner cannot open QR (no signal / crowded)",
+        "text": "Switch to <strong>\"📖 Trade Catalog\"</strong> on your own phone."
+      },
+      {
+        "lead": "Cannot tap buttons on Trade Board",
+        "text": "Tap <strong>\"HOST ⇄ GUEST\"</strong> or <strong>\"↻ 180°\"</strong> at the top to return to Host view."
+      },
+      {
+        "lead": "Out of stock / removed item appears",
+        "text": "Tap <strong>\"Browse Catalog\"</strong> on the screen to suggest another Pokémon."
+      }
+    ]
+  },
+  "sections": [
+    {
+      "id": "sec1",
+      "num": "01",
+      "title": "How It Works (Basic Flow)",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"shop-guest\"><strong>Role Labels:</strong> The person showing the list is <strong>HOST (you)</strong>, and the person choosing is <strong>GUEST (partner)</strong>.</li>\n        <li data-help-item=\"two-modes\"><strong>Choose from 3 Flows (Recommended Order):</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>1. 📖 Trade Catalog (1-on-1 / Everyday Main)</strong>: Show your own phone screen directly. No action needed from your partner; works 100% offline.</li>\n            <li><strong>2. 🖨️ Paper Board Print (Big Events / Queues)</strong>: Create an A4 paper board (PDF / PNG) from \"🖨️ QR Target\" on the list screen. Reach multiple trainers at once and let them scan the QR.</li>\n            <li><strong>3. 📱 Approach QR (No Paper / Other Languages)</strong>: Show a QR on your phone so your partner can browse in their own language. Scan their Return QR to auto-rank by mutual matches.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"no-login\"><strong>No Login & Auto 7 Languages:</strong> No accounts or servers. On first launch or when a guest scans a QR, each phone's system language (7 supported languages) is applied automatically.</li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec2",
+      "num": "02",
+      "title": "Adding Lists & Bulk Import Tips",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"reg-methods\"><strong>3 Ways to Add:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>+ Add</strong>: Add one by one with Shiny, Background, Gigantamax, Legacy Move, stock count, and short note. You can also use \"Other / Ask Me\" with a 1-line note.</li>\n            <li><strong>Quick Tap Add (in Bulk Add)</strong>: Tap popular trade picks or search results to add multiple Pokémon at once.</li>\n            <li><strong>Text / CSV Import (in Bulk Add)</strong>: Copy the built-in prompt, send it with box screenshots to your own AI app (ChatGPT, Gemini, etc.) to generate CSV, then paste it here (*hide personal info/location).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"bulk-spec\"><strong>Bulk Import Rules:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Append (Default)</strong>: Identical Pokémon are merged by adding to stock count instead of duplicating.</li>\n            <li><strong>Replace (Overwrite)</strong>: Clears existing items in the target list before importing.</li>\n            <li><strong>Auto-Exclude Mythicals</strong>: Untradable Mythical Pokémon are automatically skipped (except Meltan & Melmetal).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"qr-limit\"><strong>QR Limit & \"Pause\":</strong> Up to <strong>65 recommended (80 max)</strong> total Pokémon per QR. Use \"Pause\" to exclude items from QR without deleting them (0-stock Offers are also auto-excluded). Tap <strong>\"🖨️ QR Target\"</strong> in the toolbar to jump straight to paper board printing.</li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec3",
+      "num": "03",
+      "title": "Pre-Event Prep (Paper Board, Offline, Practice)",
+      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>Create a Paper Board (PDF / PNG)</strong><br>Open from \"🖨️ QR Target\" on the list screen or Settings. Supports A4 print and PNG save, with custom free-text and language options.</li>\n        <li data-help-item=\"install\"><strong>Open in Standard Browser & \"Add to Home Screen\"</strong><br>In-app browsers (LINE, Campfire) or Private mode may clear data. Open in <strong>Safari</strong> (iPhone) or <strong>Chrome</strong> (Android) and add to Home Screen.</li>\n        <li data-help-item=\"backup\"><strong>Save a Backup via \"Export JSON\"</strong><br>Data lives only on your device. Back it up from Settings → \"Export JSON\" (*contains Trainer Name & Friend Code; do not share).</li>\n        <li data-help-item=\"precache\"><strong>Pre-cache Images on Wi-Fi</strong><br>Tap Settings → \"📦 Pre-cache Registered Pokémon Images\" so icons load even with zero signal.</li>\n        <li data-help-item=\"test-mode\"><strong>Practice with Test / Rehearsal Mode</strong><br>Enable \"Test / Rehearsal Controls\" in Settings to try Guest Preview and sample data before the event. Turn it OFF at the venue for a cleaner screen.</li>\n        <li data-help-item=\"update\"><strong>Check for Updates</strong><br>Use Settings → \"🔍 Check for Updates\". Updating or Force Refreshing Cache never deletes your lists, history, or cached images.</li>\n      </ol>\n                "
+    },
+    {
+      "id": "sec4",
+      "num": "04",
+      "title": "At the Venue (Show → Negotiate → Deal)",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"catalog\"><strong>1. 📖 Trade Catalog (1 Phone / Main):</strong> Open \"📖 Trade Catalog\" in the header to show your list in your partner's language. Tap cards to check details and select, then tap \"🤝 Open Trade Board\" at the bottom.</li>\n        <li data-help-item=\"qr-approach\"><strong>2. 🖨️ Paper Board & 📱 Approach QR (Events / Multi-Partner):</strong> When a partner scans your QR, your list opens in their phone's language (guests can switch multiple hosts via tabs). Scan their Return QR in the Requests tab (\"📷 Scan Guest QR\") to rank by mutual matches, then tap \"🤝 Open Trade Board\" at the bottom.</li>\n        <li data-help-item=\"board-lock\"><strong>3. Trade Board & Accidental-Tap Lock:</strong> Tap \"↻ 180°\" at the top to flip for your partner. In GUEST view, deal confirmation and host-side edits are automatically locked.</li>\n        <li data-help-item=\"after-deal\"><strong>4. After a Deal:</strong> Tapping \"🤝 Agree & Complete Trade\" reduces Offer stock by 1 and opens the private Friend Exchange screen (Code & QR) plus Pokémon GO search copy. You can undo mistakes from History (\"↩ Undo (Stock +1)\").</li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec5",
+      "num": "05",
+      "title": "🔒 Data Privacy & Safety",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"local-only\"><strong>Local-Only Storage (No Server):</strong> Lists, profile, and history are stored solely in your phone's browser. No server uploads or analytics. QRs contain only Pokémon data—never your Trainer Name or Friend Code. Trainer Name and Friend Code are optional (if left blank, the code display screen is hidden).</li>\n        <li data-help-item=\"host-id\"><strong>Preventing Mix-ups in Crowds:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>HostID</strong>: A random 8-character ID at the bottom of Settings (not personal info). Prevents scanning another host's Return QR by mistake.</li>\n            <li><strong>Snapshot Protection</strong>: Keeps your last 10 QR list snapshots locally so later edits never misalign incoming Return QRs.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"mic-cam\"><strong>Microphone & Camera:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Voice Input</strong>: Uses your OS's built-in dictation only; no audio is recorded or uploaded.</li>\n            <li><strong>Camera</strong>: Used solely for QR scanning; video is never saved or transmitted.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"external-comm\"><strong>When External Network Is Used:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>\"Translate\" Button</strong>: Sends only the typed phrase to MyMemory free translation API. Do not enter personal info (preset phrases work offline).</li>\n            <li><strong>\"Open in Google Translate\"</strong>: Opens Google Translate in a new tab.</li>\n            <li><strong>Images / Update Check</strong>: Fetches Pokémon sprites and version info only (your list is never sent).</li>\n          </ul>\n        </li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec6",
+      "num": "06",
+      "title": "Troubleshooting (FAQ)",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"faq-qr-lang\"><strong>What language opens when an overseas trainer scans my Paper Board QR?</strong><br>It automatically opens in their phone's system language (7 supported languages; English fallback). They can also switch manually.</li>\n        <li data-help-item=\"faq-ios-diff\"><strong>Any difference between iPhone and Android?</strong><br>Features are identical. Only \"Add to Home Screen\" differs: Safari Share menu on iPhone, Chrome menu → Install App on Android.</li>\n        <li data-help-item=\"faq-lost\"><strong>My data disappeared</strong><br>You may have opened an in-app browser, Private mode, or cleared browser site data. Open in your normal browser and restore via Settings → \"Import JSON\".</li>\n        <li data-help-item=\"faq-stock\"><strong>Out-of-stock or deleted Pokémon in Requests</strong><br>Stock updates reflect in real time across all requests. Tap \"Browse Catalog\" on the detail screen to offer an alternative.</li>\n        <li data-help-item=\"faq-scan\"><strong>Camera cannot scan QR</strong><br>Check browser camera permission. In dark areas or glare, lowering the other phone's screen brightness slightly helps.</li>\n        <li data-help-item=\"faq-guest-offline\"><strong>Partner has no signal to open QR</strong><br>Initial load requires internet. Switch to \"📖 Trade Catalog\" on your own phone to proceed completely offline.</li>\n        <li data-help-item=\"faq-update\"><strong>Update button does not change version</strong><br>Try Settings → \"🔄 Force Refresh Cache\". Your lists and history will not be deleted.</li>\n      </ul>\n                "
+    }
+  ]
+};
+
+const HELP_CACHE_NAME = 'poketrade-help-v1';
 
 export class HelpUI {
   constructor({ store, syncModalLock }) {
@@ -226,7 +256,8 @@ export class HelpUI {
     this.lang = 'ja';
     this.activeTab = 'tutorial';
     this.tutStep = 0;
-    this._guideRendered = false;
+    this._guideLang = null;
+    this._helpMemCache = new Map();
     this._focusTimer = null;
     this._bindEvents();
   }
@@ -238,9 +269,7 @@ export class HelpUI {
   openHostHelp({ lang = 'ja', tab = 'guide', sectionId = null, itemId = null } = {}) {
     this.lang = lang || 'ja';
     this.activeTab = tab === 'tutorial' ? 'tutorial' : 'guide';
-    if (tab === 'tutorial') {
-      this.tutStep = 0;
-    }
+    this.tutStep = 0;
     let sec = sectionId;
     let item = itemId;
     if (typeof sec === 'string' && sec.includes('#')) {
@@ -251,21 +280,17 @@ export class HelpUI {
 
     this._renderHostHelpChrome();
     this._renderTutorialStep();
-    this._ensureGuideRendered();
     this._applyActiveTab();
 
     const modal = this._el('#modal-help');
     modal.hidden = false;
     this.syncModalLock();
 
-    if (this.activeTab === 'guide') {
-      const scrollBox = this._el('#help-body-scroll');
-      if (sec) {
-        this._openAndFocusSection(sec, item);
-      } else if (scrollBox) {
-        scrollBox.scrollTop = 0;
-      }
-    }
+    this._loadAndRenderGuide({
+      sec: this.activeTab === 'guide' ? sec : null,
+      item: this.activeTab === 'guide' ? item : null,
+      resetScroll: this.activeTab === 'guide' && !sec
+    });
   }
 
   openGuestHelp(lang = 'en') {
@@ -277,6 +302,12 @@ export class HelpUI {
     this._el('#guest-help-step-2-body').textContent = t('guestHelpStep2Body', gLang);
     this._el('#guest-help-step-3-title').textContent = t('guestHelpStep3Title', gLang);
     this._el('#guest-help-step-3-body').textContent = t('guestHelpStep3Body', gLang);
+    [1, 2, 3].forEach((n) => {
+      const wrap = this._el(`#guest-help-step-${n}-chips`);
+      if (!wrap) return;
+      const list = String(t(`guestHelpStep${n}Chips`, gLang) || '').split('|').map((s) => s.trim()).filter(Boolean);
+      wrap.innerHTML = list.map((c) => `<span class="tut-chip guest-help-chip">${c}</span>`).join('');
+    });
     this._el('#btn-guest-help-done').textContent = t('btnClose', gLang);
     this._el('#modal-guest-help').hidden = false;
     this.syncModalLock();
@@ -306,8 +337,7 @@ export class HelpUI {
     this._el('#tab-help-guide').textContent = t('helpTabGuide', lang);
     const notice = this._el('#help-ja-preview-notice');
     if (notice) {
-      notice.hidden = lang === 'ja';
-      notice.textContent = t('helpJaPreviewNotice', lang);
+      notice.hidden = true;
     }
   }
 
@@ -323,15 +353,23 @@ export class HelpUI {
     const lang = this.lang;
     const step = this.tutStep;
     const steps = [
-      { title: t('tutStep1Title', lang), body: t('tutStep1Body', lang), svg: TUTORIAL_SVGS[0] },
-      { title: t('tutStep2Title', lang), body: t('tutStep2Body', lang), svg: TUTORIAL_SVGS[1] },
-      { title: t('tutStep3Title', lang), body: t('tutStep3Body', lang), svg: TUTORIAL_SVGS[2] }
+      { title: t('tutStep1Title', lang), body: t('tutStep1Body', lang), chips: t('tutStep1Chips', lang), svg: getTutorialSvg(0, lang) },
+      { title: t('tutStep2Title', lang), body: t('tutStep2Body', lang), chips: t('tutStep2Chips', lang), svg: getTutorialSvg(1, lang) },
+      { title: t('tutStep3Title', lang), body: t('tutStep3Body', lang), chips: t('tutStep3Chips', lang), svg: getTutorialSvg(2, lang) }
     ];
     const cur = steps[step];
 
-    this._el('#tutorial-svg-wrap').innerHTML = cur.svg;
+    const svgWrap = this._el('#tutorial-svg-wrap');
+    svgWrap.innerHTML = cur.svg;
     this._el('#tutorial-step-title').textContent = cur.title;
     this._el('#tutorial-step-body').textContent = cur.body;
+    const chipsWrap = this._el('#tutorial-chips');
+    if (chipsWrap) {
+      const chipList = String(cur.chips || '').split('|').map((s) => s.trim()).filter(Boolean);
+      chipsWrap.innerHTML = chipList
+        .map((c) => `<span class="tut-chip">${c}</span>`)
+        .join('');
+    }
     this._el('#tutorial-dots').innerHTML = steps
       .map((_, i) => `<span class="tut-dot ${i === step ? 'is-active' : ''}"></span>`)
       .join('');
@@ -342,7 +380,7 @@ export class HelpUI {
     prevBtn.hidden = step === 0;
 
     const nextBtn = this._el('#btn-tut-next');
-    nextBtn.textContent = step === steps.length - 1 ? t('btnDone', lang) : t('btnNext', lang);
+    nextBtn.textContent = step === steps.length - 1 ? t('btnStartNow', lang) : t('btnNext', lang);
 
     const fullHelpBtn = this._el('#btn-tut-open-guide');
     if (fullHelpBtn) {
@@ -351,14 +389,45 @@ export class HelpUI {
     }
   }
 
-  _ensureGuideRendered() {
-    if (this._guideRendered) return;
+  async _fetchHelpPack(lang) {
+    if (lang === 'ja') return { data: { quick: QUICK_HELP_JA, sections: HELP_SECTIONS_JA }, fallback: false };
+    if (lang === 'en') return { data: HELP_EN_BUILTIN, fallback: false };
+    if (this._helpMemCache.has(lang)) {
+      return { data: this._helpMemCache.get(lang), fallback: false };
+    }
+    const url = `./data/help/${encodeURIComponent(lang)}.json`;
+    try {
+      if ('caches' in window) {
+        const cache = await caches.open(HELP_CACHE_NAME);
+        const cached = await cache.match(url);
+        if (cached) {
+          const json = await cached.json();
+          this._helpMemCache.set(lang, json);
+          return { data: json, fallback: false };
+        }
+      }
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const clone = res.clone();
+      const json = await res.json();
+      this._helpMemCache.set(lang, json);
+      if ('caches' in window) {
+        const cache = await caches.open(HELP_CACHE_NAME);
+        cache.put(url, clone).catch(() => {});
+      }
+      return { data: json, fallback: false };
+    } catch {
+      return { data: HELP_EN_BUILTIN, fallback: true };
+    }
+  }
+
+  _renderGuideData(data) {
     const quickBox = this._el('#help-quick-card');
-    if (quickBox) {
+    if (quickBox && data?.quick) {
       quickBox.innerHTML = `
-        <div class="help-quick-title">${QUICK_HELP_JA.title}</div>
+        <div class="help-quick-title">${data.quick.title}</div>
         <ul class="help-quick-list">
-          ${QUICK_HELP_JA.items
+          ${(data.quick.items || [])
             .map(
               (it) =>
                 `<li><strong>${it.lead}</strong> <span class="help-quick-arrow">→</span> ${it.text}</li>`
@@ -369,8 +438,8 @@ export class HelpUI {
     }
 
     const accWrap = this._el('#help-accordion-list');
-    if (accWrap) {
-      accWrap.innerHTML = HELP_SECTIONS_JA.map(
+    if (accWrap && Array.isArray(data?.sections)) {
+      accWrap.innerHTML = data.sections.map(
         (sec) => `
           <details class="help-acc" data-help-sec="${sec.id}">
             <summary class="help-acc-summary">
@@ -383,7 +452,30 @@ export class HelpUI {
         `
       ).join('');
     }
-    this._guideRendered = true;
+  }
+
+  async _loadAndRenderGuide({ sec = null, item = null, resetScroll = false } = {}) {
+    const reqLang = this.lang;
+    const notice = this._el('#help-ja-preview-notice');
+    if (this._guideLang !== reqLang) {
+      const { data, fallback } = await this._fetchHelpPack(reqLang);
+      if (this.lang !== reqLang) return;
+      this._renderGuideData(data);
+      this._guideLang = fallback ? null : reqLang;
+      if (notice) {
+        notice.hidden = !fallback;
+        if (fallback) notice.textContent = t('helpOfflineFallbackNotice', reqLang);
+      }
+    } else if (notice) {
+      notice.hidden = true;
+    }
+
+    const scrollBox = this._el('#help-body-scroll');
+    if (sec) {
+      this._openAndFocusSection(sec, item);
+    } else if (resetScroll && scrollBox) {
+      scrollBox.scrollTop = 0;
+    }
   }
 
   _openAndFocusSection(sectionId, itemId = null) {
@@ -434,6 +526,8 @@ export class HelpUI {
     this._el('#btn-close-help').addEventListener('click', () => this.closeHostHelp());
     this._el('#tab-help-tutorial').addEventListener('click', () => {
       this.activeTab = 'tutorial';
+      this.tutStep = 0;
+      this._renderTutorialStep();
       this._applyActiveTab();
       const sb = this._el('#help-body-scroll');
       if (sb) sb.scrollTop = 0;

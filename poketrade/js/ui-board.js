@@ -279,7 +279,7 @@ export class BoardAndToolsUI {
     const formP = resolveDisplayForm(item, pLang);
     const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
     const meta = [isUnown ? '' : formP, item.note].filter(Boolean).join(' · ');
-    const artUrl = getArtworkUrl(item.dex, item.shiny);
+    const artUrl = getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
     const cls = this.pokedex.getClassification(item.dex);
 
     const badges = [
@@ -560,7 +560,9 @@ export class BoardAndToolsUI {
     } else {
       this._el('#btn-board-ro-undo').textContent = t('boardBtnUndoShort', primaryLang);
       this._el('#btn-board-ro-continue').textContent = t('btnContinueTradeShort', primaryLang);
-      this._el('#btn-board-ro-friend').textContent = t('boardBtnFriendShort', primaryLang);
+      const roFriendBtn = this._el('#btn-board-ro-friend');
+      roFriendBtn.hidden = !this._hasFriendCode();
+      roFriendBtn.textContent = t('boardBtnFriendShort', primaryLang);
     }
   }
 
@@ -863,17 +865,29 @@ export class BoardAndToolsUI {
       this._renderGuestDealQr(record, hLang, pLang);
     }
 
-    this._el('#handshake-sub').textContent = t('boardHandshakeSub', primaryLang);
-    this._el('#btn-handshake-friend').textContent = t('boardHandshakeBtnFriend', primaryLang);
+    const hasFriend = this._hasFriendCode();
+    this._el('#handshake-sub').textContent = t(
+      hasFriend ? 'boardHandshakeSub' : 'boardHandshakeSubNoFriend',
+      primaryLang
+    );
+    const hsFriendBtn = this._el('#btn-handshake-friend');
+    hsFriendBtn.hidden = !hasFriend;
+    hsFriendBtn.textContent = t('boardHandshakeBtnFriend', primaryLang);
     this._el('#btn-handshake-continue').textContent = t('btnContinueTradeShort', primaryLang);
     this._el('#btn-handshake-undo').textContent = t('boardBtnUndoShort', primaryLang);
-    this._el('#btn-handshake-close').textContent = t('boardHandshakeBtnClose', primaryLang);
+    this._el('#btn-handshake-close').setAttribute('aria-label', t('boardHandshakeBtnClose', primaryLang));
   }
 
   // ==========================================================================
   // 2. HOST PRIVATE FRIEND EXCHANGE SCREEN
   // ==========================================================================
+  _hasFriendCode() {
+    const code = this.store.getState().profile?.friendCode || '';
+    return Boolean(String(code).replace(/\D/g, ''));
+  }
+
   openFriendExchangeScreen({ primarySide = 'partner', partnerLang = null } = {}) {
+    if (!this._hasFriendCode()) return;
     this.friendFlipped = false;
     this.friendPrimarySide = primarySide;
     this.friendPartnerLang = partnerLang || this.board.partnerLang || this.partnerLang || 'en';

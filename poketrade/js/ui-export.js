@@ -243,7 +243,7 @@ function getItemAttrList(item, pokedex) {
   return list;
 }
 
-function fetchImageElement(url, timeoutMs = 3500) {
+function fetchImageElementOnce(url, timeoutMs = 7000, cacheMode = 'default') {
   return new Promise((resolve) => {
     if (!url) {
       resolve(null);
@@ -255,12 +255,13 @@ function fetchImageElement(url, timeoutMs = 3500) {
       resolve(null);
     }, timeoutMs);
 
-    fetch(url, { mode: 'cors', cache: 'force-cache', signal: ctrl?.signal })
+    fetch(url, { mode: 'cors', credentials: 'omit', cache: cacheMode, signal: ctrl?.signal })
       .then((res) => {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.blob();
       })
       .then((blob) => {
+        if (!blob || blob.size === 0) throw new Error('Empty blob');
         const objUrl = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
@@ -280,6 +281,16 @@ function fetchImageElement(url, timeoutMs = 3500) {
         resolve(null);
       });
   });
+}
+
+async function fetchImageElement(url, timeoutMs = 7500) {
+  let img = await fetchImageElementOnce(url, timeoutMs, 'default');
+  if (img) return img;
+  // Retry once bypassing stale/opaque cache if online
+  if (typeof navigator === 'undefined' || navigator.onLine) {
+    img = await fetchImageElementOnce(url, timeoutMs + 2500, 'reload');
+  }
+  return img;
 }
 
 async function canvasToJpegBytes(canvas, quality = 0.92) {
@@ -498,7 +509,7 @@ export class ExportUI {
     const rawSub = this.opts.subLang || 'none';
     const hasSub = rawSub !== 'none' && rawSub !== primaryLang;
     const subLang = hasSub ? rawSub : primaryLang;
-    const showQrLangChoice = Boolean(this.opts.includeQr && hasSub && primaryLang === hLang);
+    const showQrLangChoice = false;
     if (!showQrLangChoice && this.opts.qrLangChoice !== 'primary') {
       this.opts.qrLangChoice = 'primary';
     }
@@ -1008,36 +1019,54 @@ export class ExportUI {
     const uniqueTargets = [];
     const seen = new Set();
     for (const it of items) {
-      const url = getArtworkUrl(it.dex, it.shiny);
-      if (!url || seen.has(url) || this.imageCache.has(url)) continue;
+      const opts = { form: it.form, gmax: it.gmax };
+      const url = getArtworkUrl(it.dex, it.shiny, opts);
+      if (!url || seen.has(url) || this.imageCache.get(url)) continue;
       seen.add(url);
-      uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), url });
+      uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), form: it.form, gmax: Boolean(it.gmax), url });
     }
     if (!uniqueTargets.length) return;
 
     let done = 0;
     const total = uniqueTargets.length;
-    const concurrency = 8;
+    const concurrency = 6;
     let cursor = 0;
 
+    const resolveTarget = async (target, timeoutBase) => {
+      const opts = { form: target.form, gmax: target.gmax };
+      let img = await fetchImageElement(target.url, timeoutBase);
+      if (!img && target.shiny) {
+        const fallbackUrl = getNormalArtworkUrl(target.dex, opts);
+        if (fallbackUrl && fallbackUrl !== target.url) {
+          img = await fetchImageElement(fallbackUrl, timeoutBase);
+        }
+      }
+      if (!img && (target.form || target.gmax)) {
+        const baseArtUrl = getNormalArtworkUrl(target.dex);
+        if (baseArtUrl && baseArtUrl !== target.url) {
+          img = await fetchImageElement(baseArtUrl, timeoutBase);
+        }
+      }
+      if (!img) {
+        const spriteUrl = getSpriteUrl(target.dex, target.shiny, opts) || getSpriteUrl(target.dex, false);
+        if (spriteUrl && spriteUrl !== target.url) {
+          img = await fetchImageElement(spriteUrl, timeoutBase);
+        }
+      }
+      return img;
+    };
+
+    const missed = [];
     const worker = async () => {
       while (cursor < uniqueTargets.length) {
         const idx = cursor++;
         const target = uniqueTargets[idx];
-        let img = await fetchImageElement(target.url, 5500);
-        if (!img && target.shiny) {
-          const fallbackUrl = getNormalArtworkUrl(target.dex);
-          if (fallbackUrl && fallbackUrl !== target.url) {
-            img = await fetchImageElement(fallbackUrl, 4500);
-          }
+        const img = await resolveTarget(target, 7500);
+        if (img) {
+          this.imageCache.set(target.url, img);
+        } else {
+          missed.push(target);
         }
-        if (!img) {
-          const spriteUrl = getSpriteUrl(target.dex, target.shiny) || getSpriteUrl(target.dex, false);
-          if (spriteUrl && spriteUrl !== target.url) {
-            img = await fetchImageElement(spriteUrl, 4500);
-          }
-        }
-        this.imageCache.set(target.url, img);
         done++;
         if (onProgress) onProgress(done, total);
       }
@@ -1048,6 +1077,16 @@ export class ExportUI {
       workers.push(worker());
     }
     await Promise.all(workers);
+
+    // Second pass with lower concurrency for any temporarily failed images
+    if (missed.length && (typeof navigator === 'undefined' || navigator.onLine)) {
+      for (const target of missed) {
+        const img = await resolveTarget(target, 10000);
+        if (img) {
+          this.imageCache.set(target.url, img);
+        }
+      }
+    }
   }
 
   async _generateHostQrCanvas() {
@@ -1451,7 +1490,7 @@ export class ExportUI {
     const artTop = topY + cfg.ico + 2;
     const artBottom = footTop - 2;
     const artH = artBottom - artTop;
-    const artUrl = getArtworkUrl(item.dex, item.shiny);
+    const artUrl = getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
     const img = this.imageCache.get(artUrl) || null;
 
     if (artH >= 14) {

@@ -736,30 +736,6 @@ body.modal-open {
   gap: 8px;
 }
 
-.catalog-pick-summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.catalog-pick-stat {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.catalog-pick-lbl {
-  font-size: 0.66rem;
-  color: var(--dark-sub);
-  font-weight: 700;
-}
-
-.catalog-pick-num {
-  font-size: 1.05rem;
-  font-weight: 900;
-  color: var(--dark-emerald);
-}
-
 /* ==================== Trade Board (Dark High-Contrast + Light Toggle) ==================== */
 .board-backdrop {
   position: fixed;
@@ -1599,7 +1575,6 @@ body.modal-open {
   .quick-reply-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-
 /* ==================== Phase B: Sort Bar, Category Badges & Exclusion States ==================== */
 .sort-bar {
   display: flex;
@@ -1668,7 +1643,6 @@ body.modal-open {
   border-style: dashed;
   cursor: not-allowed;
 }
-
 
 /* ==================== Phase C: Pinned Catalog Controls, Slim Cards & Detail Sheet ==================== */
 .catalog-header {
@@ -2022,7 +1996,6 @@ body.modal-open {
   }
 }
 
-
 /* ==================== Phase D: Completed / Read-Only Vivid Large Detail Cards ==================== */
 .board-ro-meta-bar {
   display: flex;
@@ -2334,7 +2307,6 @@ body.modal-open {
   }
 }
 
-
 /* ==================== Phase E: Clean Guest Marker Row & Catalog No-QR Banner ==================== */
 .guest-id-banner {
   flex-shrink: 0;
@@ -2365,7 +2337,6 @@ body.modal-open {
   line-height: 1.3;
   text-align: center;
 }
-
 
 /* ==================== Phase F: Read-Only Trade Board 1-Screen Fit Layout ==================== */
 .board-shell.is-readonly {
@@ -2617,7 +2588,6 @@ body.modal-open {
     font-size: 0.72rem;
   }
 }
-
 
 /* ==================== Phase G: Rich 1-Screen Confirm & Handshake Modals ==================== */
 .deal-modal-sheet {
@@ -3006,7 +2976,6 @@ body.modal-open {
   }
 }
 
-
 /* ==================== App Version Card (Settings Footer) ==================== */
 .version-card {
   padding: 10px 14px;
@@ -3035,7 +3004,6 @@ body.modal-open {
   line-height: 1.4;
   word-break: break-word;
 }
-
 
 /* ==================== Phase H: Unified Scroll-Lock Shell & Shared Slim Cards ==================== */
 html, body {
@@ -3312,7 +3280,6 @@ html, body {
   }
 }
 
-
 /* ==================== Phase I/M: Compact Toggle & Bilingual History ==================== */
 /* Compact inline 1-tap Host/Guest toggle inside Confirm & Handshake headers */
 .deal-title-col {
@@ -3415,7 +3382,6 @@ html, body {
     font-size: 0.74rem;
   }
 }
-
 
 /* ==================== Phase K: Unified Confirmed Card (.confirmed-card) & Trade Celebration ==================== */
 .confirmed-card {
@@ -4029,7 +3995,6 @@ html, body {
   }
 }
 
-
 /* ==================== Phase M: Unified Top-Right EN⇄JP Toggle Pill & Inline Catalog QR ==================== */
 .btn-lang-pill-mini {
   flex-shrink: 0;
@@ -4092,7 +4057,6 @@ html, body {
   }
 }
 
-
 /* ==================== Phase O: 180° Rotated In-Board Phrase Drawer ==================== */
 .drawer-backdrop.is-flipped {
   align-items: flex-start;
@@ -4101,7 +4065,6 @@ html, body {
 .drawer-backdrop.is-flipped .drawer-sheet {
   transform: rotate(180deg);
 }
-
 
 /* ==================== Phase P: Unified 👤 GUEST Badge & Locked Edit Preview ==================== */
 .guest-role-badge {
@@ -4141,7 +4104,6 @@ html, body {
     padding: 2px 5px;
   }
 }
-
 
 /* ==================== Phase Q: 2-Row Badge Headers, Compact Guest ID & Guest Operation Locks ==================== */
 /* Match Guest ID chip (e.g. F7) size to 👤 GUEST & PROTO badges */
@@ -4370,7 +4332,6 @@ html, body {
   }
 }
 
-
 /* ==================== Phase R: Quick Nickname Prompt in Approach QR ==================== */
 .approach-nick-box {
   margin-bottom: 10px;
@@ -4406,7 +4367,6 @@ html, body {
   flex-shrink: 0;
   min-height: 38px;
 }
-
 
 /* ==================== Phase S: Deleted Tag & Unavailable Recovery Banners ==================== */
 .tag-deleted {
@@ -4498,7 +4458,6 @@ html, body {
   color: #FEE2E2;
 }
 
-
 /* ==================== Phase T: Offline Readiness & PWA Card ==================== */
 .offline-status-pills {
   display: flex;
@@ -4554,7 +4513,6 @@ html, body {
   flex-direction: column;
   gap: 8px;
 }
-
 
 /* ==================== Phase U: iOS PWA Top Blur Fix, Update Check & Integrated Help ==================== */
 html {
@@ -4908,7 +4866,6 @@ html {
   color: var(--ink-secondary);
 }
 
-
 /* ==================== v1.1.1-p2: Home Screen Install Guide & Item-Level Help Focus ==================== */
 .offline-install-box {
   margin: 2px 0 10px;
@@ -4965,7 +4922,6 @@ html {
   }
 }
 
-
 /* ==================== v1.1.1-p3: iOS Standalone Top Blur Avoidance, Host Badge & Catalog Fallback ==================== */
 @media (display-mode: standalone) {
   .app-header {
@@ -4993,7 +4949,6 @@ html {
   border-style: dashed;
   font-size: 0.78rem;
 }
-
 
 /* ==================== v1.1.1-p4: Board Unavail Button Fit & Portrait-Only Lock ==================== */
 .board-unavail-actions {
@@ -5403,7 +5358,7 @@ html {
   min-height: 38px;
   height: 38px;
   padding: 6px 28px 6px 10px;
-  font-size: 14px;
+  font-size: 16px;
 }
 .search-sort-voice-row .btn-voice-filter {
   width: 38px;
@@ -7058,4 +7013,314 @@ html[data-theme="dark"] .guest-nick-chip {
 .confirm-other-note-wrap .text-input {
   min-height: 40px;
   padding: 6px 10px;
+}
+
+/* ==========================================================================
+   v1.3.1-proto.1: Compact Paper Board Print Shortcut in Want/Offer Toolbars
+   ========================================================================== */
+
+@media (max-width: 390px) {
+  .action-toolbar-tight {
+    gap: 4px;
+  }
+  .action-toolbar-tight .btn-sm {
+    padding: 5px 7px;
+    font-size: 0.76rem;
+  }
+  .action-toolbar-tight .qr-meter-track {
+    width: 68px;
+  }
+}
+
+/* ==========================================================================
+   v1.3.1-proto.2: Punchy 3-Step Tutorial (Pop Animation & 3-Second Chips)
+   ========================================================================== */
+@keyframes tutSvgPop {
+  0% { transform: scale(0.92); opacity: 0.4; }
+  65% { transform: scale(1.03); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.tut-svg.is-pop {
+  animation: tutSvgPop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tut-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+
+.tut-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border-color);
+  color: var(--ink-primary);
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.tut-guide-link-btn {
+  display: block;
+  margin: 0 auto 4px;
+  font-size: 0.76rem;
+  opacity: 0.85;
+}
+
+/* ==========================================================================
+   v1.3.1-proto.4: Unified Bottom CTA Footers, Right-Aligned Toolbar & Guest Header
+   ========================================================================== */
+.toolbar-right-group {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbar-right-group .qr-meter {
+  margin-left: 0;
+}
+
+.req-detail-header-wrap .detail-header-pinned {
+  margin-bottom: 0;
+}
+
+.req-detail-footer {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  background: var(--bg-canvas);
+  border-top: var(--border-width) solid var(--border-color);
+}
+
+.req-board-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.req-mutual-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.catalog-footer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.guest-header-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.guest-host-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.guest-header-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.guest-actions-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ==========================================================================
+   v1.3.1-proto.5: Guest Help 3-Second Chips
+   ========================================================================== */
+.guest-help-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.guest-help-chip {
+  font-size: 0.7rem;
+  padding: 3px 8px;
+}
+
+/* ==========================================================================
+   v1.3.1-proto.6: Unified 1-Row Footer CTA (Catalog & Guest match Request Detail)
+   ========================================================================== */
+.catalog-footer {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.catalog-footer .catalog-clear-btn {
+  flex-shrink: 0;
+  min-width: 44px;
+  height: 44px;
+  font-size: 1.05rem;
+}
+
+.catalog-footer .req-board-cta {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   v1.3.1-proto.7: Integrated Print + QR Target Meter Button
+   ========================================================================== */
+.qr-meter-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 10px;
+  min-height: 36px;
+  line-height: 1.1;
+}
+
+.qr-meter-btn-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.qr-meter-btn .qr-meter-track {
+  width: 100%;
+  height: 4px;
+}
+
+.qr-meter-btn.is-warn {
+  border-color: var(--accent-warn);
+  color: var(--accent-warn);
+}
+
+.qr-meter-btn.is-danger {
+  border-color: var(--accent-danger);
+  color: var(--accent-danger);
+}
+
+/* ==========================================================================
+   v1.3.1-proto.9: Region/Generation Chips & Rapid Tap Decrement (-) Button
+   ========================================================================== */
+.region-chips-bar {
+  margin: 6px 0 8px;
+}
+
+.region-chips-bar .chip {
+  padding: 5px 10px;
+  font-size: 0.76rem;
+}
+
+.rapid-dec-btn {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rapid-dec-btn:active {
+  transform: scale(0.92);
+  background: var(--signal-red);
+  color: #FFFFFF;
+  border-color: var(--signal-red);
+}
+
+/* ==========================================================================
+   v1.3.1-proto.11: Incremental Show-More Button inside Search & Rapid Grids
+   ========================================================================== */
+.btn-show-more-grid {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* ==========================================================================
+   v1.3.1-proto.13: Collapsible Maintenance & Details inside Offline Prep
+   ========================================================================== */
+.offline-maint-details {
+  margin-top: 10px;
+  border-top: 1px dashed var(--border-color);
+  padding-top: 8px;
+}
+
+.offline-maint-summary {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px;
+  user-select: none;
+}
+
+.offline-maint-summary::-webkit-details-marker {
+  display: none;
+}
+
+.offline-maint-summary::after {
+  content: '▾';
+  font-size: 0.85rem;
+  transition: transform 0.15s ease;
+}
+
+.offline-maint-details[open] .offline-maint-summary::after {
+  transform: rotate(180deg);
+}
+
+.offline-maint-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.offline-tech-status {
+  margin-top: 4px;
+  padding: 8px 10px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
 }

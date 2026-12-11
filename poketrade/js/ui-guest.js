@@ -436,12 +436,15 @@ export class GuestUI {
     this._persistCurrentHostSession();
     this._renderHostTabs(lang);
 
-    // Footer CTA with live counts
+    // Footer CTA with live counts (unified 1-row pill style with Request Detail)
     const genBtn = this._el('#btn-generate-return-qr');
-    genBtn.textContent = t('guestFooterSummary', lang, {
-      w: this.selectedOfferIdx.size,
-      o: youOfferTotal
-    });
+    const wCount = this.selectedOfferIdx.size;
+    const oCount = youOfferTotal;
+    const pillHtml = (wCount > 0 || oCount > 0)
+      ? `<span class="req-mutual-pill mono">★${wCount} ⇄${oCount}</span>`
+      : '';
+    genBtn.innerHTML =
+      `<span>${escapeHtml(t('btnGenerateReturnQr', lang))}</span>${pillHtml}`;
   }
 
   _renderSelectableSlimCard(item, kind, lang, hostLang) {
@@ -582,7 +585,7 @@ export class GuestUI {
       const names = this.pokedex.getNames(d.dex);
       preview.hidden = false;
       preview.innerHTML = `
-        <img class="poke-sprite-sm" src="${getSpriteUrl(d.dex, d.shiny)}" alt="" onerror="this.style.display='none'">
+        <img class="poke-sprite-sm" src="${getSpriteUrl(d.dex, d.shiny, { form: d.form, gmax: d.gmax })}" alt="" onerror="this.style.display='none'">
         <div>
           <div class="mono poke-dex">#${String(d.dex).padStart(4, '0')}</div>
           <div class="poke-name">${escapeHtml(names[lang] || names.en)}</div>

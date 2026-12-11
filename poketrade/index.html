@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.0">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.1">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -46,8 +46,8 @@
             <span class="proto-badge proto-only" data-i18n="protoNoticeBadge" hidden>PROTO</span>
           </div>
           <div class="header-actions">
-            <button id="btn-open-catalog" class="btn btn-accent btn-sm" type="button"></button>
-            <button id="btn-approach" class="btn btn-primary btn-sm" type="button"></button>
+            <button id="btn-open-catalog" class="btn btn-primary btn-sm" type="button"></button>
+            <button id="btn-approach" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="btn-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
           </div>
         </div>
@@ -68,7 +68,9 @@
             <div class="action-toolbar action-toolbar-tight">
               <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
               <button id="btn-bulk-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
-              <div class="qr-meter" id="qr-meter-want"></div>
+              <div class="toolbar-right-group">
+                <button id="btn-print-want" class="btn btn-secondary btn-sm qr-meter-btn" type="button" aria-label="Print Paper Board"></button>
+              </div>
             </div>
             <div id="filter-bar-want" class="filter-strip filter-strip-tight">
               <div class="search-sort-voice-row">
@@ -102,7 +104,9 @@
             <div class="action-toolbar action-toolbar-tight">
               <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
               <button id="btn-bulk-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
-              <div class="qr-meter" id="qr-meter-offer"></div>
+              <div class="toolbar-right-group">
+                <button id="btn-print-offer" class="btn btn-secondary btn-sm qr-meter-btn" type="button" aria-label="Print Paper Board"></button>
+              </div>
             </div>
             <div id="filter-bar-offer" class="filter-strip filter-strip-tight">
               <div class="search-sort-voice-row">
@@ -132,16 +136,20 @@
         <!-- Tab 3: Requests — Pinned Scan Bar + Independent Scroll -->
         <section id="panel-requests" class="tab-panel" data-tab="requests">
           <div class="panel-pinned-controls">
-            <div class="action-toolbar action-toolbar-tight req-toolbar-balanced">
-              <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
-              <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
+            <div id="req-list-controls">
+              <div class="action-toolbar action-toolbar-tight req-toolbar-balanced">
+                <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
+                <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
+              </div>
+              <div id="req-pinned-subtabs" class="req-pinned-subtabs-wrap"></div>
             </div>
-            <div id="req-pinned-subtabs" class="req-pinned-subtabs-wrap"></div>
+            <div id="req-detail-header" class="req-detail-header-wrap" hidden></div>
           </div>
           <div class="panel-scroll-body">
-            <p class="guide-caption" data-i18n="guideHostRequests"></p>
+            <p id="req-list-guide" class="guide-caption" data-i18n="guideHostRequests"></p>
             <div id="list-requests" class="stack-list"></div>
           </div>
+          <footer id="req-detail-footer" class="req-detail-footer" hidden></footer>
         </section>
 
         <!-- Tab 4: Negotiate & Translate -->
@@ -253,23 +261,24 @@
               </div>
               <div class="offline-actions-stack">
                 <button id="btn-precache-images" class="btn btn-accent btn-sm btn-block" type="button" data-i18n="btnPrecacheImages"></button>
-                <button id="btn-force-refresh-cache" class="btn btn-secondary btn-sm btn-block" type="button" data-i18n="btnForceRefreshCache"></button>
               </div>
-            </article>
-
-            <article class="panel-card">
-              <h2 class="section-title" data-i18n="settingsPokedexTitle"></h2>
-              <div class="meta-row">
-                <span id="pokedex-cache-status" class="mono-badge"></span>
-                <button id="btn-refresh-pokedex" class="btn btn-secondary btn-sm" type="button" data-i18n="btnRefreshPokedex"></button>
-              </div>
-              <p id="pokedex-class-status" class="field-help mono" style="margin:8px 0 0;"></p>
+              <details class="offline-maint-details">
+                <summary class="offline-maint-summary" data-i18n="offlineMaintSummary"></summary>
+                <div class="offline-maint-body">
+                  <button id="btn-refresh-pokedex" class="btn btn-secondary btn-sm btn-block" type="button" data-i18n="btnRefreshPokedex"></button>
+                  <button id="btn-force-refresh-cache" class="btn btn-secondary btn-sm btn-block" type="button" data-i18n="btnForceRefreshCache"></button>
+                  <div id="pokedex-tech-status" class="offline-tech-status" hidden>
+                    <span id="pokedex-cache-status" class="mono-badge"></span>
+                    <p id="pokedex-class-status" class="field-help mono" style="margin:6px 0 0;"></p>
+                  </div>
+                </div>
+              </details>
             </article>
 
             <article class="panel-card">
               <div class="section-title-row">
                 <h2 class="section-title" data-i18n="settingsBackupTitle"></h2>
-                <button id="btn-help-backup" class="btn-help-link" type="button" data-help-jump="sec6#faq-ios-diff">? <span data-i18n="btnHelpMore"></span></button>
+                <button id="btn-help-backup" class="btn-help-link" type="button" data-help-jump="sec3#backup">? <span data-i18n="btnHelpMore"></span></button>
               </div>
               <p class="field-help" data-i18n="settingsBackupTip"></p>
               <div class="btn-row">
@@ -355,18 +364,22 @@
     <!-- ==================== GUEST SHELL (Partner's Language · Pinned + Slim) ==================== -->
     <div id="guest-shell" class="role-shell" hidden>
       <header class="app-header guest-header">
-        <div class="header-top">
+        <div class="header-top guest-header-row-top">
           <div class="guest-id-banner">
             <span class="guest-role-badge">👤 GUEST</span>
             <span class="guest-id-chip mono" id="guest-id-code">A4</span>
             <button id="btn-guest-nick-chip" class="guest-nick-chip" type="button" hidden></button>
+          </div>
+          <div class="guest-host-right">
             <span class="guest-host-chip" id="guest-host-badge" hidden></span>
             <span class="proto-badge proto-only" hidden>PROTO</span>
           </div>
-          <div class="header-actions">
-            <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
-            <button id="btn-guest-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
+        </div>
+        <div class="guest-header-row-actions">
+          <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
+          <div class="header-actions guest-actions-right">
             <button id="btn-exit-guest-preview" class="btn btn-secondary btn-sm" type="button" hidden></button>
+            <button id="btn-guest-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
           </div>
         </div>
         <div id="guest-nick-bar" class="guest-nick-bar">
@@ -433,7 +446,7 @@
       </main>
 
       <footer class="guest-footer">
-        <button id="btn-generate-return-qr" class="btn btn-primary btn-block" type="button"></button>
+        <button id="btn-generate-return-qr" class="btn btn-primary btn-block req-board-cta" type="button"></button>
       </footer>
     </div>
 
@@ -528,18 +541,8 @@
         </div>
 
         <footer class="catalog-footer">
-          <div class="catalog-pick-summary">
-            <div class="catalog-pick-stat">
-              <span class="catalog-pick-lbl" id="catalog-picked-offers-lbl"></span>
-              <span class="catalog-pick-num mono" id="catalog-picked-offers-val">0</span>
-            </div>
-            <div class="catalog-pick-stat">
-              <span class="catalog-pick-lbl" id="catalog-picked-wants-lbl"></span>
-              <span class="catalog-pick-num mono" id="catalog-picked-wants-val">0</span>
-            </div>
-            <button id="btn-catalog-clear-picks" class="btn btn-icon" type="button" aria-label="Clear picks" hidden>🗑</button>
-          </div>
-          <button id="btn-catalog-to-board" class="btn btn-primary btn-sm" type="button"></button>
+          <button id="btn-catalog-clear-picks" class="btn btn-icon catalog-clear-btn" type="button" aria-label="Clear picks" hidden>🗑️</button>
+          <button id="btn-catalog-to-board" class="btn btn-primary btn-block req-board-cta" type="button"></button>
         </footer>
       </div>
     </div>
@@ -730,6 +733,7 @@
             <div class="deal-head-actions">
               <button id="btn-handshake-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
               <button id="btn-handshake-flip" class="btn btn-icon btn-flip-mini" type="button" aria-label="Rotate 180" aria-pressed="false">↻</button>
+              <button id="btn-handshake-close" class="btn btn-icon" type="button" aria-label="Close">✕</button>
             </div>
           </div>
         </div>
@@ -737,10 +741,9 @@
         <p class="handshake-sub-compact" id="handshake-sub"></p>
         <div class="handshake-actions">
           <button id="btn-handshake-friend" class="btn btn-primary btn-block" type="button"></button>
-          <div class="handshake-actions-sub handshake-actions-tri">
+          <div class="handshake-actions-sub">
             <button id="btn-handshake-continue" class="btn btn-accent btn-sm" type="button"></button>
             <button id="btn-handshake-undo" class="btn btn-danger-ghost btn-sm" type="button"></button>
-            <button id="btn-handshake-close" class="btn btn-secondary btn-sm" type="button"></button>
           </div>
         </div>
       </div>
@@ -796,9 +799,10 @@
             <div id="tutorial-svg-wrap" class="tut-svg-wrap"></div>
             <h3 id="tutorial-step-title" class="tut-step-title"></h3>
             <p id="tutorial-step-body" class="tut-step-body"></p>
+            <div id="tutorial-chips" class="tut-chips"></div>
             <div id="tutorial-dots" class="tut-dots"></div>
             <div class="tut-extra-row">
-              <button id="btn-tut-open-guide" class="btn btn-secondary btn-sm btn-block" type="button" hidden></button>
+              <button id="btn-tut-open-guide" class="btn btn-ghost btn-xs tut-guide-link-btn" type="button" hidden></button>
             </div>
             <div class="tut-footer">
               <button id="btn-tut-skip" class="btn btn-ghost btn-sm" type="button"></button>
@@ -829,14 +833,17 @@
           <div class="guest-help-card">
             <h3 id="guest-help-step-1-title" class="guest-help-step-title"></h3>
             <p id="guest-help-step-1-body" class="guest-help-step-body"></p>
+            <div id="guest-help-step-1-chips" class="guest-help-chips"></div>
           </div>
           <div class="guest-help-card">
             <h3 id="guest-help-step-2-title" class="guest-help-step-title"></h3>
             <p id="guest-help-step-2-body" class="guest-help-step-body"></p>
+            <div id="guest-help-step-2-chips" class="guest-help-chips"></div>
           </div>
           <div class="guest-help-card">
             <h3 id="guest-help-step-3-title" class="guest-help-step-title"></h3>
             <p id="guest-help-step-3-body" class="guest-help-step-body"></p>
+            <div id="guest-help-step-3-chips" class="guest-help-chips"></div>
           </div>
         </div>
         <button id="btn-guest-help-done" class="btn btn-primary btn-block" type="button"></button>
@@ -997,7 +1004,10 @@
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="add-modal-title"></h2>
-          <button id="btn-close-add" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div class="header-actions">
+            <button id="btn-help-add" class="btn btn-icon" type="button" data-help-jump="sec2#reg-methods" aria-label="Help">?</button>
+            <button id="btn-close-add" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
         </div>
 
         <div id="add-quick-specials-wrap" class="field-group">
@@ -1012,6 +1022,7 @@
             <button id="btn-voice-add" class="btn btn-icon" type="button" aria-label="Voice Search">🎤</button>
           </div>
           <div id="add-selected-preview" class="selected-preview" hidden></div>
+          <div id="add-region-chips" class="filter-chips-scroll region-chips-bar"></div>
           <div id="add-search-results" class="search-results-grid"></div>
         </div>
 
@@ -1127,6 +1138,7 @@
               <input id="chk-rapid-shiny" type="checkbox"> ✨
             </label>
           </div>
+          <div id="rapid-region-chips" class="filter-chips-scroll region-chips-bar"></div>
           <div class="field-label" id="rapid-list-label"></div>
           <div id="rapid-tap-grid" class="rapid-grid"></div>
           <div class="btn-row" style="margin-bottom:0;">
@@ -1155,7 +1167,10 @@
       <div class="modal-sheet export-modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="export-modal-title"></h2>
-          <button id="btn-close-export-pdf" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div class="header-actions">
+            <button id="btn-help-export" class="btn btn-icon" type="button" data-help-jump="sec3#paper-board" aria-label="Help">?</button>
+            <button id="btn-close-export-pdf" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
         </div>
 
         <div class="export-opt-grid">
@@ -1288,7 +1303,8 @@
     import {
       SUPPORTED_LANGS,
       NEGOTIATION_PHRASES,
-      t
+      t,
+      detectSystemLang
     } from './js/i18n.js';
     import {
       Store,
@@ -1305,6 +1321,8 @@
       SPRITE_CACHE_NAME,
       getArtworkUrl,
       installPokeImgFallback
+    ,
+      loadFormsArtworkMap
     } from './js/pokedex.js';
     import { renderQrToCanvas, decodeDealPayload, FORMAT_VERSION } from './js/qr.js';
     import { HostUI } from './js/ui-host.js';
@@ -1317,6 +1335,7 @@
     import { renderConfirmedPairHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
     installPokeImgFallback();
+    await loadFormsArtworkMap();
 
     const store = new Store();
     const pokedex = new PokedexService();
@@ -1338,8 +1357,10 @@
     function renderVersionCard() {
       const hostHex = formatHostUidHex(store.getState().meta?.hostUid);
       $('#app-version-badge').textContent = APP_DISPLAY_VERSION;
-      $('#app-version-meta').textContent =
-        `Build ${APP_BUILD_DATE} · Env: ${IS_PROTO ? 'PROTO' : 'PROD'} · State v${STATE_SCHEMA_VERSION} · Dex v${POKEDEX_SCHEMA_VERSION} · QR v${FORMAT_VERSION} · HostID ${hostHex}`;
+      const showTestMeta = Boolean(store.getState().prefs?.showTestButtons);
+      $('#app-version-meta').textContent = showTestMeta
+        ? `Build ${APP_BUILD_DATE} · Env: ${IS_PROTO ? 'PROTO' : 'PROD'} · State v${STATE_SCHEMA_VERSION} · Dex v${POKEDEX_SCHEMA_VERSION} · QR v${FORMAT_VERSION} · HostID ${hostHex}`
+        : `Build ${APP_BUILD_DATE} · HostID ${hostHex}`;
     }
     renderVersionCard();
 
@@ -1678,8 +1699,16 @@
       $('#input-nickname').placeholder = t('placeholderNickname', lang);
       $('#input-trainer-name').value = state.profile.trainerName;
       $('#input-friend-code').value = state.profile.friendCode;
+      const hasFriendCode = Boolean(String(state.profile.friendCode || '').replace(/\D/g, ''));
+      if ($('#btn-open-friend-from-settings')) {
+        $('#btn-open-friend-from-settings').hidden = !hasFriendCode;
+      }
       applyGlobalTheme(getStoredThemeMode());
       const showTest = Boolean(state.prefs.showTestButtons);
+      if ($('#offline-sw-badge')) $('#offline-sw-badge').hidden = !showTest;
+      if ($('#offline-qrlib-badge')) $('#offline-qrlib-badge').hidden = !showTest;
+      if ($('#pokedex-tech-status')) $('#pokedex-tech-status').hidden = !showTest;
+      renderVersionCard();
       $$('#test-mode-group [data-test-mode]').forEach((btn) => {
         const active = (btn.dataset.testMode === 'on') === showTest;
         btn.classList.toggle('is-active', active);
@@ -1824,11 +1853,15 @@
     });
 
     $('#btn-save-profile').addEventListener('click', () => {
+      const savedCode = $('#input-friend-code').value.trim();
       store.updateProfile({
         nickname: $('#input-nickname').value.trim(),
         trainerName: $('#input-trainer-name').value.trim(),
-        friendCode: $('#input-friend-code').value.trim()
+        friendCode: savedCode
       });
+      if ($('#btn-open-friend-from-settings')) {
+        $('#btn-open-friend-from-settings').hidden = !Boolean(savedCode.replace(/\D/g, ''));
+      }
       showToast(t('toastProfileSaved', store.getState().prefs.hostLang));
     });
     $('#btn-open-friend-from-settings').addEventListener('click', () => {
@@ -1840,6 +1873,8 @@
     $('#btn-refresh-pokedex').addEventListener('click', () => refreshPokedex(false));
 
     $('#btn-settings-export-pdf')?.addEventListener('click', () => exportUI.open());
+    $('#btn-print-want')?.addEventListener('click', () => exportUI.open());
+    $('#btn-print-offer')?.addEventListener('click', () => exportUI.open());
 
     $('#btn-export-json').addEventListener('click', () => {
       const blob = new Blob([store.exportBackupJson()], { type: 'application/json' });
@@ -1860,6 +1895,9 @@
         store.importBackupJson(await file.text());
         renderAll();
         showToast(t('toastImported', store.getState().prefs.hostLang));
+        if (navigator.onLine) {
+          precacheRegisteredImages({ silentIfEmpty: true });
+        }
       } catch {
         showToast(t('toastImportError', store.getState().prefs.hostLang));
       } finally {
@@ -1944,20 +1982,26 @@
       if (installBox) installBox.hidden = standalone;
       if (installBtn) installBtn.hidden = standalone || !deferredInstallPrompt;
 
+      const showTest = Boolean(store.getState().prefs.showTestButtons);
       const swReady = Boolean('serviceWorker' in navigator && (navigator.serviceWorker.controller || swRegistration));
+      swEl.hidden = !showTest;
       swEl.textContent = swReady
         ? `⚡ ${t('offlineSwActive', lang)}`
         : `⏳ ${t('offlineSwUnsupported', lang)}`;
 
       const libSt = window.__ptQrLibStatus || {};
       const qrLocal = libSt.qr === 'local' && libSt.jsqr === 'local';
+      qrEl.hidden = !showTest;
       qrEl.textContent = qrLocal ? `✅ ${t('offlineQrLocal', lang)}` : `☁️ ${t('offlineQrCdn', lang)}`;
+
+      const techEl = $('#pokedex-tech-status');
+      if (techEl) techEl.hidden = !showTest;
 
       const spriteCount = await countCachedSprites();
       spEl.textContent = `🖼️ ${t('offlineSpriteCount', lang, { count: spriteCount })}`;
     }
 
-    async function precacheRegisteredImages() {
+    async function precacheRegisteredImages({ silentIfEmpty = false } = {}) {
       const lang = store.getState().prefs.hostLang;
       if (!('caches' in window)) {
         showToast(t('precacheUnsupported', lang), { duration: 3600 });
@@ -1966,12 +2010,12 @@
       const st = store.getState();
       const urlSet = new Set();
       for (const item of [...(st.wants || []), ...(st.offers || [])]) {
-        const u = getArtworkUrl(item.dex, Boolean(item.shiny));
+        const u = getArtworkUrl(item.dex, Boolean(item.shiny), { form: item.form, gmax: item.gmax });
         if (u) urlSet.add(u);
       }
       const urls = Array.from(urlSet);
       if (!urls.length) {
-        showToast(t('precacheEmpty', lang));
+        if (!silentIfEmpty) showToast(t('precacheEmpty', lang));
         return;
       }
 
@@ -2001,11 +2045,11 @@
             batch.map(async (u) => {
               try {
                 const hit = await cache.match(u);
-                if (hit) {
+                if (hit && hit.type !== 'opaque') {
                   done += 1;
                   return;
                 }
-                const res = await fetch(u, { mode: 'cors' });
+                const res = await fetch(u, { mode: 'cors', credentials: 'omit' });
                 if (res && res.ok) {
                   await cache.put(u, res.clone());
                   done += 1;
@@ -2548,13 +2592,11 @@
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'deal' && params.get('d')) {
-      const qLang = params.get('l') || params.get('lang') || 'en';
-      const validLang = SUPPORTED_LANGS.some((l) => l.code === qLang) ? qLang : 'en';
+      const validLang = detectSystemLang();
       isGuestMode = true;
       openDealSheetMode(params.get('d'), { lang: validLang, isPreview: false });
     } else if (params.get('mode') === 'guest' && params.get('d')) {
-      const qLang = params.get('l') || params.get('lang') || 'en';
-      const validLang = SUPPORTED_LANGS.some((l) => l.code === qLang) ? qLang : 'en';
+      const validLang = detectSystemLang();
       isGuestMode = true;
       $('#host-shell').hidden = true;
       $('#guest-shell').hidden = false;

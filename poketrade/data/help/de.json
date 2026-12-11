@@ -1,0 +1,57 @@
+{
+  "quick": {
+    "title": "⚡ Soforthilfe vor Ort",
+    "items": [
+      {
+        "lead": "Partner kann QR nicht öffnen (kein Netz)",
+        "text": "Wechsle auf <strong>„📖 Tauschkatalog“</strong> direkt auf deinem Smartphone."
+      },
+      {
+        "lead": "Buttons auf dem Tausch-Board gesperrt",
+        "text": "Tippe oben auf <strong>„HOST ⇄ GUEST“</strong> oder <strong>„↻ 180°“</strong>, um zur Host-Ansicht zurückzukehren."
+      },
+      {
+        "lead": "Bestand 0 oder gelöschtes Pokémon",
+        "text": "Tippe auf <strong>„Katalog öffnen“</strong>, um direkt eine Alternative vorzuschlagen."
+      }
+    ]
+  },
+  "sections": [
+    {
+      "id": "sec1",
+      "num": "01",
+      "title": "So funktioniert es (Grundablauf)",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"shop-guest\"><strong>Rollen:</strong> Wer die Liste zeigt, ist <strong>HOST (du)</strong>; wer auswählt, ist <strong>GUEST (Partner)</strong>.</li>\n        <li data-help-item=\"two-modes\"><strong>3 Wege je nach Situation (empfohlene Reihenfolge):</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>1. 📖 Tauschkatalog (1-zu-1 / Alltag)</strong>: Zeige einfach dein eigenes Display. Kein Scan nötig, 100 % offline.</li>\n            <li><strong>2. 🖨️ Papier-Board drucken (Großevents / Warteschlangen)</strong>: Erstelle über „🖨️ QR-Ziel“ ein A4-Board (PDF/PNG) für mehrere Trainer gleichzeitig.</li>\n            <li><strong>3. 📱 Ansprache-QR (ohne Papier / Fremdsprachen)</strong>: Zeige den QR auf deinem Handy; dein Partner wählt in seiner Sprache. Antwort-QRs werden automatisch nach Treffern sortiert.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"no-login\"><strong>Kein Login & 7 Sprachen automatisch:</strong> Keine Konten, kein Server. Beim Start oder QR-Scan wird automatisch die Gerätesprache genutzt.</li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec2",
+      "num": "02",
+      "title": "Listen pflegen & Massenimport",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"reg-methods\"><strong>3 Wege zum Hinzufügen:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>+ Hinzufügen</strong>: Einzeln mit Schillernd, Hintergrund, Gigadynamax, Legacy-Attacke, Bestand & Kurznotiz (auch „Sonstiges / Frag mich“ mit 1-Zeilen-Notiz).</li>\n            <li><strong>Schnell-Tippen (Massenimport)</strong>: Beliebte Tausch-Pokémon oder Suchergebnisse per Tippen ergänzen.</li>\n            <li><strong>Text / CSV-Import (Massenimport)</strong>: Prompt kopieren, mit Box-Screenshots in deiner KI-App als CSV ausgeben lassen und hier einfügen (*private Daten verdecken).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"bulk-spec\"><strong>Import-Regeln:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Anhängen (Standard)</strong>: Identische Einträge erhöhen automatisch den Bestand.</li>\n            <li><strong>Ersetzen</strong>: Löscht vorhandene Einträge der Zielliste vor dem Import.</li>\n            <li><strong>Mysteriöse automatisch ausschließen</strong>: Nicht tauschbare Mysteriöse werden übersprungen (außer Meltan & Melmetal).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"qr-limit\"><strong>QR-Limit & „Pausieren“:</strong> Empfohlen bis <strong>65 (max. 80)</strong> Pokémon pro QR. Mit „Pausieren“ nimmst du Einträge vorübergehend aus dem QR (Bestand 0 wird automatisch ausgeschlossen). Über <strong>„🖨️ QR-Ziel“</strong> gelangst du direkt zum Papier-Board-Druck.</li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec3",
+      "num": "03",
+      "title": "Event-Vorbereitung (Papier-Board, Offline, Üben)",
+      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>Papier-Board (PDF / PNG) erstellen</strong><br>Über „🖨️ QR-Ziel“ oder Einstellungen öffnen. Unterstützt A4-Druck, PNG-Export, Freitext und Sprachwahl.</li>\n        <li data-help-item=\"install\"><strong>Im normalen Browser öffnen & „Zum Home-Bildschirm“</strong><br>In-App-Browser oder Privatmodus löschen oft Daten. Nutze <strong>Safari</strong> (iPhone) oder <strong>Chrome</strong> (Android).</li>\n        <li data-help-item=\"backup\"><strong>Backup per „JSON exportieren“ sichern</strong><br>Daten liegen nur lokal. Sichere sie unter Einstellungen → „JSON exportieren“ (*enthält Trainername & Freundescode – nicht teilen).</li>\n        <li data-help-item=\"precache\"><strong>Bilder im WLAN vorab laden</strong><br>Einstellungen → „📦 Registrierte Pokémon-Bilder vorab speichern“ sorgt für Icons auch ohne Netz.</li>\n        <li data-help-item=\"test-mode\"><strong>Mit Test- / Probe-Modus üben</strong><br>Aktiviere „Test-/Probe-Funktionen“ in den Einstellungen für Gast-Vorschau & Beispieldaten; vor Ort einfach deaktivieren.</li>\n        <li data-help-item=\"update\"><strong>Updates prüfen</strong><br>Über Einstellungen → „🔍 Nach Updates suchen“. Updates oder Cache-Refresh löschen niemals deine Daten.</li>\n      </ol>\n                "
+    },
+    {
+      "id": "sec4",
+      "num": "04",
+      "title": "Vor Ort nutzen (Zeigen → Verhandeln → Deal)",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"catalog\"><strong>1. 📖 Tauschkatalog (1 Handy / Hauptweg):</strong> Öffne „📖 Tauschkatalog“ oben. Karten antippen, auswählen und unten auf „🤝 Tausch-Board öffnen“ tippen.</li>\n        <li data-help-item=\"qr-approach\"><strong>2. 🖨️ Papier-Board & 📱 Ansprache-QR (Events / Mehrere):</strong> Beim Scan öffnet sich die Liste in der Sprache des Partners (Gäste können mehrere Hosts per Tab wechseln). Antwort-QR im Tab Anfragen scannen.</li>\n        <li data-help-item=\"board-lock\"><strong>3. Tausch-Board & Fehltipp-Sperre:</strong> Mit „↻ 180°“ für den Partner drehen. In der GUEST-Ansicht sind Abschluss und Host-Änderungen gesperrt.</li>\n        <li data-help-item=\"after-deal\"><strong>4. Nach dem Deal:</strong> „🤝 Einigen & Tausch abschließen“ reduziert den Bestand um 1 und zeigt Freundescode/QR sowie GO-Suche. Fehler lassen sich im Verlauf rückgängig machen („↩ Rückgängig“).</li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec5",
+      "num": "05",
+      "title": "🔒 Datenschutz & Sicherheit",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"local-only\"><strong>Nur lokal gespeichert (kein Server):</strong> Listen, Profil und Verlauf bleiben im Browser deines Handys. QRs enthalten nur Pokémon-Daten – niemals Trainername oder Freundescode. Trainername und Freundescode sind optional (wenn leer, wird der Code-Bildschirm ausgeblendet).</li>\n        <li data-help-item=\"host-id\"><strong>Schutz vor Verwechslung in Menschenmengen:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>HostID</strong>: Zufällige 8-stellige ID unten in den Einstellungen (keine persönlichen Daten) verhindert fremde Antwort-QRs.</li>\n            <li><strong>Snapshot-Schutz</strong>: Die letzten 10 QR-Stände werden lokal gemerkt, damit spätere Änderungen keine Antwort-QRs verschieben.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"mic-cam\"><strong>Mikrofon & Kamera:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Spracheingabe</strong>: Nutzt nur die System-Diktierfunktion; keine Aufnahme oder Übertragung.</li>\n            <li><strong>Kamera</strong>: Nur zum QR-Scannen; kein Speichern oder Senden.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"external-comm\"><strong>Wann eine Verbindung genutzt wird:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>„Übersetzen“</strong>: Sendet nur den eingegebenen Satz an MyMemory. Keine persönlichen Daten eingeben (Standardphrasen sind offline).</li>\n            <li><strong>„In Google Übersetzer öffnen“</strong>: Öffnet Google Übersetzer im neuen Tab.</li>\n            <li><strong>Bilder / Update-Check</strong>: Lädt nur Sprites und Versionsinfo.</li>\n          </ul>\n        </li>\n      </ul>\n                "
+    },
+    {
+      "id": "sec6",
+      "num": "06",
+      "title": "Häufige Fragen (FAQ)",
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"faq-qr-lang\"><strong>Welche Sprache öffnet sich beim Scan meines Papier-Boards im Ausland?</strong><br>Automatisch die Gerätesprache des Partners (7 Sprachen; sonst Englisch). Manuelles Umschalten ist jederzeit möglich.</li>\n        <li data-help-item=\"faq-ios-diff\"><strong>Unterschiede zwischen iPhone und Android?</strong><br>Funktionen sind identisch; nur „Zum Home-Bildschirm“ unterscheidet sich (Safari-Teilen vs. Chrome-Menü).</li>\n        <li data-help-item=\"faq-lost\"><strong>Meine Daten sind weg</strong><br>Wahrscheinlich In-App-Browser, Privatmodus oder gelöschte Websitedaten. Im normalen Browser öffnen und per Einstellungen → „JSON importieren“ wiederherstellen.</li>\n        <li data-help-item=\"faq-stock\"><strong>Bestand 0 oder gelöschtes Pokémon in Anfragen</strong><br>Bestandsänderungen wirken sofort. Über „Katalog öffnen“ direkt eine Alternative anbieten.</li>\n        <li data-help-item=\"faq-scan\"><strong>Kamera scannt keinen QR</strong><br>Kameraberechtigung prüfen. Bei Reflexionen die Displayhelligkeit des anderen Handys leicht senken.</li>\n        <li data-help-item=\"faq-guest-offline\"><strong>Partner hat kein Netz für den QR</strong><br>Erstaufruf braucht Internet. Nutze „📖 Tauschkatalog“ auf deinem eigenen Handy komplett offline.</li>\n        <li data-help-item=\"faq-update\"><strong>Update-Button ändert nichts</strong><br>Probiere Einstellungen → „🔄 Cache erzwingen“. Deine Daten bleiben erhalten.</li>\n      </ul>\n                "
+    }
+  ]
+}

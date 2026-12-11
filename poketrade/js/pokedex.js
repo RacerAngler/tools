@@ -50,6 +50,19 @@ const FALLBACK_MYTHICAL_DEX = [
 ];
 
 // Popular trade Pokémon IDs for Rapid-Tap mode
+// Generation / Region Dex ranges (add a single row here for future generations)
+export const POKEDEX_REGIONS = [
+  { id: 'gen1', i18nKey: 'regionGen1', start: 1, end: 151 },
+  { id: 'gen2', i18nKey: 'regionGen2', start: 152, end: 251 },
+  { id: 'gen3', i18nKey: 'regionGen3', start: 252, end: 386 },
+  { id: 'gen4', i18nKey: 'regionGen4', start: 387, end: 493 },
+  { id: 'gen5', i18nKey: 'regionGen5', start: 494, end: 649 },
+  { id: 'gen6', i18nKey: 'regionGen6', start: 650, end: 721 },
+  { id: 'gen7', i18nKey: 'regionGen7', start: 722, end: 809 },
+  { id: 'gen8', i18nKey: 'regionGen8', start: 810, end: 905 },
+  { id: 'gen9', i18nKey: 'regionGen9', start: 906, end: 1025 }
+];
+
 export const POPULAR_TRADE_DEX = [
   25, 131, 144, 145, 146, 150, 201, 249, 250, 382, 383, 384,
   448, 483, 484, 487, 643, 644, 666, 676, 716, 717, 800, 888, 889, 892
@@ -242,22 +255,70 @@ export function getSpecialFormLabel(dex, code) {
   return picker.items.find((it) => it.code === code)?.label || code;
 }
 
-export function getArtworkUrl(dex, shiny = false) {
+// Externalized regional / origin / Gigantamax artwork mapping (data/forms-artwork.json)
+let FORMS_ARTWORK_MAP = { forms: {}, gmax: {} };
+
+export async function loadFormsArtworkMap() {
+  try {
+    const res = await fetch('./data/forms-artwork.json');
+    if (res.ok) {
+      const json = await res.json();
+      if (json && typeof json === 'object') {
+        FORMS_ARTWORK_MAP = {
+          forms: json.forms || {},
+          gmax: json.gmax || {}
+        };
+      }
+    }
+  } catch {
+    // Fallback gracefully to base dex artwork
+  }
+  return FORMS_ARTWORK_MAP;
+}
+
+export function getAvailableFormsForDex(dex) {
+  const key = String(Number(dex) || 0);
+  const entry = FORMS_ARTWORK_MAP.forms?.[key];
+  return entry ? Object.keys(entry) : [];
+}
+
+export function hasGmaxForDex(dex) {
+  const key = String(Number(dex) || 0);
+  return Boolean(FORMS_ARTWORK_MAP.gmax?.[key]);
+}
+
+export function resolveArtworkDex(dex, opts = null) {
   const id = Number(dex) || 0;
+  if (!id) return 0;
+  if (opts && typeof opts === 'object') {
+    const key = String(id);
+    if (opts.gmax && FORMS_ARTWORK_MAP.gmax?.[key]) {
+      return Number(FORMS_ARTWORK_MAP.gmax[key]);
+    }
+    const form = String(opts.form || '').toLowerCase();
+    if (form && form !== 'normal' && FORMS_ARTWORK_MAP.forms?.[key]?.[form]) {
+      return Number(FORMS_ARTWORK_MAP.forms[key][form]);
+    }
+  }
+  return id;
+}
+
+export function getArtworkUrl(dex, shiny = false, opts = null) {
+  const id = resolveArtworkDex(dex, opts);
   if (!id) return '';
   return shiny
     ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${id}.png`
     : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 }
 
-export function getNormalArtworkUrl(dex) {
-  const id = Number(dex) || 0;
+export function getNormalArtworkUrl(dex, opts = null) {
+  const id = resolveArtworkDex(dex, opts);
   if (!id) return '';
   return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 }
 
-export function getSpriteUrl(dex, shiny = false) {
-  const id = Number(dex) || 0;
+export function getSpriteUrl(dex, shiny = false, opts = null) {
+  const id = resolveArtworkDex(dex, opts);
   if (!id) return '';
   return shiny
     ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${id}.png`
@@ -458,6 +519,39 @@ export class PokedexService {
 
   getPopularList() {
     return POPULAR_TRADE_DEX.map((d) => this.getByDex(d)).filter(Boolean);
+  }
+
+  // Returns regions that have entries in current dex + auto-catches future dex# > last end
+  getAvailableRegions() {
+    const out = [
+      { id: 'popular', i18nKey: 'regionPopular', icon: '🔥' },
+      { id: 'all', i18nKey: 'regionAll', icon: '📖' }
+    ];
+    let maxDefined = 0;
+    for (const r of POKEDEX_REGIONS) {
+      if (r.end > maxDefined) maxDefined = r.end;
+      if (this.list.some((e) => e.dex >= r.start && e.dex <= r.end)) {
+        out.push(r);
+      }
+    }
+    if (this.list.some((e) => e.dex > maxDefined)) {
+      out.push({ id: 'gen_other', i18nKey: 'regionGenOther', start: maxDefined + 1, end: Infinity });
+    }
+    return out;
+  }
+
+  getByRegion(regionId) {
+    if (!regionId || regionId === 'popular') return this.getPopularList();
+    if (regionId === 'all') return this.list;
+    const def = POKEDEX_REGIONS.find((r) => r.id === regionId);
+    if (def) {
+      return this.list.filter((e) => e.dex >= def.start && e.dex <= def.end);
+    }
+    if (regionId === 'gen_other') {
+      const maxDefined = POKEDEX_REGIONS.reduce((m, r) => Math.max(m, r.end), 0);
+      return this.list.filter((e) => e.dex > maxDefined);
+    }
+    return this.getPopularList();
   }
 
   // Fuzzy multilingual search (supports #, Hiragana/Katakana, umlauts, all 7 langs)

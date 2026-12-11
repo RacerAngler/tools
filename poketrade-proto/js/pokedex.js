@@ -50,6 +50,19 @@ const FALLBACK_MYTHICAL_DEX = [
 ];
 
 // Popular trade Pokémon IDs for Rapid-Tap mode
+// Generation / Region Dex ranges (add a single row here for future generations)
+export const POKEDEX_REGIONS = [
+  { id: 'gen1', i18nKey: 'regionGen1', start: 1, end: 151 },
+  { id: 'gen2', i18nKey: 'regionGen2', start: 152, end: 251 },
+  { id: 'gen3', i18nKey: 'regionGen3', start: 252, end: 386 },
+  { id: 'gen4', i18nKey: 'regionGen4', start: 387, end: 493 },
+  { id: 'gen5', i18nKey: 'regionGen5', start: 494, end: 649 },
+  { id: 'gen6', i18nKey: 'regionGen6', start: 650, end: 721 },
+  { id: 'gen7', i18nKey: 'regionGen7', start: 722, end: 809 },
+  { id: 'gen8', i18nKey: 'regionGen8', start: 810, end: 905 },
+  { id: 'gen9', i18nKey: 'regionGen9', start: 906, end: 1025 }
+];
+
 export const POPULAR_TRADE_DEX = [
   25, 131, 144, 145, 146, 150, 201, 249, 250, 382, 383, 384,
   448, 483, 484, 487, 643, 644, 666, 676, 716, 717, 800, 888, 889, 892
@@ -458,6 +471,35 @@ export class PokedexService {
 
   getPopularList() {
     return POPULAR_TRADE_DEX.map((d) => this.getByDex(d)).filter(Boolean);
+  }
+
+  // Returns regions that have entries in current dex + auto-catches future dex# > last end
+  getAvailableRegions() {
+    const out = [{ id: 'popular', i18nKey: 'regionPopular', icon: '🔥' }];
+    let maxDefined = 0;
+    for (const r of POKEDEX_REGIONS) {
+      if (r.end > maxDefined) maxDefined = r.end;
+      if (this.list.some((e) => e.dex >= r.start && e.dex <= r.end)) {
+        out.push(r);
+      }
+    }
+    if (this.list.some((e) => e.dex > maxDefined)) {
+      out.push({ id: 'gen_other', i18nKey: 'regionGenOther', start: maxDefined + 1, end: Infinity });
+    }
+    return out;
+  }
+
+  getByRegion(regionId) {
+    if (!regionId || regionId === 'popular') return this.getPopularList();
+    const def = POKEDEX_REGIONS.find((r) => r.id === regionId);
+    if (def) {
+      return this.list.filter((e) => e.dex >= def.start && e.dex <= def.end);
+    }
+    if (regionId === 'gen_other') {
+      const maxDefined = POKEDEX_REGIONS.reduce((m, r) => Math.max(m, r.end), 0);
+      return this.list.filter((e) => e.dex > maxDefined);
+    }
+    return this.getPopularList();
   }
 
   // Fuzzy multilingual search (supports #, Hiragana/Katakana, umlauts, all 7 langs)

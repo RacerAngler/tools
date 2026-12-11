@@ -7278,3 +7278,43 @@ html[data-theme="dark"] .guest-nick-chip {
   border-color: var(--accent-danger);
   color: var(--accent-danger);
 }
+
+/* ==========================================================================
+   v1.3.1-proto.9: Region/Generation Chips & Rapid Tap Decrement (-) Button
+   ========================================================================== */
+.region-chips-bar {
+  margin: 6px 0 8px;
+}
+
+.region-chips-bar .chip {
+  padding: 5px 10px;
+  font-size: 0.76rem;
+}
+
+.rapid-dec-btn {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rapid-dec-btn:active {
+  transform: scale(0.92);
+  background: var(--signal-red);
+  color: #FFFFFF;
+  border-color: var(--signal-red);
+}

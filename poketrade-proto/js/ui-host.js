@@ -97,7 +97,8 @@ export class HostUI {
       gmax: false,
       move: false,
       qty: 1,
-      note: ''
+      note: '',
+      region: 'popular'
     };
 
     // Bulk modal state (Append default / Replace selectable)
@@ -107,6 +108,7 @@ export class HostUI {
       defaultType: 'offer',
       csvParsed: [],
       rapidTarget: 'offer',
+      rapidRegion: 'popular',
       rapidQueue: []
     };
 
@@ -427,6 +429,7 @@ export class HostUI {
     this._el('#add-quick-specials-wrap').hidden = isEdit;
     this._el('#lbl-select-pokemon').hidden = isEdit;
     this._el('#add-search-bar-wrap').hidden = isEdit;
+    this._el('#add-region-chips').hidden = isEdit;
     this._el('#add-search-results').hidden = isEdit;
 
     if (!isEdit) {
@@ -534,10 +537,27 @@ export class HostUI {
     this._el('#input-add-note').value = ed.note;
   }
 
+  _renderRegionChips(containerSel, activeRegion, dataAttr, lang, isSearching) {
+    const wrap = this._el(containerSel);
+    if (!wrap) return;
+    const regions = this.pokedex.getAvailableRegions();
+    wrap.innerHTML = regions
+      .map((r) => {
+        const active = !isSearching && activeRegion === r.id;
+        const label = r.icon ? `${r.icon} ${t(r.i18nKey, lang)}` : t(r.i18nKey, lang);
+        return `<button class="chip ${active ? 'is-active' : ''}" ${dataAttr}="${r.id}" type="button">${escapeHtml(label)}</button>`;
+      })
+      .join('');
+  }
+
   _renderAddSearchResults() {
     const lang = this.lang;
     const q = this._el('#input-add-search').value;
-    const hits = this.pokedex.search(q, lang, 18);
+    const hasQuery = Boolean(q.trim());
+    this._renderRegionChips('#add-region-chips', this.editor.region, 'data-add-region', lang, hasQuery);
+    const hits = hasQuery
+      ? this.pokedex.search(q, lang, 30)
+      : this.pokedex.getByRegion(this.editor.region);
     const listEl = this._el('#add-search-results');
 
     listEl.innerHTML = hits
@@ -851,10 +871,22 @@ export class HostUI {
   _renderRapidGrid() {
     const lang = this.lang;
     const q = this._el('#input-rapid-search').value;
-    const hits = this.pokedex.search(q, lang, 30);
-    this._el('#rapid-list-label').textContent = q.trim()
-      ? t('bulkSearchLabel', lang)
-      : t('bulkPopularLabel', lang);
+    const hasQuery = Boolean(q.trim());
+    this._renderRegionChips('#rapid-region-chips', this.bulk.rapidRegion, 'data-rapid-region', lang, hasQuery);
+
+    const hits = hasQuery
+      ? this.pokedex.search(q, lang, 40)
+      : this.pokedex.getByRegion(this.bulk.rapidRegion);
+
+    if (hasQuery) {
+      this._el('#rapid-list-label').textContent = t('bulkSearchLabel', lang);
+    } else if (this.bulk.rapidRegion === 'popular') {
+      this._el('#rapid-list-label').textContent = t('bulkPopularLabel', lang);
+    } else {
+      const reg = this.pokedex.getAvailableRegions().find((r) => r.id === this.bulk.rapidRegion);
+      const regName = reg ? t(reg.i18nKey, lang) : '';
+      this._el('#rapid-list-label').textContent = `${regName} (${hits.length})`;
+    }
 
     const shinyOn = this._el('#chk-rapid-shiny').checked;
     this._el('#rapid-tap-grid').innerHTML = hits
@@ -866,14 +898,15 @@ export class HostUI {
               (qItem) => qItem.dex === entry.dex && qItem.shiny === shinyOn
             ).length;
         return `
-          <button class="rapid-tile ${queuedCount ? 'has-count' : ''} ${untradable ? 'is-disabled' : ''}"
-                  data-rapid-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
+          <div class="rapid-tile ${queuedCount ? 'has-count' : ''} ${untradable ? 'is-disabled' : ''}"
+               data-rapid-dex="${entry.dex}" role="button" tabindex="${untradable ? -1 : 0}" aria-disabled="${untradable}">
+            ${!untradable && queuedCount > 0 ? `<button class="rapid-dec-btn" type="button" data-rapid-dec="${entry.dex}" aria-label="-1">−</button>` : ''}
             ${untradable ? `<span class="rapid-badge">🚫</span>` : queuedCount ? `<span class="rapid-badge mono">+${queuedCount}</span>` : ''}
             <img class="poke-sprite-sm" src="${getArtworkUrl(entry.dex, shinyOn)}" alt="" loading="lazy"
                  onerror="window.__pokeImgFallback(this, ${entry.dex});">
             <span class="sprite-fallback mono" hidden>#${entry.dex}</span>
             <span class="rapid-tile-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
-          </button>
+          </div>
         `;
       })
       .join('');
@@ -994,6 +1027,16 @@ export class HostUI {
     this._el('#input-add-search').addEventListener('input', () => this._renderAddSearchResults());
     this._el('#btn-voice-add').addEventListener('click', () => {
       this._startVoiceSearch(this._el('#input-add-search'), () => this._renderAddSearchResults());
+    });
+
+    this._el('#add-region-chips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-add-region]');
+      if (!btn) return;
+      this.editor.region = btn.dataset.addRegion;
+      this._el('#input-add-search').value = '';
+      this._renderAddSearchResults();
+      const listEl = this._el('#add-search-results');
+      if (listEl) listEl.scrollTop = 0;
     });
 
     this._el('#add-search-results').addEventListener('click', (e) => {
@@ -1144,7 +1187,33 @@ export class HostUI {
     this._el('#input-rapid-search').addEventListener('input', () => this._renderRapidGrid());
     this._el('#chk-rapid-shiny').addEventListener('change', () => this._renderRapidGrid());
 
+    this._el('#rapid-region-chips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rapid-region]');
+      if (!btn) return;
+      this.bulk.rapidRegion = btn.dataset.rapidRegion;
+      this._el('#input-rapid-search').value = '';
+      this._renderRapidGrid();
+      const gridEl = this._el('#rapid-tap-grid');
+      if (gridEl) gridEl.scrollTop = 0;
+    });
+
     this._el('#rapid-tap-grid').addEventListener('click', (e) => {
+      const decBtn = e.target.closest('[data-rapid-dec]');
+      if (decBtn) {
+        e.stopPropagation();
+        const dex = Number(decBtn.dataset.rapidDec);
+        const shiny = this._el('#chk-rapid-shiny').checked;
+        for (let i = this.bulk.rapidQueue.length - 1; i >= 0; i--) {
+          if (this.bulk.rapidQueue[i].dex === dex && this.bulk.rapidQueue[i].shiny === shiny) {
+            this.bulk.rapidQueue.splice(i, 1);
+            break;
+          }
+        }
+        this._renderRapidGrid();
+        this._renderRapidQueueBar();
+        return;
+      }
+
       const tile = e.target.closest('[data-rapid-dex]');
       if (!tile) return;
       const dex = Number(tile.dataset.rapidDex);

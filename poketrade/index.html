@@ -1919,9 +1919,11 @@
     });
 
     $('#btn-reset-sample').addEventListener('click', () => {
+      const lang = store.getState().prefs.hostLang;
+      if (!window.confirm(t('confirmLoadSample', lang))) return;
       store.resetToSampleData();
       renderAll();
-      showToast(t('toastSampleLoaded', store.getState().prefs.hostLang));
+      showToast(t('toastSampleLoaded', lang));
     });
 
     function handleClearLists(target) {

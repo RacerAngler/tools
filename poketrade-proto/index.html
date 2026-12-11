@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.1-p13">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.1-p14">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1697,6 +1697,10 @@
       $('#input-nickname').placeholder = t('placeholderNickname', lang);
       $('#input-trainer-name').value = state.profile.trainerName;
       $('#input-friend-code').value = state.profile.friendCode;
+      const hasFriendCode = Boolean(String(state.profile.friendCode || '').replace(/\D/g, ''));
+      if ($('#btn-open-friend-from-settings')) {
+        $('#btn-open-friend-from-settings').hidden = !hasFriendCode;
+      }
       applyGlobalTheme(getStoredThemeMode());
       const showTest = Boolean(state.prefs.showTestButtons);
       if ($('#offline-sw-badge')) $('#offline-sw-badge').hidden = !showTest;
@@ -1846,11 +1850,15 @@
     });
 
     $('#btn-save-profile').addEventListener('click', () => {
+      const savedCode = $('#input-friend-code').value.trim();
       store.updateProfile({
         nickname: $('#input-nickname').value.trim(),
         trainerName: $('#input-trainer-name').value.trim(),
-        friendCode: $('#input-friend-code').value.trim()
+        friendCode: savedCode
       });
+      if ($('#btn-open-friend-from-settings')) {
+        $('#btn-open-friend-from-settings').hidden = !Boolean(savedCode.replace(/\D/g, ''));
+      }
       showToast(t('toastProfileSaved', store.getState().prefs.hostLang));
     });
     $('#btn-open-friend-from-settings').addEventListener('click', () => {

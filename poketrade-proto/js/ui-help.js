@@ -314,6 +314,10 @@ export class HelpUI {
       const list = String(t(`guestHelpStep${n}Chips`, gLang) || '').split('|').map((s) => s.trim()).filter(Boolean);
       wrap.innerHTML = list.map((c) => `<span class="tut-chip guest-help-chip">${c}</span>`).join('');
     });
+    const ghDesc = this._el('#guest-help-host-desc');
+    if (ghDesc) ghDesc.textContent = t('guestBecomeHostDesc', gLang);
+    const ghBtn = this._el('#btn-guest-help-become-host');
+    if (ghBtn) ghBtn.textContent = t('btnGuestBecomeHost', gLang);
     this._el('#btn-guest-help-done').textContent = t('btnClose', gLang);
     this._el('#modal-guest-help').hidden = false;
     this.syncModalLock();

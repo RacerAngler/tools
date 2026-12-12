@@ -28,13 +28,15 @@ import {
 } from './ui-cards.js';
 
 export class GuestUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onExitPreview, onSimulateHostScan, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onExitPreview, onSimulateHostScan, onScanNextHost, onOpenHostMode, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.openFullscreenQr = openFullscreenQr;
     this.onExitPreview = onExitPreview;
     this.onSimulateHostScan = onSimulateHostScan;
+    this.onScanNextHost = onScanNextHost || (() => {});
+    this.onOpenHostMode = onOpenHostMode || (() => {});
     this.syncModalLock = syncModalLock || (() => {});
 
     this.lang = 'en';
@@ -354,9 +356,26 @@ export class GuestUI {
       nickDoneBtn.setAttribute('aria-label', t('btnSave', lang));
     }
 
+    const scanHostBtn = this._el('#btn-guest-scan-host');
+    if (scanHostBtn) {
+      scanHostBtn.textContent = t('btnGuestScanNextHost', lang);
+      scanHostBtn.hidden = Boolean(this.isPreview);
+    }
+
     const exitBtn = this._el('#btn-exit-guest-preview');
     exitBtn.hidden = !this.isPreview;
     exitBtn.textContent = t('btnBackToHost', lang);
+
+    const becomeHostCard = this._el('#guest-become-host-card');
+    if (becomeHostCard) {
+      becomeHostCard.hidden = Boolean(this.isPreview);
+      const tEl = this._el('#guest-become-host-title');
+      const dEl = this._el('#guest-become-host-desc');
+      const bEl = this._el('#btn-guest-become-host');
+      if (tEl) tEl.textContent = t('guestBecomeHostTitle', lang);
+      if (dEl) dEl.textContent = t('guestBecomeHostDesc', lang);
+      if (bEl) bEl.textContent = t('btnGuestBecomeHost', lang);
+    }
 
     // Pinned Tabs
     const offerCountLabel = this.selectedOfferIdx.size ? ` ✓${this.selectedOfferIdx.size}` : '';
@@ -725,6 +744,14 @@ export class GuestUI {
   _bindEvents() {
     this._el('#select-guest-lang').addEventListener('change', (e) => {
       this.setLanguage(e.target.value);
+    });
+
+    this._el('#btn-guest-scan-host')?.addEventListener('click', () => {
+      this.onScanNextHost(this.lang);
+    });
+
+    this._el('#btn-guest-become-host')?.addEventListener('click', () => {
+      this.onOpenHostMode();
     });
 
     this._el('#btn-exit-guest-preview').addEventListener('click', () => {

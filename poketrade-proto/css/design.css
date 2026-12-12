@@ -7803,3 +7803,82 @@ html[data-theme="dark"] .guest-nick-chip {
   color: var(--dark-ink);
   border-color: var(--dark-border);
 }
+
+/* v1.3.5: External links in Help */
+.help-ext-link {
+  color: var(--accent, #0F766E);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 700;
+}
+[data-theme="dark"] .help-ext-link {
+  color: #5EEAD4;
+}
+
+/* v1.3.6-p1: Priority Background Card, BG Kind Badge & Guest Host CTA */
+.bg-priority-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-soft, rgba(15, 118, 110, 0.06));
+  border: 1.5px solid var(--border-color);
+}
+[data-theme="dark"] .bg-priority-card {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(94, 234, 212, 0.25);
+}
+.bg-priority-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.bg-priority-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  background: rgba(15, 118, 110, 0.14);
+  color: var(--accent, #0F766E);
+}
+[data-theme="dark"] .bg-priority-badge {
+  background: rgba(94, 234, 212, 0.16);
+  color: #5EEAD4;
+}
+.custom-img-lib-btn {
+  position: relative;
+}
+.bg-kind-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  font-size: 0.72rem;
+  line-height: 1;
+  padding: 2px 3px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.76);
+  pointer-events: none;
+}
+.guest-become-host-card {
+  margin-top: 20px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--border-color);
+  background: var(--bg-surface);
+  text-align: center;
+}
+.guest-become-host-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+.guest-help-host-cta {
+  margin-top: 10px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-color);
+  background: var(--bg-canvas);
+}

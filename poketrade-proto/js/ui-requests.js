@@ -199,22 +199,32 @@ export class RequestsUI {
   }
 
   // -------------------- Camera Scanner Modal (Guest Return QR) --------------------
-  openScanModal() {
-    const lang = this.hostLang;
-    this._el('#scan-modal-title').textContent = t('scanModalTitle', lang);
+  openScanModal({ mode = 'guest-return', lang: overrideLang = null, onHostQrScanned = null } = {}) {
+    this.scanMode = mode;
+    this.scanLang = overrideLang || this.hostLang;
+    this.onHostQrScanned = typeof onHostQrScanned === 'function' ? onHostQrScanned : null;
+    const lang = this.scanLang;
+    const isHostQr = mode === 'host-qr';
+    this._el('#scan-modal-title').textContent = t(isHostQr ? 'scanHostQrTitle' : 'scanModalTitle', lang);
     const scanHelpBtn = this._el('#btn-help-scan');
-    if (scanHelpBtn) scanHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
-    this._el('#scan-guide').textContent = t('scanGuide', lang);
+    if (scanHelpBtn) {
+      scanHelpBtn.hidden = isHostQr;
+      scanHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
+    }
+    this._el('#scan-guide').textContent = t(isHostQr ? 'scanHostQrGuide' : 'scanGuide', lang);
     this._el('#btn-start-host-cam').textContent = t('btnStartCamera', lang);
     this._el('#btn-stop-host-cam').textContent = t('btnStopCamera', lang);
     const showTest = Boolean(this.store.getState().prefs.showTestButtons);
     const pasteWrap = this._el('#scan-paste-wrap');
-    if (pasteWrap) pasteWrap.hidden = !showTest;
+    if (pasteWrap) pasteWrap.hidden = isHostQr || !showTest;
     this._el('#lbl-scan-paste').textContent = t('scanPasteLabel', lang);
     this._el('#btn-import-return-paste').textContent = t('btnImportPaste', lang);
     this._el('#input-return-paste').value = '';
     this._el('#modal-scan').hidden = false;
     this.syncModalLock();
+    if (isHostQr) {
+      this._startCamera();
+    }
   }
 
   closeScanModal() {
@@ -278,7 +288,9 @@ export class RequestsUI {
               if (code?.data) rawValue = code.data;
             }
             if (rawValue) {
-              const ok = await this.importReturnPayload(rawValue, { fromCamera: true });
+              const ok = this.scanMode === 'host-qr'
+                ? await this._handleScannedHostQr(rawValue, { fromCamera: true })
+                : await this.importReturnPayload(rawValue, { fromCamera: true });
               if (ok) return;
             }
           } catch {
@@ -291,6 +303,35 @@ export class RequestsUI {
     } catch {
       this.showToast(t('toastCameraError', this.hostLang));
     }
+  }
+
+  async _handleScannedHostQr(rawText, { fromCamera = false } = {}) {
+    const trimmed = String(rawText || '').trim();
+    const lang = this.scanLang || this.hostLang;
+    let token = '';
+    let mediaRef = '';
+    try {
+      const u = new URL(trimmed);
+      if (u.searchParams.get('mode') === 'guest' && u.searchParams.get('d')) {
+        token = u.searchParams.get('d') || '';
+        mediaRef = u.searchParams.get('m') || '';
+      }
+    } catch {
+      // Not a full URL
+    }
+    if (!token) {
+      const now = Date.now();
+      if (!fromCamera || now - this.lastScanErrorAt > 1800) {
+        this.lastScanErrorAt = now;
+        this.showToast(t('toastScanHostQrInvalid', lang));
+      }
+      return false;
+    }
+    this.closeScanModal();
+    if (this.onHostQrScanned) {
+      await this.onHostQrScanned({ token, mediaRef });
+    }
+    return true;
   }
 
   async importReturnPayload(rawText, { fromCamera = false } = {}) {

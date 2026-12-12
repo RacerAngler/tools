@@ -517,6 +517,7 @@ export class HostUI {
       activeTab: 'crop',
       aiMode: 'zip',
       importMode: 'append',
+      overrideTarget: 'auto',
       defaultType: 'offer',
       csvParsed: [],
       images: [],
@@ -950,7 +951,9 @@ export class HostUI {
 
     const activeBgUrl = ed.pendingBgImage || (ed.bgImageId ? this.store.getBgImage(ed.bgImageId) : '');
     const lblBgImg = this._el('#lbl-bg-img');
-    if (lblBgImg) lblBgImg.textContent = t('labelBgImg', lang);
+    if (lblBgImg) lblBgImg.textContent = t('labelBgSection', lang);
+    const badgeBgPri = this._el('#badge-bg-priority');
+    if (badgeBgPri) badgeBgPri.textContent = t('badgeBgPriority', lang);
     const btnPickBg = this._el('#btn-pick-bg-img');
     if (btnPickBg) btnPickBg.textContent = t('btnPickBgImg', lang);
     const btnClrBg = this._el('#btn-clear-bg-img');
@@ -974,9 +977,14 @@ export class HostUI {
         bgLibWrap.hidden = false;
         if (lblReuseBg) lblReuseBg.textContent = t('labelReuseBgImg', lang);
         bgLibGrid.innerHTML = savedBgs
-          .map(({ id, dataUrl }) => {
+          .map(({ id, dataUrl, kind }) => {
             const isSel = !ed.pendingBgImage && ed.bgImageId === id;
-            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-bgimg-id="${id}"><img src="${dataUrl}" alt="" style="object-fit:cover;"></button>`;
+            const kindBadge = kind === 'location'
+              ? '<span class="bg-kind-badge" aria-hidden="true">🗺️</span>'
+              : kind === 'special'
+              ? '<span class="bg-kind-badge" aria-hidden="true">🎆</span>'
+              : '';
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-bgimg-id="${id}" data-bgimg-kind="${kind || ''}"><img src="${dataUrl}" alt="" style="object-fit:cover;">${kindBadge}</button>`;
           })
           .join('');
         bgLibGrid.querySelectorAll('[data-bgimg-id]').forEach((btn) => {
@@ -984,6 +992,12 @@ export class HostUI {
             if (!this.editor) return;
             this.editor.bgImageId = btn.dataset.bgimgId || '';
             this.editor.pendingBgImage = '';
+            const rememberedKind = btn.dataset.bgimgKind || '';
+            if (rememberedKind === 'location' || rememberedKind === 'special') {
+              this.editor.bg = rememberedKind;
+            } else if (this.editor.bg === 'none') {
+              this.editor.bg = 'location';
+            }
             this._renderAddModal();
           });
         });
@@ -1153,8 +1167,11 @@ export class HostUI {
       ? this.store.addCustomImage(ed.pendingCustomImage)
       : (ed.customImageId || '');
     const finalBgImageId = ed.pendingBgImage
-      ? this.store.addBgImage(ed.pendingBgImage)
+      ? this.store.addBgImage(ed.pendingBgImage, ed.bg)
       : (ed.bgImageId || '');
+    if (finalBgImageId && (ed.bg === 'location' || ed.bg === 'special') && typeof this.store.setBgImageKind === 'function') {
+      this.store.setBgImageKind(finalBgImageId, ed.bg);
+    }
     const customForm = this._el('#input-custom-form').value.trim();
 
     if (ed.mode === 'edit') {
@@ -1355,9 +1372,27 @@ export class HostUI {
     if (bulkHelpBtn) bulkHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
 
     this._el('#lbl-bulk-override').textContent = t('bulkOverrideLabel', lang);
-    this._el('#opt-override-auto').textContent = t('bulkOverrideAuto', lang);
-    this._el('#opt-override-want').textContent = t('bulkOverrideWant', lang);
-    this._el('#opt-override-offer').textContent = t('bulkOverrideOffer', lang);
+    const ov = this.bulk.overrideTarget || 'auto';
+    const btnOvAuto = this._el('#btn-bulk-override-auto');
+    const btnOvWant = this._el('#btn-bulk-override-want');
+    const btnOvOffer = this._el('#btn-bulk-override-offer');
+    if (btnOvAuto) {
+      btnOvAuto.textContent = t('bulkOverrideAuto', lang);
+      btnOvAuto.classList.toggle('is-active', ov === 'auto');
+    }
+    if (btnOvWant) {
+      btnOvWant.textContent = `★ ${t('tabWant', lang)}`;
+      btnOvWant.classList.toggle('is-active', ov === 'want');
+    }
+    if (btnOvOffer) {
+      btnOvOffer.textContent = `⇄ ${t('tabOffer', lang)}`;
+      btnOvOffer.classList.toggle('is-active', ov === 'offer');
+    }
+    const ovHint = this._el('#bulk-override-hint');
+    if (ovHint) {
+      const hintKey = ov === 'want' ? 'bulkOverrideHintWant' : ov === 'offer' ? 'bulkOverrideHintOffer' : 'bulkOverrideHintAuto';
+      ovHint.textContent = t(hintKey, lang);
+    }
 
     this._el('#lbl-bulk-mode').textContent = t('bulkModeLabel', lang);
     this._el('#btn-bulk-mode-append').textContent = t('bulkModeAppend', lang);
@@ -1384,7 +1419,7 @@ export class HostUI {
   }
 
   _getReplaceTargets(validRows) {
-    const override = this._el('#select-bulk-override').value;
+    const override = this.bulk.overrideTarget || 'auto';
     if (override === 'want') return ['want'];
     if (override === 'offer') return ['offer'];
     const targets = new Set(validRows.map((r) => r.type));
@@ -1662,7 +1697,7 @@ export class HostUI {
   _parseAndPreviewCsv() {
     const lang = this.lang;
     const rawText = this._el('#input-bulk-csv').value;
-    const override = this._el('#select-bulk-override').value;
+    const override = this.bulk.overrideTarget || 'auto';
     const isReplace = this.bulk.importMode === 'replace';
 
     const cleaned = rawText.replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '');
@@ -2121,6 +2156,9 @@ export class HostUI {
         const dataUrl = await compressBgImageFile(file, 360);
         this.editor.pendingBgImage = dataUrl;
         this.editor.bgImageId = '';
+        if (this.editor.bg === 'none') {
+          this.editor.bg = 'location';
+        }
         this._renderAddModal();
       } catch {
         // ignore invalid image
@@ -2406,9 +2444,14 @@ export class HostUI {
     };
     this._el('#btn-bulk-mode-append').addEventListener('click', () => setBulkMode('append'));
     this._el('#btn-bulk-mode-replace').addEventListener('click', () => setBulkMode('replace'));
-    this._el('#select-bulk-override').addEventListener('change', () => {
+    const setBulkOverride = (target) => {
+      this.bulk.overrideTarget = target;
+      this._renderBulkModal();
       if (this._el('#input-bulk-csv').value.trim()) this._parseAndPreviewCsv();
-    });
+    };
+    this._el('#btn-bulk-override-auto')?.addEventListener('click', () => setBulkOverride('auto'));
+    this._el('#btn-bulk-override-want')?.addEventListener('click', () => setBulkOverride('want'));
+    this._el('#btn-bulk-override-offer')?.addEventListener('click', () => setBulkOverride('offer'));
 
     this._el('#btn-copy-ai-prompt').addEventListener('click', async () => {
       const prompt = getAiCsvPrompt(this.lang);
@@ -2542,7 +2585,7 @@ export class HostUI {
           }
           delete cleanData._bulkImageDataUrl;
           if (cleanData._bulkBgImageDataUrl) {
-            cleanData.bgImageId = this.store.addBgImage(cleanData._bulkBgImageDataUrl);
+            cleanData.bgImageId = this.store.addBgImage(cleanData._bulkBgImageDataUrl, cleanData.bg);
           } else if (this.bulk.selectedBgImageId) {
             cleanData.bgImageId = this.bulk.selectedBgImageId;
           }

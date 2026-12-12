@@ -9,8 +9,8 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.3.5';
-export const APP_PROTO_TAG = 'proto.3';
+export const APP_VERSION = '1.3.6';
+export const APP_PROTO_TAG = 'proto.1';
 export const APP_BUILD_DATE = '2026-12-13';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -186,6 +186,7 @@ function createEmptyState() {
     },
     customImages: {},
     bgImages: {},
+    bgImageKinds: {},
     wants: [],
     offers: [],
     guests: [],
@@ -340,6 +341,7 @@ export class Store {
         },
         customImages: sanitizeCustomImagesMap(parsed.customImages),
         bgImages: sanitizeCustomImagesMap(parsed.bgImages),
+        bgImageKinds: parsed.bgImageKinds && typeof parsed.bgImageKinds === 'object' ? Object.fromEntries(Object.entries(parsed.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')) : {},
         wants: Array.isArray(parsed.wants) ? parsed.wants : [],
         offers: Array.isArray(parsed.offers) ? parsed.offers : [],
         guests: Array.isArray(parsed.guests) ? parsed.guests : [],
@@ -598,18 +600,50 @@ export class Store {
     activeCustomImages = map;
   }
 
-  addBgImage(dataUrl) {
+  addBgImage(dataUrl, kind = '') {
     if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return '';
     if (!this.state.bgImages || typeof this.state.bgImages !== 'object') {
       this.state.bgImages = {};
     }
+    if (!this.state.bgImageKinds || typeof this.state.bgImageKinds !== 'object') {
+      this.state.bgImageKinds = {};
+    }
     for (const [id, existing] of Object.entries(this.state.bgImages)) {
-      if (existing === dataUrl) return id;
+      if (existing === dataUrl) {
+        if (kind === 'location' || kind === 'special') {
+          this.state.bgImageKinds[id] = kind;
+        }
+        return id;
+      }
     }
     const id = `bg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     this.state.bgImages[id] = dataUrl;
+    if (kind === 'location' || kind === 'special') {
+      this.state.bgImageKinds[id] = kind;
+    }
     activeBgImages = this.state.bgImages;
     return id;
+  }
+
+  setBgImageKind(id, kind) {
+    if (!id || (kind !== 'location' && kind !== 'special')) return;
+    if (!this.state.bgImageKinds || typeof this.state.bgImageKinds !== 'object') {
+      this.state.bgImageKinds = {};
+    }
+    this.state.bgImageKinds[id] = kind;
+    this._save();
+  }
+
+  getBgImageKind(id) {
+    if (!id) return '';
+    const k = this.state.bgImageKinds?.[id];
+    if (k === 'location' || k === 'special') return k;
+    for (const it of [...(this.state.wants || []), ...(this.state.offers || [])]) {
+      if (it?.bgImageId === id && (it.bg === 'location' || it.bg === 'special')) {
+        return it.bg;
+      }
+    }
+    return '';
   }
 
   getBgImage(id) {
@@ -619,7 +653,11 @@ export class Store {
 
   getBgImagesList() {
     const map = this.state.bgImages || {};
-    return Object.entries(map).map(([id, dataUrl]) => ({ id, dataUrl }));
+    return Object.entries(map).map(([id, dataUrl]) => ({
+      id,
+      dataUrl,
+      kind: this.getBgImageKind(id)
+    }));
   }
 
   _pruneUnusedBgImages() {
@@ -630,7 +668,10 @@ export class Store {
       if (it?.bgImageId) used.add(it.bgImageId);
     }
     for (const id of Object.keys(map)) {
-      if (!used.has(id)) delete map[id];
+      if (!used.has(id)) {
+        delete map[id];
+        if (this.state.bgImageKinds) delete this.state.bgImageKinds[id];
+      }
     }
     activeBgImages = map;
   }
@@ -1318,6 +1359,7 @@ export class Store {
       ...payload,
       customImages: sanitizeCustomImagesMap(payload.customImages),
       bgImages: sanitizeCustomImagesMap(payload.bgImages),
+      bgImageKinds: payload.bgImageKinds && typeof payload.bgImageKinds === 'object' ? Object.fromEntries(Object.entries(payload.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')) : {},
       prefs: {
         ...base.prefs,
         ...(payload.prefs || {}),

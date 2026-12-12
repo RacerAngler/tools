@@ -3,6 +3,12 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
 ※初回設定（コードの貼り付け）は PC ブラウザからの作業を推奨します。
   設定完了後、発行された URL と合言葉をスマホの PokéTrade に入力すれば、普段の運用はスマホだけで完結します。
 
+【共有画像の保持期間と自動削除】
+- 画面の「共有QRを表示」（声掛け用）：24時間（86,400秒）で自動削除
+- 印刷／画像出力（ボード）のQR：14日間（1,209,600秒）保持（新しくボードを生成すると前回分の画像データは自動削除）
+- 期限切れや削除後も、QRコード内のリスト本体（ポケモン名・条件・メモ）はそのまま利用できます（画像のみ公式画像へフォールバック）。
+
+【セットアップ手順】
 1. Cloudflare (https://dash.cloudflare.com/) にログインします。
 2. 左メニュー Build > Storage & databases > Workers KV を開き、
    Namespace（例: POKETRADE_MEDIA）を作成します。
@@ -20,5 +26,17 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
    - Value: 任意の合言葉（例: ランダムな英数字）
    - 右側の「Secret」チェックボックスを ON
    にして「Add 1 variable and deploy」をクリックします。
-7. PokéTrade Board の「設定」タブ >「画像共有（Cloudflare Worker・上級者向け／任意）」を開き、
+7. PokéTrade Board の「設定」タブ >「画像共有（Cloudflare Worker・任意）」を開き、
    Worker URL（https://poketrade-media.〇〇.workers.dev）と合言葉を入力して保存します。
+
+【プライバシー配慮（URLに本名等を含めない運用）】
+カスタム画像を共有する際、QRコードには短縮された Worker URL が含まれます（合言葉は含まれません）。
+*.workers.dev のサブドメインに本名や個人に紐づく文字列が入っている場合は、以下のいずれかをおすすめします。
+- 方法1（無料・推奨）：Build > Compute > Workers & Pages > 画面右（スマホは下部）の
+  Account details > Subdomain 横の「Change」から、無関係なサブドメイン名へ変更する。
+- 方法2（独自ドメインをお持ちの場合）：Worker の Settings > Domains & Routes > + Add > Custom Domain から
+  専用サブドメインを割り当てる。
+
+【JSONバックアップについて】
+セキュリティ保護のため、JSONバックアップ書き出しには合言葉（APIキー）は含まれません。
+別端末へ復元した場合は、設定画面から合言葉を再入力してください。

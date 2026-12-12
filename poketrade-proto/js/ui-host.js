@@ -346,12 +346,14 @@ async function inflateRawBytes(bytes) {
   return new Uint8Array(ab);
 }
 
-async function extractImagesFromZip(zipFile) {
+async function extractAssetsFromZip(zipFile) {
   const buf = await zipFile.arrayBuffer();
   const view = new DataView(buf);
   const u8 = new Uint8Array(buf);
   const decoder = new TextDecoder('utf-8');
-  const results = [];
+  const images = [];
+  let csvText = '';
+  let csvName = '';
 
   // Locate End of Central Directory (EOCD: 0x06054b50)
   let eocdOffset = -1;
@@ -362,7 +364,7 @@ async function extractImagesFromZip(zipFile) {
       break;
     }
   }
-  if (eocdOffset === -1) return results;
+  if (eocdOffset === -1) return { images, csvText, csvName };
 
   const cdCount = view.getUint16(eocdOffset + 10, true);
   let cdOffset = view.getUint32(eocdOffset + 16, true);
@@ -380,7 +382,9 @@ async function extractImagesFromZip(zipFile) {
 
     const baseName = fullName.split('/').pop() || '';
     if (!baseName || baseName.startsWith('._') || fullName.includes('__MACOSX/')) continue;
-    if (!/\.(png|jpe?g|webp)$/i.test(baseName)) continue;
+    const isImg = /\.(png|jpe?g|webp)$/i.test(baseName);
+    const isCsv = /\.(csv|txt)$/i.test(baseName);
+    if (!isImg && !isCsv) continue;
     if (localHeaderOff + 30 > u8.length || view.getUint32(localHeaderOff, true) !== 0x04034b50) continue;
 
     const lNameLen = view.getUint16(localHeaderOff + 26, true);
@@ -402,12 +406,20 @@ async function extractImagesFromZip(zipFile) {
       continue;
     }
 
-    const ext = baseName.split('.').pop().toLowerCase();
-    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
-    results.push({ name: baseName, blob: new Blob([rawBytes], { type: mime }) });
+    if (isImg) {
+      const ext = baseName.split('.').pop().toLowerCase();
+      const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+      images.push({ name: baseName, blob: new Blob([rawBytes], { type: mime }) });
+    } else if (isCsv) {
+      const text = decoder.decode(rawBytes).replace(/^\uFEFF/, '').trim();
+      if (text && (!csvText || /\.csv$/i.test(baseName))) {
+        csvText = text;
+        csvName = baseName;
+      }
+    }
   }
-  results.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-  return results;
+  images.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  return { images, csvText, csvName };
 }
 
 function parseImageMeta(name, dataUrl) {
@@ -432,7 +444,7 @@ function getAiCropCsvPrompt(lang = 'en') {
     '- Costume check: Is this a Costume Pokémon (hat/outfit/event costume)? If NO (standard/normal/regional/origin/Unown/Vivillon/Furfrou/Spinda/Oricorio/Gigantamax), DO NOT crop or export a Pokémon PNG. Leave ImageFile BLANK.',
     '- Background check: Does the screenshot show a Location Background or Special Background? If YES, you MUST create a background image file and link it in BgImageFile.',
     '',
-    '1) A ZIP file containing ONLY needed custom images (Costume Pokémon PNGs and/or Background images):',
+    '1) A ZIP file containing ONLY needed custom images (Costume Pokémon PNGs and/or Background images) AND optionally the CSV file (e.g. list.csv) inside the same ZIP:',
     '[A] Costume Pokémon PNGs (RGBA, transparent background) — STRICTLY COSTUME POKÉMON ONLY:',
     '- NEVER crop or include PNGs for non-costume Pokémon (e.g. normal Mewtwo, Charizard, Galarian Zapdos, etc.) because the app uses official artwork automatically.',
     '- For Costume Pokémon only: name PNGs in reading order (e.g. 01_pikachu_coat.png), remove background completely (transparent RGBA; exclude UI/CP/HP/icons), tightly crop (~2-3% padding), and center into a 256x256 square PNG.',
@@ -450,7 +462,8 @@ function getAiCropCsvPrompt(lang = 'en') {
     '- Type: OFFER (For Trade; default) or WANT (Looking For). FT / LF are also accepted.',
     '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
     '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio form, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume".',
-    '- Shiny / Gigantamax / SpecialMove: yes or no',
+    '- Shiny: set to yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise no.',
+    '- Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
     '- Qty: Integer count (merge identical rows with summed Qty; default 1)',
     '- Note: Short extra note only (e.g. Tokyo LBG, XXL, trade condition). Never include Trainer Name, GPS, or personal info.',
@@ -1317,7 +1330,7 @@ export class HostUI {
     this._el('#bulk-csv-steps-title').textContent = t('bulkCsvStepsTitle', lang);
     this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
     this._el('#bulk-csv-step-2').textContent = t('bulkCsvStep2', lang);
-    this._el('#bulk-csv-step-3').textContent = t('bulkCsvStep3', lang);
+    this._el('#bulk-csv-step-3').textContent = t(isZipMode ? 'bulkCsvStep3Zip' : 'bulkCsvStep3', lang);
     this._el('#btn-copy-ai-prompt').textContent = t('btnCopyPromptEn', lang);
     const cropPromptBtn = this._el('#btn-copy-ai-crop-prompt');
     if (cropPromptBtn) cropPromptBtn.textContent = t('btnCopyCropPrompt', lang);
@@ -2429,10 +2442,12 @@ export class HostUI {
       const files = Array.from(e.target.files || []);
       if (!files.length) return;
       const loaded = [];
+      let extractedCsv = '';
       for (const f of files) {
         if (/\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed') {
           try {
-            const entries = await extractImagesFromZip(f);
+            const { images: entries, csvText } = await extractAssetsFromZip(f);
+            if (csvText && !extractedCsv) extractedCsv = csvText;
             for (const ent of entries) {
               try {
                 const isBgName = /^bg(?:[_\-]|$)/i.test(ent.name || '');
@@ -2445,6 +2460,11 @@ export class HostUI {
           } catch (err) {
             console.error('[PokéTrade] ZIP extract error:', err);
           }
+        } else if (/\.(csv|txt)$/i.test(f.name)) {
+          try {
+            const txt = (await f.text()).replace(/^\uFEFF/, '').trim();
+            if (txt) extractedCsv = txt;
+          } catch {}
         } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
           try {
             const isBgName = /^bg(?:[_\-]|$)/i.test(f.name || '');
@@ -2457,13 +2477,30 @@ export class HostUI {
       }
       loaded.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
       this.bulk.images = loaded;
+      const csvInput = this._el('#input-bulk-csv');
+      if (extractedCsv && csvInput) {
+        csvInput.value = extractedCsv;
+      }
       this._renderBulkModal();
-      if (this._el('#input-bulk-csv').value.trim()) {
+      if (csvInput && csvInput.value.trim()) {
         this._parseAndPreviewCsv();
       }
-      if (loaded.length) {
+      if (extractedCsv) {
+        this.showToast(t('toastBulkAssetsLoaded', this.lang, { count: loaded.length }));
+      } else if (loaded.length) {
         this.showToast(t('toastBulkImagesLoaded', this.lang, { count: loaded.length }));
       }
+      setTimeout(() => {
+        const impBtn = this._el('#btn-import-csv');
+        const prevBtn = this._el('#btn-preview-csv');
+        const target = (impBtn && !impBtn.hidden) ? impBtn : (prevBtn && !prevBtn.hidden ? prevBtn : null);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else {
+          const sheet = this._el('#modal-bulk .modal-sheet');
+          if (sheet) sheet.scrollTo({ top: sheet.scrollHeight, behavior: 'smooth' });
+        }
+      }, 80);
     });
 
     this._el('#btn-bulk-clear-images')?.addEventListener('click', () => {

@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker + KV Temporary Media Relay
+// PokéTrade Board — Cloudflare Worker + KV Temporary Media Relay (v1.3.4)
 // Bindings required:
 //   - KV Namespace binding: MEDIA_KV
 //   - Secret environment variable: UPLOAD_KEY (Host write passphrase / API key)
@@ -12,7 +12,9 @@ const CORS_HEADERS = {
 };
 
 const MAX_JSON_BYTES = 1_500_000; // ~1.5MB limit
-const TTL_SECONDS = 86400; // Auto-expire after 24 hours
+const MIN_TTL_SECONDS = 60;
+const DEFAULT_TTL_SECONDS = 86400; // 24 hours (on-screen Host QR)
+const MAX_TTL_SECONDS = 1209600; // 14 days (exported/printed board)
 
 function randomId(len = 7) {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -69,12 +71,29 @@ export default {
         });
       }
 
+      const rawTtl = Number(parsed._ttl);
+      const ttlSeconds = Number.isFinite(rawTtl)
+        ? Math.max(MIN_TTL_SECONDS, Math.min(MAX_TTL_SECONDS, Math.round(rawTtl)))
+        : DEFAULT_TTL_SECONDS;
+      const prevId = typeof parsed._prevId === 'string' ? parsed._prevId.trim() : '';
+
+      delete parsed._ttl;
+      delete parsed._prevId;
+
       const id = randomId(7);
       await env.MEDIA_KV.put(id, JSON.stringify(parsed), {
-        expirationTtl: TTL_SECONDS
+        expirationTtl: ttlSeconds
       });
 
-      return new Response(JSON.stringify({ id, ttlSeconds: TTL_SECONDS }), {
+      if (prevId && prevId !== id && /^[a-zA-Z0-9_-]{4,32}$/.test(prevId)) {
+        try {
+          await env.MEDIA_KV.delete(prevId);
+        } catch {
+          // Ignore delete errors for already-expired keys
+        }
+      }
+
+      return new Response(JSON.stringify({ id, ttlSeconds }), {
         status: 200,
         headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
       });

@@ -13,7 +13,7 @@ import {
   formatLangSwapPill
 } from './i18n.js';
 import { getArtworkUrl } from './pokedex.js';
-import { resolveCustomImage } from './store.js';
+import { resolveCustomImage, resolveBgImage } from './store.js';
 import { renderQrToCanvas, buildDealShareUrl, DEFAULT_QR_ECC } from './qr.js';
 import {
   escapeHtml,
@@ -233,6 +233,8 @@ export class BoardAndToolsUI {
 
     this._hideBoardLockNotice();
     this._renderBoard();
+    const boardOtherInp = this._el('#input-board-other-note');
+    if (boardOtherInp) boardOtherInp.value = '';
     this._el('#modal-trade-board').hidden = false;
     this.syncModalLock();
   }
@@ -281,6 +283,7 @@ export class BoardAndToolsUI {
     const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
     const meta = [isUnown ? '' : formP, item.note].filter(Boolean).join(' · ');
     const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+    const bgUrl = resolveBgImage(item);
     const cls = this.pokedex.getClassification(item.dex);
 
     const badges = [
@@ -301,10 +304,12 @@ export class BoardAndToolsUI {
     ].join('');
 
     return `
-      <button class="board-card ${isSelected ? 'is-highlighted' : ''} ${disabled ? 'is-disabled' : ''} ${guestLocked ? 'is-guest-locked' : ''}"
+      <button class="board-card ${bgUrl ? 'has-card-bg' : ''} ${isSelected ? 'is-highlighted' : ''} ${disabled ? 'is-disabled' : ''} ${guestLocked ? 'is-guest-locked' : ''}"
               data-board-side="${side}" data-board-key="${escapeHtml(entry.key)}"
               type="button" ${disabled ? 'disabled' : ''} ${guestLocked ? 'aria-disabled="true"' : ''}>
-        <div class="sprite-wrap sprite-wrap-lg ${item.shiny ? 'is-shiny' : ''}">
+        ${bgUrl ? `<img class="card-bg-img" src="${bgUrl}" alt="" aria-hidden="true">` : ''}
+        <div class="sprite-wrap sprite-wrap-lg ${item.shiny ? 'is-shiny' : ''} ${bgUrl ? 'has-bg-img' : ''}">
+          ${bgUrl ? `<img class="art-bg-img" src="${bgUrl}" alt="" aria-hidden="true">` : ''}
           <img class="poke-sprite" src="${artUrl}" alt="${escapeHtml(pName)}" loading="lazy"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
           <span class="sprite-fallback mono" hidden>#${item.dex}</span>
@@ -541,6 +546,19 @@ export class BoardAndToolsUI {
       this._el('#btn-qreply-pass').textContent = t('qrReplyPass', primaryLang);
     }
 
+    const otherNoteWrap = this._el('#board-other-note-wrap');
+    if (otherNoteWrap) {
+      const hasOtherSel = b.selectedHostKey === '__other__' || b.selectedGuestKey === '__other__';
+      const showOtherNote = !isRO && !isGuestOp && !b.flipped && hasOtherSel;
+      otherNoteWrap.hidden = !showOtherNote;
+      if (showOtherNote) {
+        const lbl = this._el('#lbl-board-other-note');
+        const inp = this._el('#input-board-other-note');
+        if (lbl) lbl.textContent = t('boardConfirmOtherNoteLabel', primaryLang);
+        if (inp) inp.placeholder = t('boardConfirmOtherNotePlaceholder', primaryLang);
+      }
+    }
+
     this._el('#board-footer-active').hidden = isRO;
     this._el('#board-footer-readonly').hidden = !isRO;
 
@@ -709,7 +727,7 @@ export class BoardAndToolsUI {
     const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
     const guestEntry = b.guestItems.find((x) => x.key === b.selectedGuestKey);
 
-    const otherNote = String(this._el('#input-confirm-other-note')?.value || '').trim().slice(0, 32);
+    const otherNote = String(this._el('#input-board-other-note')?.value || this._el('#input-confirm-other-note')?.value || '').trim().slice(0, 32);
     const makeSnap = (entry) => {
       if (!entry) return otherNote ? { isOther: true, note: otherNote } : { isOther: true };
       const it = entry.item;
@@ -723,7 +741,11 @@ export class BoardAndToolsUI {
         bg: it.bg || 'none',
         gmax: Boolean(it.gmax),
         move: Boolean(it.move),
-        note: it.note || ''
+        note: it.note || '',
+        ...(it.customImageId ? { customImageId: it.customImageId } : {}),
+        ...(it.customImage ? { customImage: it.customImage } : {}),
+        ...(it.bgImageId ? { bgImageId: it.bgImageId } : {}),
+        ...(it.bgImage ? { bgImage: it.bgImage } : {})
       };
     };
 
@@ -1289,7 +1311,7 @@ export class BoardAndToolsUI {
         return;
       }
       if (!(this.board.selectedHostKey && this.board.selectedGuestKey)) return;
-      this._openAgreeConfirm();
+      this._executeTradeCompletion();
     });
     this._el('#btn-confirm-trade-cancel').addEventListener('click', () => {
       this._el('#modal-trade-confirm').hidden = true;

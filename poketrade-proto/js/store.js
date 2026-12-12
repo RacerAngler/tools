@@ -9,8 +9,8 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.3.4';
-export const APP_PROTO_TAG = 'proto.7';
+export const APP_VERSION = '1.3.5';
+export const APP_PROTO_TAG = 'proto.1';
 export const APP_BUILD_DATE = '2026-12-12';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -175,6 +175,7 @@ function createEmptyState() {
       tutorialSeen: false,
       nextStepDismissed: false,
       bulkGuideSeen: false,
+      lastBoardMediaId: '',
       lastQrSnapshot: {
         snapId: 0,
         wantIds: [],
@@ -449,6 +450,16 @@ export class Store {
 
   markBulkGuideSeen() {
     this.state.meta.bulkGuideSeen = true;
+    this._save();
+  }
+
+  getLastBoardMediaId() {
+    return String(this.state?.meta?.lastBoardMediaId || '');
+  }
+
+  setLastBoardMediaId(id) {
+    if (!this.state.meta) this.state.meta = {};
+    this.state.meta.lastBoardMediaId = String(id || '').trim();
     this._save();
   }
 

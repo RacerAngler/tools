@@ -7771,3 +7771,34 @@ html[data-theme="dark"] .guest-nick-chip {
 .media-setup-steps li {
   margin-bottom: 5px;
 }
+
+/* v1.3.5-p1: Trade Board Card Background & Inline Other-Note Input */
+.board-shell.is-dark .board-card.has-card-bg .card-bg-img {
+  opacity: 0.32;
+}
+.board-shell.is-dark .board-card.is-highlighted.has-card-bg .card-bg-img {
+  opacity: 0.28;
+}
+.board-other-note-wrap {
+  padding: 6px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.board-other-note-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.board-shell.is-dark .board-other-note-label {
+  color: var(--dark-sub);
+}
+.board-other-note-input {
+  padding: 7px 10px;
+  font-size: 0.85rem;
+}
+.board-shell.is-dark .board-other-note-input {
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--dark-ink);
+  border-color: var(--dark-border);
+}

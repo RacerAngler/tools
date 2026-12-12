@@ -92,7 +92,8 @@ export class RequestsUI {
         wants: activeWants,
         offers: activeOffers,
         customImages: state.customImages || {},
-        bgImages: state.bgImages || {}
+        bgImages: state.bgImages || {},
+        ttlSeconds: 86400
       });
       if (up.ok && up.mediaRef) {
         mediaRef = up.mediaRef;

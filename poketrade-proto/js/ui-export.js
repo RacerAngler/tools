@@ -1112,16 +1112,22 @@ export class ExportUI {
     const baseUrl = window.location.origin + window.location.pathname;
     let mediaRef = '';
     if (state.prefs.mediaWorkerUrl) {
+      const prevBoardId = typeof this.store.getLastBoardMediaId === 'function' ? this.store.getLastBoardMediaId() : '';
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,
         apiKey: state.prefs.mediaApiKey || '',
         wants: activeWants,
         offers: activeOffers,
         customImages: state.customImages || {},
-        bgImages: state.bgImages || {}
+        bgImages: state.bgImages || {},
+        ttlSeconds: 1209600,
+        previousId: prevBoardId
       });
       if (up.ok && up.mediaRef) {
         mediaRef = up.mediaRef;
+        if (up.id && typeof this.store.setLastBoardMediaId === 'function') {
+          this.store.setLastBoardMediaId(up.id);
+        }
       } else if (!up.skipped && this.showToast) {
         const msgKey =
           up.reason === 'no_key' ? 'toastMediaNoKey' :

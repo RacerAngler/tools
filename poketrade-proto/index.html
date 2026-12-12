@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.4-p7">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.5-p1">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -264,6 +264,7 @@
                       <li data-i18n="settingsMediaStep4"></li>
                       <li data-i18n="settingsMediaStep5"></li>
                     </ol>
+                    <p class="field-help" data-i18n="settingsMediaPrivacyNote" style="margin:6px 0 8px;"></p>
                     <button id="btn-copy-worker-js" class="btn btn-secondary btn-sm" type="button" data-i18n="btnCopyWorkerJs"></button>
                   </details>
                   <label class="field-group">
@@ -722,6 +723,11 @@
             <button id="btn-qreply-other" class="btn-qreply btn-qreply-other" data-qreply="other" type="button"></button>
             <button id="btn-qreply-pass" class="btn-qreply btn-qreply-pass" data-qreply="pass" type="button"></button>
           </div>
+        </div>
+
+        <div id="board-other-note-wrap" class="board-other-note-wrap" hidden>
+          <label id="lbl-board-other-note" class="board-other-note-label" for="input-board-other-note"></label>
+          <input id="input-board-other-note" class="text-input board-other-note-input" type="text" maxlength="32" autocomplete="off">
         </div>
 
         <div id="board-lock-notice" class="board-lock-notice" role="status" aria-live="polite" hidden></div>
@@ -1285,7 +1291,7 @@
           </div>
 
           <div id="bulk-img-bar-wrap" class="bulk-img-bar" hidden>
-            <input id="input-bulk-images" type="file" accept=".zip,application/zip,image/*" multiple hidden>
+            <input id="input-bulk-images" type="file" accept=".zip,application/zip,.csv,.txt,image/*" multiple hidden>
             <button id="btn-bulk-pick-images" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="btn-bulk-clear-images" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
             <span id="bulk-images-status" class="bulk-img-status"></span>

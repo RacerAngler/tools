@@ -10,7 +10,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.3.4';
-export const APP_PROTO_TAG = 'proto.1';
+export const APP_PROTO_TAG = 'proto.3';
 export const APP_BUILD_DATE = '2026-12-12';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -156,7 +156,9 @@ function createEmptyState() {
       hostViewMode: 'list',
       catalogViewMode: 'tile',
       themeMode: 'system',
-      showTestButtons: IS_PROTO
+      showTestButtons: IS_PROTO,
+      mediaWorkerUrl: '',
+      mediaApiKey: ''
     },
     profile: {
       nickname: '',
@@ -422,6 +424,12 @@ export class Store {
     this._save();
   }
 
+  updateMediaSettings({ workerUrl = '', apiKey = '' } = {}) {
+    this.state.prefs.mediaWorkerUrl = String(workerUrl || '').trim().replace(/\/+$/, '');
+    this.state.prefs.mediaApiKey = String(apiKey || '').trim();
+    this._save();
+  }
+
   updatePokedexMeta({ count, source, updatedAt }) {
     this.state.meta.pokedexCount = count;
     this.state.meta.pokedexSource = source;
@@ -613,6 +621,7 @@ export class Store {
       move: Boolean(data.move),
       note: String(data.note || '').trim().slice(0, 24),
       ...(data.customImageId ? { customImageId: String(data.customImageId) } : {}),
+      ...(data.bgImageId ? { bgImageId: String(data.bgImageId) } : {}),
       ...(type === 'offer' ? { qty: Math.max(0, Number(data.qty) || 1) } : {})
     };
     const key = makeItemDedupKey(normalized);
@@ -665,6 +674,7 @@ export class Store {
         move: Boolean(data.move),
         note: String(data.note || '').trim().slice(0, 24),
         ...(data.customImageId ? { customImageId: String(data.customImageId) } : {}),
+        ...(data.bgImageId ? { bgImageId: String(data.bgImageId) } : {}),
         ...(type === 'offer' ? { qty: Math.max(1, Number(data.qty) || 1) } : {})
       };
       const key = makeItemDedupKey(normalized);
@@ -709,6 +719,10 @@ export class Store {
     if (patch.customImageId !== undefined) {
       if (patch.customImageId) item.customImageId = String(patch.customImageId);
       else delete item.customImageId;
+    }
+    if (patch.bgImageId !== undefined) {
+      if (patch.bgImageId) item.bgImageId = String(patch.bgImageId);
+      else delete item.bgImageId;
     }
     this._pruneUnusedCustomImages();
     this._pruneUnusedBgImages();

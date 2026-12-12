@@ -1,0 +1,170 @@
+// ==========================================================================
+// PokéTrade Board — Optional Cloudflare Worker + KV Media Sync (v1.3.4-proto.2)
+// Opt-in only: Zero external requests unless Host configures a Worker URL.
+// ==========================================================================
+
+const UPLOAD_TIMEOUT_MS = 7000;
+const FETCH_TIMEOUT_MS = 6000;
+
+export function normalizeWorkerBaseUrl(raw) {
+  const s = String(raw || '').trim().replace(/\/+$/, '');
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    const isLocal = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    if (u.protocol !== 'https:' && !(isLocal && u.protocol === 'http:')) return '';
+    return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return '';
+  }
+}
+
+export function encodeMediaRef(workerUrl, id) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const cleanId = String(id || '').trim();
+  if (!base || !cleanId) return '';
+  try {
+    const u = new URL(base);
+    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && !u.pathname) {
+      const sub = u.hostname.slice(0, -'.workers.dev'.length);
+      return `w:${sub}/${cleanId}`;
+    }
+  } catch {
+    // fallback
+  }
+  return `u:${base}|${cleanId}`;
+}
+
+export function decodeMediaRef(ref) {
+  const s = String(ref || '').trim();
+  if (!s) return null;
+  if (s.startsWith('w:')) {
+    const body = s.slice(2);
+    const slash = body.lastIndexOf('/');
+    if (slash <= 0) return null;
+    const sub = body.slice(0, slash);
+    const id = body.slice(slash + 1);
+    if (!/^[a-zA-Z0-9.-]+$/.test(sub) || !/^[a-zA-Z0-9_-]+$/.test(id)) return null;
+    return { baseUrl: `https://${sub}.workers.dev`, id };
+  }
+  if (s.startsWith('u:')) {
+    const body = s.slice(2);
+    const pipe = body.lastIndexOf('|');
+    if (pipe <= 0) return null;
+    const baseUrl = normalizeWorkerBaseUrl(body.slice(0, pipe));
+    const id = body.slice(pipe + 1);
+    if (!baseUrl || !/^[a-zA-Z0-9_-]+$/.test(id)) return null;
+    return { baseUrl, id };
+  }
+  return null;
+}
+
+export function buildMediaBundle({ wants = [], offers = [], customImages = {}, bgImages = {} }) {
+  const imgs = {};
+  const w = [];
+  const o = [];
+
+  const collect = (list, target) => {
+    list.forEach((it, idx) => {
+      const cId = it?.customImageId && typeof customImages[it.customImageId] === 'string' ? it.customImageId : '';
+      const bId = it?.bgImageId && typeof bgImages[it.bgImageId] === 'string' ? it.bgImageId : '';
+      if (!cId && !bId) return;
+      if (cId) imgs[cId] = customImages[cId];
+      if (bId) imgs[bId] = bgImages[bId];
+      target.push([idx, cId, bId]);
+    });
+  };
+
+  collect(wants, w);
+  collect(offers, o);
+
+  if (Object.keys(imgs).length === 0) return null;
+  return { v: 1, imgs, w, o };
+}
+
+export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], offers = [], customImages = {}, bgImages = {} }) {
+  const baseUrl = normalizeWorkerBaseUrl(workerUrl);
+  if (!baseUrl) return { ok: false, skipped: true, reason: 'no_url' };
+
+  const bundle = buildMediaBundle({ wants, offers, customImages, bgImages });
+  if (!bundle) return { ok: false, skipped: true, reason: 'no_media' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (String(apiKey || '').trim()) {
+      headers['X-API-Key'] = String(apiKey).trim();
+    }
+    const resp = await fetch(`${baseUrl}/upload`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(bundle),
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    if (!resp.ok) {
+      return { ok: false, status: resp.status, reason: resp.status === 401 ? 'auth' : resp.status === 413 ? 'too_large' : 'http' };
+    }
+    const data = await resp.json();
+    if (!data || !data.id) return { ok: false, reason: 'bad_response' };
+    return {
+      ok: true,
+      id: String(data.id),
+      mediaRef: encodeMediaRef(baseUrl, data.id),
+      imageCount: Object.keys(bundle.imgs).length
+    };
+  } catch (err) {
+    clearTimeout(timer);
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  }
+}
+
+export async function fetchMediaBundle(mediaRef) {
+  const parsed = decodeMediaRef(mediaRef);
+  if (!parsed) return null;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${parsed.baseUrl}/media/${encodeURIComponent(parsed.id)}`, {
+      method: 'GET',
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    if (!data || typeof data !== 'object' || typeof data.imgs !== 'object') return null;
+    return data;
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+export function applyMediaBundleToPayload(payload, bundle) {
+  if (!payload || !bundle || typeof bundle.imgs !== 'object') return 0;
+  let applied = 0;
+
+  const applyList = (items, entries) => {
+    if (!Array.isArray(items) || !Array.isArray(entries)) return;
+    for (const row of entries) {
+      if (!Array.isArray(row)) continue;
+      const [idx, cId, bId] = row;
+      const item = items[idx];
+      if (!item) continue;
+      if (cId && typeof bundle.imgs[cId] === 'string' && bundle.imgs[cId].startsWith('data:image/')) {
+        item.customImage = bundle.imgs[cId];
+        applied++;
+      }
+      if (bId && typeof bundle.imgs[bId] === 'string' && bundle.imgs[bId].startsWith('data:image/')) {
+        item.bgImage = bundle.imgs[bId];
+        applied++;
+      }
+    }
+  };
+
+  applyList(payload.wants, bundle.w);
+  applyList(payload.offers, bundle.o);
+  return applied;
+}

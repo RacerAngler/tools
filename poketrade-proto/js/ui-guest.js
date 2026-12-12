@@ -19,6 +19,7 @@ import {
   encodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
+import { fetchMediaBundle, applyMediaBundleToPayload } from './media-sync.js';
 import {
   BASE_FORMS,
   escapeHtml,
@@ -204,7 +205,7 @@ export class GuestUI {
       .join('');
   }
 
-  async loadFromToken(token, { lang, isPreview = false } = {}) {
+  async loadFromToken(token, { lang, isPreview = false, mediaRef = '' } = {}) {
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this.activeTab = 'host-offers';
     this.isPreview = isPreview;
@@ -240,6 +241,16 @@ export class GuestUI {
         this.activeHostKey = '';
       }
       this.render();
+      if (mediaRef) {
+        const currentToken = token;
+        fetchMediaBundle(mediaRef).then((bundle) => {
+          if (!bundle || this.activeToken !== currentToken || !this.hostPayload) return;
+          const count = applyMediaBundleToPayload(this.hostPayload, bundle);
+          if (count > 0) {
+            this.render();
+          }
+        });
+      }
       return true;
     } catch (err) {
       console.error('Guest decode failed:', err);

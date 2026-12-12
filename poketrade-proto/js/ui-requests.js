@@ -13,6 +13,7 @@ import {
   decodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
+import { uploadMediaBundle } from './media-sync.js';
 
 
 
@@ -82,6 +83,25 @@ export class RequestsUI {
     const state = this.store.getState();
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
+
+    let mediaRef = '';
+    if (state.prefs.mediaWorkerUrl) {
+      const up = await uploadMediaBundle({
+        workerUrl: state.prefs.mediaWorkerUrl,
+        apiKey: state.prefs.mediaApiKey || '',
+        wants: activeWants,
+        offers: activeOffers,
+        customImages: state.customImages || {},
+        bgImages: state.bgImages || {}
+      });
+      if (up.ok && up.mediaRef) {
+        mediaRef = up.mediaRef;
+      } else if (!up.skipped) {
+        const msgKey = up.reason === 'auth' ? 'toastMediaAuthError' : 'toastMediaUploadFallback';
+        this.showToast(t(msgKey, state.prefs.hostLang));
+      }
+    }
+
     const res = await buildHostShareUrl({
       baseUrl,
       hostUid,
@@ -90,10 +110,12 @@ export class RequestsUI {
       hostLang: state.prefs.hostLang,
       partnerLang: state.prefs.partnerLang,
       wants: activeWants,
-      offers: activeOffers
+      offers: activeOffers,
+      mediaRef
     });
     this.lastApproachUrl = res.url;
     this.lastApproachToken = res.token;
+    this.lastApproachMediaRef = mediaRef;
     return res;
   }
 

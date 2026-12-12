@@ -13,6 +13,7 @@ import {
   buildHostShareUrl,
   renderQrToCanvas
 } from './qr.js';
+import { uploadMediaBundle } from './media-sync.js';
 import { IS_PROTO } from './store.js';
 import {
   resolveDisplayForm,
@@ -1109,6 +1110,18 @@ export class ExportUI {
     const { qrLang } = this._getDisplayLangs();
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
+    let mediaRef = '';
+    if (state.prefs.mediaWorkerUrl) {
+      const up = await uploadMediaBundle({
+        workerUrl: state.prefs.mediaWorkerUrl,
+        apiKey: state.prefs.mediaApiKey || '',
+        wants: activeWants,
+        offers: activeOffers,
+        customImages: state.customImages || {},
+        bgImages: state.bgImages || {}
+      });
+      if (up.ok && up.mediaRef) mediaRef = up.mediaRef;
+    }
     const res = await buildHostShareUrl({
       baseUrl,
       hostUid,
@@ -1117,7 +1130,8 @@ export class ExportUI {
       hostLang: state.prefs.hostLang,
       partnerLang: qrLang,
       wants: activeWants,
-      offers: activeOffers
+      offers: activeOffers,
+      mediaRef
     });
     const qrCanvas = document.createElement('canvas');
     renderQrToCanvas(qrCanvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 420, quietModules: 4 });

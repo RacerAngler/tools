@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.3-p7">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.3-p8">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1538,9 +1538,32 @@
     }
 
     // Lock background scroll whenever any modal/drawer/overlay is open
+    const openOverlaySet = new WeakSet();
+    function resetOverlayScroll(overlay) {
+      if (!overlay) return;
+      if (overlay.scrollTop) overlay.scrollTop = 0;
+      overlay
+        .querySelectorAll('.modal-sheet, .modal-body, .catalog-scroll-body, .help-scroll-body, .board-body, .crop-extracted-list')
+        .forEach((sc) => {
+          sc.scrollTop = 0;
+        });
+    }
+
     function syncModalLock() {
-      const anyOpen = $$('.modal-backdrop, .board-backdrop, .catalog-backdrop, .drawer-backdrop, .qr-fullscreen')
-        .some((el) => !el.hidden);
+      const overlays = $$('.modal-backdrop, .board-backdrop, .catalog-backdrop, .drawer-backdrop, .qr-fullscreen');
+      let anyOpen = false;
+      overlays.forEach((el) => {
+        if (!el.hidden) {
+          anyOpen = true;
+          if (!openOverlaySet.has(el)) {
+            openOverlaySet.add(el);
+            resetOverlayScroll(el);
+            requestAnimationFrame(() => resetOverlayScroll(el));
+          }
+        } else {
+          openOverlaySet.delete(el);
+        }
+      });
       document.body.classList.toggle('modal-open', anyOpen);
     }
 

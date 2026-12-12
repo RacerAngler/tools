@@ -1436,32 +1436,6 @@ export class ExportUI {
     const iw = w - cfg.pad * 2;
     const topY = y + cfg.pad;
 
-    let rightEdge = x + w - cfg.pad;
-    if (kind === 'offer') {
-      const qty = Number(item.qty) || 0;
-      const qtyTxt = `×${qty}`;
-      ctx.font = `900 ${cfg.qty}px ${FONT_MONO}`;
-      ctx.fillStyle = qty <= 0 ? '#C81E2B' : '#14171F';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(qtyTxt, rightEdge, topY + cfg.ico / 2);
-      rightEdge -= ctx.measureText(qtyTxt).width + 4;
-      ctx.textAlign = 'left';
-    } else if (item.paused) {
-      const pTxt = t('badgePaused', primaryLang);
-      ctx.font = `800 8px ${FONT_UI}`;
-      const pw = Math.min(44, ctx.measureText(pTxt).width + 8);
-      rrectPath(ctx, rightEdge - pw, topY + 1, pw, 12, 4);
-      ctx.fillStyle = '#E2E8F0';
-      ctx.fill();
-      ctx.fillStyle = '#475569';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(truncateText(ctx, pTxt, pw - 4), rightEdge - pw / 2, topY + 7);
-      rightEdge -= pw + 3;
-      ctx.textAlign = 'left';
-    }
-
     const names = item.name || (this.pokedex ? this.pokedex.getNames(item.dex) : null) || {};
     const pNameBase = names[primaryLang] || names.en || `#${item.dex}`;
     const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
@@ -1471,32 +1445,7 @@ export class ExportUI {
 
     const formP = resolveDisplayForm(item, primaryLang);
     const showFormPill = Boolean(formP && !isUnown);
-
-    const attrs = getItemAttrList(item, this.pokedex);
-    let ax = ix;
-    for (const attr of attrs) {
-      if (ax + cfg.ico > rightEdge) break;
-      drawAttrBadgeCanvas(ctx, attr, ax, topY, cfg.ico);
-      ax += cfg.ico + 2;
-    }
-
-    if (showFormPill && ax + 22 <= rightEdge) {
-      const topPillH = Math.max(11, Math.min(cfg.ico, Math.ceil(cfg.pill + 3.5)));
-      ctx.font = `800 ${Math.max(6.5, cfg.pill - 0.5)}px ${FONT_UI}`;
-      const maxPw = rightEdge - ax;
-      const pillLabel = truncateText(ctx, formP, maxPw - 8);
-      if (pillLabel) {
-        const pw = Math.min(maxPw, ctx.measureText(pillLabel).width + 8);
-        const py = topY + (cfg.ico - topPillH) / 2;
-        rrectPath(ctx, ax, py, pw, topPillH, topPillH / 2);
-        ctx.fillStyle = getFormPillColor(item.form);
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textBaseline = 'middle';
-        ctx.textAlign = 'left';
-        ctx.fillText(pillLabel, ax + 4, py + topPillH / 2 + 0.3);
-      }
-    }
+    const topPillH = showFormPill ? Math.max(11, Math.min(cfg.ico, Math.ceil(cfg.pill + 3.5))) : 0;
 
     const noteText = String(item.note || '').trim();
     const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
@@ -1511,7 +1460,8 @@ export class ExportUI {
     const footH = namePHeight + nameSHeight;
     const footTop = y + cardH - cfg.pad - footH;
 
-    const artTop = topY + Math.round(cfg.ico * 0.55);
+    // 1. Draw artwork first (large, full-height; row 2 counter, vertical icons, and note may overlay cleanly)
+    const artTop = showFormPill ? topY + Math.round(topPillH * 0.72) : topY + 2;
     const artBottom = footTop - 1;
     const artH = artBottom - artTop;
     const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
@@ -1558,9 +1508,66 @@ export class ExportUI {
       }
     }
 
-    let curY = footTop;
+    // 2. Row 1 (top): Form / Costume pill spans full card width (iw)
+    if (showFormPill) {
+      ctx.font = `800 ${Math.max(6.5, cfg.pill - 0.5)}px ${FONT_UI}`;
+      const pillLabel = truncateText(ctx, formP, iw - 8);
+      if (pillLabel) {
+        const pw = Math.min(iw, ctx.measureText(pillLabel).width + 8);
+        rrectPath(ctx, ix, topY, pw, topPillH, topPillH / 2);
+        ctx.fillStyle = getFormPillColor(item.form);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillText(pillLabel, ix + 4, topY + topPillH / 2 + 0.3);
+      }
+    }
 
-    // Draw note/supplement chip ABOVE Pokémon name, right-aligned (may overlay lower sprite cleanly)
+    // 3. Row 2: Left vertical attribute icons + Right-aligned counter (may overlay sprite)
+    const row2Y = showFormPill ? topY + topPillH + 2 : topY;
+
+    const attrs = getItemAttrList(item, this.pokedex);
+    let ay = row2Y;
+    for (const attr of attrs) {
+      if (ay + cfg.ico > footTop - 2) break;
+      drawAttrBadgeCanvas(ctx, attr, ix, ay, cfg.ico);
+      ay += cfg.ico + 2;
+    }
+
+    const rightEdge = x + w - cfg.pad;
+    if (kind === 'offer') {
+      const qty = Number(item.qty) || 0;
+      const qtyTxt = `×${qty}`;
+      ctx.font = `900 ${cfg.qty}px ${FONT_MONO}`;
+      const qw = ctx.measureText(qtyTxt).width;
+      const qh = Math.ceil(cfg.qty + 4);
+      const qbw = qw + 6;
+      const qx = rightEdge - qbw;
+      rrectPath(ctx, qx, row2Y, qbw, qh, 4);
+      ctx.fillStyle = isShiny ? 'rgba(255, 251, 235, 0.88)' : 'rgba(255, 255, 255, 0.88)';
+      ctx.fill();
+      ctx.fillStyle = qty <= 0 ? '#C81E2B' : '#14171F';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(qtyTxt, qx + qbw / 2, row2Y + qh / 2 + 0.3);
+      ctx.textAlign = 'left';
+    } else if (item.paused) {
+      const pTxt = t('badgePaused', primaryLang);
+      ctx.font = `800 8px ${FONT_UI}`;
+      const pw = Math.min(44, ctx.measureText(pTxt).width + 8);
+      rrectPath(ctx, rightEdge - pw, row2Y + 1, pw, 12, 4);
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
+      ctx.fill();
+      ctx.fillStyle = '#475569';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(truncateText(ctx, pTxt, pw - 4), rightEdge - pw / 2, row2Y + 7);
+      ctx.textAlign = 'left';
+    }
+
+    // 4. Note / supplement chip ABOVE Pokémon name, right-aligned (may overlay lower sprite cleanly)
+    let curY = footTop;
     if (chipText && cfg.chip > 0) {
       ctx.font = `700 ${cfg.chip}px ${FONT_UI}`;
       const maxChipW = Math.max(36, iw);
@@ -1568,8 +1575,8 @@ export class ExportUI {
       if (chipLabel) {
         const chipW = Math.min(maxChipW, ctx.measureText(chipLabel).width + 8);
         const chH = Math.ceil(cfg.chip + 4.5);
-        const cx = x + w - cfg.pad - chipW;
-        const cy = Math.max(topY + cfg.ico + 1, footTop - chH - 2);
+        const cx = rightEdge - chipW;
+        const cy = Math.max(row2Y + cfg.ico + 1, footTop - chH - 2);
         rrectPath(ctx, cx, cy, chipW, chH, chH / 2);
         ctx.fillStyle = isShiny ? 'rgba(255, 251, 235, 0.92)' : 'rgba(241, 245, 249, 0.92)';
         ctx.fill();
@@ -1584,6 +1591,7 @@ export class ExportUI {
       }
     }
 
+    // 5. Primary & secondary Pokémon names (full card width)
     ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
     ctx.fillStyle = '#14171F';
     ctx.textBaseline = 'top';

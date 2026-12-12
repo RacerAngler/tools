@@ -6,7 +6,7 @@
 // ==========================================================================
 
 import { SUPPORTED_LANGS, t } from './i18n.js';
-import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl } from './pokedex.js';
+import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl, sortPokemonItems } from './pokedex.js';
 import { resolveCustomImage, resolveBgImage } from './store.js';
 import {
   DEFAULT_QR_ECC,
@@ -529,10 +529,20 @@ export class ExportUI {
   _getTargetItems() {
     const state = this.store.getState();
     const onlyQr = this.opts.scope === 'qr';
+    const lang = state.prefs?.hostLang || 'ja';
+    const sortWant = state.prefs?.sortWant || 'recent';
+    const sortOffer = state.prefs?.sortOffer || 'recent';
+
     let wants = (state.wants || []).filter((x) => !onlyQr || !x.paused);
     let offers = (state.offers || []).filter(
       (x) => !onlyQr || (!x.paused && (Number(x.qty) || 0) >= 1)
     );
+    if (wants.length > 1) {
+      wants = sortPokemonItems(wants, { sortKey: sortWant, lang, pokedex: this.pokedex, type: 'want' });
+    }
+    if (offers.length > 1) {
+      offers = sortPokemonItems(offers, { sortKey: sortOffer, lang, pokedex: this.pokedex, type: 'offer' });
+    }
     if (this.opts.listTarget === 'want') offers = [];
     if (this.opts.listTarget === 'offer') wants = [];
     return { wants, offers };
@@ -1113,7 +1123,6 @@ export class ExportUI {
     let mediaRef = '';
     if (state.prefs.mediaWorkerUrl) {
       const cachedBoard = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('board') : null;
-      const prevBoardId = cachedBoard?.id || (typeof this.store.getLastBoardMediaId === 'function' ? this.store.getLastBoardMediaId() : '');
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,
         apiKey: state.prefs.mediaApiKey || '',
@@ -1122,9 +1131,9 @@ export class ExportUI {
         customImages: state.customImages || {},
         bgImages: state.bgImages || {},
         ttlSeconds: 1209600,
-        previousId: prevBoardId,
         cachedEntry: cachedBoard,
-        reuseWindowMs: 0
+        reuseWindowMs: 0,
+        minRemainingMs: 7 * 24 * 60 * 60 * 1000
       });
       if (up.ok && up.mediaRef) {
         mediaRef = up.mediaRef;

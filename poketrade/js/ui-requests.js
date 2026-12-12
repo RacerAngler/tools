@@ -36,11 +36,13 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.openFullscreenQr = openFullscreenQr;
+    this.openExportCardZoom = typeof openExportCardZoom === 'function' ? openExportCardZoom : (() => {});
+    this._detailZoomContext = null;
     this.onLaunchGuestPreview = onLaunchGuestPreview;
     this.onOpenTradeBoard = onOpenTradeBoard;
     this.onOpenCompletedTrade = onOpenCompletedTrade;
@@ -199,22 +201,32 @@ export class RequestsUI {
   }
 
   // -------------------- Camera Scanner Modal (Guest Return QR) --------------------
-  openScanModal() {
-    const lang = this.hostLang;
-    this._el('#scan-modal-title').textContent = t('scanModalTitle', lang);
+  openScanModal({ mode = 'guest-return', lang: overrideLang = null, onHostQrScanned = null } = {}) {
+    this.scanMode = mode;
+    this.scanLang = overrideLang || this.hostLang;
+    this.onHostQrScanned = typeof onHostQrScanned === 'function' ? onHostQrScanned : null;
+    const lang = this.scanLang;
+    const isHostQr = mode === 'host-qr';
+    this._el('#scan-modal-title').textContent = t(isHostQr ? 'scanHostQrTitle' : 'scanModalTitle', lang);
     const scanHelpBtn = this._el('#btn-help-scan');
-    if (scanHelpBtn) scanHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
-    this._el('#scan-guide').textContent = t('scanGuide', lang);
+    if (scanHelpBtn) {
+      scanHelpBtn.hidden = isHostQr;
+      scanHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
+    }
+    this._el('#scan-guide').textContent = t(isHostQr ? 'scanHostQrGuide' : 'scanGuide', lang);
     this._el('#btn-start-host-cam').textContent = t('btnStartCamera', lang);
     this._el('#btn-stop-host-cam').textContent = t('btnStopCamera', lang);
     const showTest = Boolean(this.store.getState().prefs.showTestButtons);
     const pasteWrap = this._el('#scan-paste-wrap');
-    if (pasteWrap) pasteWrap.hidden = !showTest;
+    if (pasteWrap) pasteWrap.hidden = isHostQr || !showTest;
     this._el('#lbl-scan-paste').textContent = t('scanPasteLabel', lang);
     this._el('#btn-import-return-paste').textContent = t('btnImportPaste', lang);
     this._el('#input-return-paste').value = '';
     this._el('#modal-scan').hidden = false;
     this.syncModalLock();
+    if (isHostQr) {
+      this._startCamera();
+    }
   }
 
   closeScanModal() {
@@ -278,7 +290,9 @@ export class RequestsUI {
               if (code?.data) rawValue = code.data;
             }
             if (rawValue) {
-              const ok = await this.importReturnPayload(rawValue, { fromCamera: true });
+              const ok = this.scanMode === 'host-qr'
+                ? await this._handleScannedHostQr(rawValue, { fromCamera: true })
+                : await this.importReturnPayload(rawValue, { fromCamera: true });
               if (ok) return;
             }
           } catch {
@@ -291,6 +305,35 @@ export class RequestsUI {
     } catch {
       this.showToast(t('toastCameraError', this.hostLang));
     }
+  }
+
+  async _handleScannedHostQr(rawText, { fromCamera = false } = {}) {
+    const trimmed = String(rawText || '').trim();
+    const lang = this.scanLang || this.hostLang;
+    let token = '';
+    let mediaRef = '';
+    try {
+      const u = new URL(trimmed);
+      if (u.searchParams.get('mode') === 'guest' && u.searchParams.get('d')) {
+        token = u.searchParams.get('d') || '';
+        mediaRef = u.searchParams.get('m') || '';
+      }
+    } catch {
+      // Not a full URL
+    }
+    if (!token) {
+      const now = Date.now();
+      if (!fromCamera || now - this.lastScanErrorAt > 1800) {
+        this.lastScanErrorAt = now;
+        this.showToast(t('toastScanHostQrInvalid', lang));
+      }
+      return false;
+    }
+    this.closeScanModal();
+    if (this.onHostQrScanned) {
+      await this.onHostQrScanned({ token, mediaRef });
+    }
+    return true;
   }
 
   async importReturnPayload(rawText, { fromCamera = false } = {}) {
@@ -603,7 +646,23 @@ export class RequestsUI {
       : `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
 
     const guestLang = guest.lang || this.partnerLang;
-    const renderMiniItem = (item, { outOfStock = false, paused = false, deleted = false, qty = null, extraTag = '' } = {}) => {
+    const hostSectionTitle = t('detailSectionHostOffers', lang, { host: hostNick });
+    const guestSectionTitle = t('detailSectionGuestOffers', lang, { guest: guestDisplay });
+    const hostZoomItems = requestedOffers.map((r) => r.item);
+    const guestZoomItems = [
+      ...matchedWants.map((w) => w.item),
+      ...customOffers.map((c) => c.item)
+    ];
+    this._detailZoomContext = {
+      primaryLang: lang,
+      subLang: guestLang,
+      hostTitle: hostSectionTitle,
+      guestTitle: guestSectionTitle,
+      hostItems: hostZoomItems,
+      guestItems: guestZoomItems
+    };
+
+    const renderMiniItem = (item, { outOfStock = false, paused = false, deleted = false, qty = null, extraTag = '', zoomSide = '', zoomIdx = -1 } = {}) => {
       const rightParts = [];
       if (deleted) rightParts.push(`<span class="tag tag-deleted">${escapeHtml(t('badgeDeleted', lang))}</span>`);
       else if (outOfStock) rightParts.push(`<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}</span>`);
@@ -618,6 +677,8 @@ export class RequestsUI {
         showNoteIcon: true,
         isZero: outOfStock || deleted,
         isPaused: paused,
+        extraClasses: zoomSide ? 'is-zoomable-card' : '',
+        bodyAttrs: zoomSide ? `data-req-zoom-side="${zoomSide}" data-req-zoom-idx="${zoomIdx}"` : '',
         extraBottomHtml: extraTag,
         rightHtml: rightParts.join('')
       });
@@ -625,12 +686,14 @@ export class RequestsUI {
 
     const hostOffersHtml = requestedOffers.length
       ? requestedOffers
-          .map((r) =>
+          .map((r, idx) =>
             renderMiniItem(r.item, {
               outOfStock: r.outOfStock,
               paused: r.paused,
               deleted: r.deleted,
-              qty: r.deleted ? null : r.item.qty
+              qty: r.deleted ? null : r.item.qty,
+              zoomSide: 'host',
+              zoomIdx: idx
             })
           )
           .join('')
@@ -656,9 +719,11 @@ export class RequestsUI {
         : '';
 
     const guestOffersParts = [
-      ...matchedWants.map((w) => renderMiniItem(w.item, { paused: w.paused, deleted: w.deleted })),
-      ...customOffers.map((c) =>
+      ...matchedWants.map((w, idx) => renderMiniItem(w.item, { paused: w.paused, deleted: w.deleted, zoomSide: 'guest', zoomIdx: idx })),
+      ...customOffers.map((c, idx) =>
         renderMiniItem(c.item, {
+          zoomSide: 'guest',
+          zoomIdx: matchedWants.length + idx,
           extraTag:
             `<span class="tag tag-custom">${escapeHtml(t('detailTagCustom', lang))}</span>` +
             (c.isSpeciesMatch
@@ -867,6 +932,23 @@ export class RequestsUI {
 
     // Delegated clicks inside #list-requests (Parent List <-> Child Detail)
     this._el('#list-requests').addEventListener('click', (e) => {
+      const zoomEl = e.target.closest('[data-req-zoom-side]');
+      if (zoomEl && this._detailZoomContext) {
+        const side = zoomEl.dataset.reqZoomSide;
+        const idx = Number(zoomEl.dataset.reqZoomIdx);
+        const ctx = this._detailZoomContext;
+        const list = side === 'host' ? ctx.hostItems : ctx.guestItems;
+        const item = list[idx];
+        if (item && !item.isOther) {
+          this.openExportCardZoom(item, {
+            primaryLang: ctx.primaryLang,
+            subLang: ctx.subLang,
+            flipped: false,
+            title: side === 'host' ? ctx.hostTitle : ctx.guestTitle
+          });
+        }
+        return;
+      }
       const tradeBtn = e.target.closest('[data-open-trade]');
       if (tradeBtn) {
         const record = (this.store.getState().completedTrades || []).find(

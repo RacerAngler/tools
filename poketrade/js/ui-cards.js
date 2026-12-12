@@ -597,7 +597,7 @@ export function renderConfirmedCard(
         </div>
       </div>
       <div class="cc-body-row">
-        <div class="cc-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
+        <div class="cc-art-wrap is-zoomable ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}" data-zoom-card-side="${escapeHtml(side)}" role="button" tabindex="0">
           ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
           <img class="cc-art" src="${artUrl}" alt="${escapeHtml(pName)}"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
@@ -667,5 +667,87 @@ export function renderConfirmedPairHtml({
       ${celebrate ? CELEBRATION_BURST_SVG : ''}
     </div>
     ${guestCard}
+  `;
+}
+
+const EXPORT_FORM_COLORS = {
+  galar: '#9333EA',
+  hisui: '#C2410C',
+  alola: '#0284C7',
+  paldea: '#D97706',
+  origin: '#1E3A5F',
+  costume: '#E11D48',
+  special: '#0F766E'
+};
+
+const EXPORT_ATTR_META = {
+  shiny: { icon: '✨', bg: '#FFFBEB', border: '#B47B00' },
+  'bg-location': { icon: '🗺️', bg: '#EFF6FF', border: '#2563EB' },
+  'bg-special': { icon: '🎆', bg: '#FDF2F8', border: '#DB2777' },
+  legendary: { icon: '🌟', bg: '#FEFCE8', border: '#CA8A04' },
+  ub: { icon: '👾', bg: '#F3E8FF', border: '#7C3AED' },
+  gmax: { icon: '👑', bg: '#FFF1F2', border: '#E11D48' },
+  move: { icon: '⚔️', bg: '#F0FDFA', border: '#0F766E' }
+};
+
+export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', subLang = 'ja' } = {}) {
+  if (!item || item.isOther || !Number(item.dex)) return '';
+  const isShiny = Boolean(item.shiny);
+  const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
+  const names = item.name || (pokedex ? pokedex.getNames(item.dex) : null) || {};
+  const pNameBase = names[primaryLang] || names.en || `#${item.dex}`;
+  const pName = isUnown ? `${pNameBase} (${item.form})` : pNameBase;
+  const sName = names[subLang] || names.en || '';
+  const showSub = Boolean(subLang && subLang !== primaryLang && sName && sName !== pNameBase);
+
+  const formP = resolveDisplayForm(item, primaryLang);
+  const showFormPill = Boolean(formP && !isUnown);
+  const formColor = EXPORT_FORM_COLORS[String(item.form || '').toLowerCase()] || EXPORT_FORM_COLORS.special;
+
+  const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+  const bgUrl = resolveBgImage(item);
+
+  const cls = pokedex ? pokedex.getClassification(item.dex) : { legendary: false, ub: false };
+  const attrs = [];
+  if (item.shiny) attrs.push('shiny');
+  if (item.bg === 'location') attrs.push('bg-location');
+  if (item.bg === 'special') attrs.push('bg-special');
+  if (cls.legendary) attrs.push('legendary');
+  if (cls.ub) attrs.push('ub');
+  if (item.gmax) attrs.push('gmax');
+  if (item.move) attrs.push('move');
+
+  const attrsHtml = attrs
+    .map((key) => {
+      const m = EXPORT_ATTR_META[key];
+      if (!m) return '';
+      return `<span class="ezc-attr-ico" style="background:${m.bg};border-color:${m.border};">${m.icon}</span>`;
+    })
+    .join('');
+
+  const noteText = String(item.note || '').trim();
+  const moveLabel = String(t('attrMove', primaryLang) || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim() || t('attrMove', primaryLang);
+  const chipText = noteText || (item.move ? moveLabel : '');
+  const dexLabel = `#${String(item.dex).padStart(4, '0')}`;
+
+  return `
+    <div class="export-zoom-card ${isShiny ? 'is-shiny' : ''} ${bgUrl ? 'has-bg' : ''}">
+      ${bgUrl ? `<img class="ezc-bg-img" src="${bgUrl}" alt="" aria-hidden="true"><div class="ezc-bg-fade"></div>` : ''}
+      <div class="ezc-inner">
+        ${showFormPill ? `<div class="ezc-row1"><span class="ezc-form-pill" style="background:${formColor};">${escapeHtml(formP)}</span></div>` : ''}
+        <div class="ezc-stage">
+          <div class="ezc-attrs">${attrsHtml}</div>
+          <span class="ezc-dex mono">${escapeHtml(dexLabel)}</span>
+          <img class="ezc-art" src="${artUrl}" alt="${escapeHtml(pName)}"
+               onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
+          ${isUnown ? `<span class="ezc-unown mono">${escapeHtml(item.form)}</span>` : ''}
+          ${chipText ? `<span class="ezc-chip">${escapeHtml(chipText)}</span>` : ''}
+        </div>
+        <div class="ezc-foot">
+          <div class="ezc-name-p">${escapeHtml(pName)}</div>
+          ${showSub ? `<div class="ezc-name-s">${escapeHtml(sName)}</div>` : ''}
+        </div>
+      </div>
+    </div>
   `;
 }

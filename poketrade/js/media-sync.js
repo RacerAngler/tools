@@ -106,7 +106,8 @@ export async function uploadMediaBundle({
   ttlSeconds = 86400,
   previousId = '',
   cachedEntry = null,
-  reuseWindowMs = 0
+  reuseWindowMs = 0,
+  minRemainingMs = 0
 }) {
   const baseUrl = normalizeWorkerBaseUrl(workerUrl);
   if (!baseUrl) return { ok: false, skipped: true, reason: 'no_url' };
@@ -124,6 +125,7 @@ export async function uploadMediaBundle({
     cachedEntry.baseUrl === baseUrl &&
     cachedEntry.hash === hash &&
     Number(cachedEntry.expiresAt) > now &&
+    (minRemainingMs <= 0 || (Number(cachedEntry.expiresAt) - now) >= minRemainingMs) &&
     (reuseWindowMs <= 0 || (now - Number(cachedEntry.createdAt || 0)) < reuseWindowMs)
   ) {
     return {

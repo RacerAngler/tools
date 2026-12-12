@@ -80,6 +80,7 @@ export class BoardAndToolsUI {
     showToast,
     openPhraseCard,
     openFullscreenQr,
+    openExportCardZoom,
     onPreviewDealSheet,
     onStateChanged,
     onGoSettings,
@@ -92,6 +93,7 @@ export class BoardAndToolsUI {
     this.showToast = showToast;
     this.openPhraseCard = openPhraseCard;
     this.openFullscreenQr = openFullscreenQr || (() => {});
+    this.openExportCardZoom = typeof openExportCardZoom === 'function' ? openExportCardZoom : (() => {});
     this.onPreviewDealSheet = onPreviewDealSheet || (() => {});
     this.onStateChanged = onStateChanged;
     this.onGoSettings = onGoSettings;
@@ -1180,6 +1182,32 @@ export class BoardAndToolsUI {
       this._renderBoard();
       this._renderAgreeConfirm();
     });
+    this._el('#confirm-trade-pair')?.addEventListener('click', (e) => {
+      const artWrap = e.target.closest('[data-zoom-card-side]');
+      const cardEl = !artWrap && !e.target.closest('button, a, input, code') ? e.target.closest('.confirmed-card[data-confirmed-side]') : null;
+      const zoomTarget = artWrap || cardEl;
+      if (!zoomTarget) return;
+      e.stopPropagation();
+      const side = artWrap ? artWrap.dataset.zoomCardSide : cardEl.dataset.confirmedSide;
+      const b = this.board;
+      const hostEntry = b.hostItems.find((x) => x.key === b.selectedHostKey);
+      const guestEntry = b.guestItems.find((x) => x.key === b.selectedGuestKey);
+      const item = side === 'host' ? hostEntry?.item : guestEntry?.item;
+      if (item && !item.isOther) {
+        const { primaryLang, subLang } = this._getBoardLangs();
+        const hostNick = b.hostNick || this.store.getState().profile.nickname || t('roleHost', primaryLang);
+        const guestLbl = b.guestLabel || t('roleGuest', primaryLang);
+        const zTitle = side === 'host'
+          ? t('detailSectionHostOffers', primaryLang, { host: hostNick })
+          : t('detailSectionGuestOffers', primaryLang, { guest: guestLbl });
+        this.openExportCardZoom(item, {
+          primaryLang,
+          subLang,
+          flipped: Boolean(this.confirmFlipped),
+          title: zTitle
+        });
+      }
+    });
     this._el('#btn-handshake-lang-toggle').addEventListener('click', () => {
       this.handshakePrimarySide = this.handshakePrimarySide === 'partner' ? 'host' : 'partner';
       this._renderHandshakeModal();
@@ -1190,6 +1218,34 @@ export class BoardAndToolsUI {
       this._renderHandshakeModal();
     });
     this._el('#handshake-pair-cards')?.addEventListener('click', async (e) => {
+      const artWrap = e.target.closest('[data-zoom-card-side]');
+      const cardEl = !artWrap && !e.target.closest('button, a, input, code') ? e.target.closest('.confirmed-card[data-confirmed-side]') : null;
+      const zoomTarget = artWrap || cardEl;
+      if (zoomTarget && this.lastHandshakeRecord) {
+        e.stopPropagation();
+        const side = artWrap ? artWrap.dataset.zoomCardSide : cardEl.dataset.confirmedSide;
+        const rec = this.lastHandshakeRecord;
+        const item = side === 'host' ? rec.hostOfferSnap : rec.guestOfferSnap;
+        if (item && !item.isOther) {
+          const hLang = this.hostLang;
+          const pLang = rec.guestLang || this.board.partnerLang || this.partnerLang;
+          const primarySide = this.handshakePrimarySide || 'host';
+          const primaryLang = primarySide === 'partner' ? pLang : hLang;
+          const subLang = primarySide === 'partner' ? hLang : pLang;
+          const hostNick = rec.hostNickname || this.store.getState().profile.nickname || t('roleHost', primaryLang);
+          const guestLbl = rec.guestLabel || t('roleGuest', primaryLang);
+          const zTitle = side === 'host'
+            ? t('detailSectionHostOffers', primaryLang, { host: hostNick })
+            : t('detailSectionGuestOffers', primaryLang, { guest: guestLbl });
+          this.openExportCardZoom(item, {
+            primaryLang,
+            subLang,
+            flipped: this.handshakeFlipped,
+            title: zTitle
+          });
+        }
+        return;
+      }
       const copyBtn = e.target.closest('[data-copy-host-go]');
       if (copyBtn && this.lastHandshakeRecord) {
         const hLang = this.hostLang;

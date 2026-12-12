@@ -6,7 +6,7 @@
 
 import { t, getFormLabel } from './i18n.js';
 import { getSpecialFormLabel, getArtworkUrl } from './pokedex.js';
-import { resolveCustomImage } from './store.js';
+import { resolveCustomImage, resolveBgImage } from './store.js';
 
 export const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
 
@@ -180,7 +180,8 @@ export function renderSlimCard(
     }
 
     const tileBodyInner = `
-      <div class="tile-art-wrap ${item.shiny ? 'is-shiny' : ''}">
+      <div class="tile-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
+        ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
         <img class="tile-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
         <span class="sprite-fallback mono" hidden>#${item.dex}</span>
@@ -224,7 +225,8 @@ export function renderSlimCard(
     .join(' ');
 
   const bodyInner = `
-    <div class="slim-icon-wrap ${item.shiny ? 'is-shiny' : ''}">
+    <div class="slim-icon-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
+      ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
       <img class="slim-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
@@ -312,8 +314,9 @@ export function renderDetailSheetHtml(
   return {
     dexText: `#${String(item.dex).padStart(4, '0')}`,
     ownerText: ownerLabel,
-    artWrapClass: `catalog-detail-art-wrap ${item.shiny ? 'is-shiny' : ''}`,
+    artWrapClass: `catalog-detail-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}`,
     artHtml: `
+      ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="">` : ''}
       <img class="catalog-detail-art" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="${escapeHtml(pName)}"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
@@ -588,7 +591,8 @@ export function renderConfirmedCard(
         </div>
       </div>
       <div class="cc-body-row">
-        <div class="cc-art-wrap ${item.shiny ? 'is-shiny' : ''}">
+        <div class="cc-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
+          ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
           <img class="cc-art" src="${artUrl}" alt="${escapeHtml(pName)}"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
           <span class="sprite-fallback mono" hidden>#${item.dex}</span>

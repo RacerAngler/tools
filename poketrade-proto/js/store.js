@@ -9,8 +9,8 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.3.3';
-export const APP_PROTO_TAG = 'proto.8';
+export const APP_VERSION = '1.3.4';
+export const APP_PROTO_TAG = 'proto.1';
 export const APP_BUILD_DATE = '2026-12-12';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -37,6 +37,7 @@ function normalizeTextKey(str) {
 }
 
 let activeCustomImages = {};
+let activeBgImages = {};
 
 function sanitizeCustomImagesMap(raw) {
   const out = {};
@@ -60,6 +61,17 @@ export function resolveCustomImage(item) {
   return '';
 }
 
+export function resolveBgImage(item) {
+  if (!item) return '';
+  if (typeof item.bgImage === 'string' && item.bgImage.startsWith('data:image/')) {
+    return item.bgImage;
+  }
+  if (item.bgImageId && typeof activeBgImages[item.bgImageId] === 'string') {
+    return activeBgImages[item.bgImageId];
+  }
+  return '';
+}
+
 export function makeItemDedupKey(item) {
   return [
     Number(item?.dex) || 0,
@@ -70,7 +82,8 @@ export function makeItemDedupKey(item) {
     item?.gmax ? '1' : '0',
     item?.move ? '1' : '0',
     normalizeTextKey(item?.note || ''),
-    String(item?.customImageId || '')
+    String(item?.customImageId || ''),
+    String(item?.bgImageId || '')
   ].join('|');
 }
 
@@ -168,6 +181,7 @@ function createEmptyState() {
       }
     },
     customImages: {},
+    bgImages: {},
     wants: [],
     offers: [],
     guests: [],
@@ -282,6 +296,7 @@ export class Store {
   constructor() {
     this.state = this._load();
     activeCustomImages = this.state.customImages || {};
+    activeBgImages = this.state.bgImages || {};
   }
 
   _load() {
@@ -320,6 +335,7 @@ export class Store {
           }
         },
         customImages: sanitizeCustomImagesMap(parsed.customImages),
+        bgImages: sanitizeCustomImagesMap(parsed.bgImages),
         wants: Array.isArray(parsed.wants) ? parsed.wants : [],
         offers: Array.isArray(parsed.offers) ? parsed.offers : [],
         guests: Array.isArray(parsed.guests) ? parsed.guests : [],
@@ -349,6 +365,7 @@ export class Store {
 
   _save() {
     activeCustomImages = this.state.customImages || {};
+    activeBgImages = this.state.bgImages || {};
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
     } catch (err) {
@@ -545,6 +562,44 @@ export class Store {
     activeCustomImages = map;
   }
 
+  addBgImage(dataUrl) {
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return '';
+    if (!this.state.bgImages || typeof this.state.bgImages !== 'object') {
+      this.state.bgImages = {};
+    }
+    for (const [id, existing] of Object.entries(this.state.bgImages)) {
+      if (existing === dataUrl) return id;
+    }
+    const id = `bg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    this.state.bgImages[id] = dataUrl;
+    activeBgImages = this.state.bgImages;
+    return id;
+  }
+
+  getBgImage(id) {
+    if (!id || !this.state.bgImages) return '';
+    return this.state.bgImages[id] || '';
+  }
+
+  getBgImagesList() {
+    const map = this.state.bgImages || {};
+    return Object.entries(map).map(([id, dataUrl]) => ({ id, dataUrl }));
+  }
+
+  _pruneUnusedBgImages() {
+    const map = this.state.bgImages;
+    if (!map || typeof map !== 'object') return;
+    const used = new Set();
+    for (const it of [...(this.state.wants || []), ...(this.state.offers || [])]) {
+      if (it?.bgImageId) used.add(it.bgImageId);
+    }
+    for (const id of Object.keys(map)) {
+      if (!used.has(id)) delete map[id];
+    }
+    activeBgImages = map;
+  }
+
+
   addItem(type, data) {
     const list = type === 'want' ? this.state.wants : this.state.offers;
     const normalized = {
@@ -633,6 +688,7 @@ export class Store {
     }
 
     if (mode === 'replace') this._pruneUnusedCustomImages();
+    this._pruneUnusedBgImages();
     this._save();
     return { added, merged, total: added + merged };
   }
@@ -655,6 +711,7 @@ export class Store {
       else delete item.customImageId;
     }
     this._pruneUnusedCustomImages();
+    this._pruneUnusedBgImages();
     if (type === 'offer' && patch.qty !== undefined) {
       item.qty = Math.max(0, Number(patch.qty) || 0);
     }
@@ -668,6 +725,7 @@ export class Store {
     this.state[key] = this.state[key].filter((x) => x.id !== id);
     if (this.state[key].length !== before) {
       this._pruneUnusedCustomImages();
+    this._pruneUnusedBgImages();
       this._save();
       return true;
     }
@@ -1211,6 +1269,7 @@ export class Store {
       ...base,
       ...payload,
       customImages: sanitizeCustomImagesMap(payload.customImages),
+      bgImages: sanitizeCustomImagesMap(payload.bgImages),
       prefs: { ...base.prefs, ...(payload.prefs || {}) },
       profile: { ...base.profile, ...(payload.profile || {}) },
       meta: {
@@ -1235,6 +1294,7 @@ export class Store {
     if (target === 'offer' || target === 'both') this.state.offers = [];
     if (wantCleared > 0 || offerCleared > 0) {
       this._pruneUnusedCustomImages();
+    this._pruneUnusedBgImages();
       this._save();
     }
     return { wantCleared, offerCleared, total: wantCleared + offerCleared };

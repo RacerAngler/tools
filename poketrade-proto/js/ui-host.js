@@ -175,6 +175,33 @@ function areFingerprintsSimilar(fpA, fpB, maxDiff = 10) {
   return totalDiff / activePixels <= maxDiff;
 }
 
+
+function compressBgImageFile(file, maxSize = 360) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image'));
+      img.onload = () => {
+        const iw = img.naturalWidth || img.width;
+        const ih = img.naturalHeight || img.height;
+        const scale = Math.min(1, maxSize / Math.max(iw, ih));
+        const cw = Math.max(1, Math.round(iw * scale));
+        const ch = Math.max(1, Math.round(ih * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, cw, ch);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function compressCustomImageFile(file, size = 256) {
   return new Promise((resolve, reject) => {
     if (!file) {
@@ -402,12 +429,13 @@ function getAiCropCsvPrompt() {
     '- Tightly crop each Pokémon to its non-transparent bounding box so it fills the frame as much as possible (keep only ~2-3% minimal padding).',
     '- Fit and center each cropped Pokémon into a 256x256 transparent square PNG while preserving its aspect ratio.',
     '',
-    '2) A CSV code block in the exact same order with 10 columns (no extra explanation):',
-    'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile',
+    '2) A CSV code block in the exact same order with 10 or 11 columns (no extra explanation):',
+    'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile,BgImageFile',
     'Rules:',
     '- Type: FT (for offer) or LF (for want)',
     '- Form: normal, alola, galar, hisui, paldea, or if a specific costume/form is recognizable, write the concise costume/form name directly here (e.g. Red hooded costume, Witch hat, Diamond Trim) instead of generic "costume".',
     '- Note: keep for extra notes only (e.g. XXL, XXS, trade conditions). Do not duplicate the costume name already written in Form.',
+    '- BgImageFile (optional 11th column): filename of a shared background image included in the ZIP (e.g. bg_tainan.jpg) to reuse behind multiple Pokémon.',
     '- Shiny / Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
     '- ImageFile: exact PNG filename from the ZIP (e.g. 01_pikachu_coat.png)',
@@ -464,6 +492,7 @@ export class HostUI {
       cropRowHPct: 18,
       cropDedupImg: true,
       bulkDedupImg: true,
+      selectedBgImageId: '',
       cropSelected: new Set(),
       cropItems: [],
       cropBatchDex: 25,
@@ -738,7 +767,9 @@ export class HostUI {
       qty: 1,
       note: '',
       customImageId: '',
-      pendingCustomImage: ''
+      pendingCustomImage: '',
+      bgImageId: '',
+      pendingBgImage: ''
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -766,7 +797,9 @@ export class HostUI {
       qty: type === 'offer' ? Number(item.qty) : 1,
       note: item.note || '',
       customImageId: item.customImageId || '',
-      pendingCustomImage: ''
+      pendingCustomImage: '',
+      bgImageId: item.bgImageId || '',
+      pendingBgImage: ''
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -877,6 +910,51 @@ export class HostUI {
       } else {
         libWrap.hidden = true;
         libGrid.innerHTML = '';
+      }
+    }
+
+    const activeBgUrl = ed.pendingBgImage || (ed.bgImageId ? this.store.getBgImage(ed.bgImageId) : '');
+    const lblBgImg = this._el('#lbl-bg-img');
+    if (lblBgImg) lblBgImg.textContent = t('labelBgImg', lang);
+    const btnPickBg = this._el('#btn-pick-bg-img');
+    if (btnPickBg) btnPickBg.textContent = t('btnPickBgImg', lang);
+    const btnClrBg = this._el('#btn-clear-bg-img');
+    if (btnClrBg) {
+      btnClrBg.textContent = t('btnClearBgImg', lang);
+      btnClrBg.hidden = !activeBgUrl;
+    }
+    const hintBg = this._el('#lbl-bg-img-hint');
+    if (hintBg) hintBg.textContent = t('hintBgImg', lang);
+    const prevBg = this._el('#add-bg-img-preview');
+    if (prevBg) {
+      prevBg.hidden = !activeBgUrl;
+      prevBg.src = activeBgUrl || '';
+    }
+    const bgLibWrap = this._el('#add-bg-img-library');
+    const bgLibGrid = this._el('#add-bg-img-lib-grid');
+    const lblReuseBg = this._el('#lbl-reuse-bg-img');
+    if (bgLibWrap && bgLibGrid) {
+      const savedBgs = this.store.getBgImagesList();
+      if (savedBgs.length > 0) {
+        bgLibWrap.hidden = false;
+        if (lblReuseBg) lblReuseBg.textContent = t('labelReuseBgImg', lang);
+        bgLibGrid.innerHTML = savedBgs
+          .map(({ id, dataUrl }) => {
+            const isSel = !ed.pendingBgImage && ed.bgImageId === id;
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-bgimg-id="${id}"><img src="${dataUrl}" alt="" style="object-fit:cover;"></button>`;
+          })
+          .join('');
+        bgLibGrid.querySelectorAll('[data-bgimg-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (!this.editor) return;
+            this.editor.bgImageId = btn.dataset.bgimgId || '';
+            this.editor.pendingBgImage = '';
+            this._renderAddModal();
+          });
+        });
+      } else {
+        bgLibWrap.hidden = true;
+        bgLibGrid.innerHTML = '';
       }
     }
     this._el('#input-add-note').placeholder = t('placeholderNote', lang);
@@ -1039,6 +1117,9 @@ export class HostUI {
     const finalCustomImageId = ed.pendingCustomImage
       ? this.store.addCustomImage(ed.pendingCustomImage)
       : (ed.customImageId || '');
+    const finalBgImageId = ed.pendingBgImage
+      ? this.store.addBgImage(ed.pendingBgImage)
+      : (ed.bgImageId || '');
     const customForm = this._el('#input-custom-form').value.trim();
 
     if (ed.mode === 'edit') {
@@ -1060,7 +1141,8 @@ export class HostUI {
         move: ed.move,
         qty: ed.qty,
         note,
-        customImageId: finalCustomImageId
+        customImageId: finalCustomImageId,
+        bgImageId: finalBgImageId
       });
       this.showToast(t('toastUpdated', lang));
     } else if (picker?.multi && ed.unownSelected.size > 0) {
@@ -1077,7 +1159,8 @@ export class HostUI {
           move: ed.move,
           qty: ed.qty,
           note,
-          customImageId: finalCustomImageId
+          customImageId: finalCustomImageId,
+        bgImageId: finalBgImageId
         }
       }));
       const res = this.store.addItemsBatch(batch, { mode: 'append' });
@@ -1100,7 +1183,8 @@ export class HostUI {
         move: ed.move,
         qty: ed.qty,
         note,
-        customImageId: finalCustomImageId
+        customImageId: finalCustomImageId,
+        bgImageId: finalBgImageId
       });
       this._notifyImportResult({ added: merged ? 0 : 1, merged: merged ? 1 : 0 });
     }
@@ -1146,6 +1230,38 @@ export class HostUI {
     if (gs1) gs1.textContent = t('bulkMiniStep1', lang);
     if (gs2) gs2.textContent = t('bulkMiniStep2', lang);
     if (gs3) gs3.textContent = t('bulkMiniStep3', lang);
+    const bgBar = this._el('#bulk-bg-apply-bar');
+    const bgGrid = this._el('#bulk-bg-lib-grid');
+    const bgLbl = this._el('#lbl-bulk-bg-apply');
+    const bgClr = this._el('#btn-bulk-bg-clear');
+    if (bgBar && bgGrid) {
+      const savedBgs = this.store.getBgImagesList();
+      if (savedBgs.length > 0) {
+        bgBar.hidden = false;
+        if (bgLbl) bgLbl.textContent = t('labelBulkBgApply', lang);
+        if (bgClr) {
+          bgClr.textContent = t('btnClearBgImg', lang);
+          bgClr.hidden = !this.bulk.selectedBgImageId;
+        }
+        bgGrid.innerHTML = savedBgs
+          .map(({ id, dataUrl }) => {
+            const isSel = this.bulk.selectedBgImageId === id;
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-bulk-bg-id="${id}"><img src="${dataUrl}" alt="" style="object-fit:cover;"></button>`;
+          })
+          .join('');
+        bgGrid.querySelectorAll('[data-bulk-bg-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.bulkBgId || '';
+            this.bulk.selectedBgImageId = this.bulk.selectedBgImageId === id ? '' : id;
+            this._renderBulkModal();
+          });
+        });
+      } else {
+        bgBar.hidden = true;
+        bgGrid.innerHTML = '';
+        this.bulk.selectedBgImageId = '';
+      }
+    }
     this._el('#tab-bulk-crop').textContent = t('bulkTabCrop', lang);
     this._el('#tab-bulk-rapid').textContent = t('bulkTabRapid', lang);
     this._el('#tab-bulk-csv').textContent = t('bulkTabAi', lang);
@@ -1580,6 +1696,13 @@ export class HostUI {
         note = '';
       }
       const imageCol = (cols[9] || '').trim();
+      const bgImageCol = (cols[10] || '').trim();
+      let matchedBgImg = null;
+      if (bgImageCol && (this.bulk.images || []).length) {
+        const bTarget = bgImageCol.toLowerCase();
+        const bStem = bTarget.replace(/\.[^.]+$/, '');
+        matchedBgImg = this.bulk.images.find((im) => im.name.toLowerCase() === bTarget || im.stem === bStem) || null;
+      }
       let matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
       validIdx++;
       if (matchedImg) {
@@ -1609,7 +1732,8 @@ export class HostUI {
         move,
         qty,
         note,
-        ...(matchedImg ? { _bulkImageDataUrl: matchedImg.dataUrl, _bulkImageName: matchedImg.name } : {})
+        ...(matchedImg ? { _bulkImageDataUrl: matchedImg.dataUrl, _bulkImageName: matchedImg.name } : {}),
+        ...(matchedBgImg ? { _bulkBgImageDataUrl: matchedBgImg.dataUrl } : {})
       };
 
       const dedupKey = makeItemDedupKey(
@@ -1949,6 +2073,28 @@ export class HostUI {
       this.editor.pendingCustomImage = '';
       this._renderAddModal();
     });
+    this._el('#btn-pick-bg-img')?.addEventListener('click', () => {
+      const inp = this._el('#input-add-bg-img');
+      if (inp) { inp.value = ''; inp.click(); }
+    });
+    this._el('#input-add-bg-img')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !this.editor) return;
+      try {
+        const dataUrl = await compressBgImageFile(file, 360);
+        this.editor.pendingBgImage = dataUrl;
+        this.editor.bgImageId = '';
+        this._renderAddModal();
+      } catch {
+        // ignore invalid image
+      }
+    });
+    this._el('#btn-clear-bg-img')?.addEventListener('click', () => {
+      if (!this.editor) return;
+      this.editor.bgImageId = '';
+      this.editor.pendingBgImage = '';
+      this._renderAddModal();
+    });
     this._el('#btn-delete-item').addEventListener('click', () => {
       if (window.confirm(t('confirmDelete', this.lang))) {
         this.store.deleteItem(this.editor.type, this.editor.editId);
@@ -1979,6 +2125,11 @@ export class HostUI {
       const g = this._el('#bulk-mini-guide');
       if (g) g.hidden = !g.hidden;
     });
+    this._el('#btn-bulk-bg-clear')?.addEventListener('click', () => {
+      this.bulk.selectedBgImageId = '';
+      this._renderBulkModal();
+    });
+
     this._el('#btn-close-bulk-guide')?.addEventListener('click', () => {
       const g = this._el('#bulk-mini-guide');
       if (g) g.hidden = true;
@@ -2198,7 +2349,8 @@ export class HostUI {
             move: false,
             qty: 1,
             note: it.note || '',
-            customImageId: cimgId
+            customImageId: cimgId,
+            bgImageId: this.bulk.selectedBgImageId || ''
           }
         };
       });
@@ -2326,6 +2478,12 @@ export class HostUI {
             cleanData.customImageId = this.store.addCustomImage(cleanData._bulkImageDataUrl);
           }
           delete cleanData._bulkImageDataUrl;
+          if (cleanData._bulkBgImageDataUrl) {
+            cleanData.bgImageId = this.store.addBgImage(cleanData._bulkBgImageDataUrl);
+          } else if (this.bulk.selectedBgImageId) {
+            cleanData.bgImageId = this.bulk.selectedBgImageId;
+          }
+          delete cleanData._bulkBgImageDataUrl;
           delete cleanData._bulkImageName;
           return { type: r.type, data: cleanData };
         }),
@@ -2410,7 +2568,8 @@ export class HostUI {
           form: 'normal',
           shiny: q.shiny,
           bg: 'none',
-          qty: 1
+          qty: 1,
+          bgImageId: this.bulk.selectedBgImageId || ''
         }
       }));
       const res = this.store.addItemsBatch(entries, { mode: 'append' });

@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.7-p2">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.7-p3">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1520,6 +1520,14 @@
           onerror="window.__ptQrLibStatus = Object.assign(window.__ptQrLibStatus || {}, { jsqr: 'cdn' }); var s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'; document.head.appendChild(s);"></script>
 
   <!-- PokéTrade Board Application Bootstrap (Auto-detects -proto) -->
+    <!-- ==================== MODAL: EXPORT-STYLE CARD ZOOM ==================== -->
+    <div id="modal-card-zoom" class="modal-backdrop is-center is-top-layer card-zoom-backdrop" hidden>
+      <div id="card-zoom-rotatable" class="card-zoom-box">
+        <button id="btn-close-card-zoom" class="btn btn-icon card-zoom-close" type="button" aria-label="Close">✕</button>
+        <div id="card-zoom-stage"></div>
+      </div>
+    </div>
+
     <!-- ==================== MODAL: IMAGE ZOOM LIGHTBOX ==================== -->
     <div id="modal-img-lightbox" class="modal-backdrop is-center is-top-layer img-lightbox-backdrop" hidden>
       <div class="img-lightbox-box">
@@ -1562,7 +1570,7 @@
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
     import { ExportUI } from './js/ui-export.js';
-    import { renderConfirmedPairHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
+    import { renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
     installPokeImgFallback();
     await loadFormsArtworkMap();
@@ -1754,12 +1762,36 @@
       syncModalLock
     });
 
+    const openExportCardZoom = (item, { primaryLang = 'ja', subLang = 'en', flipped = false } = {}) => {
+      if (!item || item.isOther || !Number(item.dex)) return;
+      const modal = $('#modal-card-zoom');
+      const box = $('#card-zoom-rotatable');
+      const stage = $('#card-zoom-stage');
+      if (!modal || !stage) return;
+      stage.innerHTML = renderExportStyleCardHtml(item, { pokedex, primaryLang, subLang });
+      if (box) box.classList.toggle('is-flipped', Boolean(flipped));
+      modal.hidden = false;
+      syncModalLock();
+    };
+    const closeExportCardZoom = () => {
+      const modal = $('#modal-card-zoom');
+      if (modal) modal.hidden = true;
+      syncModalLock();
+    };
+    $('#btn-close-card-zoom')?.addEventListener('click', closeExportCardZoom);
+    $('#modal-card-zoom')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget || e.target.closest('.export-zoom-card')) {
+        closeExportCardZoom();
+      }
+    });
+
     const boardUI = new BoardAndToolsUI({
       store,
       pokedex,
       showToast,
       openPhraseCard,
       openFullscreenQr,
+      openExportCardZoom,
       onPreviewDealSheet: (token, partnerLang) => openDealSheetMode(token, { lang: partnerLang, isPreview: true }),
       onStateChanged: () => renderAll(),
       onGoSettings: () => {
@@ -2848,6 +2880,18 @@
       }
     }
 
+    $('#deal-pair-cards')?.addEventListener('click', (e) => {
+      const artWrap = e.target.closest('[data-zoom-card-side]');
+      if (!artWrap || !dealState.payload) return;
+      const side = artWrap.dataset.zoomCardSide;
+      const item = side === 'host' ? dealState.payload.hostItem : dealState.payload.guestItem;
+      if (!item || item.isOther) return;
+      openExportCardZoom(item, {
+        primaryLang: dealState.lang || 'en',
+        subLang: dealState.payload.hostLang || 'ja',
+        flipped: false
+      });
+    });
     $('#select-deal-lang').addEventListener('change', (e) => {
       dealState.lang = e.target.value;
       renderDealShell();

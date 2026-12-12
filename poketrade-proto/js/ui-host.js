@@ -406,7 +406,8 @@ function getAiCropCsvPrompt() {
     'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile',
     'Rules:',
     '- Type: FT (for offer) or LF (for want)',
-    '- Form: normal, alola, galar, hisui, paldea, costume, etc.',
+    '- Form: normal, alola, galar, hisui, paldea, or if a specific costume/form is recognizable, write the concise costume/form name directly here (e.g. Red hooded costume, Witch hat, Diamond Trim) instead of generic "costume".',
+    '- Note: keep for extra notes only (e.g. XXL, XXS, trade conditions). Do not duplicate the costume name already written in Form.',
     '- Shiny / Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
     '- ImageFile: exact PNG filename from the ZIP (e.g. 01_pikachu_coat.png)',
@@ -1567,13 +1568,17 @@ export class HostUI {
         continue;
       }
 
-      const { form, formLabel } = parseFormToken(cols[2], entry.dex);
+      let { form, formLabel } = parseFormToken(cols[2], entry.dex);
       const shiny = parseBoolToken(cols[3]);
       const bg = parseBgToken(cols[4]);
       const gmax = parseBoolToken(cols[5]);
       const move = parseBoolToken(cols[6]);
       const qty = Math.max(1, parseInt(cols[7], 10) || 1);
-      const note = (cols[8] || '').slice(0, 24);
+      let note = (cols[8] || '').slice(0, 24);
+      if (form === 'costume' && !formLabel && note && !/^(xxl|xxs|g-?max|d-?max|bg|背景)/i.test(note)) {
+        formLabel = note;
+        note = '';
+      }
       const imageCol = (cols[9] || '').trim();
       let matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
       validIdx++;

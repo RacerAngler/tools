@@ -1405,7 +1405,7 @@ export class ExportUI {
           ? { r: 8, pad: 5, bw: 1.5, sh: 2, ico: 14, nameP: 10.5, nameS: 8.5, pill: 8, chip: 7.5, qty: 10 }
           : tier === 'tier-sm'
             ? { r: 7, pad: 4, bw: 1.25, sh: 1.5, ico: 12, nameP: 9.5, nameS: 7.5, pill: 7.5, chip: 7, qty: 9 }
-            : { r: 6, pad: 3, bw: 1.0, sh: 1, ico: 10.5, nameP: 8.5, nameS: 0, pill: 7, chip: 0, qty: 8.5 };
+            : { r: 6, pad: 3, bw: 1.0, sh: 1, ico: 10.5, nameP: 8.5, nameS: 0, pill: 7, chip: 6.5, qty: 8.5 };
 
     ctx.save();
     if (isMuted) ctx.globalAlpha = 0.65;
@@ -1560,45 +1560,40 @@ export class ExportUI {
 
     let curY = footTop;
 
-    // Give primary Pokémon name at least 64% of card width (or full width on narrow/xs cards)
-    let chipW = 0;
-    let chipLabel = '';
-    if (chipText && iw >= 78) {
+    // Draw note/supplement chip ABOVE Pokémon name, right-aligned (may overlay lower sprite cleanly)
+    if (chipText && cfg.chip > 0) {
       ctx.font = `700 ${cfg.chip}px ${FONT_UI}`;
-      const maxChipW = iw * 0.34;
-      chipLabel = truncateText(ctx, chipText, maxChipW - 6);
+      const maxChipW = Math.max(36, iw);
+      const chipLabel = truncateText(ctx, chipText, maxChipW - 8);
       if (chipLabel) {
-        chipW = Math.min(maxChipW, ctx.measureText(chipLabel).width + 7);
+        const chipW = Math.min(maxChipW, ctx.measureText(chipLabel).width + 8);
+        const chH = Math.ceil(cfg.chip + 4.5);
+        const cx = x + w - cfg.pad - chipW;
+        const cy = Math.max(topY + cfg.ico + 1, footTop - chH - 2);
+        rrectPath(ctx, cx, cy, chipW, chH, chH / 2);
+        ctx.fillStyle = isShiny ? 'rgba(255, 251, 235, 0.92)' : 'rgba(241, 245, 249, 0.92)';
+        ctx.fill();
+        ctx.lineWidth = 0.75;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+        ctx.stroke();
+        ctx.fillStyle = '#1E293B';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        ctx.fillText(chipLabel, cx + chipW / 2, cy + chH / 2 + 0.2);
+        ctx.textAlign = 'left';
       }
     }
-
-    const nameMaxW = chipW > 0 ? Math.max(iw * 0.64, iw - chipW - 3) : iw;
 
     ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
     ctx.fillStyle = '#14171F';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    ctx.fillText(truncateText(ctx, pName, nameMaxW), ix, curY);
+    ctx.fillText(truncateText(ctx, pName, iw), ix, curY);
 
     if (showSub) {
       ctx.font = `700 ${cfg.nameS}px ${FONT_UI}`;
       ctx.fillStyle = '#0F766E';
-      ctx.fillText(truncateText(ctx, sName, nameMaxW), ix, curY + namePHeight);
-    }
-
-    if (chipW > 0 && chipLabel) {
-      const chH = Math.ceil(cfg.chip + 4.5);
-      const cx = x + w - cfg.pad - chipW;
-      const cy = y + cardH - cfg.pad - chH;
-      rrectPath(ctx, cx, cy, chipW, chH, 4);
-      ctx.fillStyle = 'rgba(100, 116, 139, 0.16)';
-      ctx.fill();
-      ctx.font = `700 ${cfg.chip}px ${FONT_UI}`;
-      ctx.fillStyle = '#334155';
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'center';
-      ctx.fillText(chipLabel, cx + chipW / 2, cy + chH / 2 + 0.2);
-      ctx.textAlign = 'left';
+      ctx.fillText(truncateText(ctx, sName, iw), ix, curY + namePHeight);
     }
 
     ctx.restore();

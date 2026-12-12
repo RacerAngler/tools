@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.3-p5">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.3-p6">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1118,7 +1118,22 @@
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="bulk-modal-title"></h2>
-          <button id="btn-close-bulk" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="btn-toggle-bulk-guide" class="btn btn-icon" type="button" aria-label="Guide">?</button>
+            <button id="btn-close-bulk" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
+        </div>
+
+        <div id="bulk-mini-guide" class="bulk-mini-guide" hidden>
+          <div class="bulk-mini-guide-head">
+            <strong id="bulk-mini-guide-title"></strong>
+            <button id="btn-close-bulk-guide" class="btn btn-icon btn-xs" type="button" aria-label="Close">✕</button>
+          </div>
+          <ol class="bulk-mini-steps">
+            <li id="bulk-mini-step-1"></li>
+            <li id="bulk-mini-step-2"></li>
+            <li id="bulk-mini-step-3"></li>
+          </ol>
         </div>
 
         <div class="segmented-tabs segmented-tabs-3">
@@ -1158,7 +1173,7 @@
               </label>
               <label class="crop-slider-row">
                 <span id="lbl-crop-rowh"></span>
-                <input id="range-crop-rowh" type="range" min="10" max="40" step="1" value="18">
+                <input id="range-crop-rowh" type="range" min="10" max="100" step="1" value="17">
                 <span id="val-crop-rowh" class="mono">18%</span>
               </label>
             </div>

@@ -211,10 +211,31 @@ function compressCustomImageFile(file, size = 256) {
 
 function extractCellFromScreenshot(img, rect, cols = 3) {
   const isDex = cols === 4;
+
+  let isShiny = false;
+  if (!isDex) {
+    const spX = Math.max(0, Math.floor(rect.x + rect.w * 0.04));
+    const spY = Math.max(0, Math.floor(rect.y + rect.h * 0.12));
+    const spW = Math.max(8, Math.floor(rect.w * 0.32));
+    const spH = Math.max(8, Math.floor(rect.h * 0.28));
+    const sc = document.createElement('canvas');
+    sc.width = spW;
+    sc.height = spH;
+    const sctx = sc.getContext('2d', { willReadFrequently: true });
+    sctx.drawImage(img, spX, spY, spW, spH, 0, 0, spW, spH);
+    const sd = sctx.getImageData(0, 0, spW, spH).data;
+    let tealHits = 0;
+    for (let i = 0; i < sd.length; i += 4) {
+      const r = sd[i], g = sd[i + 1], b = sd[i + 2];
+      if (r < 120 && g > 70 && g < 165 && b > 100 && (b - r) > 25) tealHits++;
+    }
+    isShiny = tealHits >= 18;
+  }
+
   const sx = Math.max(0, Math.floor(rect.x + rect.w * (isDex ? 0.06 : 0.08)));
-  const sy = Math.max(0, Math.floor(rect.y + rect.h * (isDex ? 0.06 : 0.16)));
+  const sy = Math.max(0, Math.floor(rect.y + rect.h * (isDex ? 0.06 : 0.24)));
   const sw = Math.max(8, Math.floor(rect.w * (isDex ? 0.88 : 0.84)));
-  const sh = Math.max(8, Math.floor(rect.h * (isDex ? 0.88 : 0.62)));
+  const sh = Math.max(8, Math.floor(rect.h * (isDex ? 0.88 : 0.49)));
 
   const c = document.createElement('canvas');
   c.width = sw;
@@ -224,17 +245,6 @@ function extractCellFromScreenshot(img, rect, cols = 3) {
 
   const imgData = ctx.getImageData(0, 0, sw, sh);
   const d = imgData.data;
-  let shinyHits = 0;
-  const checkW = Math.floor(sw * 0.34);
-  const checkH = Math.floor(sh * 0.34);
-  for (let y = 0; y < checkH; y++) {
-    for (let x = 0; x < checkW; x++) {
-      const i = (y * sw + x) * 4;
-      const r = d[i], g = d[i + 1], b = d[i + 2];
-      if (r > 210 && g > 175 && b < 130 && (r - b) > 85) shinyHits++;
-    }
-  }
-  const isShiny = !isDex && shinyHits >= 12;
 
   const visited = new Uint8Array(sw * sh);
   const qx = new Int32Array(sw * sh);
@@ -1115,6 +1125,10 @@ export class HostUI {
     this._el('#input-rapid-search').value = '';
     this._el('#bulk-csv-preview').innerHTML = '';
     this._el('#btn-import-csv').hidden = true;
+    const guideEl = this._el('#bulk-mini-guide');
+    if (guideEl) {
+      guideEl.hidden = Boolean(this.store.getState().meta?.bulkGuideSeen);
+    }
     this._renderBulkModal();
     this._el('#modal-bulk').hidden = false;
     this.syncModalLock();
@@ -1123,6 +1137,14 @@ export class HostUI {
   _renderBulkModal() {
     const lang = this.lang;
     this._el('#bulk-modal-title').textContent = t('bulkModalTitle', lang);
+    const gTitle = this._el('#bulk-mini-guide-title');
+    if (gTitle) gTitle.textContent = t('bulkMiniGuideTitle', lang);
+    const gs1 = this._el('#bulk-mini-step-1');
+    const gs2 = this._el('#bulk-mini-step-2');
+    const gs3 = this._el('#bulk-mini-step-3');
+    if (gs1) gs1.textContent = t('bulkMiniStep1', lang);
+    if (gs2) gs2.textContent = t('bulkMiniStep2', lang);
+    if (gs3) gs3.textContent = t('bulkMiniStep3', lang);
     this._el('#tab-bulk-crop').textContent = t('bulkTabCrop', lang);
     this._el('#tab-bulk-rapid').textContent = t('bulkTabRapid', lang);
     this._el('#tab-bulk-csv').textContent = t('bulkTabAi', lang);
@@ -1217,6 +1239,29 @@ export class HostUI {
     return Array.from(targets);
   }
 
+  _autoEstimateCropGrid() {
+    const img = this.bulk.cropImg;
+    const isDex = this.bulk.cropCols === 4;
+    if (!img) {
+      this.bulk.cropTopPct = isDex ? 20 : 21;
+      this.bulk.cropRowHPct = isDex ? 14 : 17;
+      return;
+    }
+    const w = img.naturalWidth || img.width || 1;
+    const h = img.naturalHeight || img.height || 1;
+    const aspect = h / w;
+    if (aspect < 0.72) {
+      this.bulk.cropTopPct = 0;
+      this.bulk.cropRowHPct = Math.min(100, Math.max(70, Math.round((w * (isDex ? 0.305 : 0.365) / h) * 100)));
+    } else if (isDex) {
+      this.bulk.cropTopPct = aspect >= 1.9 ? 20 : 16;
+      this.bulk.cropRowHPct = Math.min(40, Math.max(10, Math.round((w * 0.305 / h) * 100)));
+    } else {
+      this.bulk.cropTopPct = aspect >= 1.9 ? 21 : 18;
+      this.bulk.cropRowHPct = Math.min(45, Math.max(12, Math.round((w * 0.365 / h) * 100)));
+    }
+  }
+
   _getCropCells() {
     const img = this.bulk.cropImg;
     if (!img) return [];
@@ -1225,7 +1270,7 @@ export class HostUI {
     const topY = Math.round(h * (this.bulk.cropTopPct / 100));
     const rowH = Math.max(24, Math.round(h * (this.bulk.cropRowHPct / 100)));
     const cols = this.bulk.cropCols === 4 ? 4 : 3;
-    const marginX = cols === 4 ? Math.round(w * 0.05) : 0;
+    const marginX = Math.round(w * (cols === 4 ? 0.05 : 0.02));
     const colW = (w - marginX * 2) / cols;
     const maxRows = Math.max(1, Math.min(7, Math.floor((h - topY) / rowH)));
     const cells = [];
@@ -1925,6 +1970,16 @@ export class HostUI {
       this._renderNextStepBanner(this.store.getState(), this.lang);
     });
 
+    this._el('#btn-toggle-bulk-guide')?.addEventListener('click', () => {
+      const g = this._el('#bulk-mini-guide');
+      if (g) g.hidden = !g.hidden;
+    });
+    this._el('#btn-close-bulk-guide')?.addEventListener('click', () => {
+      const g = this._el('#bulk-mini-guide');
+      if (g) g.hidden = true;
+      this.store.markBulkGuideSeen();
+    });
+
     this._el('#tab-bulk-crop')?.addEventListener('click', () => {
       this.bulk.activeTab = 'crop';
       this._renderBulkModal();
@@ -1970,6 +2025,7 @@ export class HostUI {
         img.onload = () => {
           this.bulk.cropImg = img;
           this.bulk.cropItems = [];
+          this._autoEstimateCropGrid();
           const cells = this._getCropCells();
           this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
           this._renderCropPanel();
@@ -2018,8 +2074,7 @@ export class HostUI {
     });
     this._el('#btn-crop-grid-3')?.addEventListener('click', () => {
       this.bulk.cropCols = 3;
-      this.bulk.cropTopPct = 14;
-      this.bulk.cropRowHPct = 18;
+      this._autoEstimateCropGrid();
       if (this.bulk.cropImg) {
         const cells = this._getCropCells();
         this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
@@ -2028,8 +2083,7 @@ export class HostUI {
     });
     this._el('#btn-crop-grid-4')?.addEventListener('click', () => {
       this.bulk.cropCols = 4;
-      this.bulk.cropTopPct = 20;
-      this.bulk.cropRowHPct = 14;
+      this._autoEstimateCropGrid();
       if (this.bulk.cropImg) {
         const cells = this._getCropCells();
         this.bulk.cropSelected = new Set(cells.map((c) => c.idx));

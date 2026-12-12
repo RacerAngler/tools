@@ -7629,3 +7629,30 @@ html[data-theme="dark"] .guest-nick-chip {
     font-size: 16px !important;
   }
 }
+
+.bulk-mini-guide {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(59, 130, 246, 0.10);
+  border: 1px solid rgba(59, 130, 246, 0.30);
+}
+
+.bulk-mini-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.82rem;
+}
+
+.bulk-mini-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text-main);
+}

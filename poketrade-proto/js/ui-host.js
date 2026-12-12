@@ -156,7 +156,7 @@ function computeDataUrlFingerprint(dataUrl) {
   });
 }
 
-function areFingerprintsSimilar(fpA, fpB, maxDiff = 26) {
+function areFingerprintsSimilar(fpA, fpB, maxDiff = 10) {
   if (!fpA || !fpB || fpA.length !== fpB.length) return false;
   let totalDiff = 0;
   let activePixels = 0;
@@ -2061,6 +2061,10 @@ export class HostUI {
       }
       this.bulk.cropItems = extracted;
       this._renderCropPanel();
+      const step3 = this._el('#crop-step3-wrap');
+      if (step3 && !step3.hidden) {
+        setTimeout(() => step3.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      }
     });
     this._el('#input-crop-batch-poke')?.addEventListener('input', (e) => {
       const q = e.target.value.trim();
@@ -2233,7 +2237,13 @@ export class HostUI {
       }
     });
 
-    this._el('#btn-preview-csv').addEventListener('click', () => this._parseAndPreviewCsv());
+    this._el('#btn-preview-csv').addEventListener('click', () => {
+      this._parseAndPreviewCsv();
+      const impBtn = this._el('#btn-import-csv');
+      if (impBtn && !impBtn.hidden) {
+        setTimeout(() => impBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+      }
+    });
     this._el('#btn-import-csv').addEventListener('click', () => {
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
       if (!valid.length) return;

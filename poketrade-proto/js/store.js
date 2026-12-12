@@ -10,7 +10,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.3.3';
-export const APP_PROTO_TAG = 'proto.4';
+export const APP_PROTO_TAG = 'proto.5';
 export const APP_BUILD_DATE = '2026-12-12';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -580,7 +580,6 @@ export class Store {
       const targetSet = new Set(replaceTargets);
       if (targetSet.has('want')) this.state.wants = [];
       if (targetSet.has('offer')) this.state.offers = [];
-      this._pruneUnusedCustomImages();
     }
 
     const indexByType = {
@@ -627,6 +626,7 @@ export class Store {
       }
     }
 
+    if (mode === 'replace') this._pruneUnusedCustomImages();
     this._save();
     return { added, merged, total: added + merged };
   }

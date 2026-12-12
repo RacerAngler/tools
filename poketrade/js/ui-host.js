@@ -72,6 +72,109 @@ function parseFormToken(val, dex) {
 }
 
 
+function trimAndFitCanvasToDataUrl(srcCanvas, size = 256, padRatio = 0.03) {
+  const sw = srcCanvas.width;
+  const sh = srcCanvas.height;
+  const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  const imgData = sctx.getImageData(0, 0, sw, sh);
+  const data = imgData.data;
+
+  let minX = sw, minY = sh, maxX = -1, maxY = -1;
+  let hasTransparency = false;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const a = data[(y * sw + x) * 4 + 3];
+      if (a < 250) hasTransparency = true;
+      if (a > 12) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  let sx = 0, sy = 0, cw = sw, ch = sh;
+  if (hasTransparency && maxX >= minX && maxY >= minY) {
+    sx = minX;
+    sy = minY;
+    cw = maxX - minX + 1;
+    ch = maxY - minY + 1;
+  }
+
+  const pad = Math.round(size * padRatio);
+  const inner = Math.max(16, size - pad * 2);
+  const scale = Math.min(inner / cw, inner / ch);
+  const dw = Math.max(1, Math.round(cw * scale));
+  const dh = Math.max(1, Math.round(ch * scale));
+  const dx = Math.floor((size - dw) / 2);
+  const dy = Math.floor((size - dh) / 2);
+
+  const out = document.createElement('canvas');
+  out.width = size;
+  out.height = size;
+  const octx = out.getContext('2d');
+  octx.clearRect(0, 0, size, size);
+  octx.imageSmoothingEnabled = true;
+  octx.imageSmoothingQuality = 'high';
+  octx.drawImage(srcCanvas, sx, sy, cw, ch, dx, dy, dw, dh);
+
+  let dataUrl = '';
+  try {
+    dataUrl = out.toDataURL('image/webp', 0.88);
+  } catch {}
+  if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
+    dataUrl = out.toDataURL('image/png');
+  }
+  return dataUrl;
+}
+
+
+function computeDataUrlFingerprint(dataUrl) {
+  return new Promise((resolve) => {
+    if (!dataUrl || !String(dataUrl).startsWith('data:image/')) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.onerror = () => resolve(null);
+    img.onload = () => {
+      try {
+        const s = 16;
+        const c = document.createElement('canvas');
+        c.width = s;
+        c.height = s;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.clearRect(0, 0, s, s);
+        ctx.drawImage(img, 0, 0, s, s);
+        resolve(ctx.getImageData(0, 0, s, s).data);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.src = dataUrl;
+  });
+}
+
+function areFingerprintsSimilar(fpA, fpB, maxDiff = 10) {
+  if (!fpA || !fpB || fpA.length !== fpB.length) return false;
+  let totalDiff = 0;
+  let activePixels = 0;
+  for (let i = 0; i < fpA.length; i += 4) {
+    const a1 = fpA[i + 3];
+    const a2 = fpB[i + 3];
+    if (a1 < 20 && a2 < 20) continue;
+    activePixels++;
+    const dr = Math.abs(fpA[i] - fpB[i]);
+    const dg = Math.abs(fpA[i + 1] - fpB[i + 1]);
+    const db = Math.abs(fpA[i + 2] - fpB[i + 2]);
+    const da = Math.abs(a1 - a2);
+    totalDiff += (dr + dg + db + da) / 4;
+  }
+  if (activePixels < 8) return false;
+  return totalDiff / activePixels <= maxDiff;
+}
+
 function compressCustomImageFile(file, size = 256) {
   return new Promise((resolve, reject) => {
     if (!file) {
@@ -91,25 +194,11 @@ function compressCustomImageFile(file, size = 256) {
             reject(new Error('Empty image'));
             return;
           }
-          const scale = Math.min(size / sw, size / sh, 1);
-          const dw = Math.max(1, Math.round(sw * scale));
-          const dh = Math.max(1, Math.round(sh * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = size;
-          canvas.height = size;
-          const ctx = canvas.getContext('2d');
-          ctx.clearRect(0, 0, size, size);
-          const dx = Math.floor((size - dw) / 2);
-          const dy = Math.floor((size - dh) / 2);
-          ctx.drawImage(img, 0, 0, sw, sh, dx, dy, dw, dh);
-          let dataUrl = '';
-          try {
-            dataUrl = canvas.toDataURL('image/webp', 0.86);
-          } catch {}
-          if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
-            dataUrl = canvas.toDataURL('image/png');
-          }
-          resolve(dataUrl);
+          const tmp = document.createElement('canvas');
+          tmp.width = sw;
+          tmp.height = sh;
+          tmp.getContext('2d').drawImage(img, 0, 0);
+          resolve(trimAndFitCanvasToDataUrl(tmp, size, 0.03));
         } catch (err) {
           reject(err);
         }
@@ -118,6 +207,104 @@ function compressCustomImageFile(file, size = 256) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+function extractCellFromScreenshot(img, rect, cols = 3) {
+  const isDex = cols === 4;
+
+  let isShiny = false;
+  if (!isDex) {
+    const spX = Math.max(0, Math.floor(rect.x + rect.w * 0.04));
+    const spY = Math.max(0, Math.floor(rect.y + rect.h * 0.12));
+    const spW = Math.max(8, Math.floor(rect.w * 0.32));
+    const spH = Math.max(8, Math.floor(rect.h * 0.28));
+    const sc = document.createElement('canvas');
+    sc.width = spW;
+    sc.height = spH;
+    const sctx = sc.getContext('2d', { willReadFrequently: true });
+    sctx.drawImage(img, spX, spY, spW, spH, 0, 0, spW, spH);
+    const sd = sctx.getImageData(0, 0, spW, spH).data;
+    let tealHits = 0;
+    for (let i = 0; i < sd.length; i += 4) {
+      const r = sd[i], g = sd[i + 1], b = sd[i + 2];
+      if (r < 120 && g > 70 && g < 165 && b > 100 && (b - r) > 25) tealHits++;
+    }
+    isShiny = tealHits >= 18;
+  }
+
+  const sx = Math.max(0, Math.floor(rect.x + rect.w * (isDex ? 0.06 : 0.08)));
+  const sy = Math.max(0, Math.floor(rect.y + rect.h * (isDex ? 0.06 : 0.24)));
+  const sw = Math.max(8, Math.floor(rect.w * (isDex ? 0.88 : 0.84)));
+  const sh = Math.max(8, Math.floor(rect.h * (isDex ? 0.88 : 0.49)));
+
+  const c = document.createElement('canvas');
+  c.width = sw;
+  c.height = sh;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  const imgData = ctx.getImageData(0, 0, sw, sh);
+  const d = imgData.data;
+
+  const visited = new Uint8Array(sw * sh);
+  const qx = new Int32Array(sw * sh);
+  const qy = new Int32Array(sw * sh);
+  let head = 0, tail = 0;
+
+  const corners = [
+    0,
+    (sw - 1) * 4,
+    ((sh - 1) * sw) * 4,
+    ((sh - 1) * sw + (sw - 1)) * 4
+  ];
+  let br = 0, bg = 0, bb = 0;
+  for (const ci of corners) {
+    br += d[ci]; bg += d[ci + 1]; bb += d[ci + 2];
+  }
+  br /= 4; bg /= 4; bb /= 4;
+
+  const isBgPixel = (x, y) => {
+    const i = (y * sw + x) * 4;
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const dist = Math.abs(r - br) + Math.abs(g - bg) + Math.abs(b - bb);
+    if (dist < (isDex ? 62 : 48)) return true;
+    if (r > 235 && g > 235 && b > 235) return true;
+    return false;
+  };
+
+  const pushIfBg = (x, y) => {
+    const idx = y * sw + x;
+    if (visited[idx]) return;
+    if (!isBgPixel(x, y)) return;
+    visited[idx] = 1;
+    qx[tail] = x;
+    qy[tail] = y;
+    tail++;
+  };
+
+  for (let x = 0; x < sw; x++) {
+    pushIfBg(x, 0);
+    pushIfBg(x, sh - 1);
+  }
+  for (let y = 0; y < sh; y++) {
+    pushIfBg(0, y);
+    pushIfBg(sw - 1, y);
+  }
+
+  while (head < tail) {
+    const x = qx[head];
+    const y = qy[head];
+    head++;
+    d[(y * sw + x) * 4 + 3] = 0;
+    if (x > 0) pushIfBg(x - 1, y);
+    if (x + 1 < sw) pushIfBg(x + 1, y);
+    if (y > 0) pushIfBg(x, y - 1);
+    if (y + 1 < sh) pushIfBg(x, y + 1);
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  const dataUrl = trimAndFitCanvasToDataUrl(c, 256, 0.03);
+  return { dataUrl, shiny: isShiny };
 }
 
 async function inflateRawBytes(bytes) {
@@ -207,16 +394,24 @@ function parseImageMeta(name, dataUrl) {
 
 function getAiCropCsvPrompt() {
   return [
-    'Extract each Pokémon from the attached Pokémon GO box screenshot(s) into TWO outputs:',
-    '1) A ZIP file containing individual cropped PNG images (tight square crop around each Pokémon, numbered 01_, 02_, ... in reading order, e.g. 01_pikachu_coat.png).',
+    'Extract each Pokémon from the attached Pokémon GO box screenshot(s) using Python and return TWO outputs:',
+    '',
+    '1) A ZIP file containing individual transparent PNG images (RGBA):',
+    '- Process Pokémon in reading order (left-to-right, top-to-bottom), numbered 01_, 02_, ... (e.g. 01_pikachu_coat.png).',
+    '- Remove the background completely and make it transparent (exclude box UI, CP text, HP bars, star/globe/buddy icons, and grid borders).',
+    '- Tightly crop each Pokémon to its non-transparent bounding box so it fills the frame as much as possible (keep only ~2-3% minimal padding).',
+    '- Fit and center each cropped Pokémon into a 256x256 transparent square PNG while preserving its aspect ratio.',
+    '',
     '2) A CSV code block in the exact same order with 10 columns (no extra explanation):',
     'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile',
     'Rules:',
     '- Type: FT (for offer) or LF (for want)',
-    '- Form: normal, alola, galar, hisui, paldea, costume, etc.',
+    '- Form: normal, alola, galar, hisui, paldea, or if a specific costume/form is recognizable, write the concise costume/form name directly here (e.g. Red hooded costume, Witch hat, Diamond Trim) instead of generic "costume".',
+    '- Note: keep for extra notes only (e.g. XXL, XXS, trade conditions). Do not duplicate the costume name already written in Form.',
     '- Shiny / Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
     '- ImageFile: exact PNG filename from the ZIP (e.g. 01_pikachu_coat.png)',
+    '- Deduplicate identical-looking Pokémon: if the same Pokémon with the exact same costume/shiny appearance appears multiple times, include only ONE representative PNG in the ZIP. If all attributes match, merge into 1 CSV row with summed Qty; if notes/backgrounds differ, reuse the same ImageFile name.',
     '- Exclude untradable Mythical Pokémon (Meltan and Melmetal are allowed).'
   ].join('\n');
 }
@@ -256,11 +451,22 @@ export class HostUI {
 
     // Bulk modal state (Append default / Replace selectable)
     this.bulk = {
-      activeTab: 'csv',
-      importMode: 'append', // 'append' | 'replace'
+      activeTab: 'crop',
+      aiMode: 'text',
+      importMode: 'append',
       defaultType: 'offer',
       csvParsed: [],
       images: [],
+      cropCols: 3,
+      cropTarget: 'offer',
+      cropImg: null,
+      cropTopPct: 14,
+      cropRowHPct: 18,
+      cropDedupImg: true,
+      bulkDedupImg: true,
+      cropSelected: new Set(),
+      cropItems: [],
+      cropBatchDex: 25,
       rapidTarget: 'offer',
       rapidRegion: 'popular',
       rapidRegionLimit: 120,
@@ -297,6 +503,7 @@ export class HostUI {
   renderLists() {
     const state = this.store.getState();
     const lang = this.lang;
+    this._renderNextStepBanner(state, lang);
     const stats = this.store.getQrTargetStats();
 
     this._renderQrMeter('#btn-print-want', '#qr-alert-want', stats, lang);
@@ -500,6 +707,21 @@ export class HostUI {
   }
 
   // -------------------- Smart +Add / Edit Modal --------------------
+  _renderNextStepBanner(state, lang) {
+    const banner = this._el('#host-next-step-banner');
+    if (!banner) return;
+    const total = (state.wants?.length || 0) + (state.offers?.length || 0);
+    const show = total > 0 && !state.meta?.nextStepDismissed;
+    banner.hidden = !show;
+    if (!show) return;
+    const txt = this._el('#next-step-banner-text');
+    if (txt) txt.textContent = t('nextStepBannerText', lang);
+    const btnP = this._el('#btn-next-step-print');
+    if (btnP) btnP.textContent = t('nextStepBtnPrint', lang);
+    const btnC = this._el('#btn-next-step-catalog');
+    if (btnC) btnC.textContent = t('nextStepBtnCatalog', lang);
+  }
+
   openAddModal(type) {
     this.editor = {
       mode: 'add',
@@ -891,15 +1113,23 @@ export class HostUI {
   // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
-    this.bulk.importMode = 'append'; // Default to Append
+    this.bulk.importMode = 'append';
+    this.bulk.cropTarget = defaultType;
     this.bulk.rapidTarget = defaultType;
     this.bulk.csvParsed = [];
     this.bulk.images = [];
+    this.bulk.cropImg = null;
+    this.bulk.cropSelected = new Set();
+    this.bulk.cropItems = [];
     this.bulk.rapidQueue = [];
     this._el('#input-bulk-csv').value = '';
     this._el('#input-rapid-search').value = '';
     this._el('#bulk-csv-preview').innerHTML = '';
     this._el('#btn-import-csv').hidden = true;
+    const guideEl = this._el('#bulk-mini-guide');
+    if (guideEl) {
+      guideEl.hidden = Boolean(this.store.getState().meta?.bulkGuideSeen);
+    }
     this._renderBulkModal();
     this._el('#modal-bulk').hidden = false;
     this.syncModalLock();
@@ -908,12 +1138,43 @@ export class HostUI {
   _renderBulkModal() {
     const lang = this.lang;
     this._el('#bulk-modal-title').textContent = t('bulkModalTitle', lang);
-    this._el('#tab-bulk-csv').textContent = t('bulkTabCsv', lang);
+    const gTitle = this._el('#bulk-mini-guide-title');
+    if (gTitle) gTitle.textContent = t('bulkMiniGuideTitle', lang);
+    const gs1 = this._el('#bulk-mini-step-1');
+    const gs2 = this._el('#bulk-mini-step-2');
+    const gs3 = this._el('#bulk-mini-step-3');
+    if (gs1) gs1.textContent = t('bulkMiniStep1', lang);
+    if (gs2) gs2.textContent = t('bulkMiniStep2', lang);
+    if (gs3) gs3.textContent = t('bulkMiniStep3', lang);
+    this._el('#tab-bulk-crop').textContent = t('bulkTabCrop', lang);
     this._el('#tab-bulk-rapid').textContent = t('bulkTabRapid', lang);
-    this._el('#tab-bulk-csv').classList.toggle('is-active', this.bulk.activeTab === 'csv');
+    this._el('#tab-bulk-csv').textContent = t('bulkTabAi', lang);
+    this._el('#tab-bulk-crop').classList.toggle('is-active', this.bulk.activeTab === 'crop');
     this._el('#tab-bulk-rapid').classList.toggle('is-active', this.bulk.activeTab === 'rapid');
-    this._el('#bulk-panel-csv').hidden = this.bulk.activeTab !== 'csv';
+    this._el('#tab-bulk-csv').classList.toggle('is-active', this.bulk.activeTab === 'csv');
+    this._el('#bulk-panel-crop').hidden = this.bulk.activeTab !== 'crop';
     this._el('#bulk-panel-rapid').hidden = this.bulk.activeTab !== 'rapid';
+    this._el('#bulk-panel-csv').hidden = this.bulk.activeTab !== 'csv';
+
+    const isZipMode = this.bulk.aiMode === 'zip';
+    const btnAiText = this._el('#btn-ai-mode-text');
+    const btnAiZip = this._el('#btn-ai-mode-zip');
+    if (btnAiText) {
+      btnAiText.textContent = t('aiModeText', lang);
+      btnAiText.classList.toggle('is-active', !isZipMode);
+    }
+    if (btnAiZip) {
+      btnAiZip.textContent = t('aiModeZip', lang);
+      btnAiZip.classList.toggle('is-active', isZipMode);
+    }
+    const btnCopyCsv = this._el('#btn-copy-ai-prompt');
+    const btnCopyCrop = this._el('#btn-copy-ai-crop-prompt');
+    const imgBarWrap = this._el('#bulk-img-bar-wrap');
+    if (btnCopyCsv) btnCopyCsv.hidden = isZipMode;
+    if (btnCopyCrop) btnCopyCrop.hidden = !isZipMode;
+    if (imgBarWrap) imgBarWrap.hidden = !isZipMode;
+
+    this._renderCropPanel();
 
     this._el('#bulk-csv-steps-title').textContent = t('bulkCsvStepsTitle', lang);
     this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
@@ -935,6 +1196,10 @@ export class HostUI {
         ? t('bulkImagesLoadedCount', lang, { count: this.bulk.images.length })
         : '';
     }
+    const lblBulkDedup = this._el('#lbl-bulk-dedup-img');
+    if (lblBulkDedup) lblBulkDedup.textContent = t('labelDedupSimilarImages', lang);
+    const chkBulkDedup = this._el('#chk-bulk-dedup-img');
+    if (chkBulkDedup) chkBulkDedup.checked = Boolean(this.bulk.bulkDedupImg);
     const bulkHelpBtn = this._el('#btn-help-bulk');
     if (bulkHelpBtn) bulkHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
 
@@ -975,16 +1240,223 @@ export class HostUI {
     return Array.from(targets);
   }
 
+  _autoEstimateCropGrid() {
+    const img = this.bulk.cropImg;
+    const isDex = this.bulk.cropCols === 4;
+    if (!img) {
+      this.bulk.cropTopPct = isDex ? 20 : 21;
+      this.bulk.cropRowHPct = isDex ? 14 : 17;
+      return;
+    }
+    const w = img.naturalWidth || img.width || 1;
+    const h = img.naturalHeight || img.height || 1;
+    const aspect = h / w;
+    if (aspect < 0.72) {
+      this.bulk.cropTopPct = 0;
+      this.bulk.cropRowHPct = Math.min(100, Math.max(70, Math.round((w * (isDex ? 0.305 : 0.365) / h) * 100)));
+    } else if (isDex) {
+      this.bulk.cropTopPct = aspect >= 1.9 ? 20 : 16;
+      this.bulk.cropRowHPct = Math.min(40, Math.max(10, Math.round((w * 0.305 / h) * 100)));
+    } else {
+      this.bulk.cropTopPct = aspect >= 1.9 ? 21 : 18;
+      this.bulk.cropRowHPct = Math.min(45, Math.max(12, Math.round((w * 0.365 / h) * 100)));
+    }
+  }
+
+  _getCropCells() {
+    const img = this.bulk.cropImg;
+    if (!img) return [];
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const topY = Math.round(h * (this.bulk.cropTopPct / 100));
+    const rowH = Math.max(24, Math.round(h * (this.bulk.cropRowHPct / 100)));
+    const cols = this.bulk.cropCols === 4 ? 4 : 3;
+    const marginX = Math.round(w * (cols === 4 ? 0.05 : 0.02));
+    const colW = (w - marginX * 2) / cols;
+    const maxRows = Math.max(1, Math.min(7, Math.floor((h - topY) / rowH)));
+    const cells = [];
+    for (let r = 0; r < maxRows; r++) {
+      for (let c = 0; c < cols; c++) {
+        cells.push({
+          idx: r * cols + c,
+          x: Math.round(marginX + c * colW),
+          y: topY + r * rowH,
+          w: Math.round(colW),
+          h: rowH
+        });
+      }
+    }
+    return cells;
+  }
+
+  _renderCropPanel() {
+    const lang = this.lang;
+    const g = this._el('#bulk-crop-guide');
+    if (g) g.textContent = t('bulkCropGuide', lang);
+    const btnG3 = this._el('#btn-crop-grid-3');
+    const btnG4 = this._el('#btn-crop-grid-4');
+    if (btnG3) {
+      btnG3.textContent = t('cropGridBox3', lang);
+      btnG3.classList.toggle('is-active', this.bulk.cropCols !== 4);
+    }
+    if (btnG4) {
+      btnG4.textContent = t('cropGridDex4', lang);
+      btnG4.classList.toggle('is-active', this.bulk.cropCols === 4);
+    }
+    const lblCropDedup = this._el('#lbl-crop-dedup-img');
+    if (lblCropDedup) lblCropDedup.textContent = t('labelDedupSimilarImages', lang);
+    const chkCropDedup = this._el('#chk-crop-dedup-img');
+    if (chkCropDedup) chkCropDedup.checked = Boolean(this.bulk.cropDedupImg);
+    const btnO = this._el('#btn-crop-target-offer');
+    const btnW = this._el('#btn-crop-target-want');
+    if (btnO) {
+      btnO.textContent = t('bulkRapidTargetOffer', lang);
+      btnO.classList.toggle('is-active', this.bulk.cropTarget === 'offer');
+    }
+    if (btnW) {
+      btnW.textContent = t('bulkRapidTargetWant', lang);
+      btnW.classList.toggle('is-active', this.bulk.cropTarget === 'want');
+    }
+    const btnPick = this._el('#btn-crop-pick-screenshot');
+    if (btnPick) btnPick.textContent = t('btnCropPickScreenshot', lang);
+
+    const step2 = this._el('#crop-step2-wrap');
+    const step3 = this._el('#crop-step3-wrap');
+    if (step2) step2.hidden = !this.bulk.cropImg;
+    if (step3) step3.hidden = this.bulk.cropItems.length === 0;
+
+    if (this.bulk.cropImg) {
+      this._el('#crop-step2-hint').textContent = t('cropStep2Hint', lang);
+      this._el('#lbl-crop-top').textContent = t('cropTopLabel', lang);
+      this._el('#lbl-crop-rowh').textContent = t('cropRowHLabel', lang);
+      this._el('#val-crop-top').textContent = `${this.bulk.cropTopPct}%`;
+      this._el('#val-crop-rowh').textContent = `${this.bulk.cropRowHPct}%`;
+      this._el('#range-crop-top').value = String(this.bulk.cropTopPct);
+      this._el('#range-crop-rowh').value = String(this.bulk.cropRowHPct);
+      this._el('#btn-crop-select-all').textContent = t('btnSelectAll', lang);
+      this._el('#btn-crop-clear-all').textContent = t('btnClearSelection', lang);
+      this._el('#btn-crop-extract').textContent = t('btnCropExtract', lang, { count: this.bulk.cropSelected.size });
+      this._drawCropGrid();
+    }
+
+    if (this.bulk.cropItems.length > 0) {
+      this._el('#lbl-crop-batch').textContent = t('cropBatchLabel', lang);
+      const batchInp = this._el('#input-crop-batch-poke');
+      if (batchInp && !batchInp.value) {
+        const entry = this.pokedex.getByDex(this.bulk.cropBatchDex || 25);
+        batchInp.placeholder = entry ? (entry.names[lang] || entry.names.en) : 'Pikachu';
+      }
+      this._el('#lbl-crop-batch-costume').textContent = t('cropCostumeLabel', lang);
+      this._el('#btn-crop-batch-apply').textContent = t('btnCropBatchApply', lang);
+      this._el('#btn-crop-register').textContent = t('btnCropRegister', lang, { count: this.bulk.cropItems.length });
+      this._renderCropExtractedList();
+    }
+  }
+
+  _drawCropGrid() {
+    const canvas = this._el('#crop-grid-canvas');
+    const img = this.bulk.cropImg;
+    if (!canvas || !img) return;
+    const maxW = 360;
+    const scale = Math.min(1, maxW / (img.naturalWidth || img.width));
+    const cw = Math.round((img.naturalWidth || img.width) * scale);
+    const ch = Math.round((img.naturalHeight || img.height) * scale);
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, cw, ch);
+
+    const cells = this._getCropCells();
+    for (const cell of cells) {
+      const rx = cell.x * scale;
+      const ry = cell.y * scale;
+      const rw = cell.w * scale;
+      const rh = cell.h * scale;
+      const isSel = this.bulk.cropSelected.has(cell.idx);
+      ctx.fillStyle = isSel ? 'rgba(16, 185, 129, 0.20)' : 'rgba(15, 23, 42, 0.45)';
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeStyle = isSel ? '#10B981' : 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = isSel ? 2.5 : 1;
+      ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+      if (isSel) {
+        ctx.fillStyle = '#10B981';
+        ctx.fillRect(rx + 4, ry + 4, 20, 18);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(String(cell.idx + 1), rx + 8, ry + 17);
+      }
+    }
+  }
+
+  _renderCropExtractedList() {
+    const lang = this.lang;
+    const wrap = this._el('#crop-extracted-list');
+    if (!wrap) return;
+    wrap.innerHTML = this.bulk.cropItems
+      .map((it, idx) => {
+        const entry = this.pokedex.getByDex(it.dex);
+        const pName = entry ? (entry.names[lang] || entry.names.en) : `#${it.dex}`;
+        return `
+          <div class="crop-item-row" data-crop-row="${idx}">
+            <img class="crop-item-thumb" src="${it.dataUrl}" alt="">
+            <div class="crop-item-body">
+              <div class="crop-item-top">
+                <strong class="crop-item-name">${escapeHtml(pName)}</strong>
+                <button class="btn btn-xs ${it.shiny ? 'btn-accent' : 'btn-secondary'}" type="button" data-crop-shiny="${idx}">✨</button>
+                <button class="btn btn-xs ${it.form === 'costume' ? 'btn-accent' : 'btn-secondary'}" type="button" data-crop-costume="${idx}">🎀</button>
+                <button class="btn btn-icon btn-xs" type="button" data-crop-del="${idx}" aria-label="Remove">✕</button>
+              </div>
+              <input class="text-input crop-item-note" type="text" maxlength="24" value="${escapeHtml(it.note || '')}" placeholder="${escapeHtml(t('placeholderNote', lang))}" data-crop-note="${idx}">
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    wrap.querySelectorAll('[data-crop-shiny]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.cropShiny);
+        if (this.bulk.cropItems[i]) {
+          this.bulk.cropItems[i].shiny = !this.bulk.cropItems[i].shiny;
+          this._renderCropExtractedList();
+        }
+      });
+    });
+    wrap.querySelectorAll('[data-crop-costume]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.cropCostume);
+        if (this.bulk.cropItems[i]) {
+          this.bulk.cropItems[i].form = this.bulk.cropItems[i].form === 'costume' ? 'normal' : 'costume';
+          this._renderCropExtractedList();
+        }
+      });
+    });
+    wrap.querySelectorAll('[data-crop-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.cropDel);
+        this.bulk.cropItems.splice(i, 1);
+        this._renderCropPanel();
+      });
+    });
+    wrap.querySelectorAll('[data-crop-note]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const i = Number(inp.dataset.cropNote);
+        if (this.bulk.cropItems[i]) {
+          this.bulk.cropItems[i].note = inp.value.slice(0, 24);
+        }
+      });
+    });
+  }
+
   _matchBulkImage(validIndex, imageCol, entry, note, usedIndices) {
     const imgs = this.bulk.images || [];
     if (!imgs.length) return null;
 
-    // 1. Exact filename or stem match from 10th column
+    // 1. Exact filename or stem match from 10th column (allow reuse across multiple rows)
     if (imageCol) {
       const target = imageCol.trim().toLowerCase();
       const targetStem = target.replace(/\.[^.]+$/, '');
       for (let i = 0; i < imgs.length; i++) {
-        if (usedIndices.has(i)) continue;
         if (imgs[i].name.toLowerCase() === target || imgs[i].stem === targetStem) {
           usedIndices.add(i);
           return imgs[i];
@@ -1054,8 +1526,10 @@ export class HostUI {
 
     const parsed = [];
     const usedImageIndices = new Set();
+    const canonicalImgs = new Map();
     let validIdx = 0;
     let matchedImgCount = 0;
+    let mergedImgCount = 0;
     let dupCount = 0;
     let mythCount = 0;
     let errCount = 0;
@@ -1094,17 +1568,35 @@ export class HostUI {
         continue;
       }
 
-      const { form, formLabel } = parseFormToken(cols[2], entry.dex);
+      let { form, formLabel } = parseFormToken(cols[2], entry.dex);
       const shiny = parseBoolToken(cols[3]);
       const bg = parseBgToken(cols[4]);
       const gmax = parseBoolToken(cols[5]);
       const move = parseBoolToken(cols[6]);
       const qty = Math.max(1, parseInt(cols[7], 10) || 1);
-      const note = (cols[8] || '').slice(0, 24);
+      let note = (cols[8] || '').slice(0, 24);
+      if (form === 'costume' && !formLabel && note && !/^(xxl|xxs|g-?max|d-?max|bg|背景)/i.test(note)) {
+        formLabel = note;
+        note = '';
+      }
       const imageCol = (cols[9] || '').trim();
-      const matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
+      let matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
       validIdx++;
-      if (matchedImg) matchedImgCount++;
+      if (matchedImg) {
+        if (this.bulk.bulkDedupImg && matchedImg.fp) {
+          const groupKey = `${entry.dex}|${shiny ? 1 : 0}`;
+          if (!canonicalImgs.has(groupKey)) canonicalImgs.set(groupKey, []);
+          const reps = canonicalImgs.get(groupKey);
+          const foundRep = reps.find((rep) => areFingerprintsSimilar(rep.fp, matchedImg.fp));
+          if (foundRep) {
+            matchedImg = foundRep;
+            mergedImgCount++;
+          } else {
+            reps.push(matchedImg);
+          }
+        }
+        matchedImgCount++;
+      }
 
       const data = {
         dex: entry.dex,
@@ -1141,7 +1633,7 @@ export class HostUI {
     const previewEl = this._el('#bulk-csv-preview');
     previewEl.innerHTML = `
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
-        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}` : ''}
+        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}${mergedImgCount > 0 ? ` (→${matchedImgCount - mergedImgCount})` : ''}` : ''}
       </div>
       <div class="csv-preview-list">
         ${parsed
@@ -1472,6 +1964,31 @@ export class HostUI {
       this._el('#modal-bulk').hidden = true;
       this.syncModalLock();
     });
+    this._el('#btn-next-step-print')?.addEventListener('click', () => {
+      this._el('#btn-print-offer')?.click();
+    });
+    this._el('#btn-next-step-catalog')?.addEventListener('click', () => {
+      this._el('#btn-open-catalog')?.click();
+    });
+    this._el('#btn-next-step-dismiss')?.addEventListener('click', () => {
+      this.store.dismissNextStepBanner();
+      this._renderNextStepBanner(this.store.getState(), this.lang);
+    });
+
+    this._el('#btn-toggle-bulk-guide')?.addEventListener('click', () => {
+      const g = this._el('#bulk-mini-guide');
+      if (g) g.hidden = !g.hidden;
+    });
+    this._el('#btn-close-bulk-guide')?.addEventListener('click', () => {
+      const g = this._el('#bulk-mini-guide');
+      if (g) g.hidden = true;
+      this.store.markBulkGuideSeen();
+    });
+
+    this._el('#tab-bulk-crop')?.addEventListener('click', () => {
+      this.bulk.activeTab = 'crop';
+      this._renderBulkModal();
+    });
     this._el('#tab-bulk-csv').addEventListener('click', () => {
       this.bulk.activeTab = 'csv';
       this._renderBulkModal();
@@ -1479,6 +1996,217 @@ export class HostUI {
     this._el('#tab-bulk-rapid').addEventListener('click', () => {
       this.bulk.activeTab = 'rapid';
       this._renderBulkModal();
+    });
+    this._el('#btn-ai-mode-text')?.addEventListener('click', () => {
+      this.bulk.aiMode = 'text';
+      this._renderBulkModal();
+    });
+    this._el('#btn-ai-mode-zip')?.addEventListener('click', () => {
+      this.bulk.aiMode = 'zip';
+      this._renderBulkModal();
+    });
+
+    this._el('#btn-crop-target-offer')?.addEventListener('click', () => {
+      this.bulk.cropTarget = 'offer';
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-target-want')?.addEventListener('click', () => {
+      this.bulk.cropTarget = 'want';
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-pick-screenshot')?.addEventListener('click', () => {
+      const inp = this._el('#input-crop-screenshot');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    });
+    this._el('#input-crop-screenshot')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          this.bulk.cropImg = img;
+          this.bulk.cropItems = [];
+          this._autoEstimateCropGrid();
+          const cells = this._getCropCells();
+          this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+          this._renderCropPanel();
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+    this._el('#range-crop-top')?.addEventListener('input', (e) => {
+      this.bulk.cropTopPct = Number(e.target.value) || 0;
+      const cells = this._getCropCells();
+      this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      this._renderCropPanel();
+    });
+    this._el('#range-crop-rowh')?.addEventListener('input', (e) => {
+      this.bulk.cropRowHPct = Number(e.target.value) || 18;
+      const cells = this._getCropCells();
+      this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      this._renderCropPanel();
+    });
+    this._el('#crop-grid-canvas')?.addEventListener('click', (e) => {
+      const canvas = this._el('#crop-grid-canvas');
+      const img = this.bulk.cropImg;
+      if (!canvas || !img) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * (img.naturalWidth || img.width);
+      const py = ((e.clientY - rect.top) / rect.height) * (img.naturalHeight || img.height);
+      const cells = this._getCropCells();
+      for (const cell of cells) {
+        if (px >= cell.x && px <= cell.x + cell.w && py >= cell.y && py <= cell.y + cell.h) {
+          if (this.bulk.cropSelected.has(cell.idx)) this.bulk.cropSelected.delete(cell.idx);
+          else this.bulk.cropSelected.add(cell.idx);
+          this._renderCropPanel();
+          break;
+        }
+      }
+    });
+    this._el('#btn-crop-select-all')?.addEventListener('click', () => {
+      const cells = this._getCropCells();
+      this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-clear-all')?.addEventListener('click', () => {
+      this.bulk.cropSelected = new Set();
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-grid-3')?.addEventListener('click', () => {
+      this.bulk.cropCols = 3;
+      this._autoEstimateCropGrid();
+      if (this.bulk.cropImg) {
+        const cells = this._getCropCells();
+        this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      }
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-grid-4')?.addEventListener('click', () => {
+      this.bulk.cropCols = 4;
+      this._autoEstimateCropGrid();
+      if (this.bulk.cropImg) {
+        const cells = this._getCropCells();
+        this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      }
+      this._renderCropPanel();
+    });
+    this._el('#chk-crop-dedup-img')?.addEventListener('change', (e) => {
+      this.bulk.cropDedupImg = Boolean(e.target.checked);
+    });
+    this._el('#chk-bulk-dedup-img')?.addEventListener('change', (e) => {
+      this.bulk.bulkDedupImg = Boolean(e.target.checked);
+      if (this._el('#input-bulk-csv')?.value.trim()) {
+        this._parseAndPreviewCsv();
+      }
+    });
+
+    this._el('#btn-crop-extract')?.addEventListener('click', async () => {
+      const img = this.bulk.cropImg;
+      if (!img) return;
+      const cells = this._getCropCells().filter((c) => this.bulk.cropSelected.has(c.idx));
+      if (!cells.length) return;
+      const defaultDex = this.bulk.cropBatchDex || 25;
+      const cols = this.bulk.cropCols === 4 ? 4 : 3;
+      const extracted = [];
+      for (const cell of cells) {
+        const { dataUrl, shiny } = extractCellFromScreenshot(img, cell, cols);
+        const fp = await computeDataUrlFingerprint(dataUrl);
+        extracted.push({ dex: defaultDex, form: 'costume', shiny, note: '', dataUrl, fp });
+      }
+      this.bulk.cropItems = extracted;
+      this._renderCropPanel();
+      const step3 = this._el('#crop-step3-wrap');
+      if (step3 && !step3.hidden) {
+        setTimeout(() => step3.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      }
+    });
+    this._el('#input-crop-batch-poke')?.addEventListener('input', (e) => {
+      const q = e.target.value.trim();
+      const box = this._el('#crop-batch-suggest');
+      if (!box) return;
+      if (!q) {
+        box.hidden = true;
+        box.innerHTML = '';
+        return;
+      }
+      const hits = this.pokedex.search(q, this.lang, 8);
+      if (!hits.length) {
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML = hits
+        .map((en) => `<button class="crop-suggest-btn" type="button" data-dex="${en.dex}">#${en.dex} ${escapeHtml(en.names[this.lang] || en.names.en)}</button>`)
+        .join('');
+      box.querySelectorAll('[data-dex]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const d = Number(b.dataset.dex);
+          this.bulk.cropBatchDex = d;
+          const en = this.pokedex.getByDex(d);
+          this._el('#input-crop-batch-poke').value = en ? (en.names[this.lang] || en.names.en) : '';
+          box.hidden = true;
+        });
+      });
+    });
+    this._el('#btn-crop-batch-apply')?.addEventListener('click', () => {
+      const q = this._el('#input-crop-batch-poke')?.value.trim();
+      if (q) {
+        const resolved = this.pokedex.resolveByNameOrDex(q);
+        if (resolved) this.bulk.cropBatchDex = resolved.dex;
+      }
+      const isCostume = Boolean(this._el('#chk-crop-batch-costume')?.checked);
+      const dex = this.bulk.cropBatchDex || 25;
+      for (const it of this.bulk.cropItems) {
+        it.dex = dex;
+        it.form = isCostume ? 'costume' : 'normal';
+      }
+      this._renderCropExtractedList();
+    });
+    this._el('#btn-crop-register')?.addEventListener('click', () => {
+      if (!this.bulk.cropItems.length) return;
+      const repsByGroup = new Map();
+      const entries = this.bulk.cropItems.map((it) => {
+        const names = this.pokedex.getNames(it.dex);
+        let targetDataUrl = it.dataUrl;
+        if (this.bulk.cropDedupImg && it.fp) {
+          const gKey = `${it.dex}|${it.shiny ? 1 : 0}`;
+          if (!repsByGroup.has(gKey)) repsByGroup.set(gKey, []);
+          const reps = repsByGroup.get(gKey);
+          const match = reps.find((r) => areFingerprintsSimilar(r.fp, it.fp));
+          if (match) {
+            targetDataUrl = match.dataUrl;
+          } else {
+            reps.push({ fp: it.fp, dataUrl: it.dataUrl });
+          }
+        }
+        const cimgId = this.store.addCustomImage(targetDataUrl);
+        return {
+          type: this.bulk.cropTarget,
+          data: {
+            dex: it.dex,
+            name: names,
+            form: it.form,
+            formLabel: '',
+            shiny: Boolean(it.shiny),
+            bg: 'none',
+            gmax: false,
+            move: false,
+            qty: 1,
+            note: it.note || '',
+            customImageId: cimgId
+          }
+        };
+      });
+      const res = this.store.addItemsBatch(entries, { mode: 'append' });
+      this._el('#modal-bulk').hidden = true;
+      this.syncModalLock();
+      this._notifyImportResult(res);
+      this.onStateChanged();
     });
 
     // Append / Replace mode switcher (re-runs preview live if CSV is already entered)
@@ -1532,7 +2260,9 @@ export class HostUI {
             for (const ent of entries) {
               try {
                 const dataUrl = await compressCustomImageFile(ent.blob, 256);
-                loaded.push(parseImageMeta(ent.name, dataUrl));
+                const meta = parseImageMeta(ent.name, dataUrl);
+                meta.fp = await computeDataUrlFingerprint(dataUrl);
+                loaded.push(meta);
               } catch {}
             }
           } catch (err) {
@@ -1541,7 +2271,9 @@ export class HostUI {
         } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
           try {
             const dataUrl = await compressCustomImageFile(f, 256);
-            loaded.push(parseImageMeta(f.name, dataUrl));
+            const meta = parseImageMeta(f.name, dataUrl);
+            meta.fp = await computeDataUrlFingerprint(dataUrl);
+            loaded.push(meta);
           } catch {}
         }
       }
@@ -1564,7 +2296,13 @@ export class HostUI {
       }
     });
 
-    this._el('#btn-preview-csv').addEventListener('click', () => this._parseAndPreviewCsv());
+    this._el('#btn-preview-csv').addEventListener('click', () => {
+      this._parseAndPreviewCsv();
+      const impBtn = this._el('#btn-import-csv');
+      if (impBtn && !impBtn.hidden) {
+        setTimeout(() => impBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+      }
+    });
     this._el('#btn-import-csv').addEventListener('click', () => {
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
       if (!valid.length) return;

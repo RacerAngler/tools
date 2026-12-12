@@ -9,7 +9,7 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.3.2';
+export const APP_VERSION = '1.3.3';
 export const APP_PROTO_TAG = 'proto';
 export const APP_BUILD_DATE = '2026-12-12';
 export const STATE_SCHEMA_VERSION = 1;
@@ -158,6 +158,8 @@ function createEmptyState() {
       pokedexSource: 'builtin',
       pokedexUpdatedAt: null,
       tutorialSeen: false,
+      nextStepDismissed: false,
+      bulkGuideSeen: false,
       lastQrSnapshot: {
         snapId: 0,
         wantIds: [],
@@ -415,6 +417,16 @@ export class Store {
     this._save();
   }
 
+  dismissNextStepBanner() {
+    this.state.meta.nextStepDismissed = true;
+    this._save();
+  }
+
+  markBulkGuideSeen() {
+    this.state.meta.bulkGuideSeen = true;
+    this._save();
+  }
+
   saveQrSnapshot() {
     const activeWants = this.state.wants.filter((w) => !w.paused);
     const activeOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1);
@@ -574,7 +586,6 @@ export class Store {
       const targetSet = new Set(replaceTargets);
       if (targetSet.has('want')) this.state.wants = [];
       if (targetSet.has('offer')) this.state.offers = [];
-      this._pruneUnusedCustomImages();
     }
 
     const indexByType = {
@@ -621,6 +632,7 @@ export class Store {
       }
     }
 
+    if (mode === 'replace') this._pruneUnusedCustomImages();
     this._save();
     return { added, merged, total: added + merged };
   }

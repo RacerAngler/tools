@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.2">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.3">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -74,6 +74,14 @@
       </header>
 
       <main class="main-content">
+        <div id="host-next-step-banner" class="next-step-banner" hidden>
+          <span id="next-step-banner-text" class="next-step-text"></span>
+          <div class="next-step-actions">
+            <button id="btn-next-step-print" class="btn btn-primary btn-xs" type="button"></button>
+            <button id="btn-next-step-catalog" class="btn btn-secondary btn-xs" type="button"></button>
+            <button id="btn-next-step-dismiss" class="btn btn-icon btn-xs" type="button" aria-label="Dismiss">✕</button>
+          </div>
+        </div>
         <!-- Tab 1: Want (欲しい / LF) — Pinned Controls + Independent Scroll -->
         <section id="panel-want" class="tab-panel is-active" data-tab="want">
           <div class="panel-pinned-controls">
@@ -1110,15 +1118,97 @@
       <div class="modal-sheet">
         <div class="modal-header">
           <h2 class="modal-title" id="bulk-modal-title"></h2>
-          <button id="btn-close-bulk" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="btn-toggle-bulk-guide" class="btn btn-icon" type="button" aria-label="Guide">?</button>
+            <button id="btn-close-bulk" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+          </div>
         </div>
 
-        <div class="segmented-tabs">
-          <button id="tab-bulk-csv" class="seg-tab is-active" type="button"></button>
+        <div id="bulk-mini-guide" class="bulk-mini-guide" hidden>
+          <div class="bulk-mini-guide-head">
+            <strong id="bulk-mini-guide-title"></strong>
+            <button id="btn-close-bulk-guide" class="btn btn-icon btn-xs" type="button" aria-label="Close">✕</button>
+          </div>
+          <ol class="bulk-mini-steps">
+            <li id="bulk-mini-step-1"></li>
+            <li id="bulk-mini-step-2"></li>
+            <li id="bulk-mini-step-3"></li>
+          </ol>
+        </div>
+
+        <div class="segmented-tabs segmented-tabs-3">
+          <button id="tab-bulk-crop" class="seg-tab is-active" type="button"></button>
           <button id="tab-bulk-rapid" class="seg-tab" type="button"></button>
+          <button id="tab-bulk-csv" class="seg-tab" type="button"></button>
         </div>
 
-        <div id="bulk-panel-csv">
+        <div id="bulk-panel-crop">
+          <p id="bulk-crop-guide" class="field-help" style="margin:0 0 8px;"></p>
+
+          <div class="segmented-tabs" style="margin-bottom:6px;">
+            <button id="btn-crop-grid-3" class="seg-tab is-active" type="button"></button>
+            <button id="btn-crop-grid-4" class="seg-tab" type="button"></button>
+          </div>
+
+          <div class="segmented-tabs" style="margin-bottom:8px;">
+            <button id="btn-crop-target-offer" class="seg-tab is-active" type="button"></button>
+            <button id="btn-crop-target-want" class="seg-tab" type="button"></button>
+          </div>
+
+          <div class="crop-upload-row">
+            <input id="input-crop-screenshot" type="file" accept="image/*" hidden>
+            <button id="btn-crop-pick-screenshot" class="btn btn-primary btn-sm btn-block" type="button"></button>
+          </div>
+
+          <div id="crop-step2-wrap" hidden>
+            <p id="crop-step2-hint" class="field-help" style="margin:8px 0 6px;"></p>
+            <div class="crop-canvas-wrap">
+              <canvas id="crop-grid-canvas" class="crop-grid-canvas"></canvas>
+            </div>
+            <div class="crop-sliders">
+              <label class="crop-slider-row">
+                <span id="lbl-crop-top"></span>
+                <input id="range-crop-top" type="range" min="0" max="50" step="1" value="14">
+                <span id="val-crop-top" class="mono">14%</span>
+              </label>
+              <label class="crop-slider-row">
+                <span id="lbl-crop-rowh"></span>
+                <input id="range-crop-rowh" type="range" min="10" max="100" step="1" value="17">
+                <span id="val-crop-rowh" class="mono">18%</span>
+              </label>
+            </div>
+            <div class="crop-grid-actions">
+              <button id="btn-crop-select-all" class="btn btn-secondary btn-xs" type="button"></button>
+              <button id="btn-crop-clear-all" class="btn btn-secondary btn-xs" type="button"></button>
+              <button id="btn-crop-extract" class="btn btn-accent btn-sm" type="button" style="flex:1;"></button>
+            </div>
+          </div>
+
+          <div id="crop-step3-wrap" hidden>
+            <div class="crop-batch-bar">
+              <span id="lbl-crop-batch" class="field-label" style="margin-bottom:4px;"></span>
+              <div class="crop-batch-controls">
+                <input id="input-crop-batch-poke" class="text-input" type="search" autocomplete="off" style="flex:1;min-width:120px;">
+                <label class="crop-chk"><input id="chk-crop-batch-costume" type="checkbox" checked><span id="lbl-crop-batch-costume"></span></label>
+                <button id="btn-crop-batch-apply" class="btn btn-secondary btn-sm" type="button"></button>
+              </div>
+              <div id="crop-batch-suggest" class="crop-suggest-list" hidden></div>
+            </div>
+            <div id="crop-extracted-list" class="crop-extracted-list"></div>
+            <label class="crop-dedup-row">
+              <input id="chk-crop-dedup-img" type="checkbox" checked>
+              <span id="lbl-crop-dedup-img"></span>
+            </label>
+            <button id="btn-crop-register" class="btn btn-primary btn-block" type="button" style="margin-top:8px;"></button>
+          </div>
+        </div>
+
+        <div id="bulk-panel-csv" hidden>
+          <div class="segmented-tabs" style="margin-bottom:8px;">
+            <button id="btn-ai-mode-text" class="seg-tab is-active" type="button"></button>
+            <button id="btn-ai-mode-zip" class="seg-tab" type="button"></button>
+          </div>
+
           <div class="steps-box">
             <div class="steps-box-head">
               <strong id="bulk-csv-steps-title"></strong>
@@ -1130,14 +1220,18 @@
           </div>
           <div class="bulk-prompt-row">
             <button id="btn-copy-ai-prompt" class="btn btn-accent btn-sm btn-block" type="button"></button>
-            <button id="btn-copy-ai-crop-prompt" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+            <button id="btn-copy-ai-crop-prompt" class="btn btn-accent btn-sm btn-block" type="button" hidden></button>
           </div>
 
-          <div class="bulk-img-bar">
+          <div id="bulk-img-bar-wrap" class="bulk-img-bar" hidden>
             <input id="input-bulk-images" type="file" accept=".zip,application/zip,image/*" multiple hidden>
             <button id="btn-bulk-pick-images" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="btn-bulk-clear-images" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
             <span id="bulk-images-status" class="bulk-img-status"></span>
+            <label class="crop-dedup-row" style="width:100%;margin-top:2px;">
+              <input id="chk-bulk-dedup-img" type="checkbox" checked>
+              <span id="lbl-bulk-dedup-img"></span>
+            </label>
           </div>
 
           <label class="field-group">
@@ -1444,9 +1538,32 @@
     }
 
     // Lock background scroll whenever any modal/drawer/overlay is open
+    const openOverlaySet = new WeakSet();
+    function resetOverlayScroll(overlay) {
+      if (!overlay) return;
+      if (overlay.scrollTop) overlay.scrollTop = 0;
+      overlay
+        .querySelectorAll('.modal-sheet, .modal-body, .catalog-scroll-body, .help-scroll-body, .board-body, .crop-extracted-list')
+        .forEach((sc) => {
+          sc.scrollTop = 0;
+        });
+    }
+
     function syncModalLock() {
-      const anyOpen = $$('.modal-backdrop, .board-backdrop, .catalog-backdrop, .drawer-backdrop, .qr-fullscreen')
-        .some((el) => !el.hidden);
+      const overlays = $$('.modal-backdrop, .board-backdrop, .catalog-backdrop, .drawer-backdrop, .qr-fullscreen');
+      let anyOpen = false;
+      overlays.forEach((el) => {
+        if (!el.hidden) {
+          anyOpen = true;
+          if (!openOverlaySet.has(el)) {
+            openOverlaySet.add(el);
+            resetOverlayScroll(el);
+            requestAnimationFrame(() => resetOverlayScroll(el));
+          }
+        } else {
+          openOverlaySet.delete(el);
+        }
+      });
       document.body.classList.toggle('modal-open', anyOpen);
     }
 

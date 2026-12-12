@@ -97,7 +97,11 @@ export class RequestsUI {
       if (up.ok && up.mediaRef) {
         mediaRef = up.mediaRef;
       } else if (!up.skipped) {
-        const msgKey = up.reason === 'auth' ? 'toastMediaAuthError' : 'toastMediaUploadFallback';
+        const msgKey =
+          up.reason === 'no_key' ? 'toastMediaNoKey' :
+          up.reason === 'auth' ? 'toastMediaAuthError' :
+          up.reason === 'too_large' ? 'toastMediaTooLarge' :
+          'toastMediaUploadFallback';
         this.showToast(t(msgKey, state.prefs.hostLang));
       }
     }

@@ -1120,7 +1120,16 @@ export class ExportUI {
         customImages: state.customImages || {},
         bgImages: state.bgImages || {}
       });
-      if (up.ok && up.mediaRef) mediaRef = up.mediaRef;
+      if (up.ok && up.mediaRef) {
+        mediaRef = up.mediaRef;
+      } else if (!up.skipped && this.showToast) {
+        const msgKey =
+          up.reason === 'no_key' ? 'toastMediaNoKey' :
+          up.reason === 'auth' ? 'toastMediaAuthError' :
+          up.reason === 'too_large' ? 'toastMediaTooLarge' :
+          'toastMediaUploadFallback';
+        this.showToast(t(msgKey, state.prefs.hostLang));
+      }
     }
     const res = await buildHostShareUrl({
       baseUrl,

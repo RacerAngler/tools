@@ -88,6 +88,7 @@ export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], of
 
   const bundle = buildMediaBundle({ wants, offers, customImages, bgImages });
   if (!bundle) return { ok: false, skipped: true, reason: 'no_media' };
+  if (!String(apiKey || '').trim()) return { ok: false, skipped: false, reason: 'no_key' };
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
@@ -122,7 +123,7 @@ export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], of
 
 export async function fetchMediaBundle(mediaRef) {
   const parsed = decodeMediaRef(mediaRef);
-  if (!parsed) return null;
+  if (!parsed) return { ok: false, reason: 'invalid_ref' };
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
@@ -132,13 +133,13 @@ export async function fetchMediaBundle(mediaRef) {
       signal: ctrl.signal
     });
     clearTimeout(timer);
-    if (!resp.ok) return null;
+    if (!resp.ok) return { ok: false, status: resp.status, reason: resp.status === 404 ? 'expired' : 'http' };
     const data = await resp.json();
-    if (!data || typeof data !== 'object' || typeof data.imgs !== 'object') return null;
-    return data;
-  } catch {
+    if (!data || typeof data !== 'object' || typeof data.imgs !== 'object') return { ok: false, reason: 'bad_response' };
+    return { ok: true, bundle: data };
+  } catch (err) {
     clearTimeout(timer);
-    return null;
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
   }
 }
 

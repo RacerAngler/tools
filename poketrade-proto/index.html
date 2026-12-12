@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.4-p5">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.4-p7">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -245,22 +245,41 @@
             </article>
 
             <article id="card-settings-media" class="panel-card">
-              <div class="section-title-row">
-                <h2 class="section-title" data-i18n="settingsMediaTitle"></h2>
-              </div>
-              <p class="field-help" data-i18n="settingsMediaTip"></p>
-              <label class="field-group">
-                <span class="field-label" data-i18n="fieldMediaWorkerUrl"></span>
-                <input id="input-media-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-media.example.workers.dev" autocomplete="off">
-              </label>
-              <label class="field-group">
-                <span class="field-label" data-i18n="fieldMediaApiKey"></span>
-                <input id="input-media-api-key" class="text-input mono" type="password" placeholder="••••••••" autocomplete="off">
-              </label>
-              <div class="btn-row" style="margin-bottom:0;">
-                <button id="btn-save-media-settings" class="btn btn-primary btn-sm" type="button" data-i18n="btnSaveMediaSettings"></button>
-                <button id="btn-clear-media-settings" class="btn btn-secondary btn-sm" type="button" data-i18n="btnClearMediaSettings"></button>
-              </div>
+              <details id="details-settings-media" class="media-settings-details">
+                <summary>
+                  <div>
+                    <h2 class="section-title" data-i18n="settingsMediaTitle" style="margin:0;"></h2>
+                    <div class="field-help" data-i18n="settingsMediaCollapsedNote" style="margin:2px 0 0;"></div>
+                  </div>
+                </summary>
+                <div style="margin-top:12px;">
+                  <p class="field-help" data-i18n="settingsMediaTip"></p>
+                  <details class="media-setup-guide">
+                    <summary data-i18n="settingsMediaGuideTitle"></summary>
+                    <p class="field-help" data-i18n="settingsMediaGuidePcNote" style="margin:6px 0;"></p>
+                    <ol class="media-setup-steps">
+                      <li data-i18n="settingsMediaStep1"></li>
+                      <li data-i18n="settingsMediaStep2"></li>
+                      <li data-i18n="settingsMediaStep3"></li>
+                      <li data-i18n="settingsMediaStep4"></li>
+                      <li data-i18n="settingsMediaStep5"></li>
+                    </ol>
+                    <button id="btn-copy-worker-js" class="btn btn-secondary btn-sm" type="button" data-i18n="btnCopyWorkerJs"></button>
+                  </details>
+                  <label class="field-group">
+                    <span class="field-label" data-i18n="fieldMediaWorkerUrl"></span>
+                    <input id="input-media-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-media.example.workers.dev" autocomplete="off">
+                  </label>
+                  <label class="field-group">
+                    <span class="field-label" data-i18n="fieldMediaApiKey"></span>
+                    <input id="input-media-api-key" class="text-input mono" type="password" placeholder="••••••••" autocomplete="off">
+                  </label>
+                  <div class="btn-row" style="margin-bottom:0;">
+                    <button id="btn-save-media-settings" class="btn btn-primary btn-sm" type="button" data-i18n="btnSaveMediaSettings"></button>
+                    <button id="btn-clear-media-settings" class="btn btn-secondary btn-sm" type="button" data-i18n="btnClearMediaSettings"></button>
+                  </div>
+                </div>
+              </details>
             </article>
 
             <article class="panel-card">
@@ -1247,8 +1266,8 @@
 
         <div id="bulk-panel-csv" hidden>
           <div class="segmented-tabs" style="margin-bottom:8px;">
-            <button id="btn-ai-mode-text" class="seg-tab is-active" type="button"></button>
-            <button id="btn-ai-mode-zip" class="seg-tab" type="button"></button>
+            <button id="btn-ai-mode-zip" class="seg-tab is-active" type="button"></button>
+            <button id="btn-ai-mode-text" class="seg-tab" type="button"></button>
           </div>
 
           <div class="steps-box">
@@ -2076,6 +2095,19 @@
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
       showToast(t('toastMediaSettingsCleared', store.getState().prefs.hostLang));
+    });
+
+    $('#btn-copy-worker-js')?.addEventListener('click', async () => {
+      const lang = store.getState().prefs.hostLang;
+      try {
+        const resp = await fetch('./cloudflare/worker.js', { cache: 'no-store' });
+        if (!resp.ok) throw new Error('fetch failed');
+        const code = await resp.text();
+        await navigator.clipboard.writeText(code);
+        showToast(t('toastWorkerJsCopied', lang));
+      } catch {
+        showToast(t('toastWorkerJsCopyError', lang));
+      }
     });
     $('#btn-open-friend-from-settings').addEventListener('click', () => {
       boardUI.openFriendExchangeScreen({

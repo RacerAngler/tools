@@ -243,9 +243,13 @@ export class GuestUI {
       this.render();
       if (mediaRef) {
         const currentToken = token;
-        fetchMediaBundle(mediaRef).then((bundle) => {
-          if (!bundle || this.activeToken !== currentToken || !this.hostPayload) return;
-          const count = applyMediaBundleToPayload(this.hostPayload, bundle);
+        fetchMediaBundle(mediaRef).then((res) => {
+          if (this.activeToken !== currentToken || !this.hostPayload) return;
+          if (!res || !res.ok || !res.bundle) {
+            if (this.showToast) this.showToast(t('toastMediaFetchError', this.lang));
+            return;
+          }
+          const count = applyMediaBundleToPayload(this.hostPayload, res.bundle);
           if (count > 0) {
             this.render();
           }

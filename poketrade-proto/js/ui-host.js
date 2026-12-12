@@ -447,7 +447,7 @@ function getAiCropCsvPrompt(lang = 'en') {
     '2) A headerless CSV code block in reading order with EXACTLY 11 columns on every row:',
     'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile,BgImageFile',
     'Rules:',
-    '- Type: FT (For Trade; default) or LF (Looking For)',
+    '- Type: OFFER (For Trade; default) or WANT (Looking For). FT / LF are also accepted.',
     '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
     '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio form, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume".',
     '- Shiny / Gigantamax / SpecialMove: yes or no',
@@ -460,9 +460,9 @@ function getAiCropCsvPrompt(lang = 'en') {
     '- Exclude untradable Mythical Pokémon (Mew, Celebi, Jirachi, Deoxys, Darkrai, Genesect, Hoopa, Zarude). Meltan and Melmetal ARE tradable and may be included.',
     '',
     'Example:',
-    'FT,Mewtwo,normal,no,location,no,no,1,Tokyo LBG,,bg_tokyo.jpg',
-    'FT,Pikachu,Safari Hat,yes,location,no,no,1,,01_pikachu_safari.png,bg_tokyo.jpg',
-    'FT,Zapdos,galar,no,none,no,no,1,,,'
+    'OFFER,Mewtwo,normal,no,location,no,no,1,Tokyo LBG,,bg_tokyo.jpg',
+    'OFFER,Pikachu,Safari Hat,yes,location,no,no,1,,01_pikachu_safari.png,bg_tokyo.jpg',
+    'WANT,Zapdos,galar,no,none,no,no,1,,,'
   ].join('\n');
 }
 
@@ -502,7 +502,7 @@ export class HostUI {
     // Bulk modal state (Append default / Replace selectable)
     this.bulk = {
       activeTab: 'crop',
-      aiMode: 'text',
+      aiMode: 'zip',
       importMode: 'append',
       defaultType: 'offer',
       csvParsed: [],
@@ -1668,6 +1668,7 @@ export class HostUI {
     let validIdx = 0;
     let matchedImgCount = 0;
     let mergedImgCount = 0;
+    let matchedBgCount = 0;
     let dupCount = 0;
     let mythCount = 0;
     let errCount = 0;
@@ -1724,6 +1725,7 @@ export class HostUI {
         const bTarget = bgImageCol.toLowerCase();
         const bStem = bTarget.replace(/\.[^.]+$/, '');
         matchedBgImg = this.bulk.images.find((im) => im.name.toLowerCase() === bTarget || im.stem === bStem) || null;
+        if (matchedBgImg) matchedBgCount++;
       }
       let matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
       validIdx++;
@@ -1779,7 +1781,7 @@ export class HostUI {
     const previewEl = this._el('#bulk-csv-preview');
     previewEl.innerHTML = `
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
-        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}${mergedImgCount > 0 ? ` (→${matchedImgCount - mergedImgCount})` : ''}` : ''}
+        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}${mergedImgCount > 0 ? ` (→${matchedImgCount - mergedImgCount})` : ''}` : ''}${matchedBgCount > 0 ? ` · 🏞️ ${matchedBgCount}` : ''}
       </div>
       <div class="csv-preview-list">
         ${parsed
@@ -2433,7 +2435,8 @@ export class HostUI {
             const entries = await extractImagesFromZip(f);
             for (const ent of entries) {
               try {
-                const dataUrl = await compressCustomImageFile(ent.blob, 256);
+                const isBgName = /^bg(?:[_\-]|$)/i.test(ent.name || '');
+                const dataUrl = isBgName ? await compressBgImageFile(ent.blob, 360) : await compressCustomImageFile(ent.blob, 256);
                 const meta = parseImageMeta(ent.name, dataUrl);
                 meta.fp = await computeDataUrlFingerprint(dataUrl);
                 loaded.push(meta);
@@ -2444,7 +2447,8 @@ export class HostUI {
           }
         } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
           try {
-            const dataUrl = await compressCustomImageFile(f, 256);
+            const isBgName = /^bg(?:[_\-]|$)/i.test(f.name || '');
+            const dataUrl = isBgName ? await compressBgImageFile(f, 360) : await compressCustomImageFile(f, 256);
             const meta = parseImageMeta(f.name, dataUrl);
             meta.fp = await computeDataUrlFingerprint(dataUrl);
             loaded.push(meta);

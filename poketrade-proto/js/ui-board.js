@@ -1193,8 +1193,11 @@ export class BoardAndToolsUI {
     });
     this._el('#handshake-pair-cards')?.addEventListener('click', async (e) => {
       const artWrap = e.target.closest('[data-zoom-card-side]');
-      if (artWrap && this.lastHandshakeRecord) {
-        const side = artWrap.dataset.zoomCardSide;
+      const cardEl = !artWrap && !e.target.closest('button, a, input, code') ? e.target.closest('.confirmed-card[data-confirmed-side]') : null;
+      const zoomTarget = artWrap || cardEl;
+      if (zoomTarget && this.lastHandshakeRecord) {
+        e.stopPropagation();
+        const side = artWrap ? artWrap.dataset.zoomCardSide : cardEl.dataset.confirmedSide;
         const rec = this.lastHandshakeRecord;
         const item = side === 'host' ? rec.hostOfferSnap : rec.guestOfferSnap;
         if (item && !item.isOther) {
@@ -1203,7 +1206,17 @@ export class BoardAndToolsUI {
           const primarySide = this.handshakePrimarySide || 'host';
           const primaryLang = primarySide === 'partner' ? pLang : hLang;
           const subLang = primarySide === 'partner' ? hLang : pLang;
-          this.openExportCardZoom(item, { primaryLang, subLang, flipped: this.handshakeFlipped });
+          const hostNick = rec.hostNickname || this.store.getState().profile.nickname || t('roleHost', primaryLang);
+          const guestLbl = rec.guestLabel || t('roleGuest', primaryLang);
+          const zTitle = side === 'host'
+            ? t('detailHostOffersTitle', primaryLang, { host: hostNick })
+            : t('detailGuestOffersTitle', primaryLang, { guest: guestLbl });
+          this.openExportCardZoom(item, {
+            primaryLang,
+            subLang,
+            flipped: this.handshakeFlipped,
+            title: zTitle
+          });
         }
         return;
       }

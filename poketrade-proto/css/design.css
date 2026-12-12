@@ -8183,3 +8183,36 @@ html[data-theme="dark"] .guest-nick-chip {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* v1.3.7-p4: Ensure Zoom Modals appear ABOVE Handshake/Edit Modals + Title Bar */
+.card-zoom-backdrop,
+.img-lightbox-backdrop {
+  z-index: 120 !important;
+}
+.card-zoom-box {
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(92vw, 340px);
+}
+.card-zoom-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.card-zoom-title {
+  flex: 1 1 auto;
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #F8FAFC;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+.card-zoom-header .card-zoom-close {
+  position: static;
+  flex-shrink: 0;
+}
+.slim-card.is-zoomable-card {
+  cursor: zoom-in;
+}

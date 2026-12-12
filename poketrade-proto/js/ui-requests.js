@@ -36,11 +36,13 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.openFullscreenQr = openFullscreenQr;
+    this.openExportCardZoom = typeof openExportCardZoom === 'function' ? openExportCardZoom : (() => {});
+    this._detailZoomContext = null;
     this.onLaunchGuestPreview = onLaunchGuestPreview;
     this.onOpenTradeBoard = onOpenTradeBoard;
     this.onOpenCompletedTrade = onOpenCompletedTrade;
@@ -644,7 +646,23 @@ export class RequestsUI {
       : `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
 
     const guestLang = guest.lang || this.partnerLang;
-    const renderMiniItem = (item, { outOfStock = false, paused = false, deleted = false, qty = null, extraTag = '' } = {}) => {
+    const hostSectionTitle = t('detailHostOffersTitle', lang, { host: hostNick });
+    const guestSectionTitle = t('detailGuestOffersTitle', lang, { guest: guestDisplay });
+    const hostZoomItems = requestedOffers.map((r) => r.item);
+    const guestZoomItems = [
+      ...matchedWants.map((w) => w.item),
+      ...customOffers.map((c) => c.item)
+    ];
+    this._detailZoomContext = {
+      primaryLang: lang,
+      subLang: guestLang,
+      hostTitle: hostSectionTitle,
+      guestTitle: guestSectionTitle,
+      hostItems: hostZoomItems,
+      guestItems: guestZoomItems
+    };
+
+    const renderMiniItem = (item, { outOfStock = false, paused = false, deleted = false, qty = null, extraTag = '', zoomSide = '', zoomIdx = -1 } = {}) => {
       const rightParts = [];
       if (deleted) rightParts.push(`<span class="tag tag-deleted">${escapeHtml(t('badgeDeleted', lang))}</span>`);
       else if (outOfStock) rightParts.push(`<span class="tag tag-out">${escapeHtml(t('badgeOutOfStock', lang))}</span>`);
@@ -659,6 +677,8 @@ export class RequestsUI {
         showNoteIcon: true,
         isZero: outOfStock || deleted,
         isPaused: paused,
+        extraClasses: zoomSide ? 'is-zoomable-card' : '',
+        bodyAttrs: zoomSide ? `data-req-zoom-side="${zoomSide}" data-req-zoom-idx="${zoomIdx}"` : '',
         extraBottomHtml: extraTag,
         rightHtml: rightParts.join('')
       });
@@ -666,12 +686,14 @@ export class RequestsUI {
 
     const hostOffersHtml = requestedOffers.length
       ? requestedOffers
-          .map((r) =>
+          .map((r, idx) =>
             renderMiniItem(r.item, {
               outOfStock: r.outOfStock,
               paused: r.paused,
               deleted: r.deleted,
-              qty: r.deleted ? null : r.item.qty
+              qty: r.deleted ? null : r.item.qty,
+              zoomSide: 'host',
+              zoomIdx: idx
             })
           )
           .join('')
@@ -697,9 +719,11 @@ export class RequestsUI {
         : '';
 
     const guestOffersParts = [
-      ...matchedWants.map((w) => renderMiniItem(w.item, { paused: w.paused, deleted: w.deleted })),
-      ...customOffers.map((c) =>
+      ...matchedWants.map((w, idx) => renderMiniItem(w.item, { paused: w.paused, deleted: w.deleted, zoomSide: 'guest', zoomIdx: idx })),
+      ...customOffers.map((c, idx) =>
         renderMiniItem(c.item, {
+          zoomSide: 'guest',
+          zoomIdx: matchedWants.length + idx,
           extraTag:
             `<span class="tag tag-custom">${escapeHtml(t('detailTagCustom', lang))}</span>` +
             (c.isSpeciesMatch
@@ -908,6 +932,23 @@ export class RequestsUI {
 
     // Delegated clicks inside #list-requests (Parent List <-> Child Detail)
     this._el('#list-requests').addEventListener('click', (e) => {
+      const zoomEl = e.target.closest('[data-req-zoom-side]');
+      if (zoomEl && this._detailZoomContext) {
+        const side = zoomEl.dataset.reqZoomSide;
+        const idx = Number(zoomEl.dataset.reqZoomIdx);
+        const ctx = this._detailZoomContext;
+        const list = side === 'host' ? ctx.hostItems : ctx.guestItems;
+        const item = list[idx];
+        if (item && !item.isOther) {
+          this.openExportCardZoom(item, {
+            primaryLang: ctx.primaryLang,
+            subLang: ctx.subLang,
+            flipped: false,
+            title: side === 'host' ? ctx.hostTitle : ctx.guestTitle
+          });
+        }
+        return;
+      }
       const tradeBtn = e.target.closest('[data-open-trade]');
       if (tradeBtn) {
         const record = (this.store.getState().completedTrades || []).find(

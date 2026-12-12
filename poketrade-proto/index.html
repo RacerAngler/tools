@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.7-p3">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.7-p4">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1523,7 +1523,10 @@
     <!-- ==================== MODAL: EXPORT-STYLE CARD ZOOM ==================== -->
     <div id="modal-card-zoom" class="modal-backdrop is-center is-top-layer card-zoom-backdrop" hidden>
       <div id="card-zoom-rotatable" class="card-zoom-box">
-        <button id="btn-close-card-zoom" class="btn btn-icon card-zoom-close" type="button" aria-label="Close">✕</button>
+        <div class="card-zoom-header">
+          <div id="card-zoom-title" class="card-zoom-title" hidden></div>
+          <button id="btn-close-card-zoom" class="btn btn-icon card-zoom-close" type="button" aria-label="Close">✕</button>
+        </div>
         <div id="card-zoom-stage"></div>
       </div>
     </div>
@@ -1762,13 +1765,18 @@
       syncModalLock
     });
 
-    const openExportCardZoom = (item, { primaryLang = 'ja', subLang = 'en', flipped = false } = {}) => {
+    const openExportCardZoom = (item, { primaryLang = 'ja', subLang = 'en', flipped = false, title = '' } = {}) => {
       if (!item || item.isOther || !Number(item.dex)) return;
       const modal = $('#modal-card-zoom');
       const box = $('#card-zoom-rotatable');
       const stage = $('#card-zoom-stage');
+      const titleEl = $('#card-zoom-title');
       if (!modal || !stage) return;
       stage.innerHTML = renderExportStyleCardHtml(item, { pokedex, primaryLang, subLang });
+      if (titleEl) {
+        titleEl.textContent = String(title || '').trim();
+        titleEl.hidden = !titleEl.textContent;
+      }
       if (box) box.classList.toggle('is-flipped', Boolean(flipped));
       modal.hidden = false;
       syncModalLock();
@@ -1831,6 +1839,7 @@
       pokedex,
       showToast,
       openFullscreenQr,
+      openExportCardZoom,
       onOpenExport: () => {
         switchHostTab('settings');
         renderAll();
@@ -2886,10 +2895,17 @@
       const side = artWrap.dataset.zoomCardSide;
       const item = side === 'host' ? dealState.payload.hostItem : dealState.payload.guestItem;
       if (!item || item.isOther) return;
+      const dLang = dealState.lang || 'en';
+      const hostNick = dealState.payload.hostNickname || t('roleHost', dLang);
+      const guestLbl = dealState.payload.guestLabel || t('roleGuest', dLang);
+      const zTitle = side === 'host'
+        ? t('detailHostOffersTitle', dLang, { host: hostNick })
+        : t('detailGuestOffersTitle', dLang, { guest: guestLbl });
       openExportCardZoom(item, {
-        primaryLang: dealState.lang || 'en',
+        primaryLang: dLang,
         subLang: dealState.payload.hostLang || 'ja',
-        flipped: false
+        flipped: false,
+        title: zTitle
       });
     });
     $('#select-deal-lang').addEventListener('change', (e) => {

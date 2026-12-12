@@ -82,7 +82,7 @@ export function buildMediaBundle({ wants = [], offers = [], customImages = {}, b
   return { v: 1, imgs, w, o };
 }
 
-export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], offers = [], customImages = {}, bgImages = {} }) {
+export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], offers = [], customImages = {}, bgImages = {}, ttlSeconds = 86400, previousId = '' }) {
   const baseUrl = normalizeWorkerBaseUrl(workerUrl);
   if (!baseUrl) return { ok: false, skipped: true, reason: 'no_url' };
 
@@ -100,7 +100,11 @@ export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], of
     const resp = await fetch(`${baseUrl}/upload`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(bundle),
+      body: JSON.stringify({
+        ...bundle,
+        _ttl: Number(ttlSeconds) || 86400,
+        ...(previousId ? { _prevId: String(previousId).trim() } : {})
+      }),
       signal: ctrl.signal
     });
     clearTimeout(timer);

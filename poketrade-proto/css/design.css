@@ -7601,3 +7601,14 @@ html[data-theme="dark"] .guest-nick-chip {
   font-size: 0.76rem;
   min-height: 28px;
 }
+
+.crop-dedup-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+}

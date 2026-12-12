@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.3-p1">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.3-p2">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1130,6 +1130,11 @@
         <div id="bulk-panel-crop">
           <p id="bulk-crop-guide" class="field-help" style="margin:0 0 8px;"></p>
 
+          <div class="segmented-tabs" style="margin-bottom:6px;">
+            <button id="btn-crop-grid-3" class="seg-tab is-active" type="button"></button>
+            <button id="btn-crop-grid-4" class="seg-tab" type="button"></button>
+          </div>
+
           <div class="segmented-tabs" style="margin-bottom:8px;">
             <button id="btn-crop-target-offer" class="seg-tab is-active" type="button"></button>
             <button id="btn-crop-target-want" class="seg-tab" type="button"></button>
@@ -1175,7 +1180,11 @@
               <div id="crop-batch-suggest" class="crop-suggest-list" hidden></div>
             </div>
             <div id="crop-extracted-list" class="crop-extracted-list"></div>
-            <button id="btn-crop-register" class="btn btn-primary btn-block" type="button" style="margin-top:10px;"></button>
+            <label class="crop-dedup-row">
+              <input id="chk-crop-dedup-img" type="checkbox" checked>
+              <span id="lbl-crop-dedup-img"></span>
+            </label>
+            <button id="btn-crop-register" class="btn btn-primary btn-block" type="button" style="margin-top:8px;"></button>
           </div>
         </div>
 
@@ -1204,6 +1213,10 @@
             <button id="btn-bulk-pick-images" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="btn-bulk-clear-images" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
             <span id="bulk-images-status" class="bulk-img-status"></span>
+            <label class="crop-dedup-row" style="width:100%;margin-top:2px;">
+              <input id="chk-bulk-dedup-img" type="checkbox" checked>
+              <span id="lbl-bulk-dedup-img"></span>
+            </label>
           </div>
 
           <label class="field-group">

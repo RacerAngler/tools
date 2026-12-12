@@ -129,6 +129,52 @@ function trimAndFitCanvasToDataUrl(srcCanvas, size = 256, padRatio = 0.03) {
   return dataUrl;
 }
 
+
+function computeDataUrlFingerprint(dataUrl) {
+  return new Promise((resolve) => {
+    if (!dataUrl || !String(dataUrl).startsWith('data:image/')) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.onerror = () => resolve(null);
+    img.onload = () => {
+      try {
+        const s = 16;
+        const c = document.createElement('canvas');
+        c.width = s;
+        c.height = s;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.clearRect(0, 0, s, s);
+        ctx.drawImage(img, 0, 0, s, s);
+        resolve(ctx.getImageData(0, 0, s, s).data);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.src = dataUrl;
+  });
+}
+
+function areFingerprintsSimilar(fpA, fpB, maxDiff = 26) {
+  if (!fpA || !fpB || fpA.length !== fpB.length) return false;
+  let totalDiff = 0;
+  let activePixels = 0;
+  for (let i = 0; i < fpA.length; i += 4) {
+    const a1 = fpA[i + 3];
+    const a2 = fpB[i + 3];
+    if (a1 < 20 && a2 < 20) continue;
+    activePixels++;
+    const dr = Math.abs(fpA[i] - fpB[i]);
+    const dg = Math.abs(fpA[i + 1] - fpB[i + 1]);
+    const db = Math.abs(fpA[i + 2] - fpB[i + 2]);
+    const da = Math.abs(a1 - a2);
+    totalDiff += (dr + dg + db + da) / 4;
+  }
+  if (activePixels < 8) return false;
+  return totalDiff / activePixels <= maxDiff;
+}
+
 function compressCustomImageFile(file, size = 256) {
   return new Promise((resolve, reject) => {
     if (!file) {
@@ -163,11 +209,12 @@ function compressCustomImageFile(file, size = 256) {
   });
 }
 
-function extractCellFromScreenshot(img, rect) {
-  const sx = Math.max(0, Math.floor(rect.x + rect.w * 0.08));
-  const sy = Math.max(0, Math.floor(rect.y + rect.h * 0.16));
-  const sw = Math.max(8, Math.floor(rect.w * 0.84));
-  const sh = Math.max(8, Math.floor(rect.h * 0.62));
+function extractCellFromScreenshot(img, rect, cols = 3) {
+  const isDex = cols === 4;
+  const sx = Math.max(0, Math.floor(rect.x + rect.w * (isDex ? 0.06 : 0.08)));
+  const sy = Math.max(0, Math.floor(rect.y + rect.h * (isDex ? 0.06 : 0.16)));
+  const sw = Math.max(8, Math.floor(rect.w * (isDex ? 0.88 : 0.84)));
+  const sh = Math.max(8, Math.floor(rect.h * (isDex ? 0.72 : 0.62)));
 
   const c = document.createElement('canvas');
   c.width = sw;
@@ -187,7 +234,7 @@ function extractCellFromScreenshot(img, rect) {
       if (r > 210 && g > 175 && b < 130 && (r - b) > 85) shinyHits++;
     }
   }
-  const isShiny = shinyHits >= 12;
+  const isShiny = !isDex && shinyHits >= 12;
 
   const visited = new Uint8Array(sw * sh);
   const qx = new Int32Array(sw * sh);
@@ -353,6 +400,7 @@ function getAiCropCsvPrompt() {
     '- Shiny / Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
     '- ImageFile: exact PNG filename from the ZIP (e.g. 01_pikachu_coat.png)',
+    '- Deduplicate identical-looking Pokémon: if the same Pokémon with the exact same costume/shiny appearance appears multiple times, include only ONE representative PNG in the ZIP. If all attributes match, merge into 1 CSV row with summed Qty; if notes/backgrounds differ, reuse the same ImageFile name.',
     '- Exclude untradable Mythical Pokémon (Meltan and Melmetal are allowed).'
   ].join('\n');
 }
@@ -398,10 +446,13 @@ export class HostUI {
       defaultType: 'offer',
       csvParsed: [],
       images: [],
+      cropCols: 3,
       cropTarget: 'offer',
       cropImg: null,
       cropTopPct: 14,
       cropRowHPct: 18,
+      cropDedupImg: true,
+      bulkDedupImg: true,
       cropSelected: new Set(),
       cropItems: [],
       cropBatchDex: 25,
@@ -1122,6 +1173,10 @@ export class HostUI {
         ? t('bulkImagesLoadedCount', lang, { count: this.bulk.images.length })
         : '';
     }
+    const lblBulkDedup = this._el('#lbl-bulk-dedup-img');
+    if (lblBulkDedup) lblBulkDedup.textContent = t('labelDedupSimilarImages', lang);
+    const chkBulkDedup = this._el('#chk-bulk-dedup-img');
+    if (chkBulkDedup) chkBulkDedup.checked = Boolean(this.bulk.bulkDedupImg);
     const bulkHelpBtn = this._el('#btn-help-bulk');
     if (bulkHelpBtn) bulkHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
 
@@ -1169,13 +1224,14 @@ export class HostUI {
     const h = img.naturalHeight || img.height;
     const topY = Math.round(h * (this.bulk.cropTopPct / 100));
     const rowH = Math.max(24, Math.round(h * (this.bulk.cropRowHPct / 100)));
-    const colW = w / 3;
-    const maxRows = Math.max(1, Math.min(6, Math.floor((h - topY) / rowH)));
+    const cols = this.bulk.cropCols === 4 ? 4 : 3;
+    const colW = w / cols;
+    const maxRows = Math.max(1, Math.min(7, Math.floor((h - topY) / rowH)));
     const cells = [];
     for (let r = 0; r < maxRows; r++) {
-      for (let c = 0; c < 3; c++) {
+      for (let c = 0; c < cols; c++) {
         cells.push({
-          idx: r * 3 + c,
+          idx: r * cols + c,
           x: Math.round(c * colW),
           y: topY + r * rowH,
           w: Math.round(colW),
@@ -1190,6 +1246,20 @@ export class HostUI {
     const lang = this.lang;
     const g = this._el('#bulk-crop-guide');
     if (g) g.textContent = t('bulkCropGuide', lang);
+    const btnG3 = this._el('#btn-crop-grid-3');
+    const btnG4 = this._el('#btn-crop-grid-4');
+    if (btnG3) {
+      btnG3.textContent = t('cropGridBox3', lang);
+      btnG3.classList.toggle('is-active', this.bulk.cropCols !== 4);
+    }
+    if (btnG4) {
+      btnG4.textContent = t('cropGridDex4', lang);
+      btnG4.classList.toggle('is-active', this.bulk.cropCols === 4);
+    }
+    const lblCropDedup = this._el('#lbl-crop-dedup-img');
+    if (lblCropDedup) lblCropDedup.textContent = t('labelDedupSimilarImages', lang);
+    const chkCropDedup = this._el('#chk-crop-dedup-img');
+    if (chkCropDedup) chkCropDedup.checked = Boolean(this.bulk.cropDedupImg);
     const btnO = this._el('#btn-crop-target-offer');
     const btnW = this._el('#btn-crop-target-want');
     if (btnO) {
@@ -1410,8 +1480,10 @@ export class HostUI {
 
     const parsed = [];
     const usedImageIndices = new Set();
+    const canonicalImgs = new Map();
     let validIdx = 0;
     let matchedImgCount = 0;
+    let mergedImgCount = 0;
     let dupCount = 0;
     let mythCount = 0;
     let errCount = 0;
@@ -1458,9 +1530,23 @@ export class HostUI {
       const qty = Math.max(1, parseInt(cols[7], 10) || 1);
       const note = (cols[8] || '').slice(0, 24);
       const imageCol = (cols[9] || '').trim();
-      const matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
+      let matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
       validIdx++;
-      if (matchedImg) matchedImgCount++;
+      if (matchedImg) {
+        if (this.bulk.bulkDedupImg && matchedImg.fp) {
+          const groupKey = `${entry.dex}|${shiny ? 1 : 0}`;
+          if (!canonicalImgs.has(groupKey)) canonicalImgs.set(groupKey, []);
+          const reps = canonicalImgs.get(groupKey);
+          const foundRep = reps.find((rep) => areFingerprintsSimilar(rep.fp, matchedImg.fp));
+          if (foundRep) {
+            matchedImg = foundRep;
+            mergedImgCount++;
+          } else {
+            reps.push(matchedImg);
+          }
+        }
+        matchedImgCount++;
+      }
 
       const data = {
         dex: entry.dex,
@@ -1497,7 +1583,7 @@ export class HostUI {
     const previewEl = this._el('#bulk-csv-preview');
     previewEl.innerHTML = `
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
-        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}` : ''}
+        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}${mergedImgCount > 0 ? ` (→${matchedImgCount - mergedImgCount})` : ''}` : ''}
       </div>
       <div class="csv-preview-list">
         ${parsed
@@ -1930,16 +2016,50 @@ export class HostUI {
       this.bulk.cropSelected = new Set();
       this._renderCropPanel();
     });
-    this._el('#btn-crop-extract')?.addEventListener('click', () => {
+    this._el('#btn-crop-grid-3')?.addEventListener('click', () => {
+      this.bulk.cropCols = 3;
+      this.bulk.cropTopPct = 14;
+      this.bulk.cropRowHPct = 18;
+      if (this.bulk.cropImg) {
+        const cells = this._getCropCells();
+        this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      }
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-grid-4')?.addEventListener('click', () => {
+      this.bulk.cropCols = 4;
+      this.bulk.cropTopPct = 18;
+      this.bulk.cropRowHPct = 14;
+      if (this.bulk.cropImg) {
+        const cells = this._getCropCells();
+        this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      }
+      this._renderCropPanel();
+    });
+    this._el('#chk-crop-dedup-img')?.addEventListener('change', (e) => {
+      this.bulk.cropDedupImg = Boolean(e.target.checked);
+    });
+    this._el('#chk-bulk-dedup-img')?.addEventListener('change', (e) => {
+      this.bulk.bulkDedupImg = Boolean(e.target.checked);
+      if (this._el('#input-bulk-csv')?.value.trim()) {
+        this._parseAndPreviewCsv();
+      }
+    });
+
+    this._el('#btn-crop-extract')?.addEventListener('click', async () => {
       const img = this.bulk.cropImg;
       if (!img) return;
       const cells = this._getCropCells().filter((c) => this.bulk.cropSelected.has(c.idx));
       if (!cells.length) return;
       const defaultDex = this.bulk.cropBatchDex || 25;
-      this.bulk.cropItems = cells.map((cell) => {
-        const { dataUrl, shiny } = extractCellFromScreenshot(img, cell);
-        return { dex: defaultDex, form: 'costume', shiny, note: '', dataUrl };
-      });
+      const cols = this.bulk.cropCols === 4 ? 4 : 3;
+      const extracted = [];
+      for (const cell of cells) {
+        const { dataUrl, shiny } = extractCellFromScreenshot(img, cell, cols);
+        const fp = await computeDataUrlFingerprint(dataUrl);
+        extracted.push({ dex: defaultDex, form: 'costume', shiny, note: '', dataUrl, fp });
+      }
+      this.bulk.cropItems = extracted;
       this._renderCropPanel();
     });
     this._el('#input-crop-batch-poke')?.addEventListener('input', (e) => {
@@ -1986,9 +2106,22 @@ export class HostUI {
     });
     this._el('#btn-crop-register')?.addEventListener('click', () => {
       if (!this.bulk.cropItems.length) return;
+      const repsByGroup = new Map();
       const entries = this.bulk.cropItems.map((it) => {
         const names = this.pokedex.getNames(it.dex);
-        const cimgId = this.store.addCustomImage(it.dataUrl);
+        let targetDataUrl = it.dataUrl;
+        if (this.bulk.cropDedupImg && it.fp) {
+          const gKey = `${it.dex}|${it.shiny ? 1 : 0}`;
+          if (!repsByGroup.has(gKey)) repsByGroup.set(gKey, []);
+          const reps = repsByGroup.get(gKey);
+          const match = reps.find((r) => areFingerprintsSimilar(r.fp, it.fp));
+          if (match) {
+            targetDataUrl = match.dataUrl;
+          } else {
+            reps.push({ fp: it.fp, dataUrl: it.dataUrl });
+          }
+        }
+        const cimgId = this.store.addCustomImage(targetDataUrl);
         return {
           type: this.bulk.cropTarget,
           data: {
@@ -2064,7 +2197,9 @@ export class HostUI {
             for (const ent of entries) {
               try {
                 const dataUrl = await compressCustomImageFile(ent.blob, 256);
-                loaded.push(parseImageMeta(ent.name, dataUrl));
+                const meta = parseImageMeta(ent.name, dataUrl);
+                meta.fp = await computeDataUrlFingerprint(dataUrl);
+                loaded.push(meta);
               } catch {}
             }
           } catch (err) {
@@ -2073,7 +2208,9 @@ export class HostUI {
         } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
           try {
             const dataUrl = await compressCustomImageFile(f, 256);
-            loaded.push(parseImageMeta(f.name, dataUrl));
+            const meta = parseImageMeta(f.name, dataUrl);
+            meta.fp = await computeDataUrlFingerprint(dataUrl);
+            loaded.push(meta);
           } catch {}
         }
       }

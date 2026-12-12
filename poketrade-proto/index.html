@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.6-p1">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.7-p2">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -922,7 +922,7 @@
             <div id="guest-help-step-3-chips" class="guest-help-chips"></div>
           </div>
         </div>
-        <div class="guest-help-host-cta">
+        <div id="guest-help-host-cta" class="guest-help-host-cta">
           <p class="field-help" id="guest-help-host-desc" style="margin:0 0 6px;"></p>
           <button id="btn-guest-help-become-host" class="btn btn-secondary btn-sm btn-block" type="button"></button>
         </div>
@@ -1134,7 +1134,6 @@
         <div class="field-group bg-priority-card">
           <div class="bg-priority-head">
             <span class="field-label" id="lbl-bg-img" style="margin:0;"></span>
-            <span class="bg-priority-badge" id="badge-bg-priority"></span>
           </div>
           <div class="chip-row" style="margin-bottom:8px;">
             <button id="bg-none" class="chip" type="button"></button>
@@ -1142,11 +1141,12 @@
             <button id="bg-special" class="chip" type="button"></button>
           </div>
           <div class="custom-img-row">
-            <img id="add-bg-img-preview" class="custom-img-thumb custom-bg-thumb" src="" alt="" hidden>
+            <img id="add-bg-img-preview" class="custom-img-thumb custom-bg-thumb is-zoomable" src="" alt="" hidden>
             <input id="input-add-bg-img" type="file" accept="image/*" hidden>
             <button id="btn-pick-bg-img" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="btn-clear-bg-img" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
           </div>
+          <p id="add-bg-img-keyword" class="img-keyword-active" hidden></p>
           <p id="lbl-bg-img-hint" class="field-help" style="margin:4px 0 0;"></p>
           <div id="add-bg-img-library" class="custom-img-lib" hidden>
             <span id="lbl-reuse-bg-img" class="custom-img-lib-label"></span>
@@ -1171,11 +1171,12 @@
         <div class="field-group">
           <span class="field-label" id="lbl-custom-img"></span>
           <div class="custom-img-row">
-            <img id="add-custom-img-preview" class="custom-img-thumb" src="" alt="" hidden>
+            <img id="add-custom-img-preview" class="custom-img-thumb is-zoomable" src="" alt="" hidden>
             <input id="input-add-custom-img" type="file" accept="image/*" hidden>
             <button id="btn-pick-custom-img" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="btn-clear-custom-img" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
           </div>
+          <p id="add-custom-img-keyword" class="img-keyword-active" hidden></p>
           <p id="lbl-custom-img-hint" class="field-help" style="margin:4px 0 0;"></p>
           <div id="add-custom-img-library" class="custom-img-lib" hidden>
             <span id="lbl-reuse-custom-img" class="custom-img-lib-label"></span>
@@ -1519,6 +1520,15 @@
           onerror="window.__ptQrLibStatus = Object.assign(window.__ptQrLibStatus || {}, { jsqr: 'cdn' }); var s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'; document.head.appendChild(s);"></script>
 
   <!-- PokéTrade Board Application Bootstrap (Auto-detects -proto) -->
+    <!-- ==================== MODAL: IMAGE ZOOM LIGHTBOX ==================== -->
+    <div id="modal-img-lightbox" class="modal-backdrop is-center is-top-layer img-lightbox-backdrop" hidden>
+      <div class="img-lightbox-box">
+        <button id="btn-close-img-lightbox" class="btn btn-icon img-lightbox-close" type="button" aria-label="Close">✕</button>
+        <img id="img-lightbox-photo" class="img-lightbox-photo" src="" alt="">
+        <div id="img-lightbox-caption" class="img-lightbox-caption" hidden></div>
+      </div>
+    </div>
+
   <script type="module">
     import {
       SUPPORTED_LANGS,
@@ -1730,8 +1740,17 @@
       syncModalLock
     });
 
+    const openHostMode = () => {
+      const baseUrl = window.location.origin + window.location.pathname;
+      const win = window.open(baseUrl, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        window.location.href = baseUrl;
+      }
+    };
+
     const helpUI = new HelpUI({
       store,
+      onOpenHostMode: openHostMode,
       syncModalLock
     });
 
@@ -1864,13 +1883,7 @@
           }
         });
       },
-      onOpenHostMode: () => {
-        const baseUrl = window.location.origin + window.location.pathname;
-        const win = window.open(baseUrl, '_blank', 'noopener,noreferrer');
-        if (!win) {
-          window.location.href = baseUrl;
-        }
-      },
+      onOpenHostMode: openHostMode,
       syncModalLock
     });
 
@@ -2053,7 +2066,7 @@
       });
     });
     $('#btn-guest-tutorial').addEventListener('click', () => {
-      helpUI.openGuestHelp(guestUI.lang);
+      helpUI.openGuestHelp(guestUI.lang, { isPreview: guestUI.isPreview });
     });
     $('#btn-open-help-settings').addEventListener('click', () => {
       helpUI.openHostHelp({

@@ -1123,7 +1123,6 @@ export class ExportUI {
     let mediaRef = '';
     if (state.prefs.mediaWorkerUrl) {
       const cachedBoard = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('board') : null;
-      const prevBoardId = cachedBoard?.id || (typeof this.store.getLastBoardMediaId === 'function' ? this.store.getLastBoardMediaId() : '');
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,
         apiKey: state.prefs.mediaApiKey || '',
@@ -1132,9 +1131,9 @@ export class ExportUI {
         customImages: state.customImages || {},
         bgImages: state.bgImages || {},
         ttlSeconds: 1209600,
-        previousId: prevBoardId,
         cachedEntry: cachedBoard,
-        reuseWindowMs: 0
+        reuseWindowMs: 0,
+        minRemainingMs: 7 * 24 * 60 * 60 * 1000
       });
       if (up.ok && up.mediaRef) {
         mediaRef = up.mediaRef;

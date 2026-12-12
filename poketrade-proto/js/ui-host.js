@@ -14,7 +14,7 @@ import {
   normalizeQuery,
   sortPokemonItems
 } from './pokedex.js';
-import { makeItemDedupKey } from './store.js';
+import { makeItemDedupKey, extractImageKeyword } from './store.js';
 import {
   BASE_FORMS,
   escapeHtml,
@@ -804,8 +804,10 @@ export class HostUI {
       note: '',
       customImageId: '',
       pendingCustomImage: '',
+      pendingCustomImageLabel: '',
       bgImageId: '',
-      pendingBgImage: ''
+      pendingBgImage: '',
+      pendingBgImageLabel: ''
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -834,8 +836,10 @@ export class HostUI {
       note: item.note || '',
       customImageId: item.customImageId || '',
       pendingCustomImage: '',
+      pendingCustomImageLabel: '',
       bgImageId: item.bgImageId || '',
-      pendingBgImage: ''
+      pendingBgImage: '',
+      pendingBgImageLabel: ''
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -916,10 +920,19 @@ export class HostUI {
     }
     const hintCImg = this._el('#lbl-custom-img-hint');
     if (hintCImg) hintCImg.textContent = t('addCustomImgHint', lang);
+    const activeCustomLabel = ed.pendingCustomImage
+      ? (ed.pendingCustomImageLabel || '')
+      : (ed.customImageId && typeof this.store.getCustomImageLabel === 'function' ? this.store.getCustomImageLabel(ed.customImageId) : '');
     const prevCImg = this._el('#add-custom-img-preview');
     if (prevCImg) {
       prevCImg.hidden = !activePreviewUrl;
       prevCImg.src = activePreviewUrl || '';
+      prevCImg.dataset.zoomCaption = activeCustomLabel;
+    }
+    const kwCImg = this._el('#add-custom-img-keyword');
+    if (kwCImg) {
+      kwCImg.hidden = !(activePreviewUrl && activeCustomLabel);
+      kwCImg.textContent = activeCustomLabel ? `🏷️ ${activeCustomLabel}` : '';
     }
     const libWrap = this._el('#add-custom-img-library');
     const libGrid = this._el('#add-custom-img-lib-grid');
@@ -930,9 +943,10 @@ export class HostUI {
         libWrap.hidden = false;
         if (lblReuse) lblReuse.textContent = t('labelReuseCustomImage', lang);
         libGrid.innerHTML = savedImgs
-          .map(({ id, dataUrl }) => {
+          .map(({ id, dataUrl, label }) => {
             const isSel = !ed.pendingCustomImage && ed.customImageId === id;
-            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-cimg-id="${id}"><img src="${dataUrl}" alt=""></button>`;
+            const cap = label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : '';
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-cimg-id="${id}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="">${cap}</button>`;
           })
           .join('');
         libGrid.querySelectorAll('[data-cimg-id]').forEach((btn) => {
@@ -940,6 +954,7 @@ export class HostUI {
             if (!this.editor) return;
             this.editor.customImageId = btn.dataset.cimgId || '';
             this.editor.pendingCustomImage = '';
+            this.editor.pendingCustomImageLabel = '';
             this._renderAddModal();
           });
         });
@@ -952,8 +967,6 @@ export class HostUI {
     const activeBgUrl = ed.pendingBgImage || (ed.bgImageId ? this.store.getBgImage(ed.bgImageId) : '');
     const lblBgImg = this._el('#lbl-bg-img');
     if (lblBgImg) lblBgImg.textContent = t('labelBgSection', lang);
-    const badgeBgPri = this._el('#badge-bg-priority');
-    if (badgeBgPri) badgeBgPri.textContent = t('badgeBgPriority', lang);
     const btnPickBg = this._el('#btn-pick-bg-img');
     if (btnPickBg) btnPickBg.textContent = t('btnPickBgImg', lang);
     const btnClrBg = this._el('#btn-clear-bg-img');
@@ -963,10 +976,19 @@ export class HostUI {
     }
     const hintBg = this._el('#lbl-bg-img-hint');
     if (hintBg) hintBg.textContent = t('hintBgImg', lang);
+    const activeBgLabel = ed.pendingBgImage
+      ? (ed.pendingBgImageLabel || '')
+      : (ed.bgImageId && typeof this.store.getBgImageLabel === 'function' ? this.store.getBgImageLabel(ed.bgImageId) : '');
     const prevBg = this._el('#add-bg-img-preview');
     if (prevBg) {
       prevBg.hidden = !activeBgUrl;
       prevBg.src = activeBgUrl || '';
+      prevBg.dataset.zoomCaption = activeBgLabel;
+    }
+    const kwBg = this._el('#add-bg-img-keyword');
+    if (kwBg) {
+      kwBg.hidden = !(activeBgUrl && activeBgLabel);
+      kwBg.textContent = activeBgLabel ? `🏷️ ${activeBgLabel}` : '';
     }
     const bgLibWrap = this._el('#add-bg-img-library');
     const bgLibGrid = this._el('#add-bg-img-lib-grid');
@@ -977,14 +999,15 @@ export class HostUI {
         bgLibWrap.hidden = false;
         if (lblReuseBg) lblReuseBg.textContent = t('labelReuseBgImg', lang);
         bgLibGrid.innerHTML = savedBgs
-          .map(({ id, dataUrl, kind }) => {
+          .map(({ id, dataUrl, kind, label }) => {
             const isSel = !ed.pendingBgImage && ed.bgImageId === id;
             const kindBadge = kind === 'location'
               ? '<span class="bg-kind-badge" aria-hidden="true">🗺️</span>'
               : kind === 'special'
               ? '<span class="bg-kind-badge" aria-hidden="true">🎆</span>'
               : '';
-            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-bgimg-id="${id}" data-bgimg-kind="${kind || ''}"><img src="${dataUrl}" alt="" style="object-fit:cover;">${kindBadge}</button>`;
+            const cap = label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : '';
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-bgimg-id="${id}" data-bgimg-kind="${kind || ''}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" style="object-fit:cover;">${kindBadge}${cap}</button>`;
           })
           .join('');
         bgLibGrid.querySelectorAll('[data-bgimg-id]').forEach((btn) => {
@@ -992,6 +1015,7 @@ export class HostUI {
             if (!this.editor) return;
             this.editor.bgImageId = btn.dataset.bgimgId || '';
             this.editor.pendingBgImage = '';
+            this.editor.pendingBgImageLabel = '';
             const rememberedKind = btn.dataset.bgimgKind || '';
             if (rememberedKind === 'location' || rememberedKind === 'special') {
               this.editor.bg = rememberedKind;
@@ -1164,10 +1188,10 @@ export class HostUI {
     const picker = getSpecialPickerForDex(ed.selectedDex);
     const note = this._el('#input-add-note').value.trim();
     const finalCustomImageId = ed.pendingCustomImage
-      ? this.store.addCustomImage(ed.pendingCustomImage)
+      ? this.store.addCustomImage(ed.pendingCustomImage, ed.pendingCustomImageLabel || '')
       : (ed.customImageId || '');
     const finalBgImageId = ed.pendingBgImage
-      ? this.store.addBgImage(ed.pendingBgImage, ed.bg)
+      ? this.store.addBgImage(ed.pendingBgImage, ed.bg, ed.pendingBgImageLabel || '')
       : (ed.bgImageId || '');
     if (finalBgImageId && (ed.bg === 'location' || ed.bg === 'special') && typeof this.store.setBgImageKind === 'function') {
       this.store.setBgImageKind(finalBgImageId, ed.bg);
@@ -1805,7 +1829,7 @@ export class HostUI {
         qty,
         note,
         ...(matchedImg ? { _bulkImageDataUrl: matchedImg.dataUrl, _bulkImageName: matchedImg.name } : {}),
-        ...(matchedBgImg ? { _bulkBgImageDataUrl: matchedBgImg.dataUrl } : {})
+        ...(matchedBgImg ? { _bulkBgImageDataUrl: matchedBgImg.dataUrl, _bulkBgImageName: matchedBgImg.name } : {})
       };
 
       const dedupKey = makeItemDedupKey(
@@ -2133,6 +2157,7 @@ export class HostUI {
       try {
         const dataUrl = await compressCustomImageFile(file, 256);
         this.editor.pendingCustomImage = dataUrl;
+        this.editor.pendingCustomImageLabel = extractImageKeyword(file.name);
         this.editor.customImageId = '';
         this._renderAddModal();
       } catch (err) {
@@ -2143,6 +2168,7 @@ export class HostUI {
       if (!this.editor) return;
       this.editor.customImageId = '';
       this.editor.pendingCustomImage = '';
+      this.editor.pendingCustomImageLabel = '';
       this._renderAddModal();
     });
     this._el('#btn-pick-bg-img')?.addEventListener('click', () => {
@@ -2155,6 +2181,7 @@ export class HostUI {
       try {
         const dataUrl = await compressBgImageFile(file, 360);
         this.editor.pendingBgImage = dataUrl;
+        this.editor.pendingBgImageLabel = extractImageKeyword(file.name);
         this.editor.bgImageId = '';
         if (this.editor.bg === 'none') {
           this.editor.bg = 'location';
@@ -2168,7 +2195,41 @@ export class HostUI {
       if (!this.editor) return;
       this.editor.bgImageId = '';
       this.editor.pendingBgImage = '';
+      this.editor.pendingBgImageLabel = '';
       this._renderAddModal();
+    });
+
+    // Image Zoom Lightbox
+    const openImgLightbox = (src, caption = '') => {
+      if (!src) return;
+      const modal = this._el('#modal-img-lightbox');
+      const photo = this._el('#img-lightbox-photo');
+      const cap = this._el('#img-lightbox-caption');
+      if (!modal || !photo) return;
+      photo.src = src;
+      if (cap) {
+        cap.textContent = caption || '';
+        cap.hidden = !caption;
+      }
+      modal.hidden = false;
+      this.syncModalLock();
+    };
+    const closeImgLightbox = () => {
+      const modal = this._el('#modal-img-lightbox');
+      if (modal) modal.hidden = true;
+      this.syncModalLock();
+    };
+    this._el('#add-bg-img-preview')?.addEventListener('click', (e) => {
+      const img = e.currentTarget;
+      if (!img.hidden && img.src) openImgLightbox(img.src, img.dataset.zoomCaption || '');
+    });
+    this._el('#add-custom-img-preview')?.addEventListener('click', (e) => {
+      const img = e.currentTarget;
+      if (!img.hidden && img.src) openImgLightbox(img.src, img.dataset.zoomCaption || '');
+    });
+    this._el('#btn-close-img-lightbox')?.addEventListener('click', closeImgLightbox);
+    this._el('#modal-img-lightbox')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget || e.target.id === 'img-lightbox-photo') closeImgLightbox();
     });
     this._el('#btn-delete-item').addEventListener('click', () => {
       if (window.confirm(t('confirmDelete', this.lang))) {
@@ -2581,15 +2642,23 @@ export class HostUI {
         valid.map((r) => {
           const cleanData = { ...r.data };
           if (cleanData._bulkImageDataUrl) {
-            cleanData.customImageId = this.store.addCustomImage(cleanData._bulkImageDataUrl);
+            cleanData.customImageId = this.store.addCustomImage(
+              cleanData._bulkImageDataUrl,
+              extractImageKeyword(cleanData._bulkImageName || '')
+            );
           }
           delete cleanData._bulkImageDataUrl;
           if (cleanData._bulkBgImageDataUrl) {
-            cleanData.bgImageId = this.store.addBgImage(cleanData._bulkBgImageDataUrl, cleanData.bg);
+            cleanData.bgImageId = this.store.addBgImage(
+              cleanData._bulkBgImageDataUrl,
+              cleanData.bg,
+              extractImageKeyword(cleanData._bulkBgImageName || '')
+            );
           } else if (this.bulk.selectedBgImageId) {
             cleanData.bgImageId = this.bulk.selectedBgImageId;
           }
           delete cleanData._bulkBgImageDataUrl;
+          delete cleanData._bulkBgImageName;
           delete cleanData._bulkImageName;
           return { type: r.type, data: cleanData };
         }),

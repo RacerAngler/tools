@@ -7680,7 +7680,8 @@ html[data-theme="dark"] .guest-nick-chip {
 .has-bg-img > .tile-artwork,
 .has-bg-img > .slim-artwork,
 .has-bg-img > .cc-art,
-.has-bg-img > .catalog-detail-art {
+.has-bg-img > .catalog-detail-art,
+.has-bg-img > .poke-sprite {
   position: relative;
   z-index: 1;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));

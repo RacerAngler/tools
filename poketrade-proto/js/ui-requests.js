@@ -133,7 +133,7 @@ export class RequestsUI {
     this.lastApproachUrl = res.url;
     this.lastApproachToken = res.token;
     this.lastApproachMediaRef = mediaRef;
-    return res;
+    return { ...res, mediaRef };
   }
 
   async _renderApproachModal() {
@@ -823,14 +823,14 @@ export class RequestsUI {
     this._el('#btn-approach-preview').addEventListener('click', async () => {
       const res = await this._buildCurrentHostQr();
       this._el('#modal-approach').hidden = true;
-      this.onLaunchGuestPreview(res.token, this.partnerLang);
+      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '');
     });
 
     // Requests tab top actions
     this._el('#btn-scan-guest').addEventListener('click', () => this.openScanModal());
     this._el('#btn-preview-guest').addEventListener('click', async () => {
       const res = await this._buildCurrentHostQr();
-      this.onLaunchGuestPreview(res.token, this.partnerLang);
+      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '');
     });
 
     // Scan Modal Controls

@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.5-p2">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.5-p3">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1768,11 +1768,11 @@
           exportUI.open();
         });
       },
-      onLaunchGuestPreview: async (token, partnerLang) => {
+      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '') => {
         isGuestMode = true;
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = false;
-        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true });
+        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, mediaRef });
         syncModalLock();
       },
       onOpenTradeBoard: (entry) => boardUI.openActiveBoard(entry),

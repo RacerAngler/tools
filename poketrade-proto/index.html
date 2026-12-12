@@ -24,13 +24,26 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PokéTrade">
   <title>PokéTrade Board</title>
+  <meta name="description" content="ポケモンGOの対面交換・QR交換ボード。7言語対応・オフライン動作・紙ボード印刷対応・端末内保存で安心。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://racerangler.github.io/tools/poketrade/">
+  <meta property="og:site_name" content="PokéTrade Board">
+  <meta property="og:title" content="PokéTrade Board">
+  <meta property="og:description" content="ポケモンGOの対面交換・QR交換ボード。7言語対応・オフライン動作・紙ボード印刷対応・端末内保存で安心。">
+  <meta property="og:image" content="https://racerangler.github.io/tools/poketrade/icons/ogp.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PokéTrade Board">
+  <meta name="twitter:description" content="ポケモンGOの対面交換・QR交換ボード。7言語対応・オフライン動作・紙ボード印刷対応。">
+  <meta name="twitter:image" content="https://racerangler.github.io/tools/poketrade/icons/ogp.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.1-p14">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.2-p2">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1070,6 +1083,21 @@
           <input id="input-add-note" class="text-input" type="text" maxlength="24" autocomplete="off">
         </div>
 
+        <div class="field-group">
+          <span class="field-label" id="lbl-custom-img"></span>
+          <div class="custom-img-row">
+            <img id="add-custom-img-preview" class="custom-img-thumb" src="" alt="" hidden>
+            <input id="input-add-custom-img" type="file" accept="image/*" hidden>
+            <button id="btn-pick-custom-img" class="btn btn-secondary btn-sm" type="button"></button>
+            <button id="btn-clear-custom-img" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
+          </div>
+          <p id="lbl-custom-img-hint" class="field-help" style="margin:4px 0 0;"></p>
+          <div id="add-custom-img-library" class="custom-img-lib" hidden>
+            <span id="lbl-reuse-custom-img" class="custom-img-lib-label"></span>
+            <div id="add-custom-img-lib-grid" class="custom-img-lib-grid"></div>
+          </div>
+        </div>
+
         <div class="btn-row" style="margin-top:12px;margin-bottom:0;">
           <button id="btn-delete-item" class="btn btn-danger-outline" type="button" hidden></button>
           <button id="btn-save-add" class="btn btn-primary" type="button" style="grid-column: span 2;"></button>
@@ -1100,7 +1128,17 @@
             <p id="bulk-csv-step-2"></p>
             <p id="bulk-csv-step-3"></p>
           </div>
-          <button id="btn-copy-ai-prompt" class="btn btn-accent btn-sm btn-block" type="button" style="margin-bottom:10px;"></button>
+          <div class="bulk-prompt-row">
+            <button id="btn-copy-ai-prompt" class="btn btn-accent btn-sm btn-block" type="button"></button>
+            <button id="btn-copy-ai-crop-prompt" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+          </div>
+
+          <div class="bulk-img-bar">
+            <input id="input-bulk-images" type="file" accept=".zip,application/zip,image/*" multiple hidden>
+            <button id="btn-bulk-pick-images" class="btn btn-secondary btn-sm" type="button"></button>
+            <button id="btn-bulk-clear-images" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
+            <span id="bulk-images-status" class="bulk-img-status"></span>
+          </div>
 
           <label class="field-group">
             <span class="field-label" id="lbl-bulk-override"></span>
@@ -1357,8 +1395,10 @@
     function renderVersionCard() {
       const hostHex = formatHostUidHex(store.getState().meta?.hostUid);
       $('#app-version-badge').textContent = APP_DISPLAY_VERSION;
-      $('#app-version-meta').textContent =
-        `Build ${APP_BUILD_DATE} · Env: ${IS_PROTO ? 'PROTO' : 'PROD'} · State v${STATE_SCHEMA_VERSION} · Dex v${POKEDEX_SCHEMA_VERSION} · QR v${FORMAT_VERSION} · HostID ${hostHex}`;
+      const showTestMeta = Boolean(store.getState().prefs?.showTestButtons);
+      $('#app-version-meta').textContent = showTestMeta
+        ? `Build ${APP_BUILD_DATE} · Env: ${IS_PROTO ? 'PROTO' : 'PROD'} · State v${STATE_SCHEMA_VERSION} · Dex v${POKEDEX_SCHEMA_VERSION} · QR v${FORMAT_VERSION} · HostID ${hostHex}`
+        : `Build ${APP_BUILD_DATE} · HostID ${hostHex}`;
     }
     renderVersionCard();
 
@@ -1706,6 +1746,7 @@
       if ($('#offline-sw-badge')) $('#offline-sw-badge').hidden = !showTest;
       if ($('#offline-qrlib-badge')) $('#offline-qrlib-badge').hidden = !showTest;
       if ($('#pokedex-tech-status')) $('#pokedex-tech-status').hidden = !showTest;
+      renderVersionCard();
       $$('#test-mode-group [data-test-mode]').forEach((btn) => {
         const active = (btn.dataset.testMode === 'on') === showTest;
         btn.classList.toggle('is-active', active);
@@ -1903,9 +1944,11 @@
     });
 
     $('#btn-reset-sample').addEventListener('click', () => {
+      const lang = store.getState().prefs.hostLang;
+      if (!window.confirm(t('confirmLoadSample', lang))) return;
       store.resetToSampleData();
       renderAll();
-      showToast(t('toastSampleLoaded', store.getState().prefs.hostLang));
+      showToast(t('toastSampleLoaded', lang));
     });
 
     function handleClearLists(target) {

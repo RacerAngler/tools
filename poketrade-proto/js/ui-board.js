@@ -13,6 +13,7 @@ import {
   formatLangSwapPill
 } from './i18n.js';
 import { getArtworkUrl } from './pokedex.js';
+import { resolveCustomImage } from './store.js';
 import { renderQrToCanvas, buildDealShareUrl, DEFAULT_QR_ECC } from './qr.js';
 import {
   escapeHtml,
@@ -279,7 +280,7 @@ export class BoardAndToolsUI {
     const formP = resolveDisplayForm(item, pLang);
     const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
     const meta = [isUnown ? '' : formP, item.note].filter(Boolean).join(' · ');
-    const artUrl = getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+    const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
     const cls = this.pokedex.getClassification(item.dex);
 
     const badges = [

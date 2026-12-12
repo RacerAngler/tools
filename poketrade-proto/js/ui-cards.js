@@ -6,6 +6,7 @@
 
 import { t, getFormLabel } from './i18n.js';
 import { getSpecialFormLabel, getArtworkUrl } from './pokedex.js';
+import { resolveCustomImage } from './store.js';
 
 export const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
 
@@ -180,7 +181,7 @@ export function renderSlimCard(
 
     const tileBodyInner = `
       <div class="tile-art-wrap ${item.shiny ? 'is-shiny' : ''}">
-        <img class="tile-artwork" src="${getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
+        <img class="tile-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
         <span class="sprite-fallback mono" hidden>#${item.dex}</span>
         ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
@@ -224,7 +225,7 @@ export function renderSlimCard(
 
   const bodyInner = `
     <div class="slim-icon-wrap ${item.shiny ? 'is-shiny' : ''}">
-      <img class="slim-artwork" src="${getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
+      <img class="slim-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       ${isUnown ? `<span class="unown-badge unown-badge-xs mono">${escapeHtml(item.form)}</span>` : ''}
@@ -313,7 +314,7 @@ export function renderDetailSheetHtml(
     ownerText: ownerLabel,
     artWrapClass: `catalog-detail-art-wrap ${item.shiny ? 'is-shiny' : ''}`,
     artHtml: `
-      <img class="catalog-detail-art" src="${getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="${escapeHtml(pName)}"
+      <img class="catalog-detail-art" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="${escapeHtml(pName)}"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       ${isUnown ? `<span class="unown-badge unown-badge-lg mono">${escapeHtml(item.form)}</span>` : ''}
@@ -552,7 +553,7 @@ export function renderConfirmedCard(
   const formP = resolveDisplayForm(item, primaryLang);
   const formS = resolveDisplayForm(item, subLang);
   const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
-  const artUrl = getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+  const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
   const pills = renderAttrPills(item, pokedex, primaryLang, { pillClass: 'cc-pill' });
 
   const metaBits = [];

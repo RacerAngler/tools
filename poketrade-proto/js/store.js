@@ -9,9 +9,9 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.3.1';
-export const APP_PROTO_TAG = 'proto.14';
-export const APP_BUILD_DATE = '2026-12-11';
+export const APP_VERSION = '1.3.2';
+export const APP_PROTO_TAG = 'proto.2';
+export const APP_BUILD_DATE = '2026-12-12';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
   ? `v${APP_VERSION}-${APP_PROTO_TAG}`
@@ -36,6 +36,30 @@ function normalizeTextKey(str) {
   return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+let activeCustomImages = {};
+
+function sanitizeCustomImagesMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof k === 'string' && k && typeof v === 'string' && v.startsWith('data:image/')) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export function resolveCustomImage(item) {
+  if (!item) return '';
+  if (typeof item.customImage === 'string' && item.customImage.startsWith('data:image/')) {
+    return item.customImage;
+  }
+  if (item.customImageId && typeof activeCustomImages[item.customImageId] === 'string') {
+    return activeCustomImages[item.customImageId];
+  }
+  return '';
+}
+
 export function makeItemDedupKey(item) {
   return [
     Number(item?.dex) || 0,
@@ -45,7 +69,8 @@ export function makeItemDedupKey(item) {
     item?.bg === 'location' || item?.bg === 'special' ? item.bg : 'none',
     item?.gmax ? '1' : '0',
     item?.move ? '1' : '0',
-    normalizeTextKey(item?.note || '')
+    normalizeTextKey(item?.note || ''),
+    String(item?.customImageId || '')
   ].join('|');
 }
 
@@ -140,6 +165,7 @@ function createEmptyState() {
         generatedAt: null
       }
     },
+    customImages: {},
     wants: [],
     offers: [],
     guests: [],
@@ -253,6 +279,7 @@ function createSampleData(existing = null) {
 export class Store {
   constructor() {
     this.state = this._load();
+    activeCustomImages = this.state.customImages || {};
   }
 
   _load() {
@@ -290,6 +317,7 @@ export class Store {
             ...(parsed.meta?.lastQrSnapshot || {})
           }
         },
+        customImages: sanitizeCustomImagesMap(parsed.customImages),
         wants: Array.isArray(parsed.wants) ? parsed.wants : [],
         offers: Array.isArray(parsed.offers) ? parsed.offers : [],
         guests: Array.isArray(parsed.guests) ? parsed.guests : [],
@@ -318,6 +346,7 @@ export class Store {
   }
 
   _save() {
+    activeCustomImages = this.state.customImages || {};
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
     } catch (err) {
@@ -466,6 +495,44 @@ export class Store {
     };
   }
 
+  addCustomImage(dataUrl) {
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return '';
+    if (!this.state.customImages || typeof this.state.customImages !== 'object') {
+      this.state.customImages = {};
+    }
+    for (const [id, existing] of Object.entries(this.state.customImages)) {
+      if (existing === dataUrl) return id;
+    }
+    const id = uid('cimg');
+    this.state.customImages[id] = dataUrl;
+    activeCustomImages = this.state.customImages;
+    this._save();
+    return id;
+  }
+
+  getCustomImage(id) {
+    if (!id || !this.state.customImages) return '';
+    return this.state.customImages[id] || '';
+  }
+
+  getCustomImagesList() {
+    const map = this.state.customImages || {};
+    return Object.entries(map).map(([id, dataUrl]) => ({ id, dataUrl }));
+  }
+
+  _pruneUnusedCustomImages() {
+    const map = this.state.customImages;
+    if (!map || typeof map !== 'object') return;
+    const used = new Set();
+    for (const it of [...(this.state.wants || []), ...(this.state.offers || [])]) {
+      if (it?.customImageId) used.add(it.customImageId);
+    }
+    for (const id of Object.keys(map)) {
+      if (!used.has(id)) delete map[id];
+    }
+    activeCustomImages = map;
+  }
+
   addItem(type, data) {
     const list = type === 'want' ? this.state.wants : this.state.offers;
     const normalized = {
@@ -478,6 +545,7 @@ export class Store {
       gmax: Boolean(data.gmax),
       move: Boolean(data.move),
       note: String(data.note || '').trim().slice(0, 24),
+      ...(data.customImageId ? { customImageId: String(data.customImageId) } : {}),
       ...(type === 'offer' ? { qty: Math.max(0, Number(data.qty) || 1) } : {})
     };
     const key = makeItemDedupKey(normalized);
@@ -506,6 +574,7 @@ export class Store {
       const targetSet = new Set(replaceTargets);
       if (targetSet.has('want')) this.state.wants = [];
       if (targetSet.has('offer')) this.state.offers = [];
+      this._pruneUnusedCustomImages();
     }
 
     const indexByType = {
@@ -529,6 +598,7 @@ export class Store {
         gmax: Boolean(data.gmax),
         move: Boolean(data.move),
         note: String(data.note || '').trim().slice(0, 24),
+        ...(data.customImageId ? { customImageId: String(data.customImageId) } : {}),
         ...(type === 'offer' ? { qty: Math.max(1, Number(data.qty) || 1) } : {})
       };
       const key = makeItemDedupKey(normalized);
@@ -568,6 +638,11 @@ export class Store {
     item.gmax = Boolean(patch.gmax);
     item.move = Boolean(patch.move);
     item.note = String(patch.note ?? item.note).trim().slice(0, 24);
+    if (patch.customImageId !== undefined) {
+      if (patch.customImageId) item.customImageId = String(patch.customImageId);
+      else delete item.customImageId;
+    }
+    this._pruneUnusedCustomImages();
     if (type === 'offer' && patch.qty !== undefined) {
       item.qty = Math.max(0, Number(patch.qty) || 0);
     }
@@ -580,6 +655,7 @@ export class Store {
     const before = this.state[key].length;
     this.state[key] = this.state[key].filter((x) => x.id !== id);
     if (this.state[key].length !== before) {
+      this._pruneUnusedCustomImages();
       this._save();
       return true;
     }
@@ -1122,6 +1198,7 @@ export class Store {
     this.state = {
       ...base,
       ...payload,
+      customImages: sanitizeCustomImagesMap(payload.customImages),
       prefs: { ...base.prefs, ...(payload.prefs || {}) },
       profile: { ...base.profile, ...(payload.profile || {}) },
       meta: {
@@ -1144,7 +1221,10 @@ export class Store {
     const offerCleared = target === 'offer' || target === 'both' ? this.state.offers.length : 0;
     if (target === 'want' || target === 'both') this.state.wants = [];
     if (target === 'offer' || target === 'both') this.state.offers = [];
-    if (wantCleared > 0 || offerCleared > 0) this._save();
+    if (wantCleared > 0 || offerCleared > 0) {
+      this._pruneUnusedCustomImages();
+      this._save();
+    }
     return { wantCleared, offerCleared, total: wantCleared + offerCleared };
   }
 

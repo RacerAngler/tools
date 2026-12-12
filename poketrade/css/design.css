@@ -7680,7 +7680,8 @@ html[data-theme="dark"] .guest-nick-chip {
 .has-bg-img > .tile-artwork,
 .has-bg-img > .slim-artwork,
 .has-bg-img > .cc-art,
-.has-bg-img > .catalog-detail-art {
+.has-bg-img > .catalog-detail-art,
+.has-bg-img > .poke-sprite {
   position: relative;
   z-index: 1;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
@@ -7770,4 +7771,46 @@ html[data-theme="dark"] .guest-nick-chip {
 }
 .media-setup-steps li {
   margin-bottom: 5px;
+}
+
+/* v1.3.5-p1: Trade Board Card Background & Inline Other-Note Input */
+.board-shell.is-dark .board-card.has-card-bg .card-bg-img {
+  opacity: 0.32;
+}
+.board-shell.is-dark .board-card.is-highlighted.has-card-bg .card-bg-img {
+  opacity: 0.28;
+}
+.board-other-note-wrap {
+  padding: 6px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.board-other-note-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.board-shell.is-dark .board-other-note-label {
+  color: var(--dark-sub);
+}
+.board-other-note-input {
+  padding: 7px 10px;
+  font-size: 0.85rem;
+}
+.board-shell.is-dark .board-other-note-input {
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--dark-ink);
+  border-color: var(--dark-border);
+}
+
+/* v1.3.5: External links in Help */
+.help-ext-link {
+  color: var(--accent, #0F766E);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 700;
+}
+[data-theme="dark"] .help-ext-link {
+  color: #5EEAD4;
 }

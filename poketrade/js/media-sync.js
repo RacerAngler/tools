@@ -82,7 +82,32 @@ export function buildMediaBundle({ wants = [], offers = [], customImages = {}, b
   return { v: 1, imgs, w, o };
 }
 
-export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], offers = [], customImages = {}, bgImages = {}, ttlSeconds = 86400, previousId = '' }) {
+export function computeMediaBundleSignature(baseUrl, bundle) {
+  const raw = `${baseUrl}|${JSON.stringify(bundle)}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + ((i & 0xff) << 1);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}-${raw.length}`;
+}
+
+export async function uploadMediaBundle({
+  workerUrl,
+  apiKey = '',
+  wants = [],
+  offers = [],
+  customImages = {},
+  bgImages = {},
+  ttlSeconds = 86400,
+  previousId = '',
+  cachedEntry = null,
+  reuseWindowMs = 0
+}) {
   const baseUrl = normalizeWorkerBaseUrl(workerUrl);
   if (!baseUrl) return { ok: false, skipped: true, reason: 'no_url' };
 
@@ -90,6 +115,31 @@ export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], of
   if (!bundle) return { ok: false, skipped: true, reason: 'no_media' };
   if (!String(apiKey || '').trim()) return { ok: false, skipped: false, reason: 'no_key' };
 
+  const hash = computeMediaBundleSignature(baseUrl, bundle);
+  const now = Date.now();
+  if (
+    cachedEntry &&
+    typeof cachedEntry.id === 'string' &&
+    cachedEntry.id &&
+    cachedEntry.baseUrl === baseUrl &&
+    cachedEntry.hash === hash &&
+    Number(cachedEntry.expiresAt) > now &&
+    (reuseWindowMs <= 0 || (now - Number(cachedEntry.createdAt || 0)) < reuseWindowMs)
+  ) {
+    return {
+      ok: true,
+      reused: true,
+      id: cachedEntry.id,
+      mediaRef: encodeMediaRef(baseUrl, cachedEntry.id),
+      hash,
+      baseUrl,
+      createdAt: Number(cachedEntry.createdAt || now),
+      expiresAt: Number(cachedEntry.expiresAt),
+      imageCount: Object.keys(bundle.imgs).length
+    };
+  }
+
+  const reqTtl = Number(ttlSeconds) || 86400;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
   try {
@@ -102,7 +152,7 @@ export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], of
       headers,
       body: JSON.stringify({
         ...bundle,
-        _ttl: Number(ttlSeconds) || 86400,
+        _ttl: reqTtl,
         ...(previousId ? { _prevId: String(previousId).trim() } : {})
       }),
       signal: ctrl.signal
@@ -113,10 +163,16 @@ export async function uploadMediaBundle({ workerUrl, apiKey = '', wants = [], of
     }
     const data = await resp.json();
     if (!data || !data.id) return { ok: false, reason: 'bad_response' };
+    const effectiveTtl = Number(data.ttlSeconds) > 0 ? Number(data.ttlSeconds) : reqTtl;
     return {
       ok: true,
+      reused: false,
       id: String(data.id),
       mediaRef: encodeMediaRef(baseUrl, data.id),
+      hash,
+      baseUrl,
+      createdAt: now,
+      expiresAt: now + effectiveTtl * 1000,
       imageCount: Object.keys(bundle.imgs).length
     };
   } catch (err) {

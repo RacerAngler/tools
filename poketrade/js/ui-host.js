@@ -2,7 +2,7 @@
 // PokéTrade Board v1.1.0 — Host Inventory, AND Filters, Sort & Smart Bulk (Phase B)
 // ==========================================================================
 
-import { t, getFormLabel, getAiCsvPrompt, getSpeechLocale } from './i18n.js';
+import { t, getFormLabel, getAiCsvPrompt, getPromptReportLangName, getSpeechLocale } from './i18n.js';
 import {
   QUICK_SPECIAL_SPECIES,
   getSpecialPickerForDex,
@@ -173,6 +173,33 @@ function areFingerprintsSimilar(fpA, fpB, maxDiff = 10) {
   }
   if (activePixels < 8) return false;
   return totalDiff / activePixels <= maxDiff;
+}
+
+
+function compressBgImageFile(file, maxSize = 360) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image'));
+      img.onload = () => {
+        const iw = img.naturalWidth || img.width;
+        const ih = img.naturalHeight || img.height;
+        const scale = Math.min(1, maxSize / Math.max(iw, ih));
+        const cw = Math.max(1, Math.round(iw * scale));
+        const ch = Math.max(1, Math.round(ih * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, cw, ch);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 function compressCustomImageFile(file, size = 256) {
@@ -392,27 +419,50 @@ function parseImageMeta(name, dataUrl) {
   return { name, stem: stem.toLowerCase(), normStem, tokens, numPrefix, dataUrl };
 }
 
-function getAiCropCsvPrompt() {
+function getAiCropCsvPrompt(lang = 'en') {
+  const reportLang = getPromptReportLangName(lang);
   return [
-    'Extract each Pokémon from the attached Pokémon GO box screenshot(s) using Python and return TWO outputs:',
+    'Read the attached Pokémon GO screenshot(s) (box list and/or individual detail screens) and return TWO outputs (a ZIP file + a headerless 11-column CSV code block):',
     '',
-    '1) A ZIP file containing individual transparent PNG images (RGBA):',
-    '- Process Pokémon in reading order (left-to-right, top-to-bottom), numbered 01_, 02_, ... (e.g. 01_pikachu_coat.png).',
-    '- Remove the background completely and make it transparent (exclude box UI, CP text, HP bars, star/globe/buddy icons, and grid borders).',
-    '- Tightly crop each Pokémon to its non-transparent bounding box so it fills the frame as much as possible (keep only ~2-3% minimal padding).',
-    '- Fit and center each cropped Pokémon into a 256x256 transparent square PNG while preserving its aspect ratio.',
+    'Language Rule:',
+    '- Perform all internal processing and CSV formatting in English.',
+    `- Write all progress updates and your final processing report in ${reportLang}.`,
     '',
-    '2) A CSV code block in the exact same order with 10 columns (no extra explanation):',
-    'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile',
+    'Step 0 — Classify EVERY Pokémon first before creating any image:',
+    '- Costume check: Is this a Costume Pokémon (hat/outfit/event costume)? If NO (standard/normal/regional/origin/Unown/Vivillon/Furfrou/Spinda/Oricorio/Gigantamax), DO NOT crop or export a Pokémon PNG. Leave ImageFile BLANK.',
+    '- Background check: Does the screenshot show a Location Background or Special Background? If YES, you MUST create a background image file and link it in BgImageFile.',
+    '',
+    '1) A ZIP file containing ONLY needed custom images (Costume Pokémon PNGs and/or Background images):',
+    '[A] Costume Pokémon PNGs (RGBA, transparent background) — STRICTLY COSTUME POKÉMON ONLY:',
+    '- NEVER crop or include PNGs for non-costume Pokémon (e.g. normal Mewtwo, Charizard, Galarian Zapdos, etc.) because the app uses official artwork automatically.',
+    '- For Costume Pokémon only: name PNGs in reading order (e.g. 01_pikachu_coat.png), remove background completely (transparent RGBA; exclude UI/CP/HP/icons), tightly crop (~2-3% padding), and center into a 256x256 square PNG.',
+    '- Reuse identical costume images: if the same Pokémon with the exact same costume and shiny status appears multiple times, include only ONE PNG in the ZIP and reuse its filename.',
+    '',
+    '[B] Background Images (Location BG / Special BG) — REQUIRED when a special/location background is visible:',
+    '- Create a reusable background image (JPEG or PNG, e.g. bg_tokyo.jpg, bg_tainan.jpg, bg_wild_area.jpg) and include it in the ZIP.',
+    '- If image editing/generation is available, cleanly remove the Pokémon, CP arc, icons, and white info panel to reconstruct the scenic background. If only Python is available, crop the upper scenic background area cleanly and save it.',
+    '- Reuse identical background images: if multiple Pokémon share the same Location/Special background, include only ONE background file in the ZIP and reuse the exact same filename in the BgImageFile column.',
+    '- If NO costume Pokémon AND NO special/location backgrounds exist, state that no ZIP is needed and output only the CSV.',
+    '',
+    '2) A headerless CSV code block in reading order with EXACTLY 11 columns on every row:',
+    'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile,BgImageFile',
     'Rules:',
-    '- Type: FT (for offer) or LF (for want)',
-    '- Form: normal, alola, galar, hisui, paldea, or if a specific costume/form is recognizable, write the concise costume/form name directly here (e.g. Red hooded costume, Witch hat, Diamond Trim) instead of generic "costume".',
-    '- Note: keep for extra notes only (e.g. XXL, XXS, trade conditions). Do not duplicate the costume name already written in Form.',
+    '- Type: OFFER (For Trade; default) or WANT (Looking For). FT / LF are also accepted.',
+    '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
+    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio form, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume".',
     '- Shiny / Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
-    '- ImageFile: exact PNG filename from the ZIP (e.g. 01_pikachu_coat.png)',
-    '- Deduplicate identical-looking Pokémon: if the same Pokémon with the exact same costume/shiny appearance appears multiple times, include only ONE representative PNG in the ZIP. If all attributes match, merge into 1 CSV row with summed Qty; if notes/backgrounds differ, reuse the same ImageFile name.',
-    '- Exclude untradable Mythical Pokémon (Meltan and Melmetal are allowed).'
+    '- Qty: Integer count (merge identical rows with summed Qty; default 1)',
+    '- Note: Short extra note only (e.g. Tokyo LBG, XXL, trade condition). Never include Trainer Name, GPS, or personal info.',
+    '- ImageFile (10th column): exact costume PNG filename from the ZIP ONLY for Costume Pokémon; MUST be BLANK for non-costume Pokémon.',
+    '- BgImageFile (11th column): exact shared background filename from the ZIP (e.g. bg_tokyo.jpg) when a Location/Special background image is created; otherwise BLANK.',
+    '- Always include all 11 columns (10 commas per row) even when ImageFile or BgImageFile is blank.',
+    '- Exclude untradable Mythical Pokémon (Mew, Celebi, Jirachi, Deoxys, Darkrai, Genesect, Hoopa, Zarude). Meltan and Melmetal ARE tradable and may be included.',
+    '',
+    'Example:',
+    'OFFER,Mewtwo,normal,no,location,no,no,1,Tokyo LBG,,bg_tokyo.jpg',
+    'OFFER,Pikachu,Safari Hat,yes,location,no,no,1,,01_pikachu_safari.png,bg_tokyo.jpg',
+    'WANT,Zapdos,galar,no,none,no,no,1,,,'
   ].join('\n');
 }
 
@@ -452,7 +502,7 @@ export class HostUI {
     // Bulk modal state (Append default / Replace selectable)
     this.bulk = {
       activeTab: 'crop',
-      aiMode: 'text',
+      aiMode: 'zip',
       importMode: 'append',
       defaultType: 'offer',
       csvParsed: [],
@@ -464,6 +514,7 @@ export class HostUI {
       cropRowHPct: 18,
       cropDedupImg: true,
       bulkDedupImg: true,
+      selectedBgImageId: '',
       cropSelected: new Set(),
       cropItems: [],
       cropBatchDex: 25,
@@ -738,7 +789,9 @@ export class HostUI {
       qty: 1,
       note: '',
       customImageId: '',
-      pendingCustomImage: ''
+      pendingCustomImage: '',
+      bgImageId: '',
+      pendingBgImage: ''
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -766,7 +819,9 @@ export class HostUI {
       qty: type === 'offer' ? Number(item.qty) : 1,
       note: item.note || '',
       customImageId: item.customImageId || '',
-      pendingCustomImage: ''
+      pendingCustomImage: '',
+      bgImageId: item.bgImageId || '',
+      pendingBgImage: ''
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -877,6 +932,51 @@ export class HostUI {
       } else {
         libWrap.hidden = true;
         libGrid.innerHTML = '';
+      }
+    }
+
+    const activeBgUrl = ed.pendingBgImage || (ed.bgImageId ? this.store.getBgImage(ed.bgImageId) : '');
+    const lblBgImg = this._el('#lbl-bg-img');
+    if (lblBgImg) lblBgImg.textContent = t('labelBgImg', lang);
+    const btnPickBg = this._el('#btn-pick-bg-img');
+    if (btnPickBg) btnPickBg.textContent = t('btnPickBgImg', lang);
+    const btnClrBg = this._el('#btn-clear-bg-img');
+    if (btnClrBg) {
+      btnClrBg.textContent = t('btnClearBgImg', lang);
+      btnClrBg.hidden = !activeBgUrl;
+    }
+    const hintBg = this._el('#lbl-bg-img-hint');
+    if (hintBg) hintBg.textContent = t('hintBgImg', lang);
+    const prevBg = this._el('#add-bg-img-preview');
+    if (prevBg) {
+      prevBg.hidden = !activeBgUrl;
+      prevBg.src = activeBgUrl || '';
+    }
+    const bgLibWrap = this._el('#add-bg-img-library');
+    const bgLibGrid = this._el('#add-bg-img-lib-grid');
+    const lblReuseBg = this._el('#lbl-reuse-bg-img');
+    if (bgLibWrap && bgLibGrid) {
+      const savedBgs = this.store.getBgImagesList();
+      if (savedBgs.length > 0) {
+        bgLibWrap.hidden = false;
+        if (lblReuseBg) lblReuseBg.textContent = t('labelReuseBgImg', lang);
+        bgLibGrid.innerHTML = savedBgs
+          .map(({ id, dataUrl }) => {
+            const isSel = !ed.pendingBgImage && ed.bgImageId === id;
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-bgimg-id="${id}"><img src="${dataUrl}" alt="" style="object-fit:cover;"></button>`;
+          })
+          .join('');
+        bgLibGrid.querySelectorAll('[data-bgimg-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (!this.editor) return;
+            this.editor.bgImageId = btn.dataset.bgimgId || '';
+            this.editor.pendingBgImage = '';
+            this._renderAddModal();
+          });
+        });
+      } else {
+        bgLibWrap.hidden = true;
+        bgLibGrid.innerHTML = '';
       }
     }
     this._el('#input-add-note').placeholder = t('placeholderNote', lang);
@@ -1039,6 +1139,9 @@ export class HostUI {
     const finalCustomImageId = ed.pendingCustomImage
       ? this.store.addCustomImage(ed.pendingCustomImage)
       : (ed.customImageId || '');
+    const finalBgImageId = ed.pendingBgImage
+      ? this.store.addBgImage(ed.pendingBgImage)
+      : (ed.bgImageId || '');
     const customForm = this._el('#input-custom-form').value.trim();
 
     if (ed.mode === 'edit') {
@@ -1060,7 +1163,8 @@ export class HostUI {
         move: ed.move,
         qty: ed.qty,
         note,
-        customImageId: finalCustomImageId
+        customImageId: finalCustomImageId,
+        bgImageId: finalBgImageId
       });
       this.showToast(t('toastUpdated', lang));
     } else if (picker?.multi && ed.unownSelected.size > 0) {
@@ -1077,7 +1181,8 @@ export class HostUI {
           move: ed.move,
           qty: ed.qty,
           note,
-          customImageId: finalCustomImageId
+          customImageId: finalCustomImageId,
+        bgImageId: finalBgImageId
         }
       }));
       const res = this.store.addItemsBatch(batch, { mode: 'append' });
@@ -1100,7 +1205,8 @@ export class HostUI {
         move: ed.move,
         qty: ed.qty,
         note,
-        customImageId: finalCustomImageId
+        customImageId: finalCustomImageId,
+        bgImageId: finalBgImageId
       });
       this._notifyImportResult({ added: merged ? 0 : 1, merged: merged ? 1 : 0 });
     }
@@ -1146,6 +1252,38 @@ export class HostUI {
     if (gs1) gs1.textContent = t('bulkMiniStep1', lang);
     if (gs2) gs2.textContent = t('bulkMiniStep2', lang);
     if (gs3) gs3.textContent = t('bulkMiniStep3', lang);
+    const bgBar = this._el('#bulk-bg-apply-bar');
+    const bgGrid = this._el('#bulk-bg-lib-grid');
+    const bgLbl = this._el('#lbl-bulk-bg-apply');
+    const bgClr = this._el('#btn-bulk-bg-clear');
+    if (bgBar && bgGrid) {
+      const savedBgs = this.store.getBgImagesList();
+      if (savedBgs.length > 0) {
+        bgBar.hidden = false;
+        if (bgLbl) bgLbl.textContent = t('labelBulkBgApply', lang);
+        if (bgClr) {
+          bgClr.textContent = t('btnClearBgImg', lang);
+          bgClr.hidden = !this.bulk.selectedBgImageId;
+        }
+        bgGrid.innerHTML = savedBgs
+          .map(({ id, dataUrl }) => {
+            const isSel = this.bulk.selectedBgImageId === id;
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-bulk-bg-id="${id}"><img src="${dataUrl}" alt="" style="object-fit:cover;"></button>`;
+          })
+          .join('');
+        bgGrid.querySelectorAll('[data-bulk-bg-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.bulkBgId || '';
+            this.bulk.selectedBgImageId = this.bulk.selectedBgImageId === id ? '' : id;
+            this._renderBulkModal();
+          });
+        });
+      } else {
+        bgBar.hidden = true;
+        bgGrid.innerHTML = '';
+        this.bulk.selectedBgImageId = '';
+      }
+    }
     this._el('#tab-bulk-crop').textContent = t('bulkTabCrop', lang);
     this._el('#tab-bulk-rapid').textContent = t('bulkTabRapid', lang);
     this._el('#tab-bulk-csv').textContent = t('bulkTabAi', lang);
@@ -1530,6 +1668,7 @@ export class HostUI {
     let validIdx = 0;
     let matchedImgCount = 0;
     let mergedImgCount = 0;
+    let matchedBgCount = 0;
     let dupCount = 0;
     let mythCount = 0;
     let errCount = 0;
@@ -1580,6 +1719,14 @@ export class HostUI {
         note = '';
       }
       const imageCol = (cols[9] || '').trim();
+      const bgImageCol = (cols[10] || '').trim();
+      let matchedBgImg = null;
+      if (bgImageCol && (this.bulk.images || []).length) {
+        const bTarget = bgImageCol.toLowerCase();
+        const bStem = bTarget.replace(/\.[^.]+$/, '');
+        matchedBgImg = this.bulk.images.find((im) => im.name.toLowerCase() === bTarget || im.stem === bStem) || null;
+        if (matchedBgImg) matchedBgCount++;
+      }
       let matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
       validIdx++;
       if (matchedImg) {
@@ -1609,7 +1756,8 @@ export class HostUI {
         move,
         qty,
         note,
-        ...(matchedImg ? { _bulkImageDataUrl: matchedImg.dataUrl, _bulkImageName: matchedImg.name } : {})
+        ...(matchedImg ? { _bulkImageDataUrl: matchedImg.dataUrl, _bulkImageName: matchedImg.name } : {}),
+        ...(matchedBgImg ? { _bulkBgImageDataUrl: matchedBgImg.dataUrl } : {})
       };
 
       const dedupKey = makeItemDedupKey(
@@ -1633,7 +1781,7 @@ export class HostUI {
     const previewEl = this._el('#bulk-csv-preview');
     previewEl.innerHTML = `
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
-        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}${mergedImgCount > 0 ? ` (→${matchedImgCount - mergedImgCount})` : ''}` : ''}
+        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}${mergedImgCount > 0 ? ` (→${matchedImgCount - mergedImgCount})` : ''}` : ''}${matchedBgCount > 0 ? ` · 🏞️ ${matchedBgCount}` : ''}
       </div>
       <div class="csv-preview-list">
         ${parsed
@@ -1949,6 +2097,28 @@ export class HostUI {
       this.editor.pendingCustomImage = '';
       this._renderAddModal();
     });
+    this._el('#btn-pick-bg-img')?.addEventListener('click', () => {
+      const inp = this._el('#input-add-bg-img');
+      if (inp) { inp.value = ''; inp.click(); }
+    });
+    this._el('#input-add-bg-img')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !this.editor) return;
+      try {
+        const dataUrl = await compressBgImageFile(file, 360);
+        this.editor.pendingBgImage = dataUrl;
+        this.editor.bgImageId = '';
+        this._renderAddModal();
+      } catch {
+        // ignore invalid image
+      }
+    });
+    this._el('#btn-clear-bg-img')?.addEventListener('click', () => {
+      if (!this.editor) return;
+      this.editor.bgImageId = '';
+      this.editor.pendingBgImage = '';
+      this._renderAddModal();
+    });
     this._el('#btn-delete-item').addEventListener('click', () => {
       if (window.confirm(t('confirmDelete', this.lang))) {
         this.store.deleteItem(this.editor.type, this.editor.editId);
@@ -1979,6 +2149,11 @@ export class HostUI {
       const g = this._el('#bulk-mini-guide');
       if (g) g.hidden = !g.hidden;
     });
+    this._el('#btn-bulk-bg-clear')?.addEventListener('click', () => {
+      this.bulk.selectedBgImageId = '';
+      this._renderBulkModal();
+    });
+
     this._el('#btn-close-bulk-guide')?.addEventListener('click', () => {
       const g = this._el('#bulk-mini-guide');
       if (g) g.hidden = true;
@@ -2198,7 +2373,8 @@ export class HostUI {
             move: false,
             qty: 1,
             note: it.note || '',
-            customImageId: cimgId
+            customImageId: cimgId,
+            bgImageId: this.bulk.selectedBgImageId || ''
           }
         };
       });
@@ -2222,7 +2398,7 @@ export class HostUI {
     });
 
     this._el('#btn-copy-ai-prompt').addEventListener('click', async () => {
-      const prompt = getAiCsvPrompt();
+      const prompt = getAiCsvPrompt(this.lang);
       try {
         await navigator.clipboard.writeText(prompt);
         this.showToast(t('toastPromptCopied', this.lang));
@@ -2232,7 +2408,7 @@ export class HostUI {
     });
 
     this._el('#btn-copy-ai-crop-prompt')?.addEventListener('click', async () => {
-      const prompt = getAiCropCsvPrompt();
+      const prompt = getAiCropCsvPrompt(this.lang);
       try {
         await navigator.clipboard.writeText(prompt);
         this.showToast(t('toastPromptCopied', this.lang));
@@ -2259,7 +2435,8 @@ export class HostUI {
             const entries = await extractImagesFromZip(f);
             for (const ent of entries) {
               try {
-                const dataUrl = await compressCustomImageFile(ent.blob, 256);
+                const isBgName = /^bg(?:[_\-]|$)/i.test(ent.name || '');
+                const dataUrl = isBgName ? await compressBgImageFile(ent.blob, 360) : await compressCustomImageFile(ent.blob, 256);
                 const meta = parseImageMeta(ent.name, dataUrl);
                 meta.fp = await computeDataUrlFingerprint(dataUrl);
                 loaded.push(meta);
@@ -2270,7 +2447,8 @@ export class HostUI {
           }
         } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
           try {
-            const dataUrl = await compressCustomImageFile(f, 256);
+            const isBgName = /^bg(?:[_\-]|$)/i.test(f.name || '');
+            const dataUrl = isBgName ? await compressBgImageFile(f, 360) : await compressCustomImageFile(f, 256);
             const meta = parseImageMeta(f.name, dataUrl);
             meta.fp = await computeDataUrlFingerprint(dataUrl);
             loaded.push(meta);
@@ -2326,6 +2504,12 @@ export class HostUI {
             cleanData.customImageId = this.store.addCustomImage(cleanData._bulkImageDataUrl);
           }
           delete cleanData._bulkImageDataUrl;
+          if (cleanData._bulkBgImageDataUrl) {
+            cleanData.bgImageId = this.store.addBgImage(cleanData._bulkBgImageDataUrl);
+          } else if (this.bulk.selectedBgImageId) {
+            cleanData.bgImageId = this.bulk.selectedBgImageId;
+          }
+          delete cleanData._bulkBgImageDataUrl;
           delete cleanData._bulkImageName;
           return { type: r.type, data: cleanData };
         }),
@@ -2410,7 +2594,8 @@ export class HostUI {
           form: 'normal',
           shiny: q.shiny,
           bg: 'none',
-          qty: 1
+          qty: 1,
+          bgImageId: this.bulk.selectedBgImageId || ''
         }
       }));
       const res = this.store.addItemsBatch(entries, { mode: 'append' });

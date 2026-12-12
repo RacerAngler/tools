@@ -7,12 +7,13 @@
 
 import { SUPPORTED_LANGS, t } from './i18n.js';
 import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl } from './pokedex.js';
-import { resolveCustomImage } from './store.js';
+import { resolveCustomImage, resolveBgImage } from './store.js';
 import {
   DEFAULT_QR_ECC,
   buildHostShareUrl,
   renderQrToCanvas
 } from './qr.js';
+import { uploadMediaBundle } from './media-sync.js';
 import { IS_PROTO } from './store.js';
 import {
   resolveDisplayForm,
@@ -1029,9 +1030,15 @@ export class ExportUI {
     for (const it of items) {
       const opts = { form: it.form, gmax: it.gmax };
       const url = resolveCustomImage(it) || getArtworkUrl(it.dex, it.shiny, opts);
-      if (!url || seen.has(url) || this.imageCache.get(url)) continue;
-      seen.add(url);
-      uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), form: it.form, gmax: Boolean(it.gmax), url });
+      if (url && !seen.has(url) && !this.imageCache.get(url)) {
+        seen.add(url);
+        uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), form: it.form, gmax: Boolean(it.gmax), url });
+      }
+      const bgUrl = resolveBgImage(it);
+      if (bgUrl && !seen.has(bgUrl) && !this.imageCache.get(bgUrl)) {
+        seen.add(bgUrl);
+        uniqueTargets.push({ dex: 0, shiny: false, form: 'normal', gmax: false, url: bgUrl });
+      }
     }
     if (!uniqueTargets.length) return;
 
@@ -1103,6 +1110,27 @@ export class ExportUI {
     const { qrLang } = this._getDisplayLangs();
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
+    let mediaRef = '';
+    if (state.prefs.mediaWorkerUrl) {
+      const up = await uploadMediaBundle({
+        workerUrl: state.prefs.mediaWorkerUrl,
+        apiKey: state.prefs.mediaApiKey || '',
+        wants: activeWants,
+        offers: activeOffers,
+        customImages: state.customImages || {},
+        bgImages: state.bgImages || {}
+      });
+      if (up.ok && up.mediaRef) {
+        mediaRef = up.mediaRef;
+      } else if (!up.skipped && this.showToast) {
+        const msgKey =
+          up.reason === 'no_key' ? 'toastMediaNoKey' :
+          up.reason === 'auth' ? 'toastMediaAuthError' :
+          up.reason === 'too_large' ? 'toastMediaTooLarge' :
+          'toastMediaUploadFallback';
+        this.showToast(t(msgKey, state.prefs.hostLang));
+      }
+    }
     const res = await buildHostShareUrl({
       baseUrl,
       hostUid,
@@ -1111,7 +1139,8 @@ export class ExportUI {
       hostLang: state.prefs.hostLang,
       partnerLang: qrLang,
       wants: activeWants,
-      offers: activeOffers
+      offers: activeOffers,
+      mediaRef
     });
     const qrCanvas = document.createElement('canvas');
     renderQrToCanvas(qrCanvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 420, quietModules: 4 });
@@ -1425,6 +1454,28 @@ export class ExportUI {
       ctx.fillStyle = '#FFFFFF';
     }
     ctx.fill();
+
+    const bgImgUrl = resolveBgImage(item);
+    const bgImg = bgImgUrl ? this.imageCache.get(bgImgUrl) || null : null;
+    if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
+      ctx.save();
+      rrectPath(ctx, x, y, w, cardH, cfg.r);
+      ctx.clip();
+      const bScale = Math.max(w / bgImg.naturalWidth, cardH / bgImg.naturalHeight);
+      const bw = bgImg.naturalWidth * bScale;
+      const bh = bgImg.naturalHeight * bScale;
+      ctx.globalAlpha = isMuted ? 0.45 : 0.85;
+      ctx.drawImage(bgImg, x + (w - bw) / 2, y + (cardH - bh) / 2, bw, bh);
+      const fadeGrad = ctx.createLinearGradient(x, y + cardH * 0.58, x, y + cardH);
+      fadeGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      fadeGrad.addColorStop(0.55, isShiny ? 'rgba(255,251,235,0.78)' : 'rgba(255,255,255,0.78)');
+      fadeGrad.addColorStop(1, isShiny ? 'rgba(255,251,235,0.96)' : 'rgba(255,255,255,0.96)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = fadeGrad;
+      ctx.fillRect(x, y + cardH * 0.58, w, cardH * 0.42);
+      ctx.restore();
+      rrectPath(ctx, x, y, w, cardH, cfg.r);
+    }
 
     ctx.lineWidth = cfg.bw;
     ctx.strokeStyle = isShiny ? '#B47B00' : '#14171F';

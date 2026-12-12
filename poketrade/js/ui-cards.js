@@ -6,7 +6,7 @@
 
 import { t, getFormLabel } from './i18n.js';
 import { getSpecialFormLabel, getArtworkUrl } from './pokedex.js';
-import { resolveCustomImage } from './store.js';
+import { resolveCustomImage, resolveBgImage } from './store.js';
 
 export const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
 
@@ -180,7 +180,8 @@ export function renderSlimCard(
     }
 
     const tileBodyInner = `
-      <div class="tile-art-wrap ${item.shiny ? 'is-shiny' : ''}">
+      <div class="tile-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
+        ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
         <img class="tile-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
         <span class="sprite-fallback mono" hidden>#${item.dex}</span>
@@ -199,8 +200,10 @@ export function renderSlimCard(
       ? `<button class="tile-body-btn" ${bodyAttrs} type="button">${tileBodyInner}</button>`
       : `<div class="tile-body-static">${tileBodyInner}</div>`;
 
+    const tileBg = resolveBgImage(item);
     return `
-      <article class="${tileClasses}">
+      <article class="${tileClasses}${tileBg ? ' has-card-bg' : ''}">
+        ${tileBg ? `<img class="card-bg-img" src="${tileBg}" alt="" loading="lazy">` : ''}
         <div class="tile-top-bar">
           <div class="tile-icons">${icons}</div>
           ${rightHtml ? `<div class="tile-right">${rightHtml}</div>` : ''}
@@ -224,7 +227,8 @@ export function renderSlimCard(
     .join(' ');
 
   const bodyInner = `
-    <div class="slim-icon-wrap ${item.shiny ? 'is-shiny' : ''}">
+    <div class="slim-icon-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
+      ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
       <img class="slim-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
@@ -255,8 +259,10 @@ export function renderSlimCard(
     ? `<div class="slim-right">${rightHtml}</div>`
     : '';
 
+  const slimBg = resolveBgImage(item);
   return `
-    <article class="${classes}">
+    <article class="${classes}${slimBg ? ' has-card-bg' : ''}">
+      ${slimBg ? `<img class="card-bg-img" src="${slimBg}" alt="" loading="lazy">` : ''}
       ${bodyEl}
       ${rightSlotHtml}
     </article>
@@ -312,8 +318,9 @@ export function renderDetailSheetHtml(
   return {
     dexText: `#${String(item.dex).padStart(4, '0')}`,
     ownerText: ownerLabel,
-    artWrapClass: `catalog-detail-art-wrap ${item.shiny ? 'is-shiny' : ''}`,
+    artWrapClass: `catalog-detail-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}`,
     artHtml: `
+      ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="">` : ''}
       <img class="catalog-detail-art" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="${escapeHtml(pName)}"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
@@ -575,8 +582,10 @@ export function renderConfirmedCard(
 
   const unownClass = isBoard ? 'unown-badge mono' : 'unown-badge unown-badge-sm mono';
 
+  const ccBg = resolveBgImage(item);
   return `
-    <article class="confirmed-card ${variantClass} ${item.shiny ? 'is-shiny-card' : ''} ${confirmed ? 'is-agreed' : ''} ${animClass}" data-confirmed-side="${escapeHtml(side)}">
+    <article class="confirmed-card ${variantClass} ${item.shiny ? 'is-shiny-card' : ''} ${confirmed ? 'is-agreed' : ''} ${animClass} ${ccBg ? 'has-card-bg' : ''}" data-confirmed-side="${escapeHtml(side)}">
+      ${ccBg ? `<img class="card-bg-img" src="${ccBg}" alt="" loading="lazy">` : ''}
       <div class="cc-top">
         <div class="cc-owner-wrap">
           <span class="cc-owner-p">${escapeHtml(ownerPrimary)}</span>
@@ -588,7 +597,8 @@ export function renderConfirmedCard(
         </div>
       </div>
       <div class="cc-body-row">
-        <div class="cc-art-wrap ${item.shiny ? 'is-shiny' : ''}">
+        <div class="cc-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
+          ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
           <img class="cc-art" src="${artUrl}" alt="${escapeHtml(pName)}"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
           <span class="sprite-fallback mono" hidden>#${item.dex}</span>

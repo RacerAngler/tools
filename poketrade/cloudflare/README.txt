@@ -1,0 +1,24 @@
+PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能）
+
+※初回設定（コードの貼り付け）は PC ブラウザからの作業を推奨します。
+  設定完了後、発行された URL と合言葉をスマホの PokéTrade に入力すれば、普段の運用はスマホだけで完結します。
+
+1. Cloudflare (https://dash.cloudflare.com/) にログインします。
+2. 左メニュー Build > Storage & databases > Workers KV を開き、
+   Namespace（例: POKETRADE_MEDIA）を作成します。
+3. 左メニュー Build > Compute > Workers & Pages を開き、
+   「+ Create application」→「Start with Hello World!」を選択して Worker（例: poketrade-media）を作成します。
+4. Worker の「Edit code」画面を開き、最初から入っている Hello World のコードを
+   **すべて消してから**、同フォルダの worker.js を丸ごと貼り付けて「Deploy」します。
+5. Worker の Settings > Bindings >「+ Add binding」→「Add a KV namespace binding」を開き、
+   - Variable name: MEDIA_KV
+   - KV namespace (Production / Previews): POKETRADE_MEDIA
+   を設定して「Add Binding」をクリックします。
+6. Worker の Settings > Variables and Secrets >「Add environment variable」を開き、
+   - Select environment: Production にチェック
+   - Key: UPLOAD_KEY
+   - Value: 任意の合言葉（例: ランダムな英数字）
+   - 右側の「Secret」チェックボックスを ON
+   にして「Add 1 variable and deploy」をクリックします。
+7. PokéTrade Board の「設定」タブ >「画像共有（Cloudflare Worker・上級者向け／任意）」を開き、
+   Worker URL（https://poketrade-media.〇〇.workers.dev）と合言葉を入力して保存します。

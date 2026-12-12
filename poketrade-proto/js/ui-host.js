@@ -214,7 +214,7 @@ function extractCellFromScreenshot(img, rect, cols = 3) {
   const sx = Math.max(0, Math.floor(rect.x + rect.w * (isDex ? 0.06 : 0.08)));
   const sy = Math.max(0, Math.floor(rect.y + rect.h * (isDex ? 0.06 : 0.16)));
   const sw = Math.max(8, Math.floor(rect.w * (isDex ? 0.88 : 0.84)));
-  const sh = Math.max(8, Math.floor(rect.h * (isDex ? 0.72 : 0.62)));
+  const sh = Math.max(8, Math.floor(rect.h * (isDex ? 0.88 : 0.62)));
 
   const c = document.createElement('canvas');
   c.width = sw;
@@ -257,7 +257,7 @@ function extractCellFromScreenshot(img, rect, cols = 3) {
     const i = (y * sw + x) * 4;
     const r = d[i], g = d[i + 1], b = d[i + 2];
     const dist = Math.abs(r - br) + Math.abs(g - bg) + Math.abs(b - bb);
-    if (dist < 48) return true;
+    if (dist < (isDex ? 62 : 48)) return true;
     if (r > 235 && g > 235 && b > 235) return true;
     return false;
   };
@@ -1225,14 +1225,15 @@ export class HostUI {
     const topY = Math.round(h * (this.bulk.cropTopPct / 100));
     const rowH = Math.max(24, Math.round(h * (this.bulk.cropRowHPct / 100)));
     const cols = this.bulk.cropCols === 4 ? 4 : 3;
-    const colW = w / cols;
+    const marginX = cols === 4 ? Math.round(w * 0.05) : 0;
+    const colW = (w - marginX * 2) / cols;
     const maxRows = Math.max(1, Math.min(7, Math.floor((h - topY) / rowH)));
     const cells = [];
     for (let r = 0; r < maxRows; r++) {
       for (let c = 0; c < cols; c++) {
         cells.push({
           idx: r * cols + c,
-          x: Math.round(c * colW),
+          x: Math.round(marginX + c * colW),
           y: topY + r * rowH,
           w: Math.round(colW),
           h: rowH
@@ -2028,7 +2029,7 @@ export class HostUI {
     });
     this._el('#btn-crop-grid-4')?.addEventListener('click', () => {
       this.bulk.cropCols = 4;
-      this.bulk.cropTopPct = 18;
+      this.bulk.cropTopPct = 20;
       this.bulk.cropRowHPct = 14;
       if (this.bulk.cropImg) {
         const cells = this._getCropCells();

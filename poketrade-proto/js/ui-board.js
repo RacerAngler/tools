@@ -1198,8 +1198,8 @@ export class BoardAndToolsUI {
         const hostNick = b.hostNick || this.store.getState().profile.nickname || t('roleHost', primaryLang);
         const guestLbl = b.guestLabel || t('roleGuest', primaryLang);
         const zTitle = side === 'host'
-          ? t('detailHostOffersTitle', primaryLang, { host: hostNick })
-          : t('detailGuestOffersTitle', primaryLang, { guest: guestLbl });
+          ? t('detailSectionHostOffers', primaryLang, { host: hostNick })
+          : t('detailSectionGuestOffers', primaryLang, { guest: guestLbl });
         this.openExportCardZoom(item, {
           primaryLang,
           subLang,
@@ -1235,8 +1235,8 @@ export class BoardAndToolsUI {
           const hostNick = rec.hostNickname || this.store.getState().profile.nickname || t('roleHost', primaryLang);
           const guestLbl = rec.guestLabel || t('roleGuest', primaryLang);
           const zTitle = side === 'host'
-            ? t('detailHostOffersTitle', primaryLang, { host: hostNick })
-            : t('detailGuestOffersTitle', primaryLang, { guest: guestLbl });
+            ? t('detailSectionHostOffers', primaryLang, { host: hostNick })
+            : t('detailSectionGuestOffers', primaryLang, { guest: guestLbl });
           this.openExportCardZoom(item, {
             primaryLang,
             subLang,

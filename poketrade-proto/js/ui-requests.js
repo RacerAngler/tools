@@ -646,8 +646,8 @@ export class RequestsUI {
       : `[${guest.guestId}] ${guest.nickname || t('guestNoNick', lang)}`;
 
     const guestLang = guest.lang || this.partnerLang;
-    const hostSectionTitle = t('detailHostOffersTitle', lang, { host: hostNick });
-    const guestSectionTitle = t('detailGuestOffersTitle', lang, { guest: guestDisplay });
+    const hostSectionTitle = t('detailSectionHostOffers', lang, { host: hostNick });
+    const guestSectionTitle = t('detailSectionGuestOffers', lang, { guest: guestDisplay });
     const hostZoomItems = requestedOffers.map((r) => r.item);
     const guestZoomItems = [
       ...matchedWants.map((w) => w.item),

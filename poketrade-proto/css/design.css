@@ -7612,3 +7612,20 @@ html[data-theme="dark"] .guest-nick-chip {
   color: var(--text-main);
   cursor: pointer;
 }
+
+/* ==========================================================================
+   v1.3.3-proto.4: Prevent iOS Safari Auto-Zoom on Input Focus (>= 16px)
+   ========================================================================== */
+@media (max-width: 768px) {
+  input[type="text"],
+  input[type="search"],
+  input[type="number"],
+  textarea,
+  select,
+  .text-input,
+  .csv-textarea,
+  .lang-select,
+  .crop-item-note {
+    font-size: 16px !important;
+  }
+}

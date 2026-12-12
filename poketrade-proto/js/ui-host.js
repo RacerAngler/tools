@@ -1406,12 +1406,11 @@ export class HostUI {
     const imgs = this.bulk.images || [];
     if (!imgs.length) return null;
 
-    // 1. Exact filename or stem match from 10th column
+    // 1. Exact filename or stem match from 10th column (allow reuse across multiple rows)
     if (imageCol) {
       const target = imageCol.trim().toLowerCase();
       const targetStem = target.replace(/\.[^.]+$/, '');
       for (let i = 0; i < imgs.length; i++) {
-        if (usedIndices.has(i)) continue;
         if (imgs[i].name.toLowerCase() === target || imgs[i].stem === targetStem) {
           usedIndices.add(i);
           return imgs[i];

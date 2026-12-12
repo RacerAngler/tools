@@ -3386,8 +3386,26 @@ FT,Unown,G,Yes,No,No,No,1,
 FT,Pikachu,Costume,Yes,No,No,No,1,Safari Hat`;
 
 // Always returns the English prompt for highest cross-language accuracy
-export function getAiCsvPrompt() {
-  return AI_CSV_PROMPT_EN;
+const PROMPT_REPORT_LANG_MAP = {
+  ja: 'Japanese',
+  en: 'English',
+  'zh-TW': 'Traditional Chinese',
+  'zh-CN': 'Simplified Chinese',
+  ko: 'Korean',
+  th: 'Thai',
+  de: 'German'
+};
+
+export function getPromptReportLangName(lang = 'en') {
+  return PROMPT_REPORT_LANG_MAP[lang] || 'English';
+}
+
+export function getAiCsvPrompt(lang = 'en') {
+  const reportLang = getPromptReportLangName(lang);
+  return (
+    AI_CSV_PROMPT_EN +
+    `\n\nLanguage Rule:\n- Keep all CSV data and internal processing in English.\n- Write all progress updates and your final processing report in ${reportLang}.`
+  );
 }
 
 // 16 Offline Pokémon GO Negotiation Phrases

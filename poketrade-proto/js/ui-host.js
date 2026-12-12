@@ -2,7 +2,7 @@
 // PokéTrade Board v1.1.0 — Host Inventory, AND Filters, Sort & Smart Bulk (Phase B)
 // ==========================================================================
 
-import { t, getFormLabel, getAiCsvPrompt, getSpeechLocale } from './i18n.js';
+import { t, getFormLabel, getAiCsvPrompt, getPromptReportLangName, getSpeechLocale } from './i18n.js';
 import {
   QUICK_SPECIAL_SPECIES,
   getSpecialPickerForDex,
@@ -419,28 +419,46 @@ function parseImageMeta(name, dataUrl) {
   return { name, stem: stem.toLowerCase(), normStem, tokens, numPrefix, dataUrl };
 }
 
-function getAiCropCsvPrompt() {
+function getAiCropCsvPrompt(lang = 'en') {
+  const reportLang = getPromptReportLangName(lang);
   return [
-    'Extract each Pokémon from the attached Pokémon GO box screenshot(s) using Python and return TWO outputs:',
+    'Read the attached Pokémon GO screenshot(s) (box list and/or individual detail screens) using Python and return TWO outputs:',
     '',
-    '1) A ZIP file containing individual transparent PNG images (RGBA):',
-    '- Process Pokémon in reading order (left-to-right, top-to-bottom), numbered 01_, 02_, ... (e.g. 01_pikachu_coat.png).',
-    '- Remove the background completely and make it transparent (exclude box UI, CP text, HP bars, star/globe/buddy icons, and grid borders).',
-    '- Tightly crop each Pokémon to its non-transparent bounding box so it fills the frame as much as possible (keep only ~2-3% minimal padding).',
-    '- Fit and center each cropped Pokémon into a 256x256 transparent square PNG while preserving its aspect ratio.',
+    'Language Rule:',
+    '- Perform all internal processing and CSV formatting in English.',
+    `- Write all progress updates and your final processing report in ${reportLang}.`,
     '',
-    '2) A CSV code block in the exact same order with 10 or 11 columns (no extra explanation):',
+    '1) A ZIP file containing ONLY needed custom images (Costume Pokémon PNGs + Background images):',
+    '[A] Costume Pokémon PNGs (RGBA, transparent background) — COSTUME POKÉMON ONLY:',
+    '- Extract/crop PNGs ONLY for Costume Pokémon (event/hat/outfit variants).',
+    '- Do NOT crop or include PNGs for standard/normal Pokémon or regular regional/special forms (Normal, Alola, Galar, Hisui, Paldea, Origin, Unown, Vivillon, Furfrou, Spinda, Oricorio, Gigantamax) because the app automatically uses official artwork. Leave their ImageFile column blank.',
+    '- Name costume PNGs in reading order (e.g. 01_pikachu_coat.png).',
+    '- Remove the background completely (transparent RGBA; exclude box UI, CP text, HP bars, star/globe/buddy icons, and grid borders).',
+    '- Tightly crop each costume Pokémon to its non-transparent bounding box (~2-3% minimal padding) and center it into a 256x256 transparent square PNG preserving aspect ratio.',
+    '- Reuse identical costume images: if the same Pokémon with the exact same costume and shiny status appears multiple times, include only ONE representative PNG in the ZIP and reuse its filename across rows.',
+    '',
+    '[B] Background Images (Location BG / Special BG) — REUSABLE:',
+    '- When a screenshot shows a Location Background or Special Background, extract/reconstruct a clean background image (JPEG or PNG, e.g. bg_tainan.jpg or bg_wild_area.jpg) with the Pokémon, CP arc, icons, and UI cleanly removed, and include it in the same ZIP.',
+    '- Reuse identical background images: if multiple Pokémon share the same Location/Special background, include only ONE background image file in the ZIP and reuse the exact same filename in the BgImageFile column for all matching Pokémon.',
+    '',
+    '2) A headerless CSV code block in reading order with 11 columns:',
     'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile,BgImageFile',
     'Rules:',
-    '- Type: FT (for offer) or LF (for want)',
-    '- Form: normal, alola, galar, hisui, paldea, or if a specific costume/form is recognizable, write the concise costume/form name directly here (e.g. Red hooded costume, Witch hat, Diamond Trim) instead of generic "costume".',
-    '- Note: keep for extra notes only (e.g. XXL, XXS, trade conditions). Do not duplicate the costume name already written in Form.',
-    '- BgImageFile (optional 11th column): filename of a shared background image included in the ZIP (e.g. bg_tainan.jpg) to reuse behind multiple Pokémon.',
+    '- Type: FT (For Trade; default) or LF (Looking For)',
+    '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
+    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio form, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume".',
     '- Shiny / Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
-    '- ImageFile: exact PNG filename from the ZIP (e.g. 01_pikachu_coat.png)',
-    '- Deduplicate identical-looking Pokémon: if the same Pokémon with the exact same costume/shiny appearance appears multiple times, include only ONE representative PNG in the ZIP. If all attributes match, merge into 1 CSV row with summed Qty; if notes/backgrounds differ, reuse the same ImageFile name.',
-    '- Exclude untradable Mythical Pokémon (Meltan and Melmetal are allowed).'
+    '- Qty: Integer count (merge identical rows with summed Qty; default 1)',
+    '- Note: Short extra note only (e.g. XXL, city name, trade condition). Never include Trainer Name, GPS, or personal info.',
+    '- ImageFile (10th column): exact costume PNG filename from the ZIP (e.g. 01_pikachu_coat.png) ONLY for Costume Pokémon; leave BLANK for non-costume Pokémon.',
+    '- BgImageFile (11th column): exact shared background filename from the ZIP (e.g. bg_tainan.jpg) when a Location/Special background image is included; otherwise leave BLANK.',
+    '- Exclude untradable Mythical Pokémon (Mew, Celebi, Jirachi, Deoxys, Darkrai, Genesect, Hoopa, Zarude). Meltan and Melmetal ARE tradable and may be included.',
+    '',
+    'Example:',
+    'FT,Charizard,normal,no,location,no,no,1,Tainan LBG,,bg_tainan.jpg',
+    'FT,Pikachu,Safari Hat,yes,location,no,no,1,,01_pikachu_safari.png,bg_tainan.jpg',
+    'FT,Zapdos,galar,no,none,no,no,1,,,'
   ].join('\n');
 }
 
@@ -2374,7 +2392,7 @@ export class HostUI {
     });
 
     this._el('#btn-copy-ai-prompt').addEventListener('click', async () => {
-      const prompt = getAiCsvPrompt();
+      const prompt = getAiCsvPrompt(this.lang);
       try {
         await navigator.clipboard.writeText(prompt);
         this.showToast(t('toastPromptCopied', this.lang));
@@ -2384,7 +2402,7 @@ export class HostUI {
     });
 
     this._el('#btn-copy-ai-crop-prompt')?.addEventListener('click', async () => {
-      const prompt = getAiCropCsvPrompt();
+      const prompt = getAiCropCsvPrompt(this.lang);
       try {
         await navigator.clipboard.writeText(prompt);
         this.showToast(t('toastPromptCopied', this.lang));

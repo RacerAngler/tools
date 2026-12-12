@@ -10,8 +10,8 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.3.5';
-export const APP_PROTO_TAG = 'proto.1';
-export const APP_BUILD_DATE = '2026-12-12';
+export const APP_PROTO_TAG = 'proto.2';
+export const APP_BUILD_DATE = '2026-12-13';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
   ? `v${APP_VERSION}-${APP_PROTO_TAG}`
@@ -176,6 +176,7 @@ function createEmptyState() {
       nextStepDismissed: false,
       bulkGuideSeen: false,
       lastBoardMediaId: '',
+      mediaCache: { qr: null, board: null },
       lastQrSnapshot: {
         snapId: 0,
         wantIds: [],
@@ -460,6 +461,22 @@ export class Store {
   setLastBoardMediaId(id) {
     if (!this.state.meta) this.state.meta = {};
     this.state.meta.lastBoardMediaId = String(id || '').trim();
+    this._save();
+  }
+
+  getMediaCache(scope) {
+    const mc = this.state?.meta?.mediaCache;
+    if (!mc || typeof mc !== 'object') return null;
+    const ent = mc[scope];
+    return ent && typeof ent === 'object' ? ent : null;
+  }
+
+  setMediaCache(scope, entry) {
+    if (!this.state.meta) this.state.meta = {};
+    if (!this.state.meta.mediaCache || typeof this.state.meta.mediaCache !== 'object') {
+      this.state.meta.mediaCache = { qr: null, board: null };
+    }
+    this.state.meta.mediaCache[scope] = entry && typeof entry === 'object' ? { ...entry } : null;
     this._save();
   }
 

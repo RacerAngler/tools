@@ -1112,7 +1112,8 @@ export class ExportUI {
     const baseUrl = window.location.origin + window.location.pathname;
     let mediaRef = '';
     if (state.prefs.mediaWorkerUrl) {
-      const prevBoardId = typeof this.store.getLastBoardMediaId === 'function' ? this.store.getLastBoardMediaId() : '';
+      const cachedBoard = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('board') : null;
+      const prevBoardId = cachedBoard?.id || (typeof this.store.getLastBoardMediaId === 'function' ? this.store.getLastBoardMediaId() : '');
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,
         apiKey: state.prefs.mediaApiKey || '',
@@ -1121,12 +1122,25 @@ export class ExportUI {
         customImages: state.customImages || {},
         bgImages: state.bgImages || {},
         ttlSeconds: 1209600,
-        previousId: prevBoardId
+        previousId: prevBoardId,
+        cachedEntry: cachedBoard,
+        reuseWindowMs: 0
       });
       if (up.ok && up.mediaRef) {
         mediaRef = up.mediaRef;
-        if (up.id && typeof this.store.setLastBoardMediaId === 'function') {
-          this.store.setLastBoardMediaId(up.id);
+        if (!up.reused && up.id) {
+          if (typeof this.store.setLastBoardMediaId === 'function') {
+            this.store.setLastBoardMediaId(up.id);
+          }
+          if (typeof this.store.setMediaCache === 'function') {
+            this.store.setMediaCache('board', {
+              id: up.id,
+              hash: up.hash,
+              baseUrl: up.baseUrl,
+              createdAt: up.createdAt,
+              expiresAt: up.expiresAt
+            });
+          }
         }
       } else if (!up.skipped && this.showToast) {
         const msgKey =

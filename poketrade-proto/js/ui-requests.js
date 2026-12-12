@@ -86,6 +86,7 @@ export class RequestsUI {
 
     let mediaRef = '';
     if (state.prefs.mediaWorkerUrl) {
+      const cachedQr = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('qr') : null;
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,
         apiKey: state.prefs.mediaApiKey || '',
@@ -93,10 +94,21 @@ export class RequestsUI {
         offers: activeOffers,
         customImages: state.customImages || {},
         bgImages: state.bgImages || {},
-        ttlSeconds: 86400
+        ttlSeconds: 86400,
+        cachedEntry: cachedQr,
+        reuseWindowMs: 12 * 60 * 60 * 1000
       });
       if (up.ok && up.mediaRef) {
         mediaRef = up.mediaRef;
+        if (!up.reused && up.id && typeof this.store.setMediaCache === 'function') {
+          this.store.setMediaCache('qr', {
+            id: up.id,
+            hash: up.hash,
+            baseUrl: up.baseUrl,
+            createdAt: up.createdAt,
+            expiresAt: up.expiresAt
+          });
+        }
       } else if (!up.skipped) {
         const msgKey =
           up.reason === 'no_key' ? 'toastMediaNoKey' :

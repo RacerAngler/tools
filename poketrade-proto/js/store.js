@@ -9,8 +9,8 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.3.2';
-export const APP_PROTO_TAG = 'proto.2';
+export const APP_VERSION = '1.3.3';
+export const APP_PROTO_TAG = 'proto.1';
 export const APP_BUILD_DATE = '2026-12-12';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -158,6 +158,7 @@ function createEmptyState() {
       pokedexSource: 'builtin',
       pokedexUpdatedAt: null,
       tutorialSeen: false,
+      nextStepDismissed: false,
       lastQrSnapshot: {
         snapId: 0,
         wantIds: [],
@@ -412,6 +413,11 @@ export class Store {
 
   markTutorialSeen() {
     this.state.meta.tutorialSeen = true;
+    this._save();
+  }
+
+  dismissNextStepBanner() {
+    this.state.meta.nextStepDismissed = true;
     this._save();
   }
 

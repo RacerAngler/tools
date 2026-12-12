@@ -72,6 +72,63 @@ function parseFormToken(val, dex) {
 }
 
 
+function trimAndFitCanvasToDataUrl(srcCanvas, size = 256, padRatio = 0.03) {
+  const sw = srcCanvas.width;
+  const sh = srcCanvas.height;
+  const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  const imgData = sctx.getImageData(0, 0, sw, sh);
+  const data = imgData.data;
+
+  let minX = sw, minY = sh, maxX = -1, maxY = -1;
+  let hasTransparency = false;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const a = data[(y * sw + x) * 4 + 3];
+      if (a < 250) hasTransparency = true;
+      if (a > 12) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  let sx = 0, sy = 0, cw = sw, ch = sh;
+  if (hasTransparency && maxX >= minX && maxY >= minY) {
+    sx = minX;
+    sy = minY;
+    cw = maxX - minX + 1;
+    ch = maxY - minY + 1;
+  }
+
+  const pad = Math.round(size * padRatio);
+  const inner = Math.max(16, size - pad * 2);
+  const scale = Math.min(inner / cw, inner / ch);
+  const dw = Math.max(1, Math.round(cw * scale));
+  const dh = Math.max(1, Math.round(ch * scale));
+  const dx = Math.floor((size - dw) / 2);
+  const dy = Math.floor((size - dh) / 2);
+
+  const out = document.createElement('canvas');
+  out.width = size;
+  out.height = size;
+  const octx = out.getContext('2d');
+  octx.clearRect(0, 0, size, size);
+  octx.imageSmoothingEnabled = true;
+  octx.imageSmoothingQuality = 'high';
+  octx.drawImage(srcCanvas, sx, sy, cw, ch, dx, dy, dw, dh);
+
+  let dataUrl = '';
+  try {
+    dataUrl = out.toDataURL('image/webp', 0.88);
+  } catch {}
+  if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
+    dataUrl = out.toDataURL('image/png');
+  }
+  return dataUrl;
+}
+
 function compressCustomImageFile(file, size = 256) {
   return new Promise((resolve, reject) => {
     if (!file) {
@@ -91,25 +148,11 @@ function compressCustomImageFile(file, size = 256) {
             reject(new Error('Empty image'));
             return;
           }
-          const scale = Math.min(size / sw, size / sh, 1);
-          const dw = Math.max(1, Math.round(sw * scale));
-          const dh = Math.max(1, Math.round(sh * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = size;
-          canvas.height = size;
-          const ctx = canvas.getContext('2d');
-          ctx.clearRect(0, 0, size, size);
-          const dx = Math.floor((size - dw) / 2);
-          const dy = Math.floor((size - dh) / 2);
-          ctx.drawImage(img, 0, 0, sw, sh, dx, dy, dw, dh);
-          let dataUrl = '';
-          try {
-            dataUrl = canvas.toDataURL('image/webp', 0.86);
-          } catch {}
-          if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
-            dataUrl = canvas.toDataURL('image/png');
-          }
-          resolve(dataUrl);
+          const tmp = document.createElement('canvas');
+          tmp.width = sw;
+          tmp.height = sh;
+          tmp.getContext('2d').drawImage(img, 0, 0);
+          resolve(trimAndFitCanvasToDataUrl(tmp, size, 0.03));
         } catch (err) {
           reject(err);
         }
@@ -118,6 +161,93 @@ function compressCustomImageFile(file, size = 256) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+function extractCellFromScreenshot(img, rect) {
+  const sx = Math.max(0, Math.floor(rect.x + rect.w * 0.08));
+  const sy = Math.max(0, Math.floor(rect.y + rect.h * 0.16));
+  const sw = Math.max(8, Math.floor(rect.w * 0.84));
+  const sh = Math.max(8, Math.floor(rect.h * 0.62));
+
+  const c = document.createElement('canvas');
+  c.width = sw;
+  c.height = sh;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  const imgData = ctx.getImageData(0, 0, sw, sh);
+  const d = imgData.data;
+  let shinyHits = 0;
+  const checkW = Math.floor(sw * 0.34);
+  const checkH = Math.floor(sh * 0.34);
+  for (let y = 0; y < checkH; y++) {
+    for (let x = 0; x < checkW; x++) {
+      const i = (y * sw + x) * 4;
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (r > 210 && g > 175 && b < 130 && (r - b) > 85) shinyHits++;
+    }
+  }
+  const isShiny = shinyHits >= 12;
+
+  const visited = new Uint8Array(sw * sh);
+  const qx = new Int32Array(sw * sh);
+  const qy = new Int32Array(sw * sh);
+  let head = 0, tail = 0;
+
+  const corners = [
+    0,
+    (sw - 1) * 4,
+    ((sh - 1) * sw) * 4,
+    ((sh - 1) * sw + (sw - 1)) * 4
+  ];
+  let br = 0, bg = 0, bb = 0;
+  for (const ci of corners) {
+    br += d[ci]; bg += d[ci + 1]; bb += d[ci + 2];
+  }
+  br /= 4; bg /= 4; bb /= 4;
+
+  const isBgPixel = (x, y) => {
+    const i = (y * sw + x) * 4;
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const dist = Math.abs(r - br) + Math.abs(g - bg) + Math.abs(b - bb);
+    if (dist < 48) return true;
+    if (r > 235 && g > 235 && b > 235) return true;
+    return false;
+  };
+
+  const pushIfBg = (x, y) => {
+    const idx = y * sw + x;
+    if (visited[idx]) return;
+    if (!isBgPixel(x, y)) return;
+    visited[idx] = 1;
+    qx[tail] = x;
+    qy[tail] = y;
+    tail++;
+  };
+
+  for (let x = 0; x < sw; x++) {
+    pushIfBg(x, 0);
+    pushIfBg(x, sh - 1);
+  }
+  for (let y = 0; y < sh; y++) {
+    pushIfBg(0, y);
+    pushIfBg(sw - 1, y);
+  }
+
+  while (head < tail) {
+    const x = qx[head];
+    const y = qy[head];
+    head++;
+    d[(y * sw + x) * 4 + 3] = 0;
+    if (x > 0) pushIfBg(x - 1, y);
+    if (x + 1 < sw) pushIfBg(x + 1, y);
+    if (y > 0) pushIfBg(x, y - 1);
+    if (y + 1 < sh) pushIfBg(x, y + 1);
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  const dataUrl = trimAndFitCanvasToDataUrl(c, 256, 0.03);
+  return { dataUrl, shiny: isShiny };
 }
 
 async function inflateRawBytes(bytes) {
@@ -207,8 +337,14 @@ function parseImageMeta(name, dataUrl) {
 
 function getAiCropCsvPrompt() {
   return [
-    'Extract each Pokémon from the attached Pokémon GO box screenshot(s) into TWO outputs:',
-    '1) A ZIP file containing individual cropped PNG images (tight square crop around each Pokémon, numbered 01_, 02_, ... in reading order, e.g. 01_pikachu_coat.png).',
+    'Extract each Pokémon from the attached Pokémon GO box screenshot(s) using Python and return TWO outputs:',
+    '',
+    '1) A ZIP file containing individual transparent PNG images (RGBA):',
+    '- Process Pokémon in reading order (left-to-right, top-to-bottom), numbered 01_, 02_, ... (e.g. 01_pikachu_coat.png).',
+    '- Remove the background completely and make it transparent (exclude box UI, CP text, HP bars, star/globe/buddy icons, and grid borders).',
+    '- Tightly crop each Pokémon to its non-transparent bounding box so it fills the frame as much as possible (keep only ~2-3% minimal padding).',
+    '- Fit and center each cropped Pokémon into a 256x256 transparent square PNG while preserving its aspect ratio.',
+    '',
     '2) A CSV code block in the exact same order with 10 columns (no extra explanation):',
     'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile',
     'Rules:',
@@ -256,11 +392,19 @@ export class HostUI {
 
     // Bulk modal state (Append default / Replace selectable)
     this.bulk = {
-      activeTab: 'csv',
-      importMode: 'append', // 'append' | 'replace'
+      activeTab: 'crop',
+      aiMode: 'text',
+      importMode: 'append',
       defaultType: 'offer',
       csvParsed: [],
       images: [],
+      cropTarget: 'offer',
+      cropImg: null,
+      cropTopPct: 14,
+      cropRowHPct: 18,
+      cropSelected: new Set(),
+      cropItems: [],
+      cropBatchDex: 25,
       rapidTarget: 'offer',
       rapidRegion: 'popular',
       rapidRegionLimit: 120,
@@ -297,6 +441,7 @@ export class HostUI {
   renderLists() {
     const state = this.store.getState();
     const lang = this.lang;
+    this._renderNextStepBanner(state, lang);
     const stats = this.store.getQrTargetStats();
 
     this._renderQrMeter('#btn-print-want', '#qr-alert-want', stats, lang);
@@ -500,6 +645,21 @@ export class HostUI {
   }
 
   // -------------------- Smart +Add / Edit Modal --------------------
+  _renderNextStepBanner(state, lang) {
+    const banner = this._el('#host-next-step-banner');
+    if (!banner) return;
+    const total = (state.wants?.length || 0) + (state.offers?.length || 0);
+    const show = total > 0 && !state.meta?.nextStepDismissed;
+    banner.hidden = !show;
+    if (!show) return;
+    const txt = this._el('#next-step-banner-text');
+    if (txt) txt.textContent = t('nextStepBannerText', lang);
+    const btnP = this._el('#btn-next-step-print');
+    if (btnP) btnP.textContent = t('nextStepBtnPrint', lang);
+    const btnC = this._el('#btn-next-step-catalog');
+    if (btnC) btnC.textContent = t('nextStepBtnCatalog', lang);
+  }
+
   openAddModal(type) {
     this.editor = {
       mode: 'add',
@@ -891,10 +1051,14 @@ export class HostUI {
   // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
-    this.bulk.importMode = 'append'; // Default to Append
+    this.bulk.importMode = 'append';
+    this.bulk.cropTarget = defaultType;
     this.bulk.rapidTarget = defaultType;
     this.bulk.csvParsed = [];
     this.bulk.images = [];
+    this.bulk.cropImg = null;
+    this.bulk.cropSelected = new Set();
+    this.bulk.cropItems = [];
     this.bulk.rapidQueue = [];
     this._el('#input-bulk-csv').value = '';
     this._el('#input-rapid-search').value = '';
@@ -908,12 +1072,35 @@ export class HostUI {
   _renderBulkModal() {
     const lang = this.lang;
     this._el('#bulk-modal-title').textContent = t('bulkModalTitle', lang);
-    this._el('#tab-bulk-csv').textContent = t('bulkTabCsv', lang);
+    this._el('#tab-bulk-crop').textContent = t('bulkTabCrop', lang);
     this._el('#tab-bulk-rapid').textContent = t('bulkTabRapid', lang);
-    this._el('#tab-bulk-csv').classList.toggle('is-active', this.bulk.activeTab === 'csv');
+    this._el('#tab-bulk-csv').textContent = t('bulkTabAi', lang);
+    this._el('#tab-bulk-crop').classList.toggle('is-active', this.bulk.activeTab === 'crop');
     this._el('#tab-bulk-rapid').classList.toggle('is-active', this.bulk.activeTab === 'rapid');
-    this._el('#bulk-panel-csv').hidden = this.bulk.activeTab !== 'csv';
+    this._el('#tab-bulk-csv').classList.toggle('is-active', this.bulk.activeTab === 'csv');
+    this._el('#bulk-panel-crop').hidden = this.bulk.activeTab !== 'crop';
     this._el('#bulk-panel-rapid').hidden = this.bulk.activeTab !== 'rapid';
+    this._el('#bulk-panel-csv').hidden = this.bulk.activeTab !== 'csv';
+
+    const isZipMode = this.bulk.aiMode === 'zip';
+    const btnAiText = this._el('#btn-ai-mode-text');
+    const btnAiZip = this._el('#btn-ai-mode-zip');
+    if (btnAiText) {
+      btnAiText.textContent = t('aiModeText', lang);
+      btnAiText.classList.toggle('is-active', !isZipMode);
+    }
+    if (btnAiZip) {
+      btnAiZip.textContent = t('aiModeZip', lang);
+      btnAiZip.classList.toggle('is-active', isZipMode);
+    }
+    const btnCopyCsv = this._el('#btn-copy-ai-prompt');
+    const btnCopyCrop = this._el('#btn-copy-ai-crop-prompt');
+    const imgBarWrap = this._el('#bulk-img-bar-wrap');
+    if (btnCopyCsv) btnCopyCsv.hidden = isZipMode;
+    if (btnCopyCrop) btnCopyCrop.hidden = !isZipMode;
+    if (imgBarWrap) imgBarWrap.hidden = !isZipMode;
+
+    this._renderCropPanel();
 
     this._el('#bulk-csv-steps-title').textContent = t('bulkCsvStepsTitle', lang);
     this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
@@ -973,6 +1160,175 @@ export class HostUI {
     if (override === 'offer') return ['offer'];
     const targets = new Set(validRows.map((r) => r.type));
     return Array.from(targets);
+  }
+
+  _getCropCells() {
+    const img = this.bulk.cropImg;
+    if (!img) return [];
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const topY = Math.round(h * (this.bulk.cropTopPct / 100));
+    const rowH = Math.max(24, Math.round(h * (this.bulk.cropRowHPct / 100)));
+    const colW = w / 3;
+    const maxRows = Math.max(1, Math.min(6, Math.floor((h - topY) / rowH)));
+    const cells = [];
+    for (let r = 0; r < maxRows; r++) {
+      for (let c = 0; c < 3; c++) {
+        cells.push({
+          idx: r * 3 + c,
+          x: Math.round(c * colW),
+          y: topY + r * rowH,
+          w: Math.round(colW),
+          h: rowH
+        });
+      }
+    }
+    return cells;
+  }
+
+  _renderCropPanel() {
+    const lang = this.lang;
+    const g = this._el('#bulk-crop-guide');
+    if (g) g.textContent = t('bulkCropGuide', lang);
+    const btnO = this._el('#btn-crop-target-offer');
+    const btnW = this._el('#btn-crop-target-want');
+    if (btnO) {
+      btnO.textContent = t('bulkRapidTargetOffer', lang);
+      btnO.classList.toggle('is-active', this.bulk.cropTarget === 'offer');
+    }
+    if (btnW) {
+      btnW.textContent = t('bulkRapidTargetWant', lang);
+      btnW.classList.toggle('is-active', this.bulk.cropTarget === 'want');
+    }
+    const btnPick = this._el('#btn-crop-pick-screenshot');
+    if (btnPick) btnPick.textContent = t('btnCropPickScreenshot', lang);
+
+    const step2 = this._el('#crop-step2-wrap');
+    const step3 = this._el('#crop-step3-wrap');
+    if (step2) step2.hidden = !this.bulk.cropImg;
+    if (step3) step3.hidden = this.bulk.cropItems.length === 0;
+
+    if (this.bulk.cropImg) {
+      this._el('#crop-step2-hint').textContent = t('cropStep2Hint', lang);
+      this._el('#lbl-crop-top').textContent = t('cropTopLabel', lang);
+      this._el('#lbl-crop-rowh').textContent = t('cropRowHLabel', lang);
+      this._el('#val-crop-top').textContent = `${this.bulk.cropTopPct}%`;
+      this._el('#val-crop-rowh').textContent = `${this.bulk.cropRowHPct}%`;
+      this._el('#range-crop-top').value = String(this.bulk.cropTopPct);
+      this._el('#range-crop-rowh').value = String(this.bulk.cropRowHPct);
+      this._el('#btn-crop-select-all').textContent = t('btnSelectAll', lang);
+      this._el('#btn-crop-clear-all').textContent = t('btnClearSelection', lang);
+      this._el('#btn-crop-extract').textContent = t('btnCropExtract', lang, { count: this.bulk.cropSelected.size });
+      this._drawCropGrid();
+    }
+
+    if (this.bulk.cropItems.length > 0) {
+      this._el('#lbl-crop-batch').textContent = t('cropBatchLabel', lang);
+      const batchInp = this._el('#input-crop-batch-poke');
+      if (batchInp && !batchInp.value) {
+        const entry = this.pokedex.getByDex(this.bulk.cropBatchDex || 25);
+        batchInp.placeholder = entry ? (entry.names[lang] || entry.names.en) : 'Pikachu';
+      }
+      this._el('#lbl-crop-batch-costume').textContent = t('cropCostumeLabel', lang);
+      this._el('#btn-crop-batch-apply').textContent = t('btnCropBatchApply', lang);
+      this._el('#btn-crop-register').textContent = t('btnCropRegister', lang, { count: this.bulk.cropItems.length });
+      this._renderCropExtractedList();
+    }
+  }
+
+  _drawCropGrid() {
+    const canvas = this._el('#crop-grid-canvas');
+    const img = this.bulk.cropImg;
+    if (!canvas || !img) return;
+    const maxW = 360;
+    const scale = Math.min(1, maxW / (img.naturalWidth || img.width));
+    const cw = Math.round((img.naturalWidth || img.width) * scale);
+    const ch = Math.round((img.naturalHeight || img.height) * scale);
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, cw, ch);
+
+    const cells = this._getCropCells();
+    for (const cell of cells) {
+      const rx = cell.x * scale;
+      const ry = cell.y * scale;
+      const rw = cell.w * scale;
+      const rh = cell.h * scale;
+      const isSel = this.bulk.cropSelected.has(cell.idx);
+      ctx.fillStyle = isSel ? 'rgba(16, 185, 129, 0.20)' : 'rgba(15, 23, 42, 0.45)';
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeStyle = isSel ? '#10B981' : 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = isSel ? 2.5 : 1;
+      ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+      if (isSel) {
+        ctx.fillStyle = '#10B981';
+        ctx.fillRect(rx + 4, ry + 4, 20, 18);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(String(cell.idx + 1), rx + 8, ry + 17);
+      }
+    }
+  }
+
+  _renderCropExtractedList() {
+    const lang = this.lang;
+    const wrap = this._el('#crop-extracted-list');
+    if (!wrap) return;
+    wrap.innerHTML = this.bulk.cropItems
+      .map((it, idx) => {
+        const entry = this.pokedex.getByDex(it.dex);
+        const pName = entry ? (entry.names[lang] || entry.names.en) : `#${it.dex}`;
+        return `
+          <div class="crop-item-row" data-crop-row="${idx}">
+            <img class="crop-item-thumb" src="${it.dataUrl}" alt="">
+            <div class="crop-item-body">
+              <div class="crop-item-top">
+                <strong class="crop-item-name">${escapeHtml(pName)}</strong>
+                <button class="btn btn-xs ${it.shiny ? 'btn-accent' : 'btn-secondary'}" type="button" data-crop-shiny="${idx}">✨</button>
+                <button class="btn btn-xs ${it.form === 'costume' ? 'btn-accent' : 'btn-secondary'}" type="button" data-crop-costume="${idx}">🎀</button>
+                <button class="btn btn-icon btn-xs" type="button" data-crop-del="${idx}" aria-label="Remove">✕</button>
+              </div>
+              <input class="text-input crop-item-note" type="text" maxlength="24" value="${escapeHtml(it.note || '')}" placeholder="${escapeHtml(t('placeholderNote', lang))}" data-crop-note="${idx}">
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    wrap.querySelectorAll('[data-crop-shiny]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.cropShiny);
+        if (this.bulk.cropItems[i]) {
+          this.bulk.cropItems[i].shiny = !this.bulk.cropItems[i].shiny;
+          this._renderCropExtractedList();
+        }
+      });
+    });
+    wrap.querySelectorAll('[data-crop-costume]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.cropCostume);
+        if (this.bulk.cropItems[i]) {
+          this.bulk.cropItems[i].form = this.bulk.cropItems[i].form === 'costume' ? 'normal' : 'costume';
+          this._renderCropExtractedList();
+        }
+      });
+    });
+    wrap.querySelectorAll('[data-crop-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.cropDel);
+        this.bulk.cropItems.splice(i, 1);
+        this._renderCropPanel();
+      });
+    });
+    wrap.querySelectorAll('[data-crop-note]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const i = Number(inp.dataset.cropNote);
+        if (this.bulk.cropItems[i]) {
+          this.bulk.cropItems[i].note = inp.value.slice(0, 24);
+        }
+      });
+    });
   }
 
   _matchBulkImage(validIndex, imageCol, entry, note, usedIndices) {
@@ -1472,6 +1828,21 @@ export class HostUI {
       this._el('#modal-bulk').hidden = true;
       this.syncModalLock();
     });
+    this._el('#btn-next-step-print')?.addEventListener('click', () => {
+      this._el('#btn-print-offer')?.click();
+    });
+    this._el('#btn-next-step-catalog')?.addEventListener('click', () => {
+      this._el('#btn-open-catalog')?.click();
+    });
+    this._el('#btn-next-step-dismiss')?.addEventListener('click', () => {
+      this.store.dismissNextStepBanner();
+      this._renderNextStepBanner(this.store.getState(), this.lang);
+    });
+
+    this._el('#tab-bulk-crop')?.addEventListener('click', () => {
+      this.bulk.activeTab = 'crop';
+      this._renderBulkModal();
+    });
     this._el('#tab-bulk-csv').addEventListener('click', () => {
       this.bulk.activeTab = 'csv';
       this._renderBulkModal();
@@ -1479,6 +1850,167 @@ export class HostUI {
     this._el('#tab-bulk-rapid').addEventListener('click', () => {
       this.bulk.activeTab = 'rapid';
       this._renderBulkModal();
+    });
+    this._el('#btn-ai-mode-text')?.addEventListener('click', () => {
+      this.bulk.aiMode = 'text';
+      this._renderBulkModal();
+    });
+    this._el('#btn-ai-mode-zip')?.addEventListener('click', () => {
+      this.bulk.aiMode = 'zip';
+      this._renderBulkModal();
+    });
+
+    this._el('#btn-crop-target-offer')?.addEventListener('click', () => {
+      this.bulk.cropTarget = 'offer';
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-target-want')?.addEventListener('click', () => {
+      this.bulk.cropTarget = 'want';
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-pick-screenshot')?.addEventListener('click', () => {
+      const inp = this._el('#input-crop-screenshot');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    });
+    this._el('#input-crop-screenshot')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          this.bulk.cropImg = img;
+          this.bulk.cropItems = [];
+          const cells = this._getCropCells();
+          this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+          this._renderCropPanel();
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+    this._el('#range-crop-top')?.addEventListener('input', (e) => {
+      this.bulk.cropTopPct = Number(e.target.value) || 0;
+      const cells = this._getCropCells();
+      this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      this._renderCropPanel();
+    });
+    this._el('#range-crop-rowh')?.addEventListener('input', (e) => {
+      this.bulk.cropRowHPct = Number(e.target.value) || 18;
+      const cells = this._getCropCells();
+      this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      this._renderCropPanel();
+    });
+    this._el('#crop-grid-canvas')?.addEventListener('click', (e) => {
+      const canvas = this._el('#crop-grid-canvas');
+      const img = this.bulk.cropImg;
+      if (!canvas || !img) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * (img.naturalWidth || img.width);
+      const py = ((e.clientY - rect.top) / rect.height) * (img.naturalHeight || img.height);
+      const cells = this._getCropCells();
+      for (const cell of cells) {
+        if (px >= cell.x && px <= cell.x + cell.w && py >= cell.y && py <= cell.y + cell.h) {
+          if (this.bulk.cropSelected.has(cell.idx)) this.bulk.cropSelected.delete(cell.idx);
+          else this.bulk.cropSelected.add(cell.idx);
+          this._renderCropPanel();
+          break;
+        }
+      }
+    });
+    this._el('#btn-crop-select-all')?.addEventListener('click', () => {
+      const cells = this._getCropCells();
+      this.bulk.cropSelected = new Set(cells.map((c) => c.idx));
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-clear-all')?.addEventListener('click', () => {
+      this.bulk.cropSelected = new Set();
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-extract')?.addEventListener('click', () => {
+      const img = this.bulk.cropImg;
+      if (!img) return;
+      const cells = this._getCropCells().filter((c) => this.bulk.cropSelected.has(c.idx));
+      if (!cells.length) return;
+      const defaultDex = this.bulk.cropBatchDex || 25;
+      this.bulk.cropItems = cells.map((cell) => {
+        const { dataUrl, shiny } = extractCellFromScreenshot(img, cell);
+        return { dex: defaultDex, form: 'costume', shiny, note: '', dataUrl };
+      });
+      this._renderCropPanel();
+    });
+    this._el('#input-crop-batch-poke')?.addEventListener('input', (e) => {
+      const q = e.target.value.trim();
+      const box = this._el('#crop-batch-suggest');
+      if (!box) return;
+      if (!q) {
+        box.hidden = true;
+        box.innerHTML = '';
+        return;
+      }
+      const hits = this.pokedex.search(q, this.lang, 8);
+      if (!hits.length) {
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML = hits
+        .map((en) => `<button class="crop-suggest-btn" type="button" data-dex="${en.dex}">#${en.dex} ${escapeHtml(en.names[this.lang] || en.names.en)}</button>`)
+        .join('');
+      box.querySelectorAll('[data-dex]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const d = Number(b.dataset.dex);
+          this.bulk.cropBatchDex = d;
+          const en = this.pokedex.getByDex(d);
+          this._el('#input-crop-batch-poke').value = en ? (en.names[this.lang] || en.names.en) : '';
+          box.hidden = true;
+        });
+      });
+    });
+    this._el('#btn-crop-batch-apply')?.addEventListener('click', () => {
+      const q = this._el('#input-crop-batch-poke')?.value.trim();
+      if (q) {
+        const resolved = this.pokedex.resolveByNameOrDex(q);
+        if (resolved) this.bulk.cropBatchDex = resolved.dex;
+      }
+      const isCostume = Boolean(this._el('#chk-crop-batch-costume')?.checked);
+      const dex = this.bulk.cropBatchDex || 25;
+      for (const it of this.bulk.cropItems) {
+        it.dex = dex;
+        it.form = isCostume ? 'costume' : 'normal';
+      }
+      this._renderCropExtractedList();
+    });
+    this._el('#btn-crop-register')?.addEventListener('click', () => {
+      if (!this.bulk.cropItems.length) return;
+      const entries = this.bulk.cropItems.map((it) => {
+        const names = this.pokedex.getNames(it.dex);
+        const cimgId = this.store.addCustomImage(it.dataUrl);
+        return {
+          type: this.bulk.cropTarget,
+          data: {
+            dex: it.dex,
+            name: names,
+            form: it.form,
+            formLabel: '',
+            shiny: Boolean(it.shiny),
+            bg: 'none',
+            gmax: false,
+            move: false,
+            qty: 1,
+            note: it.note || '',
+            customImageId: cimgId
+          }
+        };
+      });
+      const res = this.store.addItemsBatch(entries, { mode: 'append' });
+      this._el('#modal-bulk').hidden = true;
+      this.syncModalLock();
+      this._notifyImportResult(res);
+      this.onStateChanged();
     });
 
     // Append / Replace mode switcher (re-runs preview live if CSV is already entered)

@@ -71,6 +71,156 @@ function parseFormToken(val, dex) {
   return { form: 'costume', formLabel: raw.slice(0, 24) };
 }
 
+
+function compressCustomImageFile(file, size = 256) {
+  return new Promise((resolve, reject) => {
+    if (!file) {
+      reject(new Error('No file'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Read failed'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Image decode failed'));
+      img.onload = () => {
+        try {
+          const sw = img.naturalWidth || img.width;
+          const sh = img.naturalHeight || img.height;
+          if (!sw || !sh) {
+            reject(new Error('Empty image'));
+            return;
+          }
+          const scale = Math.min(size / sw, size / sh, 1);
+          const dw = Math.max(1, Math.round(sw * scale));
+          const dh = Math.max(1, Math.round(sh * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, size, size);
+          const dx = Math.floor((size - dw) / 2);
+          const dy = Math.floor((size - dh) / 2);
+          ctx.drawImage(img, 0, 0, sw, sh, dx, dy, dw, dh);
+          let dataUrl = '';
+          try {
+            dataUrl = canvas.toDataURL('image/webp', 0.86);
+          } catch {}
+          if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
+            dataUrl = canvas.toDataURL('image/png');
+          }
+          resolve(dataUrl);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function inflateRawBytes(bytes) {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('DecompressionStream not supported');
+  }
+  const ds = new DecompressionStream('deflate-raw');
+  const writer = ds.writable.getWriter();
+  writer.write(bytes);
+  writer.close();
+  const ab = await new Response(ds.readable).arrayBuffer();
+  return new Uint8Array(ab);
+}
+
+async function extractImagesFromZip(zipFile) {
+  const buf = await zipFile.arrayBuffer();
+  const view = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  const decoder = new TextDecoder('utf-8');
+  const results = [];
+
+  // Locate End of Central Directory (EOCD: 0x06054b50)
+  let eocdOffset = -1;
+  const minOff = Math.max(0, u8.length - 65557);
+  for (let i = u8.length - 22; i >= minOff; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) return results;
+
+  const cdCount = view.getUint16(eocdOffset + 10, true);
+  let cdOffset = view.getUint32(eocdOffset + 16, true);
+
+  for (let idx = 0; idx < cdCount; idx++) {
+    if (cdOffset + 46 > u8.length || view.getUint32(cdOffset, true) !== 0x02014b50) break;
+    const method = view.getUint16(cdOffset + 10, true);
+    const compSize = view.getUint32(cdOffset + 20, true);
+    const nameLen = view.getUint16(cdOffset + 28, true);
+    const extraLen = view.getUint16(cdOffset + 30, true);
+    const commentLen = view.getUint16(cdOffset + 32, true);
+    const localHeaderOff = view.getUint32(cdOffset + 42, true);
+    const fullName = decoder.decode(u8.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    cdOffset += 46 + nameLen + extraLen + commentLen;
+
+    const baseName = fullName.split('/').pop() || '';
+    if (!baseName || baseName.startsWith('._') || fullName.includes('__MACOSX/')) continue;
+    if (!/\.(png|jpe?g|webp)$/i.test(baseName)) continue;
+    if (localHeaderOff + 30 > u8.length || view.getUint32(localHeaderOff, true) !== 0x04034b50) continue;
+
+    const lNameLen = view.getUint16(localHeaderOff + 26, true);
+    const lExtraLen = view.getUint16(localHeaderOff + 28, true);
+    const dataStart = localHeaderOff + 30 + lNameLen + lExtraLen;
+    const compBytes = u8.subarray(dataStart, dataStart + compSize);
+
+    let rawBytes = null;
+    if (method === 0) {
+      rawBytes = compBytes;
+    } else if (method === 8) {
+      try {
+        rawBytes = await inflateRawBytes(compBytes);
+      } catch (err) {
+        console.warn('[PokéTrade] ZIP deflate error:', baseName, err);
+        continue;
+      }
+    } else {
+      continue;
+    }
+
+    const ext = baseName.split('.').pop().toLowerCase();
+    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    results.push({ name: baseName, blob: new Blob([rawBytes], { type: mime }) });
+  }
+  results.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  return results;
+}
+
+function parseImageMeta(name, dataUrl) {
+  const stem = String(name || '').replace(/\.[^.]+$/, '');
+  const mNum = stem.match(/^0*(\d+)(?:[_\-\s]|$)/);
+  const numPrefix = mNum ? parseInt(mNum[1], 10) : null;
+  const normStem = stem.toLowerCase().replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g, ' ').trim();
+  const tokens = normStem.split(/\s+/).filter(Boolean);
+  return { name, stem: stem.toLowerCase(), normStem, tokens, numPrefix, dataUrl };
+}
+
+function getAiCropCsvPrompt() {
+  return [
+    'Extract each Pokémon from the attached Pokémon GO box screenshot(s) into TWO outputs:',
+    '1) A ZIP file containing individual cropped PNG images (tight square crop around each Pokémon, numbered 01_, 02_, ... in reading order, e.g. 01_pikachu_coat.png).',
+    '2) A CSV code block in the exact same order with 10 columns (no extra explanation):',
+    'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile',
+    'Rules:',
+    '- Type: FT (for offer) or LF (for want)',
+    '- Form: normal, alola, galar, hisui, paldea, costume, etc.',
+    '- Shiny / Gigantamax / SpecialMove: yes or no',
+    '- Background: none, location, or special',
+    '- ImageFile: exact PNG filename from the ZIP (e.g. 01_pikachu_coat.png)',
+    '- Exclude untradable Mythical Pokémon (Meltan and Melmetal are allowed).'
+  ].join('\n');
+}
+
 export class HostUI {
   constructor({ store, pokedex, showToast, onStateChanged, syncModalLock }) {
     this.store = store;
@@ -110,6 +260,7 @@ export class HostUI {
       importMode: 'append', // 'append' | 'replace'
       defaultType: 'offer',
       csvParsed: [],
+      images: [],
       rapidTarget: 'offer',
       rapidRegion: 'popular',
       rapidRegionLimit: 120,
@@ -363,7 +514,9 @@ export class HostUI {
       gmax: false,
       move: false,
       qty: 1,
-      note: ''
+      note: '',
+      customImageId: '',
+      pendingCustomImage: ''
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -389,7 +542,9 @@ export class HostUI {
       gmax: Boolean(item.gmax),
       move: Boolean(item.move),
       qty: type === 'offer' ? Number(item.qty) : 1,
-      note: item.note || ''
+      note: item.note || '',
+      customImageId: item.customImageId || '',
+      pendingCustomImage: ''
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -458,6 +613,50 @@ export class HostUI {
     this._el('#lbl-attrs').textContent = t('labelAttrs', lang);
     this._el('#lbl-qty').textContent = t('labelQty', lang);
     this._el('#lbl-note').textContent = t('labelNote', lang);
+    const activePreviewUrl = ed.pendingCustomImage || (ed.customImageId ? this.store.getCustomImage(ed.customImageId) : '');
+    const lblCImg = this._el('#lbl-custom-img');
+    if (lblCImg) lblCImg.textContent = t('fieldCustomImage', lang);
+    const btnPickCImg = this._el('#btn-pick-custom-img');
+    if (btnPickCImg) btnPickCImg.textContent = t('btnPickCustomImage', lang);
+    const btnClrCImg = this._el('#btn-clear-custom-img');
+    if (btnClrCImg) {
+      btnClrCImg.textContent = t('btnClearCustomImage', lang);
+      btnClrCImg.hidden = !activePreviewUrl;
+    }
+    const hintCImg = this._el('#lbl-custom-img-hint');
+    if (hintCImg) hintCImg.textContent = t('addCustomImgHint', lang);
+    const prevCImg = this._el('#add-custom-img-preview');
+    if (prevCImg) {
+      prevCImg.hidden = !activePreviewUrl;
+      prevCImg.src = activePreviewUrl || '';
+    }
+    const libWrap = this._el('#add-custom-img-library');
+    const libGrid = this._el('#add-custom-img-lib-grid');
+    const lblReuse = this._el('#lbl-reuse-custom-img');
+    if (libWrap && libGrid) {
+      const savedImgs = this.store.getCustomImagesList();
+      if (savedImgs.length > 0) {
+        libWrap.hidden = false;
+        if (lblReuse) lblReuse.textContent = t('labelReuseCustomImage', lang);
+        libGrid.innerHTML = savedImgs
+          .map(({ id, dataUrl }) => {
+            const isSel = !ed.pendingCustomImage && ed.customImageId === id;
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-cimg-id="${id}"><img src="${dataUrl}" alt=""></button>`;
+          })
+          .join('');
+        libGrid.querySelectorAll('[data-cimg-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (!this.editor) return;
+            this.editor.customImageId = btn.dataset.cimgId || '';
+            this.editor.pendingCustomImage = '';
+            this._renderAddModal();
+          });
+        });
+      } else {
+        libWrap.hidden = true;
+        libGrid.innerHTML = '';
+      }
+    }
     this._el('#input-add-note').placeholder = t('placeholderNote', lang);
     this._el('#btn-save-add').textContent = t('btnSave', lang);
     this._el('#btn-delete-item').textContent = t('btnDelete', lang);
@@ -615,6 +814,9 @@ export class HostUI {
     const names = this.pokedex.getNames(ed.selectedDex);
     const picker = getSpecialPickerForDex(ed.selectedDex);
     const note = this._el('#input-add-note').value.trim();
+    const finalCustomImageId = ed.pendingCustomImage
+      ? this.store.addCustomImage(ed.pendingCustomImage)
+      : (ed.customImageId || '');
     const customForm = this._el('#input-custom-form').value.trim();
 
     if (ed.mode === 'edit') {
@@ -635,7 +837,8 @@ export class HostUI {
         gmax: ed.gmax,
         move: ed.move,
         qty: ed.qty,
-        note
+        note,
+        customImageId: finalCustomImageId
       });
       this.showToast(t('toastUpdated', lang));
     } else if (picker?.multi && ed.unownSelected.size > 0) {
@@ -651,7 +854,8 @@ export class HostUI {
           gmax: ed.gmax,
           move: ed.move,
           qty: ed.qty,
-          note
+          note,
+          customImageId: finalCustomImageId
         }
       }));
       const res = this.store.addItemsBatch(batch, { mode: 'append' });
@@ -673,7 +877,8 @@ export class HostUI {
         gmax: ed.gmax,
         move: ed.move,
         qty: ed.qty,
-        note
+        note,
+        customImageId: finalCustomImageId
       });
       this._notifyImportResult({ added: merged ? 0 : 1, merged: merged ? 1 : 0 });
     }
@@ -689,6 +894,7 @@ export class HostUI {
     this.bulk.importMode = 'append'; // Default to Append
     this.bulk.rapidTarget = defaultType;
     this.bulk.csvParsed = [];
+    this.bulk.images = [];
     this.bulk.rapidQueue = [];
     this._el('#input-bulk-csv').value = '';
     this._el('#input-rapid-search').value = '';
@@ -714,6 +920,21 @@ export class HostUI {
     this._el('#bulk-csv-step-2').textContent = t('bulkCsvStep2', lang);
     this._el('#bulk-csv-step-3').textContent = t('bulkCsvStep3', lang);
     this._el('#btn-copy-ai-prompt').textContent = t('btnCopyPromptEn', lang);
+    const cropPromptBtn = this._el('#btn-copy-ai-crop-prompt');
+    if (cropPromptBtn) cropPromptBtn.textContent = t('btnCopyCropPrompt', lang);
+    const pickImgBtn = this._el('#btn-bulk-pick-images');
+    if (pickImgBtn) pickImgBtn.textContent = t('btnBulkPickImages', lang);
+    const clrImgBtn = this._el('#btn-bulk-clear-images');
+    if (clrImgBtn) {
+      clrImgBtn.textContent = t('btnClearCustomImage', lang);
+      clrImgBtn.hidden = this.bulk.images.length === 0;
+    }
+    const statusImgEl = this._el('#bulk-images-status');
+    if (statusImgEl) {
+      statusImgEl.textContent = this.bulk.images.length
+        ? t('bulkImagesLoadedCount', lang, { count: this.bulk.images.length })
+        : '';
+    }
     const bulkHelpBtn = this._el('#btn-help-bulk');
     if (bulkHelpBtn) bulkHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
 
@@ -754,6 +975,67 @@ export class HostUI {
     return Array.from(targets);
   }
 
+  _matchBulkImage(validIndex, imageCol, entry, note, usedIndices) {
+    const imgs = this.bulk.images || [];
+    if (!imgs.length) return null;
+
+    // 1. Exact filename or stem match from 10th column
+    if (imageCol) {
+      const target = imageCol.trim().toLowerCase();
+      const targetStem = target.replace(/\.[^.]+$/, '');
+      for (let i = 0; i < imgs.length; i++) {
+        if (usedIndices.has(i)) continue;
+        if (imgs[i].name.toLowerCase() === target || imgs[i].stem === targetStem) {
+          usedIndices.add(i);
+          return imgs[i];
+        }
+      }
+    }
+
+    // 2. Leading sequence number match (01_, 02_, ...) aligned with 1-based row index
+    const seqNum = validIndex + 1;
+    for (let i = 0; i < imgs.length; i++) {
+      if (usedIndices.has(i)) continue;
+      if (imgs[i].numPrefix === seqNum) {
+        usedIndices.add(i);
+        return imgs[i];
+      }
+    }
+
+    // 3. Name + note keyword match
+    const enName = String(entry?.names?.en || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const jaName = String(entry?.names?.ja || '').toLowerCase();
+    const noteTokens = String(note || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g, ' ')
+      .split(/\s+/)
+      .filter((tok) => tok.length >= 2);
+
+    let bestIdx = -1;
+    let bestScore = 0;
+    for (let i = 0; i < imgs.length; i++) {
+      if (usedIndices.has(i)) continue;
+      const im = imgs[i];
+      let score = 0;
+      if (enName && im.stem.includes(enName)) score += 10;
+      if (jaName && im.stem.includes(jaName)) score += 10;
+      if (score > 0) {
+        for (const nt of noteTokens) {
+          if (im.stem.includes(nt)) score += 5;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+    }
+    if (bestIdx !== -1) {
+      usedIndices.add(bestIdx);
+      return imgs[bestIdx];
+    }
+    return null;
+  }
+
   _parseAndPreviewCsv() {
     const lang = this.lang;
     const rawText = this._el('#input-bulk-csv').value;
@@ -771,6 +1053,9 @@ export class HostUI {
     };
 
     const parsed = [];
+    const usedImageIndices = new Set();
+    let validIdx = 0;
+    let matchedImgCount = 0;
     let dupCount = 0;
     let mythCount = 0;
     let errCount = 0;
@@ -816,6 +1101,10 @@ export class HostUI {
       const move = parseBoolToken(cols[6]);
       const qty = Math.max(1, parseInt(cols[7], 10) || 1);
       const note = (cols[8] || '').slice(0, 24);
+      const imageCol = (cols[9] || '').trim();
+      const matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
+      validIdx++;
+      if (matchedImg) matchedImgCount++;
 
       const data = {
         dex: entry.dex,
@@ -827,10 +1116,13 @@ export class HostUI {
         gmax,
         move,
         qty,
-        note
+        note,
+        ...(matchedImg ? { _bulkImageDataUrl: matchedImg.dataUrl, _bulkImageName: matchedImg.name } : {})
       };
 
-      const dedupKey = makeItemDedupKey(data);
+      const dedupKey = makeItemDedupKey(
+        matchedImg ? { ...data, customImageId: `bulk:${matchedImg.name}` } : data
+      );
       const willMerge = seenKeys[targetType].has(dedupKey);
       if (willMerge) dupCount++;
       else seenKeys[targetType].add(dedupKey);
@@ -849,7 +1141,7 @@ export class HostUI {
     const previewEl = this._el('#bulk-csv-preview');
     previewEl.innerHTML = `
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
-        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}
+        ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}` : ''}
       </div>
       <div class="csv-preview-list">
         ${parsed
@@ -869,6 +1161,7 @@ export class HostUI {
             ].join('');
             return `
               <div class="csv-row is-ok">
+                ${d._bulkImageDataUrl ? `<img class="csv-row-thumb" src="${d._bulkImageDataUrl}" alt="">` : ''}
                 <span class="mono-pill">${row.type === 'want' ? 'LF' : 'FT'}</span>
                 ${row.willMerge ? `<span class="mono-pill mono-pill-merge">${escapeHtml(t('csvTagMerged', lang))}</span>` : ''}
                 <strong>${escapeHtml(d.name[lang] || d.name.en)}</strong>
@@ -1139,6 +1432,31 @@ export class HostUI {
     });
 
     this._el('#btn-save-add').addEventListener('click', () => this._saveAddModal());
+    this._el('#btn-pick-custom-img')?.addEventListener('click', () => {
+      const inp = this._el('#input-add-custom-img');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    });
+    this._el('#input-add-custom-img')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !this.editor) return;
+      try {
+        const dataUrl = await compressCustomImageFile(file, 256);
+        this.editor.pendingCustomImage = dataUrl;
+        this.editor.customImageId = '';
+        this._renderAddModal();
+      } catch (err) {
+        console.error('[PokéTrade] custom image error:', err);
+      }
+    });
+    this._el('#btn-clear-custom-img')?.addEventListener('click', () => {
+      if (!this.editor) return;
+      this.editor.customImageId = '';
+      this.editor.pendingCustomImage = '';
+      this._renderAddModal();
+    });
     this._el('#btn-delete-item').addEventListener('click', () => {
       if (window.confirm(t('confirmDelete', this.lang))) {
         this.store.deleteItem(this.editor.type, this.editor.editId);
@@ -1185,6 +1503,67 @@ export class HostUI {
       }
     });
 
+    this._el('#btn-copy-ai-crop-prompt')?.addEventListener('click', async () => {
+      const prompt = getAiCropCsvPrompt();
+      try {
+        await navigator.clipboard.writeText(prompt);
+        this.showToast(t('toastPromptCopied', this.lang));
+      } catch {
+        window.prompt('Copy:', prompt);
+      }
+    });
+
+    this._el('#btn-bulk-pick-images')?.addEventListener('click', () => {
+      const inp = this._el('#input-bulk-images');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    });
+
+    this._el('#input-bulk-images')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const loaded = [];
+      for (const f of files) {
+        if (/\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed') {
+          try {
+            const entries = await extractImagesFromZip(f);
+            for (const ent of entries) {
+              try {
+                const dataUrl = await compressCustomImageFile(ent.blob, 256);
+                loaded.push(parseImageMeta(ent.name, dataUrl));
+              } catch {}
+            }
+          } catch (err) {
+            console.error('[PokéTrade] ZIP extract error:', err);
+          }
+        } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
+          try {
+            const dataUrl = await compressCustomImageFile(f, 256);
+            loaded.push(parseImageMeta(f.name, dataUrl));
+          } catch {}
+        }
+      }
+      loaded.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+      this.bulk.images = loaded;
+      this._renderBulkModal();
+      if (this._el('#input-bulk-csv').value.trim()) {
+        this._parseAndPreviewCsv();
+      }
+      if (loaded.length) {
+        this.showToast(t('toastBulkImagesLoaded', this.lang, { count: loaded.length }));
+      }
+    });
+
+    this._el('#btn-bulk-clear-images')?.addEventListener('click', () => {
+      this.bulk.images = [];
+      this._renderBulkModal();
+      if (this._el('#input-bulk-csv').value.trim()) {
+        this._parseAndPreviewCsv();
+      }
+    });
+
     this._el('#btn-preview-csv').addEventListener('click', () => this._parseAndPreviewCsv());
     this._el('#btn-import-csv').addEventListener('click', () => {
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
@@ -1203,7 +1582,15 @@ export class HostUI {
       }
 
       const res = this.store.addItemsBatch(
-        valid.map((r) => ({ type: r.type, data: r.data })),
+        valid.map((r) => {
+          const cleanData = { ...r.data };
+          if (cleanData._bulkImageDataUrl) {
+            cleanData.customImageId = this.store.addCustomImage(cleanData._bulkImageDataUrl);
+          }
+          delete cleanData._bulkImageDataUrl;
+          delete cleanData._bulkImageName;
+          return { type: r.type, data: cleanData };
+        }),
         { mode, replaceTargets }
       );
       this._el('#modal-bulk').hidden = true;

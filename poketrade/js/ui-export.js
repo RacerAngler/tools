@@ -7,6 +7,7 @@
 
 import { SUPPORTED_LANGS, t } from './i18n.js';
 import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl } from './pokedex.js';
+import { resolveCustomImage } from './store.js';
 import {
   DEFAULT_QR_ECC,
   buildHostShareUrl,
@@ -247,6 +248,13 @@ function fetchImageElementOnce(url, timeoutMs = 7000, cacheMode = 'default') {
   return new Promise((resolve) => {
     if (!url) {
       resolve(null);
+      return;
+    }
+    if (String(url).startsWith('data:image/')) {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = url;
       return;
     }
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -1020,7 +1028,7 @@ export class ExportUI {
     const seen = new Set();
     for (const it of items) {
       const opts = { form: it.form, gmax: it.gmax };
-      const url = getArtworkUrl(it.dex, it.shiny, opts);
+      const url = resolveCustomImage(it) || getArtworkUrl(it.dex, it.shiny, opts);
       if (!url || seen.has(url) || this.imageCache.get(url)) continue;
       seen.add(url);
       uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), form: it.form, gmax: Boolean(it.gmax), url });
@@ -1490,7 +1498,7 @@ export class ExportUI {
     const artTop = topY + cfg.ico + 2;
     const artBottom = footTop - 2;
     const artH = artBottom - artTop;
-    const artUrl = getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+    const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
     const img = this.imageCache.get(artUrl) || null;
 
     if (artH >= 14) {

@@ -519,6 +519,9 @@ export class HostUI {
       importMode: 'append',
       overrideTarget: 'auto',
       defaultType: 'offer',
+      mismatchDismissed: false,
+      aiPromptCopied: false,
+      aiReturnedFromExt: false,
       csvParsed: [],
       images: [],
       cropCols: 3,
@@ -1273,6 +1276,10 @@ export class HostUI {
   // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
+    this.bulk.overrideTarget = defaultType;
+    this.bulk.mismatchDismissed = false;
+    this.bulk.aiPromptCopied = false;
+    this.bulk.aiReturnedFromExt = false;
     this.bulk.importMode = 'append';
     this.bulk.cropTarget = defaultType;
     this.bulk.rapidTarget = defaultType;
@@ -1367,6 +1374,57 @@ export class HostUI {
     if (imgBarWrap) imgBarWrap.hidden = !isZipMode;
 
     this._renderCropPanel();
+
+    const lblAdv = this._el('#lbl-bulk-ai-adv');
+    if (lblAdv) lblAdv.textContent = t('bulkAdvOptionsLabel', lang);
+    const hasCsvValid = (this.bulk.csvParsed || []).some((r) => r.ok);
+    const hasRawInput = Boolean((this._el('#input-bulk-csv')?.value || '').trim()) || (this.bulk.images || []).length > 0;
+    const aiStep = hasCsvValid ? 4 : (this.bulk.aiReturnedFromExt || hasRawInput) ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
+    const aiS1 = this._el('#ai-step-ind-1');
+    const aiS2 = this._el('#ai-step-ind-2');
+    const aiS3 = this._el('#ai-step-ind-3');
+    const aiS4 = this._el('#ai-step-ind-4');
+    if (aiS1) {
+      aiS1.textContent = t('aiStep1Pill', lang);
+      aiS1.classList.toggle('is-active', aiStep === 1);
+      aiS1.classList.toggle('is-done', aiStep > 1);
+    }
+    if (aiS2) {
+      aiS2.textContent = t('aiStepExtPill', lang);
+      aiS2.classList.toggle('is-active', aiStep === 2);
+      aiS2.classList.toggle('is-done', aiStep > 2);
+    }
+    if (aiS3) {
+      aiS3.textContent = t('aiStep2Pill', lang);
+      aiS3.classList.toggle('is-active', aiStep === 3);
+      aiS3.classList.toggle('is-done', aiStep > 3);
+    }
+    if (aiS4) {
+      aiS4.textContent = t('aiStep3Pill', lang);
+      aiS4.classList.toggle('is-active', aiStep === 4);
+    }
+    const nextBanner = this._el('#bulk-ai-next-banner');
+    if (nextBanner) {
+      const showNext = Boolean(this.bulk.aiPromptCopied && !hasCsvValid);
+      nextBanner.hidden = !showNext;
+      if (showNext) {
+        nextBanner.textContent = t(isZipMode ? 'bulkAiCopiedNextZip' : 'bulkAiCopiedNextText', lang);
+      }
+    }
+    const copyBtn1 = this._el('#btn-copy-ai-prompt');
+    const copyBtn2 = this._el('#btn-copy-ai-crop-prompt');
+    [copyBtn1, copyBtn2].forEach((b) => {
+      if (!b) return;
+      b.classList.toggle('btn-primary', aiStep === 1);
+      b.classList.toggle('btn-secondary', aiStep !== 1);
+    });
+    const pickBtnAi = this._el('#btn-bulk-pick-images');
+    if (pickBtnAi) {
+      pickBtnAi.classList.toggle('btn-primary', aiStep === 2 || aiStep === 3);
+      pickBtnAi.classList.toggle('btn-secondary', aiStep !== 2 && aiStep !== 3);
+    }
+    const imgBarEl = this._el('#bulk-img-bar-wrap');
+    if (imgBarEl) imgBarEl.classList.toggle('is-next-step', aiStep === 2 || aiStep === 3);
 
     this._el('#bulk-csv-steps-title').textContent = t('bulkCsvStepsTitle', lang);
     this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
@@ -1530,10 +1588,38 @@ export class HostUI {
     const btnPick = this._el('#btn-crop-pick-screenshot');
     if (btnPick) btnPick.textContent = t('btnCropPickScreenshot', lang);
 
+    const cropStep = this.bulk.cropItems.length > 0 ? 3 : this.bulk.cropImg ? 2 : 1;
+    const cs1 = this._el('#crop-step-ind-1');
+    const cs2 = this._el('#crop-step-ind-2');
+    const cs3 = this._el('#crop-step-ind-3');
+    if (cs1) {
+      cs1.textContent = t('cropStep1Pill', lang);
+      cs1.classList.toggle('is-active', cropStep === 1);
+      cs1.classList.toggle('is-done', cropStep > 1);
+    }
+    if (cs2) {
+      cs2.textContent = t('cropStep2Pill', lang);
+      cs2.classList.toggle('is-active', cropStep === 2);
+      cs2.classList.toggle('is-done', cropStep > 2);
+    }
+    if (cs3) {
+      cs3.textContent = t('cropStep3Pill', lang);
+      cs3.classList.toggle('is-active', cropStep === 3);
+    }
+    const step1 = this._el('#crop-step1-wrap');
     const step2 = this._el('#crop-step2-wrap');
     const step3 = this._el('#crop-step3-wrap');
-    if (step2) step2.hidden = !this.bulk.cropImg;
-    if (step3) step3.hidden = this.bulk.cropItems.length === 0;
+    const gridTypeWrap = this._el('#crop-grid-type-wrap');
+    if (gridTypeWrap) gridTypeWrap.hidden = cropStep === 3;
+    if (step1) step1.hidden = cropStep !== 1;
+    if (step2) step2.hidden = cropStep !== 2;
+    if (step3) step3.hidden = cropStep !== 3;
+    const btnBack1 = this._el('#btn-crop-back-step1');
+    if (btnBack1) btnBack1.textContent = t('btnCropBackStep1', lang);
+    const btnBack2 = this._el('#btn-crop-back-step2');
+    if (btnBack2) btnBack2.textContent = t('btnCropBackStep2', lang);
+    const lblSliders = this._el('#lbl-crop-sliders-toggle');
+    if (lblSliders) lblSliders.textContent = t('cropSlidersToggle', lang);
 
     if (this.bulk.cropImg) {
       this._el('#crop-step2-hint').textContent = t('cropStep2Hint', lang);
@@ -1744,6 +1830,8 @@ export class HostUI {
     let dupCount = 0;
     let mythCount = 0;
     let errCount = 0;
+    let csvExplicitWant = 0;
+    let csvExplicitOffer = 0;
 
     for (const line of lines) {
       const cols = line.split(/[,\t]/).map((c) => c.trim());
@@ -1756,7 +1844,9 @@ export class HostUI {
       const firstNorm = normalizeQuery(cols[0]);
       if (['区分', 'type', '種別'].includes(firstNorm)) continue;
 
-      const csvType = ['lf', 'want', '欲しい', '求'].includes(firstNorm) ? 'want' : 'offer';
+      const isExplicitWant = ['lf', 'want', '欲しい', '求'].includes(firstNorm);
+      const isExplicitOffer = ['ft', 'offer', '出せる', '譲', '出'].includes(firstNorm);
+      const csvType = isExplicitWant ? 'want' : isExplicitOffer ? 'offer' : (this.bulk.defaultType || 'offer');
       const targetType = override === 'auto' ? csvType : override;
 
       const entry = this.pokedex.resolveByNameOrDex(cols[1]);
@@ -1839,6 +1929,9 @@ export class HostUI {
       if (willMerge) dupCount++;
       else seenKeys[targetType].add(dedupKey);
 
+      if (isExplicitWant) csvExplicitWant++;
+      else if (isExplicitOffer) csvExplicitOffer++;
+
       parsed.push({
         ok: true,
         type: targetType,
@@ -1850,8 +1943,40 @@ export class HostUI {
     this.bulk.csvParsed = parsed;
     const okList = parsed.filter((p) => p.ok);
 
+    const isMixedCsv = csvExplicitWant > 0 && csvExplicitOffer > 0;
+    const isMismatchCsv =
+      !isMixedCsv &&
+      ((override === 'want' && csvExplicitOffer > 0) || (override === 'offer' && csvExplicitWant > 0));
+    const showMismatchBanner =
+      okList.length > 0 && override !== 'auto' && !this.bulk.mismatchDismissed && (isMixedCsv || isMismatchCsv);
+
+    let mismatchBannerHtml = '';
+    if (showMismatchBanner) {
+      const currentLabel = t(override === 'want' ? 'tabWant' : 'tabOffer', lang);
+      const csvLabel = t(csvExplicitWant > 0 ? 'tabWant' : 'tabOffer', lang);
+      const csvCount = csvExplicitWant > 0 ? csvExplicitWant : csvExplicitOffer;
+      const descText = isMixedCsv
+        ? t('bulkCsvMixedDesc', lang, { want: csvExplicitWant, offer: csvExplicitOffer })
+        : t('bulkCsvMismatchDesc', lang, { current: currentLabel, csv: csvLabel, count: csvCount });
+      const btnCsvText = isMixedCsv
+        ? t('btnBulkUseCsvSplit', lang)
+        : t('btnBulkUseCsvTarget', lang, { csv: csvLabel });
+      const btnKeepText = t('btnBulkKeepCurrentTarget', lang, { current: currentLabel });
+      mismatchBannerHtml = `
+        <div class="bulk-mismatch-banner" role="alert">
+          <div class="bulk-mismatch-title">⚠️ ${escapeHtml(t('bulkCsvMismatchTitle', lang))}</div>
+          <p class="bulk-mismatch-desc">${escapeHtml(descText)}</p>
+          <div class="bulk-mismatch-actions">
+            <button class="btn btn-primary btn-xs" type="button" data-bulk-resolve="auto">${escapeHtml(btnCsvText)}</button>
+            <button class="btn btn-secondary btn-xs" type="button" data-bulk-resolve="keep">${escapeHtml(btnKeepText)}</button>
+          </div>
+        </div>
+      `;
+    }
+
     const previewEl = this._el('#bulk-csv-preview');
     previewEl.innerHTML = `
+      ${mismatchBannerHtml}
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
         ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}${mergedImgCount > 0 ? ` (→${matchedImgCount - mergedImgCount})` : ''}` : ''}${matchedBgCount > 0 ? ` · 🏞️ ${matchedBgCount}` : ''}
       </div>
@@ -1889,9 +2014,33 @@ export class HostUI {
       </div>
     `;
 
+    previewEl.querySelectorAll('[data-bulk-resolve]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.bulkResolve;
+        this.bulk.mismatchDismissed = true;
+        if (action === 'auto') {
+          this.bulk.overrideTarget = 'auto';
+          this._renderBulkModal();
+        }
+        this._parseAndPreviewCsv();
+      });
+    });
+
     const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
     importBtn.textContent = t('btnImportRows', lang, { count: okList.length });
+    const hasRawNow = Boolean((this._el('#input-bulk-csv')?.value || '').trim()) || (this.bulk.images || []).length > 0;
+    const aiStepNow = okList.length > 0 ? 4 : (this.bulk.aiReturnedFromExt || hasRawNow) ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
+    this._el('#ai-step-ind-1')?.classList.toggle('is-active', aiStepNow === 1);
+    this._el('#ai-step-ind-1')?.classList.toggle('is-done', aiStepNow > 1);
+    this._el('#ai-step-ind-2')?.classList.toggle('is-active', aiStepNow === 2);
+    this._el('#ai-step-ind-2')?.classList.toggle('is-done', aiStepNow > 2);
+    this._el('#ai-step-ind-3')?.classList.toggle('is-active', aiStepNow === 3);
+    this._el('#ai-step-ind-3')?.classList.toggle('is-done', aiStepNow > 3);
+    this._el('#ai-step-ind-4')?.classList.toggle('is-active', aiStepNow === 4);
+    const nb = this._el('#bulk-ai-next-banner');
+    if (nb) nb.hidden = !(this.bulk.aiPromptCopied && okList.length === 0);
+    this._el('#bulk-img-bar-wrap')?.classList.toggle('is-next-step', aiStepNow === 2 || aiStepNow === 3);
   }
 
   _renderRapidGrid() {
@@ -2301,6 +2450,16 @@ export class HostUI {
       this.bulk.cropTarget = 'want';
       this._renderCropPanel();
     });
+    this._el('#btn-crop-back-step1')?.addEventListener('click', () => {
+      this.bulk.cropImg = null;
+      this.bulk.cropItems = [];
+      this.bulk.cropSelected = new Set();
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-back-step2')?.addEventListener('click', () => {
+      this.bulk.cropItems = [];
+      this._renderCropPanel();
+    });
     this._el('#btn-crop-pick-screenshot')?.addEventListener('click', () => {
       const inp = this._el('#input-crop-screenshot');
       if (inp) {
@@ -2507,6 +2666,7 @@ export class HostUI {
     this._el('#btn-bulk-mode-replace').addEventListener('click', () => setBulkMode('replace'));
     const setBulkOverride = (target) => {
       this.bulk.overrideTarget = target;
+      this.bulk.mismatchDismissed = true;
       this._renderBulkModal();
       if (this._el('#input-bulk-csv').value.trim()) this._parseAndPreviewCsv();
     };
@@ -2518,6 +2678,8 @@ export class HostUI {
       const prompt = getAiCsvPrompt(this.lang);
       try {
         await navigator.clipboard.writeText(prompt);
+        this.bulk.aiPromptCopied = true;
+        this._renderBulkModal();
         this.showToast(t('toastPromptCopied', this.lang));
       } catch {
         window.prompt('Copy:', prompt);
@@ -2528,6 +2690,8 @@ export class HostUI {
       const prompt = getAiCropCsvPrompt(this.lang);
       try {
         await navigator.clipboard.writeText(prompt);
+        this.bulk.aiPromptCopied = true;
+        this._renderBulkModal();
         this.showToast(t('toastPromptCopied', this.lang));
       } catch {
         window.prompt('Copy:', prompt);
@@ -2584,6 +2748,7 @@ export class HostUI {
       const csvInput = this._el('#input-bulk-csv');
       if (extractedCsv && csvInput) {
         csvInput.value = extractedCsv;
+        this.bulk.mismatchDismissed = false;
       }
       this._renderBulkModal();
       if (csvInput && csvInput.value.trim()) {
@@ -2615,7 +2780,24 @@ export class HostUI {
       }
     });
 
+    this._el('#input-bulk-csv')?.addEventListener('input', () => {
+      this.bulk.mismatchDismissed = false;
+      if (this._el('#input-bulk-csv').value.trim()) {
+        this.bulk.aiReturnedFromExt = true;
+      }
+      this._renderBulkModal();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.bulk.aiPromptCopied && !this.bulk.aiReturnedFromExt) {
+        const bulkModal = this._el('#modal-bulk');
+        if (bulkModal && !bulkModal.hidden && this.bulk.activeTab === 'csv') {
+          this.bulk.aiReturnedFromExt = true;
+          this._renderBulkModal();
+        }
+      }
+    });
     this._el('#btn-preview-csv').addEventListener('click', () => {
+      this.bulk.mismatchDismissed = false;
       this._parseAndPreviewCsv();
       const impBtn = this._el('#btn-import-csv');
       if (impBtn && !impBtn.hidden) {

@@ -8216,3 +8216,454 @@ html[data-theme="dark"] .guest-nick-chip {
 .slim-card.is-zoomable-card {
   cursor: zoom-in;
 }
+
+
+/* ==========================================================================
+   v1.3.8-proto.1: Bulk Target Mismatch Banner (Plan A) & Guest Auto-Match
+   ========================================================================== */
+.bulk-mismatch-banner {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warn-amber-soft, #FEF3C7);
+  border: 2px solid var(--warn-amber, #B45309);
+  box-shadow: 2px 2px 0 var(--warn-amber, #B45309);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bulk-mismatch-title {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #78350F;
+}
+.bulk-mismatch-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink-primary);
+}
+.bulk-mismatch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.bulk-mismatch-actions .btn {
+  flex: 1 1 auto;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 6px 10px;
+}
+html[data-theme="dark"] .bulk-mismatch-banner {
+  background: #2E1F08;
+  border-color: #F59E0B;
+  box-shadow: 2px 2px 0 #92400E;
+}
+html[data-theme="dark"] .bulk-mismatch-title {
+  color: #FDE68A;
+}
+
+.guest-auto-match-card {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(15, 118, 110, 0.12), rgba(14, 165, 233, 0.10));
+  border: 2px solid var(--confirm-teal);
+  box-shadow: 2px 2px 0 var(--confirm-teal);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.guest-auto-match-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.guest-auto-match-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--confirm-teal);
+  color: #FFFFFF;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+.guest-auto-match-summary {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+.guest-auto-match-actions {
+  display: flex;
+}
+html[data-theme="dark"] .guest-auto-match-card {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.18), rgba(56, 189, 248, 0.12));
+  border-color: #14B8A6;
+  box-shadow: 2px 2px 0 #0F766E;
+}
+.slim-card.is-local-match:not(.is-selected),
+.tile-card.is-local-match:not(.is-selected) {
+  border-color: var(--confirm-teal);
+  box-shadow: 2px 2px 0 var(--confirm-teal), inset 3px 0 0 var(--confirm-teal);
+}
+
+/* v1.3.8-proto.2: Dedicated Host -> Guest QR Scan Row in Requests Tab */
+.req-guest-switch-row {
+  margin-top: 6px;
+}
+
+
+/* ==========================================================================
+   v1.3.8-proto.3: Guest Sheet Mode (Plan C), Distinct Teal Header & Match Popup
+   ========================================================================== */
+.req-guest-switch-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Distinct Guest Header Band (immediately distinguishes Guest from Host) */
+.guest-header {
+  border-top: 4px solid var(--confirm-teal);
+  background: linear-gradient(180deg, rgba(15, 118, 110, 0.14) 0%, var(--bg-canvas) 100%);
+}
+html[data-theme="dark"] .guest-header {
+  border-top: 4px solid #14B8A6;
+  background: linear-gradient(180deg, rgba(20, 184, 166, 0.20) 0%, var(--bg-canvas) 100%);
+}
+
+/* Floating Sheet presentation when Guest Mode is opened from Host Mode */
+#guest-shell.is-sheet-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  max-width: 560px;
+  margin: 0 auto;
+  height: 100dvh;
+  background: var(--bg-canvas);
+  border: 2.5px solid var(--confirm-teal);
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.55);
+  overflow: hidden;
+  animation: guestSheetIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes guestSheetIn {
+  0% { transform: translateY(18px) scale(0.985); opacity: 0.6; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* Auto-Match Result Popup Modal */
+.guest-match-popup-sheet {
+  max-width: 420px;
+}
+.guest-match-popup-host {
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: var(--ink-primary);
+  margin-bottom: 6px;
+}
+.guest-match-popup-stats {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+  color: #064E3B;
+  font-size: 0.9rem;
+  font-weight: 900;
+  text-align: center;
+  margin-bottom: 8px;
+}
+html[data-theme="dark"] .guest-match-popup-stats {
+  color: #6EE7B7;
+}
+.guest-match-popup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+
+/* ==========================================================================
+   v1.3.8-proto.4: Bulk Import 3-Step Wizard, Stepper & Collapsible Advanced
+   ========================================================================== */
+.bulk-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--bg-canvas);
+  border: 1.5px solid var(--border-color);
+}
+.bulk-step-pill {
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--ink-secondary);
+  background: transparent;
+  border: 1.5px solid transparent;
+  white-space: nowrap;
+}
+.bulk-step-pill.is-active {
+  background: var(--signal-red);
+  color: #FFFFFF;
+  border-color: var(--border-color);
+}
+.bulk-step-pill.is-done {
+  background: var(--confirm-teal-soft);
+  color: #064E3B;
+  border-color: var(--confirm-teal);
+}
+html[data-theme="dark"] .bulk-step-pill.is-done {
+  color: #6EE7B7;
+}
+.bulk-step-arrow {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+.bulk-step-nav-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.bulk-adv-details {
+  margin: 8px 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-canvas);
+  border: 1.5px dashed var(--border-color);
+}
+.bulk-adv-details > summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bulk-adv-details > summary::-webkit-details-marker {
+  display: none;
+}
+.bulk-adv-details > summary::after {
+  content: '▾';
+  font-size: 0.85rem;
+  transition: transform 0.15s ease;
+}
+.bulk-adv-details[open] > summary::after {
+  transform: rotate(180deg);
+}
+.bulk-img-bar.is-next-step {
+  border-style: solid;
+  border-color: var(--confirm-teal);
+  background: var(--confirm-teal-soft);
+}
+
+
+/* ==========================================================================
+   v1.3.8-proto.5: AI 4-Step Stepper (External AI Step) & Post-Copy Banner
+   ========================================================================== */
+.bulk-stepper-4 {
+  gap: 3px;
+  padding: 6px 5px;
+  flex-wrap: wrap;
+}
+.bulk-stepper-4 .bulk-step-pill {
+  font-size: 0.7rem;
+  padding: 3px 7px;
+}
+.bulk-step-pill.is-external {
+  border: 1.5px dashed var(--confirm-teal);
+  color: var(--confirm-teal);
+}
+.bulk-step-pill.is-external.is-active {
+  background: var(--confirm-teal);
+  color: #FFFFFF;
+  border-style: solid;
+  border-color: var(--border-color);
+}
+.bulk-ai-next-banner {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+  color: #064E3B;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+html[data-theme="dark"] .bulk-ai-next-banner {
+  color: #6EE7B7;
+}
+
+
+/* ==========================================================================
+   v1.3.8-proto.6: Foreground .sprite-fallback on BG cards & 2-Row Requests Bar
+   ========================================================================== */
+.has-bg-img > .sprite-fallback {
+  position: relative;
+  z-index: 1;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #14171F;
+}
+html[data-theme="dark"] .has-bg-img > .sprite-fallback {
+  background: rgba(15, 23, 42, 0.85);
+  color: #F8FAFC;
+}
+
+.req-guest-switch-row {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 6px;
+}
+.req-guest-switch-row > .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+
+/* ==========================================================================
+   v1.3.8-proto.7: Guest Header Fit & Return QR Mutual Next-Steps Guide
+   ========================================================================== */
+.guest-header-row-actions {
+  gap: 6px;
+}
+.guest-header-row-actions .lang-select-compact {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+}
+.guest-actions-right {
+  gap: 5px;
+  flex-shrink: 0;
+}
+.guest-actions-right .btn-sm {
+  padding: 0 9px;
+  font-size: 0.78rem;
+}
+.guest-actions-right .btn-icon {
+  min-width: 40px;
+  width: 40px;
+}
+
+.guest-return-next-box {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+}
+.guest-return-next-title {
+  font-size: 0.8rem;
+  font-weight: 900;
+  color: #064E3B;
+  margin-bottom: 4px;
+}
+.guest-return-next-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink-primary);
+}
+html[data-theme="dark"] .guest-return-next-title {
+  color: #6EE7B7;
+}
+
+
+/* ==========================================================================
+   v1.3.8-proto.8: Profile Save Inline Status & Unified Guest Tab-Panel Frame
+   ========================================================================== */
+.profile-save-status {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+  color: #064E3B;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: center;
+}
+html[data-theme="dark"] .profile-save-status {
+  color: #6EE7B7;
+}
+
+.guest-list-frame {
+  border: 2px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.guest-frame-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg-canvas);
+  border-bottom: 2px solid var(--border-color);
+}
+.guest-frame-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  padding: 10px 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  border-right: 1.5px solid var(--border-color);
+}
+.guest-frame-tab:last-child {
+  border-right: none;
+}
+.guest-frame-tab.is-active {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: inset 0 3px 0 var(--confirm-teal);
+}
+.guest-frame-body {
+  padding: 10px 10px 12px;
+}
+
+
+/* ==========================================================================
+   v1.3.8-proto.9: Top-Pinned Guest Tabs Connected to Scrolling List Frame
+   ========================================================================== */
+#guest-shell .panel-pinned-controls {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.guest-frame-tabs-pinned {
+  margin-top: 8px;
+  border: 2px solid var(--border-color);
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+}
+.guest-scroll-body-framed {
+  padding-top: 0;
+}
+.guest-list-frame.is-connected-top {
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}

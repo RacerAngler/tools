@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.7">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.8">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -162,6 +162,10 @@
                 <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
                 <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
               </div>
+              <div class="req-guest-switch-row">
+                <button id="btn-scan-other-host" class="btn btn-accent btn-sm btn-block" type="button" data-i18n="btnScanOtherHost"></button>
+                <button id="btn-resume-guest" class="btn btn-secondary btn-sm btn-block" type="button" hidden></button>
+              </div>
               <div id="req-pinned-subtabs" class="req-pinned-subtabs-wrap"></div>
             </div>
             <div id="req-detail-header" class="req-detail-header-wrap" hidden></div>
@@ -234,6 +238,7 @@
                 <button id="btn-save-profile" class="btn btn-primary" type="button" data-i18n="btnSaveProfile"></button>
                 <button id="btn-open-friend-from-settings" class="btn btn-secondary" type="button" data-i18n="boardBtnFriendScreen"></button>
               </div>
+              <p id="profile-save-status" class="profile-save-status" role="status" hidden></p>
             </article>
 
             <article id="card-settings-export" class="panel-card">
@@ -442,9 +447,9 @@
         <div class="guest-header-row-actions">
           <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
           <div class="header-actions guest-actions-right">
-            <button id="btn-guest-scan-host" class="btn btn-secondary btn-sm" type="button"></button>
-            <button id="btn-exit-guest-preview" class="btn btn-secondary btn-sm" type="button" hidden></button>
+            <button id="btn-guest-scan-host" class="btn btn-accent btn-sm" type="button"></button>
             <button id="btn-guest-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
+            <button id="btn-exit-guest-preview" class="btn btn-icon" type="button" aria-label="Close" hidden>✕</button>
           </div>
         </div>
         <div id="guest-nick-bar" class="guest-nick-bar">
@@ -458,13 +463,8 @@
       </header>
 
       <main class="main-content">
-        <!-- Pinned Guest Controls (Tabs -> Search/Sort -> AND Filters -> Optional Toolbar) -->
+        <!-- Pinned Guest Controls (Search/Sort -> AND Filters) -->
         <div class="panel-pinned-controls">
-          <div class="segmented-tabs catalog-tabs-tight">
-            <button class="seg-tab is-active" data-guest-tab="host-offers" id="tab-guest-host-offers" type="button"></button>
-            <button class="seg-tab" data-guest-tab="guest-offers" id="tab-guest-you-offer" type="button"></button>
-          </div>
-
           <div class="catalog-search-sort-row">
             <div class="search-box-wrap">
               <input id="input-guest-search" class="text-input" type="search" autocomplete="off">
@@ -482,10 +482,16 @@
             <span id="guest-filter-count" class="filter-count-pill mono"></span>
           </div>
 
+          <div class="guest-frame-tabs guest-frame-tabs-pinned" role="tablist">
+            <button class="guest-frame-tab is-active" data-guest-tab="host-offers" id="tab-guest-host-offers" type="button"></button>
+            <button class="guest-frame-tab" data-guest-tab="guest-offers" id="tab-guest-you-offer" type="button"></button>
+          </div>
         </div>
 
         <!-- Independent Scrollable Guest Lists -->
-        <div id="guest-scroll-body" class="panel-scroll-body">
+        <div id="guest-scroll-body" class="panel-scroll-body guest-scroll-body-framed">
+          <div class="guest-list-frame is-connected-top">
+            <div class="guest-frame-body">
           <section id="guest-panel-host-offers" class="tab-panel guest-tab-panel is-active">
             <p class="guide-caption" id="guide-guest-host-offers"></p>
             <div id="list-guest-host-offers" class="slim-list"></div>
@@ -507,6 +513,8 @@
               <div id="list-guest-custom-offers" class="slim-list"></div>
             </div>
           </section>
+            </div>
+          </div>
 
           <section id="guest-become-host-card" class="guest-become-host-card">
             <div class="guest-become-host-title" id="guest-become-host-title"></div>
@@ -1059,6 +1067,23 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: GUEST AUTO-MATCH RESULT POPUP ==================== -->
+    <div id="modal-guest-match-popup" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
+      <div class="modal-sheet guest-match-popup-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="guest-match-popup-title"></h2>
+          <button id="btn-close-guest-match-popup" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <div id="guest-match-popup-host" class="guest-match-popup-host"></div>
+        <div id="guest-match-popup-stats" class="guest-match-popup-stats"></div>
+        <p id="guest-match-popup-desc" class="field-help" style="margin:0 0 12px;"></p>
+        <div class="guest-match-popup-actions">
+          <button id="btn-guest-match-popup-apply" class="btn btn-accent btn-block" type="button"></button>
+          <button id="btn-guest-match-popup-open" class="btn btn-secondary btn-sm btn-block" type="button"></button>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== MODAL: GUEST RETURN QR ==================== -->
     <div id="modal-guest-return" class="modal-backdrop is-center" data-close-backdrop hidden>
       <div class="modal-sheet">
@@ -1073,6 +1098,13 @@
         <div class="qr-stage">
           <canvas id="guest-return-qr-canvas"></canvas>
           <span class="field-help" id="guest-return-zoom-hint" style="margin:0;"></span>
+        </div>
+        <div id="guest-return-next-box" class="guest-return-next-box">
+          <div id="guest-return-next-title" class="guest-return-next-title"></div>
+          <ol class="guest-return-next-steps">
+            <li id="guest-return-next-step1"></li>
+            <li id="guest-return-next-step2"></li>
+          </ol>
         </div>
         <button id="btn-simulate-host-scan" class="btn btn-accent btn-block" type="button" style="margin-bottom:8px;" hidden></button>
         <button id="btn-copy-return-code" class="btn btn-secondary btn-sm btn-block" type="button"></button>
@@ -1231,48 +1263,67 @@
         </div>
 
         <div id="bulk-panel-crop">
-          <p id="bulk-crop-guide" class="field-help" style="margin:0 0 8px;"></p>
+          <div class="bulk-stepper" id="crop-stepper" aria-label="Steps">
+            <span class="bulk-step-pill is-active" id="crop-step-ind-1"></span>
+            <span class="bulk-step-arrow" aria-hidden="true">→</span>
+            <span class="bulk-step-pill" id="crop-step-ind-2"></span>
+            <span class="bulk-step-arrow" aria-hidden="true">→</span>
+            <span class="bulk-step-pill" id="crop-step-ind-3"></span>
+          </div>
 
-          <div class="segmented-tabs" style="margin-bottom:6px;">
+          <input id="input-crop-screenshot" type="file" accept="image/*" hidden>
+
+          <div id="crop-grid-type-wrap" class="segmented-tabs" style="margin-bottom:6px;">
             <button id="btn-crop-grid-3" class="seg-tab is-active" type="button"></button>
             <button id="btn-crop-grid-4" class="seg-tab" type="button"></button>
           </div>
 
-          <div class="segmented-tabs" style="margin-bottom:8px;">
+          <div id="crop-target-wrap" class="segmented-tabs" style="margin-bottom:8px;">
             <button id="btn-crop-target-offer" class="seg-tab is-active" type="button"></button>
             <button id="btn-crop-target-want" class="seg-tab" type="button"></button>
           </div>
 
-          <div class="crop-upload-row">
-            <input id="input-crop-screenshot" type="file" accept="image/*" hidden>
-            <button id="btn-crop-pick-screenshot" class="btn btn-primary btn-sm btn-block" type="button"></button>
+          <div id="crop-step1-wrap">
+            <p id="bulk-crop-guide" class="field-help" style="margin:0 0 8px;"></p>
+            <div class="crop-upload-row">
+              <button id="btn-crop-pick-screenshot" class="btn btn-primary btn-block" type="button"></button>
+            </div>
           </div>
 
           <div id="crop-step2-wrap" hidden>
-            <p id="crop-step2-hint" class="field-help" style="margin:8px 0 6px;"></p>
+            <div class="bulk-step-nav-row">
+              <button id="btn-crop-back-step1" class="btn btn-ghost btn-xs" type="button"></button>
+            </div>
+            <p id="crop-step2-hint" class="field-help" style="margin:4px 0 6px;"></p>
             <div class="crop-canvas-wrap">
               <canvas id="crop-grid-canvas" class="crop-grid-canvas"></canvas>
             </div>
-            <div class="crop-sliders">
-              <label class="crop-slider-row">
-                <span id="lbl-crop-top"></span>
-                <input id="range-crop-top" type="range" min="0" max="50" step="1" value="14">
-                <span id="val-crop-top" class="mono">14%</span>
-              </label>
-              <label class="crop-slider-row">
-                <span id="lbl-crop-rowh"></span>
-                <input id="range-crop-rowh" type="range" min="10" max="100" step="1" value="17">
-                <span id="val-crop-rowh" class="mono">18%</span>
-              </label>
-            </div>
+            <details class="bulk-adv-details" id="crop-sliders-details">
+              <summary id="lbl-crop-sliders-toggle"></summary>
+              <div class="crop-sliders">
+                <label class="crop-slider-row">
+                  <span id="lbl-crop-top"></span>
+                  <input id="range-crop-top" type="range" min="0" max="50" step="1" value="14">
+                  <span id="val-crop-top" class="mono">14%</span>
+                </label>
+                <label class="crop-slider-row">
+                  <span id="lbl-crop-rowh"></span>
+                  <input id="range-crop-rowh" type="range" min="10" max="100" step="1" value="17">
+                  <span id="val-crop-rowh" class="mono">18%</span>
+                </label>
+              </div>
+            </details>
             <div class="crop-grid-actions">
               <button id="btn-crop-select-all" class="btn btn-secondary btn-xs" type="button"></button>
               <button id="btn-crop-clear-all" class="btn btn-secondary btn-xs" type="button"></button>
-              <button id="btn-crop-extract" class="btn btn-accent btn-sm" type="button" style="flex:1;"></button>
+              <button id="btn-crop-extract" class="btn btn-primary btn-sm" type="button" style="flex:1;"></button>
             </div>
           </div>
 
           <div id="crop-step3-wrap" hidden>
+            <div class="bulk-step-nav-row">
+              <button id="btn-crop-back-step2" class="btn btn-ghost btn-xs" type="button"></button>
+            </div>
             <div class="crop-batch-bar">
               <span id="lbl-crop-batch" class="field-label" style="margin-bottom:4px;"></span>
               <div class="crop-batch-controls">
@@ -1292,6 +1343,16 @@
         </div>
 
         <div id="bulk-panel-csv" hidden>
+          <div class="bulk-stepper bulk-stepper-4" id="ai-stepper" aria-label="Steps">
+            <span class="bulk-step-pill is-active" id="ai-step-ind-1"></span>
+            <span class="bulk-step-arrow" aria-hidden="true">→</span>
+            <span class="bulk-step-pill is-external" id="ai-step-ind-2"></span>
+            <span class="bulk-step-arrow" aria-hidden="true">→</span>
+            <span class="bulk-step-pill" id="ai-step-ind-3"></span>
+            <span class="bulk-step-arrow" aria-hidden="true">→</span>
+            <span class="bulk-step-pill" id="ai-step-ind-4"></span>
+          </div>
+
           <div class="segmented-tabs" style="margin-bottom:8px;">
             <button id="btn-ai-mode-zip" class="seg-tab is-active" type="button"></button>
             <button id="btn-ai-mode-text" class="seg-tab" type="button"></button>
@@ -1306,20 +1367,18 @@
             <p id="bulk-csv-step-2"></p>
             <p id="bulk-csv-step-3"></p>
           </div>
-          <div class="bulk-prompt-row">
-            <button id="btn-copy-ai-prompt" class="btn btn-accent btn-sm btn-block" type="button"></button>
-            <button id="btn-copy-ai-crop-prompt" class="btn btn-accent btn-sm btn-block" type="button" hidden></button>
+
+          <div class="bulk-prompt-row" id="bulk-ai-step1-box">
+            <button id="btn-copy-ai-prompt" class="btn btn-primary btn-sm btn-block" type="button"></button>
+            <button id="btn-copy-ai-crop-prompt" class="btn btn-primary btn-sm btn-block" type="button" hidden></button>
           </div>
+          <div id="bulk-ai-next-banner" class="bulk-ai-next-banner" role="status" hidden></div>
 
           <div id="bulk-img-bar-wrap" class="bulk-img-bar" hidden>
             <input id="input-bulk-images" type="file" accept=".zip,application/zip,.csv,.txt,image/*" multiple hidden>
             <button id="btn-bulk-pick-images" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="btn-bulk-clear-images" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
             <span id="bulk-images-status" class="bulk-img-status"></span>
-            <label class="crop-dedup-row" style="width:100%;margin-top:2px;">
-              <input id="chk-bulk-dedup-img" type="checkbox" checked>
-              <span id="lbl-bulk-dedup-img"></span>
-            </label>
           </div>
 
           <div class="field-group">
@@ -1332,14 +1391,21 @@
             <p id="bulk-override-hint" class="field-help" style="margin:2px 0 0;"></p>
           </div>
 
-          <div class="field-group">
-            <span class="field-label" id="lbl-bulk-mode"></span>
-            <div class="segmented-tabs" style="margin-bottom:4px;">
-              <button id="btn-bulk-mode-append" class="seg-tab is-active" type="button"></button>
-              <button id="btn-bulk-mode-replace" class="seg-tab" type="button"></button>
+          <details class="bulk-adv-details" id="bulk-ai-adv-details">
+            <summary id="lbl-bulk-ai-adv"></summary>
+            <div class="field-group" style="margin-top:8px;margin-bottom:6px;">
+              <span class="field-label" id="lbl-bulk-mode"></span>
+              <div class="segmented-tabs" style="margin-bottom:4px;">
+                <button id="btn-bulk-mode-append" class="seg-tab is-active" type="button"></button>
+                <button id="btn-bulk-mode-replace" class="seg-tab" type="button"></button>
+              </div>
+              <p id="bulk-replace-warning" class="qr-alert is-danger" style="margin:4px 0 0;" hidden></p>
             </div>
-            <p id="bulk-replace-warning" class="qr-alert is-danger" style="margin:4px 0 0;" hidden></p>
-          </div>
+            <label class="crop-dedup-row" style="width:100%;margin-top:2px;">
+              <input id="chk-bulk-dedup-img" type="checkbox" checked>
+              <span id="lbl-bulk-dedup-img"></span>
+            </label>
+          </details>
 
           <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
           <button id="btn-preview-csv" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:10px;"></button>
@@ -1853,7 +1919,29 @@
         isGuestMode = true;
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = false;
-        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, mediaRef });
+        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef });
+        syncModalLock();
+      },
+      onLaunchGuestFromHost: async ({ token, mediaRef = '' }) => {
+        isGuestMode = true;
+        $('#guest-shell').hidden = false;
+        $('#guest-shell').classList.add('is-sheet-mode');
+        await guestUI.loadFromToken(token, {
+          lang: store.getState().prefs.hostLang || detectSystemLang(),
+          isPreview: false,
+          canReturnToHost: true,
+          showMatchPopup: true,
+          mediaRef
+        });
+        syncModalLock();
+      },
+      onResumeSavedGuest: () => {
+        if (!guestUI.openSavedSession({ lang: store.getState().prefs.hostLang || detectSystemLang(), canReturnToHost: true })) {
+          return;
+        }
+        isGuestMode = true;
+        $('#guest-shell').hidden = false;
+        $('#guest-shell').classList.add('is-sheet-mode');
         syncModalLock();
       },
       onOpenTradeBoard: (entry) => boardUI.openActiveBoard(entry),
@@ -1907,6 +1995,7 @@
       openFullscreenQr,
       onExitPreview: () => {
         isGuestMode = false;
+        $('#guest-shell').classList.remove('is-sheet-mode');
         renderAll();
       },
       onSimulateHostScan: async (returnPayload) => {
@@ -1920,7 +2009,13 @@
           mode: 'host-qr',
           lang: guestLang,
           onHostQrScanned: async ({ token, mediaRef }) => {
-            await guestUI.loadFromToken(token, { lang: guestUI.lang || guestLang, isPreview: guestUI.isPreview, mediaRef: mediaRef || '' });
+            await guestUI.loadFromToken(token, {
+              lang: guestUI.lang || guestLang,
+              isPreview: guestUI.isPreview,
+              canReturnToHost: guestUI.canReturnToHost,
+              showMatchPopup: !guestUI.isPreview,
+              mediaRef: mediaRef || ''
+            });
           }
         });
       },
@@ -2052,8 +2147,10 @@
     }
 
     function renderAll() {
-      $('#host-shell').hidden = isGuestMode;
+      const isSheet = isGuestMode && guestUI.canReturnToHost && !guestUI.isPreview;
+      $('#host-shell').hidden = isGuestMode && !isSheet;
       $('#guest-shell').hidden = !isGuestMode;
+      $('#guest-shell').classList.toggle('is-sheet-mode', isSheet);
       if (isGuestMode) guestUI.render();
       else renderHostUI();
     }
@@ -2107,7 +2204,7 @@
       });
     });
     $('#btn-guest-tutorial').addEventListener('click', () => {
-      helpUI.openGuestHelp(guestUI.lang, { isPreview: guestUI.isPreview });
+      helpUI.openGuestHelp(guestUI.lang, { isPreview: guestUI.isPreview || guestUI.canReturnToHost });
     });
     $('#btn-open-help-settings').addEventListener('click', () => {
       helpUI.openHostHelp({
@@ -2177,7 +2274,15 @@
       if ($('#btn-open-friend-from-settings')) {
         $('#btn-open-friend-from-settings').hidden = !Boolean(savedCode.replace(/\D/g, ''));
       }
-      showToast(t('toastProfileSaved', store.getState().prefs.hostLang));
+      const savedMsg = t('toastProfileSaved', store.getState().prefs.hostLang);
+      showToast(savedMsg);
+      const stEl = $('#profile-save-status');
+      if (stEl) {
+        stEl.textContent = `✅ ${savedMsg}`;
+        stEl.hidden = false;
+        clearTimeout(stEl._hideTimer);
+        stEl._hideTimer = setTimeout(() => { stEl.hidden = true; }, 3500);
+      }
     });
 
     $('#btn-save-media-settings')?.addEventListener('click', () => {

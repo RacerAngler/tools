@@ -8763,3 +8763,14 @@ html[data-theme="dark"] .cloud-sync-test-status.is-ok {
 html[data-theme="dark"] .cloud-sync-test-status.is-err {
   color: #FCA5A5;
 }
+
+
+/* ==========================================================================
+   v1.4.0-proto.5: Subtle Return-QR Fallback Button in KV Inbox Mode
+   ========================================================================== */
+.req-btn-qr-fallback {
+  flex: 0 0 auto;
+  min-width: 38px;
+  padding-left: 8px;
+  padding-right: 8px;
+}

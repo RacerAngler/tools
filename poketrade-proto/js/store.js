@@ -10,7 +10,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.4.0';
-export const APP_PROTO_TAG = 'proto.4';
+export const APP_PROTO_TAG = 'proto.5';
 export const APP_BUILD_DATE = '2026-12-13';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -364,7 +364,13 @@ export class Store {
       const merged = {
         ...base,
         ...parsed,
-        prefs: { ...base.prefs, ...(parsed.prefs || {}) },
+        prefs: (() => {
+          const merged = { ...base.prefs, ...(parsed.prefs || {}) };
+          if (parsed.prefs?.cloudSyncEnabled === undefined && merged.mediaWorkerUrl && merged.mediaApiKey) {
+            merged.cloudSyncEnabled = true;
+          }
+          return merged;
+        })(),
         profile: { ...base.profile, ...(parsed.profile || {}) },
         meta: {
           ...base.meta,
@@ -1470,11 +1476,17 @@ export class Store {
       bgImageKinds: payload.bgImageKinds && typeof payload.bgImageKinds === 'object' ? Object.fromEntries(Object.entries(payload.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')) : {},
       bgImageLabels: sanitizeImageLabelsMap(payload.bgImageLabels),
       customImageLabels: sanitizeImageLabelsMap(payload.customImageLabels),
-      prefs: {
-        ...base.prefs,
-        ...(payload.prefs || {}),
-        mediaApiKey: (payload.prefs && payload.prefs.mediaApiKey) ? String(payload.prefs.mediaApiKey) : String(this.state?.prefs?.mediaApiKey || '')
-      },
+      prefs: (() => {
+        const merged = {
+          ...base.prefs,
+          ...(payload.prefs || {}),
+          mediaApiKey: (payload.prefs && payload.prefs.mediaApiKey) ? String(payload.prefs.mediaApiKey) : String(this.state?.prefs?.mediaApiKey || '')
+        };
+        if (payload.prefs?.cloudSyncEnabled === undefined && merged.mediaWorkerUrl && merged.mediaApiKey) {
+          merged.cloudSyncEnabled = true;
+        }
+        return merged;
+      })(),
       profile: { ...base.profile, ...(payload.profile || {}) },
       meta: {
         ...base.meta,

@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.4.0-proto.4">
+  <link rel="stylesheet" href="./css/design.css?v=1.4.0-proto.5">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -161,6 +161,7 @@
               <div class="action-toolbar action-toolbar-tight req-toolbar-balanced">
                 <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
                 <button id="btn-check-inbox" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnCheckInbox" hidden></button>
+                <button id="btn-scan-guest-fallback" class="btn btn-ghost btn-sm req-btn-qr-fallback" type="button" hidden>📷</button>
                 <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
               </div>
               <div class="req-guest-switch-row">
@@ -2300,15 +2301,24 @@
       }
     });
 
+    let lastCloudTestAt = 0;
+
     $('#toggle-cloud-sync')?.addEventListener('change', (e) => {
       const checked = Boolean(e.target.checked);
-      const urlVal = ($('#input-media-worker-url')?.value || '').trim();
-      const keyVal = ($('#input-media-api-key')?.value || '').trim();
-      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, enabled: checked });
+      const prefs = store.getState().prefs || {};
+      if (checked && (!prefs.mediaWorkerUrl || !prefs.mediaApiKey)) {
+        e.target.checked = false;
+        showToast(t('toastCloudSyncNeedSave', prefs.hostLang));
+        return;
+      }
+      store.setCloudSyncEnabled(checked);
       requestsUI.render();
     });
 
     $('#btn-test-cloud-sync')?.addEventListener('click', async () => {
+      const now = Date.now();
+      if (now - lastCloudTestAt < 3000) return;
+      lastCloudTestAt = now;
       const lang = store.getState().prefs.hostLang;
       const urlVal = ($('#input-media-worker-url')?.value || '').trim();
       const keyVal = ($('#input-media-api-key')?.value || '').trim();

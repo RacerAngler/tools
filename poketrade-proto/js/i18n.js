@@ -658,7 +658,8 @@ export const UI_STRINGS = {
     cloudSyncTestMissing: '⚠️ Worker URL と APIキーを入力してください',
     cloudSyncTestAuthErr: '❌ APIキーが一致しません（401）',
     cloudSyncTestUnsupported: '❌ URLが違うか、Workerが旧版です',
-    cloudSyncTestNetErr: '❌ 通信できません（URLまたは電波を確認）'
+    cloudSyncTestNetErr: '❌ 通信できません（URLまたは電波を確認）',
+    toastCloudSyncNeedSave: '先に Worker URL と APIキーを入力して「保存」してください'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1272,7 +1273,8 @@ export const UI_STRINGS = {
     cloudSyncTestMissing: '⚠️ Enter both Worker URL and API Key',
     cloudSyncTestAuthErr: '❌ Invalid API Key (401)',
     cloudSyncTestUnsupported: '❌ Wrong URL or outdated Worker script',
-    cloudSyncTestNetErr: '❌ Network error (check URL or connection)'
+    cloudSyncTestNetErr: '❌ Network error (check URL or connection)',
+    toastCloudSyncNeedSave: 'Save your Worker URL and API Key first before enabling'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnScanGuest: '📷 掃描回傳QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -1808,7 +1810,8 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     cloudSyncTestMissing: '⚠️ 請輸入 Worker URL 與 API 金鑰',
     cloudSyncTestAuthErr: '❌ API 金鑰不符（401）',
     cloudSyncTestUnsupported: '❌ 網址錯誤或 Worker 為舊版',
-    cloudSyncTestNetErr: '❌ 無法連線（請確認網址或網路）'
+    cloudSyncTestNetErr: '❌ 無法連線（請確認網址或網路）',
+    toastCloudSyncNeedSave: '請先輸入並「儲存」Worker URL 與 API 金鑰'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnScanGuest: '📷 扫描回传QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2344,7 +2347,8 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     cloudSyncTestMissing: '⚠️ 请输入 Worker URL 和 API 密钥',
     cloudSyncTestAuthErr: '❌ API 密钥不匹配（401）',
     cloudSyncTestUnsupported: '❌ 地址错误或 Worker 为旧版',
-    cloudSyncTestNetErr: '❌ 无法连接（请检查地址或网络）'
+    cloudSyncTestNetErr: '❌ 无法连接（请检查地址或网络）',
+    toastCloudSyncNeedSave: '请先输入并“保存”Worker URL 和 API 密钥'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가',    btnScanGuest: '📷 응답 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -2880,7 +2884,8 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     cloudSyncTestMissing: '⚠️ Worker URL과 API 키를 입력하세요',
     cloudSyncTestAuthErr: '❌ API 키가 일치하지 않습니다 (401)',
     cloudSyncTestUnsupported: '❌ URL 오류 또는 구버전 Worker입니다',
-    cloudSyncTestNetErr: '❌ 통신 실패 (URL 또는 네트워크 확인)'
+    cloudSyncTestNetErr: '❌ 통신 실패 (URL 또는 네트워크 확인)',
+    toastCloudSyncNeedSave: '먼저 Worker URL과 API 키를 입력하고 저장해 주세요'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว',    btnScanGuest: '📷 สแกน QR ตอบกลับ', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -3416,7 +3421,8 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     cloudSyncTestMissing: '⚠️ กรุณากรอก Worker URL และ API Key',
     cloudSyncTestAuthErr: '❌ API Key ไม่ถูกต้อง (401)',
     cloudSyncTestUnsupported: '❌ URL ผิดหรือ Worker เป็นเวอร์ชันเก่า',
-    cloudSyncTestNetErr: '❌ เชื่อมต่อไม่ได้ (ตรวจสอบ URL หรืออินเทอร์เน็ต)'
+    cloudSyncTestNetErr: '❌ เชื่อมต่อไม่ได้ (ตรวจสอบ URL หรืออินเทอร์เน็ต)',
+    toastCloudSyncNeedSave: 'กรุณากรอกและบันทึก Worker URL และ API Key ก่อนเปิดใช้งาน'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import',    btnScanGuest: '📷 Antwort-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -3952,7 +3958,8 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     cloudSyncTestMissing: '⚠️ Bitte Worker-URL und API-Key eingeben',
     cloudSyncTestAuthErr: '❌ Ungültiger API-Key (401)',
     cloudSyncTestUnsupported: '❌ Falsche URL oder veralteter Worker',
-    cloudSyncTestNetErr: '❌ Netzwerkfehler (URL oder Empfang prüfen)'
+    cloudSyncTestNetErr: '❌ Netzwerkfehler (URL oder Empfang prüfen)',
+    toastCloudSyncNeedSave: 'Bitte zuerst Worker-URL und API-Key speichern'
   }
 };
 

@@ -462,7 +462,34 @@ export class RequestsUI {
     return '';
   }
 
+  _getInboxSeenKey() {
+    return IS_PROTO ? 'poketrade_proto_inbox_seen_v1' : 'poketrade_inbox_seen_v1';
+  }
+
+  _loadSeenInboxIds() {
+    try {
+      const raw = window.localStorage.getItem(this._getInboxSeenKey());
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  _saveSeenInboxIds(arr) {
+    try {
+      window.localStorage.setItem(this._getInboxSeenKey(), JSON.stringify(arr.slice(-200)));
+    } catch {
+      // ignore
+    }
+  }
+
   async checkHostInbox() {
+    if (!this._hasKvConfigured()) return;
+    const now = Date.now();
+    if (this._lastInboxCheckAt && now - this._lastInboxCheckAt < 3000) return;
+    this._lastInboxCheckAt = now;
+
     const lang = this.hostLang;
     const prefs = this.store.getState().prefs || {};
     const base = normalizeWorkerBaseUrl(prefs.mediaWorkerUrl);
@@ -485,17 +512,30 @@ export class RequestsUI {
         this.showToast(t('toastInboxEmpty', lang));
         return;
       }
+      const seenList = this._loadSeenInboxIds();
+      const seenSet = new Set(seenList);
       let imported = 0;
+      let seenChanged = false;
       for (const it of items) {
         if (!it?.raw) continue;
+        const itemId = String(it.id || '');
+        if (itemId && seenSet.has(itemId)) continue;
         try {
           const decoded = await decodeGuestReturn(String(it.raw));
           const up = this.store.upsertScannedGuest(decoded);
-          if (up?.ok) imported += 1;
+          if (up?.ok) {
+            imported += 1;
+            if (itemId) {
+              seenSet.add(itemId);
+              seenList.push(itemId);
+              seenChanged = true;
+            }
+          }
         } catch {
           // skip invalid entry
         }
       }
+      if (seenChanged) this._saveSeenInboxIds(seenList);
       this.render();
       this.showToast(imported > 0 ? t('toastInboxImported', lang, { count: imported }) : t('toastInboxEmpty', lang));
     } finally {
@@ -507,8 +547,14 @@ export class RequestsUI {
     const kvOn = this._hasKvConfigured();
     const scanBtn = this._el('#btn-scan-guest');
     const inboxBtn = this._el('#btn-check-inbox');
+    const fallbackScanBtn = this._el('#btn-scan-guest-fallback');
     if (scanBtn) scanBtn.hidden = kvOn;
     if (inboxBtn) inboxBtn.hidden = !kvOn;
+    if (fallbackScanBtn) {
+      fallbackScanBtn.hidden = !kvOn;
+      fallbackScanBtn.title = t('btnScanGuest', this.hostLang);
+      fallbackScanBtn.setAttribute('aria-label', t('btnScanGuest', this.hostLang));
+    }
     const container = this._el('#list-requests');
     if (!container) return;
 
@@ -1019,6 +1065,7 @@ export class RequestsUI {
     // Requests tab top actions
     this._el('#btn-scan-guest').addEventListener('click', () => this.openScanModal());
     this._el('#btn-check-inbox')?.addEventListener('click', () => this.checkHostInbox());
+    this._el('#btn-scan-guest-fallback')?.addEventListener('click', () => this.openScanModal());
     this._el('#btn-resume-guest')?.addEventListener('click', () => {
       this.onResumeSavedGuest();
     });

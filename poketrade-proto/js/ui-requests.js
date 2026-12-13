@@ -4,6 +4,7 @@
 // ==========================================================================
 
 import { SUPPORTED_LANGS, t } from './i18n.js';
+import { IS_PROTO } from './store.js';
 import { getArtworkUrl } from './pokedex.js';
 import { escapeHtml, resolveDisplayForm, renderSlimCard } from './ui-cards.js';
 import {
@@ -36,7 +37,7 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onLaunchGuestFromHost, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onLaunchGuestFromHost, onResumeSavedGuest, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -45,6 +46,7 @@ export class RequestsUI {
     this._detailZoomContext = null;
     this.onLaunchGuestPreview = onLaunchGuestPreview;
     this.onLaunchGuestFromHost = onLaunchGuestFromHost || (() => {});
+    this.onResumeSavedGuest = onResumeSavedGuest || (() => {});
     this.onOpenTradeBoard = onOpenTradeBoard;
     this.onOpenCompletedTrade = onOpenCompletedTrade;
     this.onOpenCatalog = onOpenCatalog || (() => {});
@@ -436,6 +438,19 @@ export class RequestsUI {
     const detailFooter = this._el('#req-detail-footer');
     if (listControls) listControls.hidden = false;
     if (listGuide) listGuide.hidden = false;
+    const resumeBtn = this._el('#btn-resume-guest');
+    if (resumeBtn) {
+      let savedCount = 0;
+      try {
+        const raw = window.localStorage.getItem(IS_PROTO ? 'poketrade_proto_guest_hosts_v1' : 'poketrade_guest_hosts_v1');
+        const arr = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(arr)) savedCount = arr.length;
+      } catch {}
+      resumeBtn.hidden = savedCount === 0;
+      if (savedCount > 0) {
+        resumeBtn.textContent = t('btnResumeSavedGuest', this.hostLang, { count: savedCount });
+      }
+    }
     if (detailHeader) { detailHeader.hidden = true; detailHeader.innerHTML = ''; }
     if (detailFooter) { detailFooter.hidden = true; detailFooter.innerHTML = ''; }
     const lang = this.hostLang;
@@ -900,6 +915,9 @@ export class RequestsUI {
 
     // Requests tab top actions
     this._el('#btn-scan-guest').addEventListener('click', () => this.openScanModal());
+    this._el('#btn-resume-guest')?.addEventListener('click', () => {
+      this.onResumeSavedGuest();
+    });
     this._el('#btn-scan-other-host')?.addEventListener('click', () => {
       this.openScanModal({
         mode: 'host-qr',

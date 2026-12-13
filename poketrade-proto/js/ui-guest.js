@@ -213,11 +213,72 @@ export class GuestUI {
       .join('');
   }
 
-  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, mediaRef = '' } = {}) {
+  _syncHostNicknameToGuest() {
+    const st = this.store.getState();
+    const gNick = String(st.guestSession?.nickname || '').trim();
+    const hNick = String(st.profile?.nickname || '').trim();
+    if (!gNick && hNick) {
+      this.store.setGuestNickname(hNick);
+    }
+  }
+
+  openSavedSession({ lang, canReturnToHost = true } = {}) {
+    this.savedHosts = this._loadSavedHosts();
+    if (!this.savedHosts.length) return false;
+    this.lang = lang || this.store.getState().prefs.hostLang || 'en';
+    this.isPreview = false;
+    this.canReturnToHost = Boolean(canReturnToHost);
+    this._syncHostNicknameToGuest();
+    const current = this.savedHosts.find((h) => h.key === this.activeHostKey) || this.savedHosts[0];
+    this._applyHostSession(current);
+    this.render();
+    return true;
+  }
+
+  _openMatchResultPopup() {
+    const modal = this._el('#modal-guest-match-popup');
+    if (!modal || !this.hostPayload) return;
+    const m = this.autoMatch;
+    if (!m || !m.hasLocalList) return;
+    const lang = this.lang;
+    const hostNick = this.hostPayload.nickname || t('roleHost', lang);
+    const wantHit = m.matchedOfferIdx.size;
+    const offerHit = m.matchedWantIdx.size;
+    const totalHit = wantHit + offerHit;
+
+    this._el('#guest-match-popup-title').textContent = t('guestMatchPopupTitle', lang);
+    this._el('#guest-match-popup-host').textContent = `🏪 ${hostNick}`;
+    this._el('#guest-match-popup-stats').textContent = totalHit > 0
+      ? t('guestAutoMatchSummary', lang, { wantHit, offerHit })
+      : t('guestAutoMatchNone', lang);
+    this._el('#guest-match-popup-desc').textContent = totalHit > 0
+      ? t('guestMatchPopupDescHit', lang)
+      : t('guestMatchPopupDescNone', lang);
+
+    const applyBtn = this._el('#btn-guest-match-popup-apply');
+    applyBtn.hidden = totalHit === 0;
+    if (totalHit > 0) {
+      applyBtn.textContent = t('btnGuestMatchPopupApply', lang, { total: totalHit });
+    }
+    this._el('#btn-guest-match-popup-open').textContent = t('btnGuestMatchPopupOpen', lang);
+    modal.hidden = false;
+    this.syncModalLock();
+  }
+
+  _closeMatchResultPopup() {
+    const modal = this._el('#modal-guest-match-popup');
+    if (modal) modal.hidden = true;
+    this.syncModalLock();
+  }
+
+  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '' } = {}) {
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this.activeTab = 'host-offers';
     this.isPreview = isPreview;
     this.canReturnToHost = Boolean(canReturnToHost);
+    if (!isPreview) {
+      this._syncHostNicknameToGuest();
+    }
     this.selectedOfferIdx.clear();
     this.selectedWantIdx.clear();
     this.customOffers = [];
@@ -250,6 +311,9 @@ export class GuestUI {
         this.activeHostKey = '';
       }
       this.render();
+      if (showMatchPopup && !isPreview && this.autoMatch?.hasLocalList) {
+        this._openMatchResultPopup();
+      }
       if (mediaRef) {
         const currentToken = token;
         fetchMediaBundle(mediaRef).then((res) => {
@@ -818,6 +882,21 @@ export class GuestUI {
 
     this._el('#btn-guest-scan-host')?.addEventListener('click', () => {
       this.onScanNextHost(this.lang);
+    });
+
+    this._el('#btn-close-guest-match-popup')?.addEventListener('click', () => this._closeMatchResultPopup());
+    this._el('#btn-guest-match-popup-open')?.addEventListener('click', () => this._closeMatchResultPopup());
+    this._el('#btn-guest-match-popup-apply')?.addEventListener('click', () => {
+      const mOffers = this.autoMatch?.matchedOfferIdx || new Set();
+      const mWants = this.autoMatch?.matchedWantIdx || new Set();
+      const total = mOffers.size + mWants.size;
+      if (total > 0) {
+        mOffers.forEach((idx) => this.selectedOfferIdx.add(idx));
+        mWants.forEach((idx) => this.selectedWantIdx.add(idx));
+        this.render();
+        this.showToast(t('toastGuestMatchesApplied', this.lang, { total }));
+      }
+      this._closeMatchResultPopup();
     });
 
     this._el('#btn-guest-apply-matches')?.addEventListener('click', () => {

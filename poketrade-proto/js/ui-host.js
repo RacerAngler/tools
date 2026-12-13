@@ -520,6 +520,7 @@ export class HostUI {
       overrideTarget: 'auto',
       defaultType: 'offer',
       mismatchDismissed: false,
+      aiPromptCopied: false,
       csvParsed: [],
       images: [],
       cropCols: 3,
@@ -1276,6 +1277,7 @@ export class HostUI {
     this.bulk.defaultType = defaultType;
     this.bulk.overrideTarget = defaultType;
     this.bulk.mismatchDismissed = false;
+    this.bulk.aiPromptCopied = false;
     this.bulk.importMode = 'append';
     this.bulk.cropTarget = defaultType;
     this.bulk.rapidTarget = defaultType;
@@ -1370,6 +1372,42 @@ export class HostUI {
     if (imgBarWrap) imgBarWrap.hidden = !isZipMode;
 
     this._renderCropPanel();
+
+    const lblAdv = this._el('#lbl-bulk-ai-adv');
+    if (lblAdv) lblAdv.textContent = t('bulkAdvOptionsLabel', lang);
+    const hasCsvValid = (this.bulk.csvParsed || []).some((r) => r.ok);
+    const aiStep = hasCsvValid ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
+    const aiS1 = this._el('#ai-step-ind-1');
+    const aiS2 = this._el('#ai-step-ind-2');
+    const aiS3 = this._el('#ai-step-ind-3');
+    if (aiS1) {
+      aiS1.textContent = t('aiStep1Pill', lang);
+      aiS1.classList.toggle('is-active', aiStep === 1);
+      aiS1.classList.toggle('is-done', aiStep > 1);
+    }
+    if (aiS2) {
+      aiS2.textContent = t('aiStep2Pill', lang);
+      aiS2.classList.toggle('is-active', aiStep === 2);
+      aiS2.classList.toggle('is-done', aiStep > 2);
+    }
+    if (aiS3) {
+      aiS3.textContent = t('aiStep3Pill', lang);
+      aiS3.classList.toggle('is-active', aiStep === 3);
+    }
+    const copyBtn1 = this._el('#btn-copy-ai-prompt');
+    const copyBtn2 = this._el('#btn-copy-ai-crop-prompt');
+    [copyBtn1, copyBtn2].forEach((b) => {
+      if (!b) return;
+      b.classList.toggle('btn-primary', aiStep === 1);
+      b.classList.toggle('btn-secondary', aiStep !== 1);
+    });
+    const pickBtnAi = this._el('#btn-bulk-pick-images');
+    if (pickBtnAi) {
+      pickBtnAi.classList.toggle('btn-primary', aiStep === 2);
+      pickBtnAi.classList.toggle('btn-secondary', aiStep !== 2);
+    }
+    const imgBarEl = this._el('#bulk-img-bar-wrap');
+    if (imgBarEl) imgBarEl.classList.toggle('is-next-step', aiStep === 2);
 
     this._el('#bulk-csv-steps-title').textContent = t('bulkCsvStepsTitle', lang);
     this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
@@ -1533,10 +1571,36 @@ export class HostUI {
     const btnPick = this._el('#btn-crop-pick-screenshot');
     if (btnPick) btnPick.textContent = t('btnCropPickScreenshot', lang);
 
+    const cropStep = this.bulk.cropItems.length > 0 ? 3 : this.bulk.cropImg ? 2 : 1;
+    const cs1 = this._el('#crop-step-ind-1');
+    const cs2 = this._el('#crop-step-ind-2');
+    const cs3 = this._el('#crop-step-ind-3');
+    if (cs1) {
+      cs1.textContent = t('cropStep1Pill', lang);
+      cs1.classList.toggle('is-active', cropStep === 1);
+      cs1.classList.toggle('is-done', cropStep > 1);
+    }
+    if (cs2) {
+      cs2.textContent = t('cropStep2Pill', lang);
+      cs2.classList.toggle('is-active', cropStep === 2);
+      cs2.classList.toggle('is-done', cropStep > 2);
+    }
+    if (cs3) {
+      cs3.textContent = t('cropStep3Pill', lang);
+      cs3.classList.toggle('is-active', cropStep === 3);
+    }
+    const step1 = this._el('#crop-step1-wrap');
     const step2 = this._el('#crop-step2-wrap');
     const step3 = this._el('#crop-step3-wrap');
-    if (step2) step2.hidden = !this.bulk.cropImg;
-    if (step3) step3.hidden = this.bulk.cropItems.length === 0;
+    if (step1) step1.hidden = cropStep !== 1;
+    if (step2) step2.hidden = cropStep !== 2;
+    if (step3) step3.hidden = cropStep !== 3;
+    const btnBack1 = this._el('#btn-crop-back-step1');
+    if (btnBack1) btnBack1.textContent = t('btnCropBackStep1', lang);
+    const btnBack2 = this._el('#btn-crop-back-step2');
+    if (btnBack2) btnBack2.textContent = t('btnCropBackStep2', lang);
+    const lblSliders = this._el('#lbl-crop-sliders-toggle');
+    if (lblSliders) lblSliders.textContent = t('cropSlidersToggle', lang);
 
     if (this.bulk.cropImg) {
       this._el('#crop-step2-hint').textContent = t('cropStep2Hint', lang);
@@ -1946,6 +2010,13 @@ export class HostUI {
     const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
     importBtn.textContent = t('btnImportRows', lang, { count: okList.length });
+    const aiStepNow = okList.length > 0 ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
+    this._el('#ai-step-ind-1')?.classList.toggle('is-active', aiStepNow === 1);
+    this._el('#ai-step-ind-1')?.classList.toggle('is-done', aiStepNow > 1);
+    this._el('#ai-step-ind-2')?.classList.toggle('is-active', aiStepNow === 2);
+    this._el('#ai-step-ind-2')?.classList.toggle('is-done', aiStepNow > 2);
+    this._el('#ai-step-ind-3')?.classList.toggle('is-active', aiStepNow === 3);
+    this._el('#bulk-img-bar-wrap')?.classList.toggle('is-next-step', aiStepNow === 2);
   }
 
   _renderRapidGrid() {
@@ -2355,6 +2426,16 @@ export class HostUI {
       this.bulk.cropTarget = 'want';
       this._renderCropPanel();
     });
+    this._el('#btn-crop-back-step1')?.addEventListener('click', () => {
+      this.bulk.cropImg = null;
+      this.bulk.cropItems = [];
+      this.bulk.cropSelected = new Set();
+      this._renderCropPanel();
+    });
+    this._el('#btn-crop-back-step2')?.addEventListener('click', () => {
+      this.bulk.cropItems = [];
+      this._renderCropPanel();
+    });
     this._el('#btn-crop-pick-screenshot')?.addEventListener('click', () => {
       const inp = this._el('#input-crop-screenshot');
       if (inp) {
@@ -2573,6 +2654,8 @@ export class HostUI {
       const prompt = getAiCsvPrompt(this.lang);
       try {
         await navigator.clipboard.writeText(prompt);
+        this.bulk.aiPromptCopied = true;
+        this._renderBulkModal();
         this.showToast(t('toastPromptCopied', this.lang));
       } catch {
         window.prompt('Copy:', prompt);
@@ -2583,6 +2666,8 @@ export class HostUI {
       const prompt = getAiCropCsvPrompt(this.lang);
       try {
         await navigator.clipboard.writeText(prompt);
+        this.bulk.aiPromptCopied = true;
+        this._renderBulkModal();
         this.showToast(t('toastPromptCopied', this.lang));
       } catch {
         window.prompt('Copy:', prompt);

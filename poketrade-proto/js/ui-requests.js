@@ -90,7 +90,6 @@ export class RequestsUI {
     const baseUrl = window.location.origin + window.location.pathname;
 
     let mediaRef = '';
-    let inboxRef = '';
     if (state.prefs.mediaWorkerUrl) {
       const cachedQr = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('qr') : null;
       const up = await uploadMediaBundle({
@@ -324,6 +323,7 @@ export class RequestsUI {
     const lang = this.scanLang || this.hostLang;
     let token = '';
     let mediaRef = '';
+    let inboxRef = '';
     try {
       const u = new URL(trimmed);
       if (u.searchParams.get('mode') === 'guest' && u.searchParams.get('d')) {

@@ -93,7 +93,19 @@ export function buildMediaBundle({ wants = [], offers = [], customImages = {}, b
   return { v: 1, imgs, w, o };
 }
 
-function compressImageForRelay(dataUrl, maxDim = 240, quality = 0.72) {
+function canvasHasTransparency(ctx, w, h) {
+  try {
+    const data = ctx.getImageData(0, 0, w, h).data;
+    for (let i = 3; i < data.length; i += 16) {
+      if (data[i] < 250) return true;
+    }
+  } catch {
+    // Ignore readback errors
+  }
+  return false;
+}
+
+function compressImageForRelay(dataUrl, { maxDim = 240, quality = 0.72, preserveAlpha = false } = {}) {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(dataUrl);
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return Promise.resolve(dataUrl);
   if (dataUrl.length <= 28000) return Promise.resolve(dataUrl);
@@ -111,19 +123,26 @@ function compressImageForRelay(dataUrl, maxDim = 240, quality = 0.72) {
         const canvas = document.createElement('canvas');
         canvas.width = tw;
         canvas.height = th;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) return resolve(dataUrl);
+        ctx.clearRect(0, 0, tw, th);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, tw, th);
+
+        const keepAlpha = preserveAlpha || canvasHasTransparency(ctx, tw, th);
 
         let out = '';
         try {
-          out = canvas.toDataURL('image/webp', quality);
+          out = canvas.toDataURL('image/webp', keepAlpha ? Math.max(quality, 0.8) : quality);
         } catch {
           out = '';
         }
         if (!out || !out.startsWith('data:image/webp')) {
           try {
-            out = canvas.toDataURL('image/jpeg', quality);
+            out = keepAlpha
+              ? canvas.toDataURL('image/png')
+              : canvas.toDataURL('image/jpeg', quality);
           } catch {
             out = '';
           }
@@ -140,10 +159,21 @@ function compressImageForRelay(dataUrl, maxDim = 240, quality = 0.72) {
 
 async function compressBundleForUpload(bundle) {
   if (!bundle || !bundle.imgs) return bundle;
+  const costumeIds = new Set();
+  for (const list of [bundle.w, bundle.o]) {
+    if (!Array.isArray(list)) continue;
+    for (const row of list) {
+      if (Array.isArray(row) && row[1]) costumeIds.add(row[1]);
+    }
+  }
   const outImgs = {};
   const entries = Object.entries(bundle.imgs);
   for (const [k, v] of entries) {
-    outImgs[k] = await compressImageForRelay(v, 240, 0.72);
+    const isCostume = costumeIds.has(k);
+    outImgs[k] = await compressImageForRelay(v, isCostume
+      ? { maxDim: 192, quality: 0.8, preserveAlpha: true }
+      : { maxDim: 240, quality: 0.72, preserveAlpha: false }
+    );
   }
   return { ...bundle, imgs: outImgs };
 }

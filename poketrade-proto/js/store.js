@@ -10,7 +10,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.4.0';
-export const APP_PROTO_TAG = 'proto.3';
+export const APP_PROTO_TAG = 'proto.4';
 export const APP_BUILD_DATE = '2026-12-13';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -192,6 +192,7 @@ function createEmptyState() {
       catalogViewMode: 'tile',
       themeMode: 'system',
       showTestButtons: IS_PROTO,
+      cloudSyncEnabled: false,
       mediaWorkerUrl: '',
       mediaApiKey: ''
     },
@@ -467,9 +468,19 @@ export class Store {
     this._save();
   }
 
-  updateMediaSettings({ workerUrl = '', apiKey = '' } = {}) {
+  updateMediaSettings({ workerUrl = '', apiKey = '', enabled } = {}) {
     this.state.prefs.mediaWorkerUrl = String(workerUrl || '').trim().replace(/\/+$/, '');
     this.state.prefs.mediaApiKey = String(apiKey || '').trim();
+    if (typeof enabled === 'boolean') {
+      this.state.prefs.cloudSyncEnabled = enabled;
+    } else if (!this.state.prefs.mediaWorkerUrl || !this.state.prefs.mediaApiKey) {
+      this.state.prefs.cloudSyncEnabled = false;
+    }
+    this._save();
+  }
+
+  setCloudSyncEnabled(enabled) {
+    this.state.prefs.cloudSyncEnabled = Boolean(enabled);
     this._save();
   }
 

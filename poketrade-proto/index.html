@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.4.0-proto.3">
+  <link rel="stylesheet" href="./css/design.css?v=1.4.0-proto.4">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -285,10 +285,16 @@
                     <span class="field-label" data-i18n="fieldMediaApiKey"></span>
                     <input id="input-media-api-key" class="text-input mono" type="password" placeholder="••••••••" autocomplete="off">
                   </label>
+                  <label class="cloud-sync-toggle-row">
+                    <input id="toggle-cloud-sync" type="checkbox">
+                    <span data-i18n="toggleCloudSyncLabel"></span>
+                  </label>
                   <div class="btn-row" style="margin-bottom:0;">
+                    <button id="btn-test-cloud-sync" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestCloudSync"></button>
                     <button id="btn-save-media-settings" class="btn btn-primary btn-sm" type="button" data-i18n="btnSaveMediaSettings"></button>
                     <button id="btn-clear-media-settings" class="btn btn-secondary btn-sm" type="button" data-i18n="btnClearMediaSettings"></button>
                   </div>
+                  <p id="cloud-sync-test-status" class="cloud-sync-test-status" role="status" hidden></p>
                 </div>
               </details>
             </article>
@@ -1643,6 +1649,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
+    import { testWorkerConnection } from './js/media-sync.js';
     import { ExportUI } from './js/ui-export.js';
     import { renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
@@ -2116,6 +2123,7 @@
       $('#input-friend-code').value = state.profile.friendCode;
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = state.prefs.mediaWorkerUrl || '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
+      if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
       const hasFriendCode = Boolean(String(state.profile.friendCode || '').replace(/\D/g, ''));
       if ($('#btn-open-friend-from-settings')) {
         $('#btn-open-friend-from-settings').hidden = !hasFriendCode;
@@ -2292,17 +2300,63 @@
       }
     });
 
+    $('#toggle-cloud-sync')?.addEventListener('change', (e) => {
+      const checked = Boolean(e.target.checked);
+      const urlVal = ($('#input-media-worker-url')?.value || '').trim();
+      const keyVal = ($('#input-media-api-key')?.value || '').trim();
+      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, enabled: checked });
+      requestsUI.render();
+    });
+
+    $('#btn-test-cloud-sync')?.addEventListener('click', async () => {
+      const lang = store.getState().prefs.hostLang;
+      const urlVal = ($('#input-media-worker-url')?.value || '').trim();
+      const keyVal = ($('#input-media-api-key')?.value || '').trim();
+      const stEl = $('#cloud-sync-test-status');
+      const btn = $('#btn-test-cloud-sync');
+      if (stEl) {
+        stEl.className = 'cloud-sync-test-status';
+        stEl.textContent = t('cloudSyncTestTesting', lang);
+        stEl.hidden = false;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        const res = await testWorkerConnection({ workerUrl: urlVal, apiKey: keyVal });
+        if (stEl) {
+          if (res.ok) {
+            stEl.className = 'cloud-sync-test-status is-ok';
+            stEl.textContent = t('cloudSyncTestOk', lang);
+          } else {
+            stEl.className = 'cloud-sync-test-status is-err';
+            const k =
+              res.reason === 'missing' ? 'cloudSyncTestMissing' :
+              res.reason === 'auth' ? 'cloudSyncTestAuthErr' :
+              res.reason === 'unsupported' ? 'cloudSyncTestUnsupported' :
+              'cloudSyncTestNetErr';
+            stEl.textContent = t(k, lang);
+          }
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
     $('#btn-save-media-settings')?.addEventListener('click', () => {
       const urlVal = ($('#input-media-worker-url')?.value || '').trim();
       const keyVal = ($('#input-media-api-key')?.value || '').trim();
-      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal });
+      const enabledVal = Boolean($('#toggle-cloud-sync')?.checked);
+      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, enabled: enabledVal });
+      requestsUI.render();
       showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
     });
 
     $('#btn-clear-media-settings')?.addEventListener('click', () => {
-      store.updateMediaSettings({ workerUrl: '', apiKey: '' });
+      store.updateMediaSettings({ workerUrl: '', apiKey: '', enabled: false });
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
+      if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
+      if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
+      requestsUI.render();
       showToast(t('toastMediaSettingsCleared', store.getState().prefs.hostLang));
     });
 

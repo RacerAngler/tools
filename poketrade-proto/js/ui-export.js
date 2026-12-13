@@ -1121,7 +1121,7 @@ export class ExportUI {
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
     let mediaRef = '';
-    if (state.prefs.mediaWorkerUrl) {
+    if (state.prefs.cloudSyncEnabled && state.prefs.mediaWorkerUrl) {
       const cachedBoard = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('board') : null;
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,

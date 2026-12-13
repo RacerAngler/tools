@@ -8712,3 +8712,54 @@ html[data-theme="dark"] .profile-save-status {
 html[data-theme="dark"] .guest-quick-match-pill {
   color: #6EE7B7;
 }
+
+
+/* ==========================================================================
+   v1.4.0-proto.4: Manual Cloud Sync Toggle & Connection Test Status
+   ========================================================================== */
+.cloud-sync-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-canvas);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+.cloud-sync-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--confirm-teal);
+  flex-shrink: 0;
+}
+.cloud-sync-test-status {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+}
+.cloud-sync-test-status.is-ok {
+  border-color: var(--confirm-teal);
+  background: var(--confirm-teal-soft);
+  color: #064E3B;
+}
+.cloud-sync-test-status.is-err {
+  border-color: var(--accent-red);
+  background: rgba(239, 68, 68, 0.1);
+  color: #991B1B;
+}
+html[data-theme="dark"] .cloud-sync-test-status.is-ok {
+  color: #6EE7B7;
+}
+html[data-theme="dark"] .cloud-sync-test-status.is-err {
+  color: #FCA5A5;
+}

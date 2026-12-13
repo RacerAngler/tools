@@ -90,7 +90,7 @@ export class RequestsUI {
     const baseUrl = window.location.origin + window.location.pathname;
 
     let mediaRef = '';
-    if (state.prefs.mediaWorkerUrl) {
+    if (state.prefs.cloudSyncEnabled && state.prefs.mediaWorkerUrl) {
       const cachedQr = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('qr') : null;
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,
@@ -415,7 +415,7 @@ export class RequestsUI {
 
   _hasKvConfigured() {
     const prefs = this.store.getState().prefs || {};
-    return Boolean(normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+    return Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
   }
 
   _loadCachedInbox() {

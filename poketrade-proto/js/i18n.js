@@ -650,7 +650,15 @@ export const UI_STRINGS = {
     toastInboxEmpty: '新しいリクエストはまだ届いていません',
     toastInboxImported: '📥 受信箱から {count} 件取り込みました！',
     toastInboxError: '受信箱の確認に失敗しました（通信またはAPIキーを確認）',
-    btnGuestQuickMatch: '✨ 一致選択 ({total})'
+    btnGuestQuickMatch: '✨ 一致選択 ({total})',
+    toggleCloudSyncLabel: '☁️ 外部通信を使う（受信箱・画像同期／OFFでオフラインQR）',
+    btnTestCloudSync: '🔌 接続テスト',
+    cloudSyncTestTesting: '接続を確認中…',
+    cloudSyncTestOk: '✅ 接続OK（受信箱・画像同期に対応）',
+    cloudSyncTestMissing: '⚠️ Worker URL と APIキーを入力してください',
+    cloudSyncTestAuthErr: '❌ APIキーが一致しません（401）',
+    cloudSyncTestUnsupported: '❌ URLが違うか、Workerが旧版です',
+    cloudSyncTestNetErr: '❌ 通信できません（URLまたは電波を確認）'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1256,7 +1264,15 @@ export const UI_STRINGS = {
     toastInboxEmpty: 'No new requests in inbox yet',
     toastInboxImported: '📥 Imported {count} request(s) from inbox!',
     toastInboxError: 'Failed to check inbox (check connection or API key)',
-    btnGuestQuickMatch: '✨ Matches ({total})'
+    btnGuestQuickMatch: '✨ Matches ({total})',
+    toggleCloudSyncLabel: '☁️ Use Cloud Sync (Inbox & Images · OFF = Offline QR)',
+    btnTestCloudSync: '🔌 Test Connection',
+    cloudSyncTestTesting: 'Testing connection…',
+    cloudSyncTestOk: '✅ Connected (Inbox & Image Sync ready)',
+    cloudSyncTestMissing: '⚠️ Enter both Worker URL and API Key',
+    cloudSyncTestAuthErr: '❌ Invalid API Key (401)',
+    cloudSyncTestUnsupported: '❌ Wrong URL or outdated Worker script',
+    cloudSyncTestNetErr: '❌ Network error (check URL or connection)'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnScanGuest: '📷 掃描回傳QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -1784,7 +1800,15 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     toastInboxEmpty: '收件匣目前沒有新請求',
     toastInboxImported: '📥 已從收件匣匯入 {count} 筆請求！',
     toastInboxError: '無法檢查收件匣（請確認連線或 API 金鑰）',
-    btnGuestQuickMatch: '✨ 選取符合 ({total})'
+    btnGuestQuickMatch: '✨ 選取符合 ({total})',
+    toggleCloudSyncLabel: '☁️ 使用雲端連線（收件匣・圖片同步／關閉為離線QR）',
+    btnTestCloudSync: '🔌 測試連線',
+    cloudSyncTestTesting: '正在測試連線…',
+    cloudSyncTestOk: '✅ 連線成功（支援收件匣與圖片同步）',
+    cloudSyncTestMissing: '⚠️ 請輸入 Worker URL 與 API 金鑰',
+    cloudSyncTestAuthErr: '❌ API 金鑰不符（401）',
+    cloudSyncTestUnsupported: '❌ 網址錯誤或 Worker 為舊版',
+    cloudSyncTestNetErr: '❌ 無法連線（請確認網址或網路）'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnScanGuest: '📷 扫描回传QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2312,7 +2336,15 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     toastInboxEmpty: '收件箱暂无新请求',
     toastInboxImported: '📥 已从收件箱导入 {count} 条请求！',
     toastInboxError: '检查收件箱失败（请检查网络或 API 密钥）',
-    btnGuestQuickMatch: '✨ 选择匹配 ({total})'
+    btnGuestQuickMatch: '✨ 选择匹配 ({total})',
+    toggleCloudSyncLabel: '☁️ 使用云端连接（收件箱・图片同步／关闭为离线QR）',
+    btnTestCloudSync: '🔌 测试连接',
+    cloudSyncTestTesting: '正在测试连接…',
+    cloudSyncTestOk: '✅ 连接成功（支持收件箱与图片同步）',
+    cloudSyncTestMissing: '⚠️ 请输入 Worker URL 和 API 密钥',
+    cloudSyncTestAuthErr: '❌ API 密钥不匹配（401）',
+    cloudSyncTestUnsupported: '❌ 地址错误或 Worker 为旧版',
+    cloudSyncTestNetErr: '❌ 无法连接（请检查地址或网络）'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가',    btnScanGuest: '📷 응답 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -2840,7 +2872,15 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     toastInboxEmpty: '아직 새 요청이 없습니다',
     toastInboxImported: '📥 수신함에서 {count}건을 가져왔습니다!',
     toastInboxError: '수신함 확인 실패 (연결 또는 API 키 확인)',
-    btnGuestQuickMatch: '✨ 일치 선택 ({total})'
+    btnGuestQuickMatch: '✨ 일치 선택 ({total})',
+    toggleCloudSyncLabel: '☁️ 외부 통신 사용 (수신함·이미지 동기화 / 끄면 오프라인 QR)',
+    btnTestCloudSync: '🔌 연결 테스트',
+    cloudSyncTestTesting: '연결 확인 중…',
+    cloudSyncTestOk: '✅ 연결 성공 (수신함·이미지 동기화 지원)',
+    cloudSyncTestMissing: '⚠️ Worker URL과 API 키를 입력하세요',
+    cloudSyncTestAuthErr: '❌ API 키가 일치하지 않습니다 (401)',
+    cloudSyncTestUnsupported: '❌ URL 오류 또는 구버전 Worker입니다',
+    cloudSyncTestNetErr: '❌ 통신 실패 (URL 또는 네트워크 확인)'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว',    btnScanGuest: '📷 สแกน QR ตอบกลับ', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -3368,7 +3408,15 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     toastInboxEmpty: 'ยังไม่มีคำขอใหม่ในกล่องข้อความ',
     toastInboxImported: '📥 นำเข้า {count} คำขอจากกล่องข้อความแล้ว!',
     toastInboxError: 'เช็กกล่องข้อความไม่สำเร็จ (ตรวจสอบเน็ตหรือ API Key)',
-    btnGuestQuickMatch: '✨ เลือกที่ตรง ({total})'
+    btnGuestQuickMatch: '✨ เลือกที่ตรง ({total})',
+    toggleCloudSyncLabel: '☁️ ใช้การเชื่อมต่อคลาวด์ (กล่องข้อความ·ภาพ / ปิด = QR ออฟไลน์)',
+    btnTestCloudSync: '🔌 ทดสอบการเชื่อมต่อ',
+    cloudSyncTestTesting: 'กำลังทดสอบการเชื่อมต่อ…',
+    cloudSyncTestOk: '✅ เชื่อมต่อสำเร็จ (รองรับกล่องข้อความและภาพ)',
+    cloudSyncTestMissing: '⚠️ กรุณากรอก Worker URL และ API Key',
+    cloudSyncTestAuthErr: '❌ API Key ไม่ถูกต้อง (401)',
+    cloudSyncTestUnsupported: '❌ URL ผิดหรือ Worker เป็นเวอร์ชันเก่า',
+    cloudSyncTestNetErr: '❌ เชื่อมต่อไม่ได้ (ตรวจสอบ URL หรืออินเทอร์เน็ต)'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import',    btnScanGuest: '📷 Antwort-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -3896,7 +3944,15 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     toastInboxEmpty: 'Noch keine neuen Anfragen im Posteingang',
     toastInboxImported: '📥 {count} Anfrage(n) aus dem Posteingang importiert!',
     toastInboxError: 'Posteingang konnte nicht geprüft werden (Netzwerk/API-Key)',
-    btnGuestQuickMatch: '✨ Treffer ({total})'
+    btnGuestQuickMatch: '✨ Treffer ({total})',
+    toggleCloudSyncLabel: '☁️ Cloud-Sync nutzen (Posteingang & Bilder · AUS = Offline-QR)',
+    btnTestCloudSync: '🔌 Verbindung testen',
+    cloudSyncTestTesting: 'Teste Verbindung…',
+    cloudSyncTestOk: '✅ Verbunden (Posteingang & Bild-Sync bereit)',
+    cloudSyncTestMissing: '⚠️ Bitte Worker-URL und API-Key eingeben',
+    cloudSyncTestAuthErr: '❌ Ungültiger API-Key (401)',
+    cloudSyncTestUnsupported: '❌ Falsche URL oder veralteter Worker',
+    cloudSyncTestNetErr: '❌ Netzwerkfehler (URL oder Empfang prüfen)'
   }
 };
 

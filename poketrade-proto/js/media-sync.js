@@ -369,3 +369,31 @@ export async function fetchHostInbox({ workerUrl, apiKey, inboxId }) {
     clearTimeout(timer);
   }
 }
+
+
+export async function testWorkerConnection({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'missing' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/inbox/__ping__`, {
+      method: 'GET',
+      headers: { 'X-API-Key': key },
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (!resp.ok) return { ok: false, reason: 'unsupported' };
+    const data = await resp.json().catch(() => null);
+    if (data && Array.isArray(data.items)) {
+      return { ok: true };
+    }
+    return { ok: false, reason: 'unsupported' };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

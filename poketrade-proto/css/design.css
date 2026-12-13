@@ -8587,3 +8587,60 @@ html[data-theme="dark"] .has-bg-img > .sprite-fallback {
 html[data-theme="dark"] .guest-return-next-title {
   color: #6EE7B7;
 }
+
+
+/* ==========================================================================
+   v1.3.8-proto.8: Profile Save Inline Status & Unified Guest Tab-Panel Frame
+   ========================================================================== */
+.profile-save-status {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+  color: #064E3B;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: center;
+}
+html[data-theme="dark"] .profile-save-status {
+  color: #6EE7B7;
+}
+
+.guest-list-frame {
+  border: 2px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.guest-frame-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg-canvas);
+  border-bottom: 2px solid var(--border-color);
+}
+.guest-frame-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  padding: 10px 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  border-right: 1.5px solid var(--border-color);
+}
+.guest-frame-tab:last-child {
+  border-right: none;
+}
+.guest-frame-tab.is-active {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: inset 0 3px 0 var(--confirm-teal);
+}
+.guest-frame-body {
+  padding: 10px 10px 12px;
+}

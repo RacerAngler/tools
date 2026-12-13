@@ -125,8 +125,12 @@ export class GuestUI {
       lastReturnPayload: this.lastReturnPayload || '',
       updatedAt: Date.now()
     };
-    const rest = this.savedHosts.filter((h) => h.key !== this.activeHostKey);
-    this.savedHosts = [entry, ...rest].slice(0, 5);
+    const idx = this.savedHosts.findIndex((h) => h.key === this.activeHostKey);
+    if (idx >= 0) {
+      this.savedHosts[idx] = entry;
+    } else {
+      this.savedHosts = [...this.savedHosts, entry].slice(-5);
+    }
     this._saveSavedHosts();
   }
 

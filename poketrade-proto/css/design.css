@@ -8644,3 +8644,26 @@ html[data-theme="dark"] .profile-save-status {
 .guest-frame-body {
   padding: 10px 10px 12px;
 }
+
+
+/* ==========================================================================
+   v1.3.8-proto.9: Top-Pinned Guest Tabs Connected to Scrolling List Frame
+   ========================================================================== */
+#guest-shell .panel-pinned-controls {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.guest-frame-tabs-pinned {
+  margin-top: 8px;
+  border: 2px solid var(--border-color);
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+}
+.guest-scroll-body-framed {
+  padding-top: 0;
+}
+.guest-list-frame.is-connected-top {
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}

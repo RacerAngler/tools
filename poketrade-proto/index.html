@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.8-proto.8">
+  <link rel="stylesheet" href="./css/design.css?v=1.3.8-proto.9">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -482,24 +482,15 @@
             <span id="guest-filter-count" class="filter-count-pill mono"></span>
           </div>
 
+          <div class="guest-frame-tabs guest-frame-tabs-pinned" role="tablist">
+            <button class="guest-frame-tab is-active" data-guest-tab="host-offers" id="tab-guest-host-offers" type="button"></button>
+            <button class="guest-frame-tab" data-guest-tab="guest-offers" id="tab-guest-you-offer" type="button"></button>
+          </div>
         </div>
 
         <!-- Independent Scrollable Guest Lists -->
-        <div id="guest-scroll-body" class="panel-scroll-body">
-          <section id="guest-auto-match-card" class="guest-auto-match-card" hidden>
-            <div class="guest-auto-match-head">
-              <span id="guest-auto-match-badge" class="guest-auto-match-badge"></span>
-              <span id="guest-auto-match-summary" class="guest-auto-match-summary"></span>
-            </div>
-            <div id="guest-auto-match-actions" class="guest-auto-match-actions" hidden>
-              <button id="btn-guest-apply-matches" class="btn btn-accent btn-sm btn-block" type="button"></button>
-            </div>
-          </section>
-          <div class="guest-list-frame">
-            <div class="guest-frame-tabs" role="tablist">
-              <button class="guest-frame-tab is-active" data-guest-tab="host-offers" id="tab-guest-host-offers" type="button"></button>
-              <button class="guest-frame-tab" data-guest-tab="guest-offers" id="tab-guest-you-offer" type="button"></button>
-            </div>
+        <div id="guest-scroll-body" class="panel-scroll-body guest-scroll-body-framed">
+          <div class="guest-list-frame is-connected-top">
             <div class="guest-frame-body">
           <section id="guest-panel-host-offers" class="tab-panel guest-tab-panel is-active">
             <p class="guide-caption" id="guide-guest-host-offers"></p>

@@ -424,11 +424,12 @@ async function extractAssetsFromZip(zipFile) {
 
 function parseImageMeta(name, dataUrl) {
   const stem = String(name || '').replace(/\.[^.]+$/, '');
+  const isBg = /^bg(?:[_\-]|$)/i.test(stem);
   const mNum = stem.match(/^0*(\d+)(?:[_\-\s]|$)/);
   const numPrefix = mNum ? parseInt(mNum[1], 10) : null;
   const normStem = stem.toLowerCase().replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g, ' ').trim();
   const tokens = normStem.split(/\s+/).filter(Boolean);
-  return { name, stem: stem.toLowerCase(), normStem, tokens, numPrefix, dataUrl };
+  return { name, stem: stem.toLowerCase(), normStem, tokens, numPrefix, dataUrl, isBg };
 }
 
 function getAiCropCsvPrompt(lang = 'en') {
@@ -1744,7 +1745,7 @@ export class HostUI {
     });
   }
 
-  _matchBulkImage(validIndex, imageCol, entry, note, usedIndices) {
+  _matchBulkImage(validIndex, imageCol, entry, note, usedIndices, { hasImageColumn = false, excludedBgTargets = null } = {}) {
     const imgs = this.bulk.images || [];
     if (!imgs.length) return null;
 
@@ -1760,17 +1761,30 @@ export class HostUI {
       }
     }
 
-    // 2. Leading sequence number match (01_, 02_, ...) aligned with 1-based row index
+    // When 10th column (ImageFile) exists and is intentionally blank, never guess from bg_* or sequence/name
+    if (hasImageColumn && !imageCol) {
+      return null;
+    }
+
+    const isEligibleCustom = (im) => {
+      if (!im || im.isBg) return false;
+      if (excludedBgTargets && (excludedBgTargets.has(im.name.toLowerCase()) || excludedBgTargets.has(im.stem))) {
+        return false;
+      }
+      return true;
+    };
+
+    // 2. Leading sequence number match (01_, 02_, ...) aligned with 1-based row index (legacy <=9-col CSV only)
     const seqNum = validIndex + 1;
     for (let i = 0; i < imgs.length; i++) {
-      if (usedIndices.has(i)) continue;
+      if (usedIndices.has(i) || !isEligibleCustom(imgs[i])) continue;
       if (imgs[i].numPrefix === seqNum) {
         usedIndices.add(i);
         return imgs[i];
       }
     }
 
-    // 3. Name + note keyword match
+    // 3. Name + note keyword match (legacy <=9-col CSV only, non-background images only)
     const enName = String(entry?.names?.en || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
     const jaName = String(entry?.names?.ja || '').toLowerCase();
     const noteTokens = String(note || '')
@@ -1782,7 +1796,7 @@ export class HostUI {
     let bestIdx = -1;
     let bestScore = 0;
     for (let i = 0; i < imgs.length; i++) {
-      if (usedIndices.has(i)) continue;
+      if (usedIndices.has(i) || !isEligibleCustom(imgs[i])) continue;
       const im = imgs[i];
       let score = 0;
       if (enName && im.stem.includes(enName)) score += 10;
@@ -1819,6 +1833,16 @@ export class HostUI {
       want: isReplace ? new Set() : new Set(state.wants.map((x) => makeItemDedupKey(x))),
       offer: isReplace ? new Set() : new Set(state.offers.map((x) => makeItemDedupKey(x)))
     };
+
+    const explicitBgTargets = new Set();
+    for (const rawLine of lines) {
+      const c = rawLine.split(/[,\t]/).map((x) => x.trim());
+      const bgCol = (c[10] || '').trim().toLowerCase();
+      if (bgCol) {
+        explicitBgTargets.add(bgCol);
+        explicitBgTargets.add(bgCol.replace(/\.[^.]+$/, ''));
+      }
+    }
 
     const parsed = [];
     const usedImageIndices = new Set();
@@ -1880,6 +1904,7 @@ export class HostUI {
         formLabel = note;
         note = '';
       }
+      const hasImageColumn = cols.length >= 10;
       const imageCol = (cols[9] || '').trim();
       const bgImageCol = (cols[10] || '').trim();
       let matchedBgImg = null;
@@ -1889,7 +1914,10 @@ export class HostUI {
         matchedBgImg = this.bulk.images.find((im) => im.name.toLowerCase() === bTarget || im.stem === bStem) || null;
         if (matchedBgImg) matchedBgCount++;
       }
-      let matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices);
+      let matchedImg = this._matchBulkImage(validIdx, imageCol, entry, note, usedImageIndices, {
+        hasImageColumn,
+        excludedBgTargets: explicitBgTargets
+      });
       validIdx++;
       if (matchedImg) {
         if (this.bulk.bulkDedupImg && matchedImg.fp) {

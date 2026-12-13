@@ -10,7 +10,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.4.0';
-export const APP_PROTO_TAG = 'proto.7';
+export const APP_PROTO_TAG = 'proto.8';
 export const APP_BUILD_DATE = '2026-12-13';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -20,6 +20,8 @@ export const APP_DISPLAY_VERSION = IS_PROTO
 export const STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_v1_state'
   : 'poketrade_board_v1_state';
+
+export const BACKUP_LITE_KEY = `${STORAGE_KEY}_lite_bak`;
 
 export const THEME_STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_theme_mode'
@@ -337,91 +339,175 @@ function createSampleData(existing = null) {
 
 export class Store {
   constructor() {
+    this._loadCorruptGuard = false;
     this.state = this._load();
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
   }
 
-  _load() {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        const fresh = createEmptyState();
-        try {
-          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-        } catch {}
-        return fresh;
-      }
-      const parsed = JSON.parse(raw);
-      const base = createEmptyState();
-      const existingHostUid = Number(parsed.meta?.hostUid) >>> 0;
-      const hostUid = existingHostUid || base.meta.hostUid;
-      const qrSnapshots = Array.isArray(parsed.meta?.qrSnapshots)
-        ? parsed.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
-        : [];
-      const nextSnapId = Math.max(1, Number(parsed.meta?.nextSnapId) || (qrSnapshots.length + 1));
+  _buildLiteStateSnapshot(st) {
+    return {
+      version: st.version || STATE_SCHEMA_VERSION,
+      prefs: { ...(st.prefs || {}) },
+      profile: { ...(st.profile || {}) },
+      meta: { ...(st.meta || {}) },
+      customImages: {},
+      bgImages: {},
+      bgImageKinds: { ...(st.bgImageKinds || {}) },
+      bgImageLabels: { ...(st.bgImageLabels || {}) },
+      customImageLabels: { ...(st.customImageLabels || {}) },
+      wants: Array.isArray(st.wants) ? st.wants : [],
+      offers: Array.isArray(st.offers) ? st.offers : [],
+      guests: Array.isArray(st.guests) ? st.guests : [],
+      completedTrades: Array.isArray(st.completedTrades) ? st.completedTrades : [],
+      translationHistory: Array.isArray(st.translationHistory) ? st.translationHistory : [],
+      guestSession: { ...(st.guestSession || {}) }
+    };
+  }
 
-      const merged = {
-        ...base,
-        ...parsed,
-        prefs: (() => {
-          const merged = { ...base.prefs, ...(parsed.prefs || {}) };
-          if (parsed.prefs?.cloudSyncEnabled === undefined && merged.mediaWorkerUrl && merged.mediaApiKey) {
-            merged.cloudSyncEnabled = true;
-          }
-          return merged;
-        })(),
-        profile: { ...base.profile, ...(parsed.profile || {}) },
-        meta: {
-          ...base.meta,
-          ...(parsed.meta || {}),
-          hostUid,
-          nextSnapId,
-          qrSnapshots,
-          lastQrSnapshot: {
-            ...base.meta.lastQrSnapshot,
-            ...(parsed.meta?.lastQrSnapshot || {})
-          }
-        },
-        customImages: sanitizeCustomImagesMap(parsed.customImages),
-        bgImages: sanitizeCustomImagesMap(parsed.bgImages),
-        bgImageKinds: parsed.bgImageKinds && typeof parsed.bgImageKinds === 'object' ? Object.fromEntries(Object.entries(parsed.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')) : {},
-        bgImageLabels: sanitizeImageLabelsMap(parsed.bgImageLabels),
-        customImageLabels: sanitizeImageLabelsMap(parsed.customImageLabels),
-        wants: Array.isArray(parsed.wants) ? parsed.wants : [],
-        offers: Array.isArray(parsed.offers) ? parsed.offers : [],
-        guests: Array.isArray(parsed.guests) ? parsed.guests : [],
-        completedTrades: Array.isArray(parsed.completedTrades) ? parsed.completedTrades : [],
-        translationHistory: Array.isArray(parsed.translationHistory) ? parsed.translationHistory : [],
-        guestSession: {
-          id: parsed.guestSession?.id || generateGuestId(),
-          nickname: parsed.guestSession?.nickname || ''
+  _normalizeLoadedState(parsed) {
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Invalid state root');
+    }
+    const base = createEmptyState();
+    const existingHostUid = Number(parsed.meta?.hostUid) >>> 0;
+    const hostUid = existingHostUid || base.meta.hostUid;
+    const qrSnapshots = Array.isArray(parsed.meta?.qrSnapshots)
+      ? parsed.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
+      : [];
+    const nextSnapId = Math.max(1, Number(parsed.meta?.nextSnapId) || (qrSnapshots.length + 1));
+
+    const merged = {
+      ...base,
+      ...parsed,
+      prefs: (() => {
+        const mergedPrefs = { ...base.prefs, ...(parsed.prefs || {}) };
+        if (parsed.prefs?.cloudSyncEnabled === undefined && mergedPrefs.mediaWorkerUrl && mergedPrefs.mediaApiKey) {
+          mergedPrefs.cloudSyncEnabled = true;
         }
-      };
+        return mergedPrefs;
+      })(),
+      profile: { ...base.profile, ...(parsed.profile || {}) },
+      meta: {
+        ...base.meta,
+        ...(parsed.meta || {}),
+        hostUid,
+        nextSnapId,
+        qrSnapshots,
+        lastQrSnapshot: {
+          ...base.meta.lastQrSnapshot,
+          ...(parsed.meta?.lastQrSnapshot || {})
+        }
+      },
+      customImages: sanitizeCustomImagesMap(parsed.customImages),
+      bgImages: sanitizeCustomImagesMap(parsed.bgImages),
+      bgImageKinds: parsed.bgImageKinds && typeof parsed.bgImageKinds === 'object'
+        ? Object.fromEntries(Object.entries(parsed.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special'))
+        : {},
+      bgImageLabels: sanitizeImageLabelsMap(parsed.bgImageLabels),
+      customImageLabels: sanitizeImageLabelsMap(parsed.customImageLabels),
+      wants: Array.isArray(parsed.wants) ? parsed.wants : [],
+      offers: Array.isArray(parsed.offers) ? parsed.offers : [],
+      guests: Array.isArray(parsed.guests) ? parsed.guests : [],
+      completedTrades: Array.isArray(parsed.completedTrades) ? parsed.completedTrades : [],
+      translationHistory: Array.isArray(parsed.translationHistory) ? parsed.translationHistory : [],
+      guestSession: {
+        id: parsed.guestSession?.id || generateGuestId(),
+        nickname: parsed.guestSession?.nickname || ''
+      }
+    };
+    return { merged, existingHostUid };
+  }
 
-      // Persist newly generated hostUid for migrated states
+  _archiveCorruptRaw(raw) {
+    if (!raw) return;
+    try {
+      const prefix = `${STORAGE_KEY}_corrupt_`;
+      const existingKeys = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(prefix)) existingKeys.push(k);
+      }
+      existingKeys.sort();
+      while (existingKeys.length >= 2) {
+        const oldest = existingKeys.shift();
+        if (oldest) window.localStorage.removeItem(oldest);
+      }
+      window.localStorage.setItem(`${prefix}${Date.now()}`, raw);
+    } catch {
+      // Ignore quota errors while archiving corrupt payload
+    }
+  }
+
+  _tryLoadLiteBackup() {
+    try {
+      const liteRaw = window.localStorage.getItem(BACKUP_LITE_KEY);
+      if (!liteRaw) return null;
+      const parsed = JSON.parse(liteRaw);
+      if (!parsed || (!Array.isArray(parsed.wants) && !Array.isArray(parsed.offers))) return null;
+      return this._normalizeLoadedState(parsed).merged;
+    } catch {
+      return null;
+    }
+  }
+
+  _load() {
+    let raw = null;
+    try {
+      raw = window.localStorage.getItem(STORAGE_KEY);
+    } catch (err) {
+      console.error('Failed to read localStorage:', err);
+      this._loadCorruptGuard = true;
+      return createEmptyState();
+    }
+
+    if (!raw) {
+      const recovered = this._tryLoadLiteBackup();
+      if (recovered && (recovered.wants.length > 0 || recovered.offers.length > 0)) {
+        console.warn('[PokéTrade] Recovered lists from lightweight backup snapshot.');
+        return recovered;
+      }
+      return createEmptyState();
+    }
+
+    try {
+      const parsed = JSON.parse(raw);
+      const { merged, existingHostUid } = this._normalizeLoadedState(parsed);
       if (!existingHostUid) {
         try {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         } catch {}
       }
       return merged;
-    } catch {
-      const fresh = createEmptyState();
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-      } catch {}
-      return fresh;
+    } catch (err) {
+      console.error('[PokéTrade] State parse failed; preserving original storage and archiving raw payload:', err);
+      this._archiveCorruptRaw(raw);
+      this._loadCorruptGuard = true;
+      const recovered = this._tryLoadLiteBackup();
+      if (recovered) {
+        console.warn('[PokéTrade] Loaded fallback lists from lightweight backup while keeping original storage intact.');
+        return recovered;
+      }
+      return createEmptyState();
     }
   }
 
   _save() {
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
+    if (this._loadCorruptGuard) {
+      console.warn('[PokéTrade] Skipped automatic overwrite while corrupt-state guard is active.');
+      return;
+    }
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
     } catch (err) {
       console.error('Failed to persist state to localStorage:', err);
+    }
+    try {
+      window.localStorage.setItem(BACKUP_LITE_KEY, JSON.stringify(this._buildLiteStateSnapshot(this.state)));
+    } catch {
+      // Ignore quota errors on secondary backup
     }
   }
 
@@ -792,6 +878,7 @@ export class Store {
 
 
   addItem(type, data) {
+    this._loadCorruptGuard = false;
     const list = type === 'want' ? this.state.wants : this.state.offers;
     const normalized = {
       dex: Number(data.dex),
@@ -829,6 +916,7 @@ export class Store {
   }
 
   addItemsBatch(entries, { mode = 'append', replaceTargets = [] } = {}) {
+    this._loadCorruptGuard = false;
     if (mode === 'replace') {
       const targetSet = new Set(replaceTargets);
       if (targetSet.has('want')) this.state.wants = [];
@@ -1455,6 +1543,7 @@ export class Store {
   }
 
   importBackupJson(jsonText) {
+    this._loadCorruptGuard = false;
     const parsed = JSON.parse(jsonText);
     const payload = parsed?.app === 'PokeTradeBoard' && parsed?.data ? parsed.data : parsed;
     if (!payload || !Array.isArray(payload.wants) || !Array.isArray(payload.offers)) {
@@ -1504,6 +1593,7 @@ export class Store {
   }
 
   clearLists(target = 'both') {
+    this._loadCorruptGuard = false;
     const wantCleared = target === 'want' || target === 'both' ? this.state.wants.length : 0;
     const offerCleared = target === 'offer' || target === 'both' ? this.state.offers.length : 0;
     if (target === 'want' || target === 'both') this.state.wants = [];
@@ -1517,6 +1607,7 @@ export class Store {
   }
 
   resetToSampleData() {
+    this._loadCorruptGuard = false;
     this.state = createSampleData(this.state);
     this._save();
   }

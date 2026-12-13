@@ -1376,23 +1376,37 @@ export class HostUI {
     const lblAdv = this._el('#lbl-bulk-ai-adv');
     if (lblAdv) lblAdv.textContent = t('bulkAdvOptionsLabel', lang);
     const hasCsvValid = (this.bulk.csvParsed || []).some((r) => r.ok);
-    const aiStep = hasCsvValid ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
+    const aiStep = hasCsvValid ? 4 : this.bulk.aiPromptCopied ? 2 : 1;
     const aiS1 = this._el('#ai-step-ind-1');
     const aiS2 = this._el('#ai-step-ind-2');
     const aiS3 = this._el('#ai-step-ind-3');
+    const aiS4 = this._el('#ai-step-ind-4');
     if (aiS1) {
       aiS1.textContent = t('aiStep1Pill', lang);
       aiS1.classList.toggle('is-active', aiStep === 1);
       aiS1.classList.toggle('is-done', aiStep > 1);
     }
     if (aiS2) {
-      aiS2.textContent = t('aiStep2Pill', lang);
+      aiS2.textContent = t('aiStepExtPill', lang);
       aiS2.classList.toggle('is-active', aiStep === 2);
       aiS2.classList.toggle('is-done', aiStep > 2);
     }
     if (aiS3) {
-      aiS3.textContent = t('aiStep3Pill', lang);
+      aiS3.textContent = t('aiStep2Pill', lang);
       aiS3.classList.toggle('is-active', aiStep === 3);
+      aiS3.classList.toggle('is-done', aiStep > 3);
+    }
+    if (aiS4) {
+      aiS4.textContent = t('aiStep3Pill', lang);
+      aiS4.classList.toggle('is-active', aiStep === 4);
+    }
+    const nextBanner = this._el('#bulk-ai-next-banner');
+    if (nextBanner) {
+      const showNext = Boolean(this.bulk.aiPromptCopied && !hasCsvValid);
+      nextBanner.hidden = !showNext;
+      if (showNext) {
+        nextBanner.textContent = t(isZipMode ? 'bulkAiCopiedNextZip' : 'bulkAiCopiedNextText', lang);
+      }
     }
     const copyBtn1 = this._el('#btn-copy-ai-prompt');
     const copyBtn2 = this._el('#btn-copy-ai-crop-prompt');
@@ -1403,11 +1417,11 @@ export class HostUI {
     });
     const pickBtnAi = this._el('#btn-bulk-pick-images');
     if (pickBtnAi) {
-      pickBtnAi.classList.toggle('btn-primary', aiStep === 2);
-      pickBtnAi.classList.toggle('btn-secondary', aiStep !== 2);
+      pickBtnAi.classList.toggle('btn-primary', aiStep === 2 || aiStep === 3);
+      pickBtnAi.classList.toggle('btn-secondary', aiStep !== 2 && aiStep !== 3);
     }
     const imgBarEl = this._el('#bulk-img-bar-wrap');
-    if (imgBarEl) imgBarEl.classList.toggle('is-next-step', aiStep === 2);
+    if (imgBarEl) imgBarEl.classList.toggle('is-next-step', aiStep === 2 || aiStep === 3);
 
     this._el('#bulk-csv-steps-title').textContent = t('bulkCsvStepsTitle', lang);
     this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
@@ -1592,6 +1606,8 @@ export class HostUI {
     const step1 = this._el('#crop-step1-wrap');
     const step2 = this._el('#crop-step2-wrap');
     const step3 = this._el('#crop-step3-wrap');
+    const gridTypeWrap = this._el('#crop-grid-type-wrap');
+    if (gridTypeWrap) gridTypeWrap.hidden = cropStep === 3;
     if (step1) step1.hidden = cropStep !== 1;
     if (step2) step2.hidden = cropStep !== 2;
     if (step3) step3.hidden = cropStep !== 3;
@@ -2010,13 +2026,17 @@ export class HostUI {
     const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
     importBtn.textContent = t('btnImportRows', lang, { count: okList.length });
-    const aiStepNow = okList.length > 0 ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
+    const aiStepNow = okList.length > 0 ? 4 : this.bulk.aiPromptCopied ? 2 : 1;
     this._el('#ai-step-ind-1')?.classList.toggle('is-active', aiStepNow === 1);
     this._el('#ai-step-ind-1')?.classList.toggle('is-done', aiStepNow > 1);
     this._el('#ai-step-ind-2')?.classList.toggle('is-active', aiStepNow === 2);
     this._el('#ai-step-ind-2')?.classList.toggle('is-done', aiStepNow > 2);
     this._el('#ai-step-ind-3')?.classList.toggle('is-active', aiStepNow === 3);
-    this._el('#bulk-img-bar-wrap')?.classList.toggle('is-next-step', aiStepNow === 2);
+    this._el('#ai-step-ind-3')?.classList.toggle('is-done', aiStepNow > 3);
+    this._el('#ai-step-ind-4')?.classList.toggle('is-active', aiStepNow === 4);
+    const nb = this._el('#bulk-ai-next-banner');
+    if (nb) nb.hidden = !(this.bulk.aiPromptCopied && okList.length === 0);
+    this._el('#bulk-img-bar-wrap')?.classList.toggle('is-next-step', aiStepNow === 2 || aiStepNow === 3);
   }
 
   _renderRapidGrid() {

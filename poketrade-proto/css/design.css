@@ -8468,3 +8468,69 @@ html[data-theme="dark"] .bulk-step-pill.is-done {
   border-color: var(--confirm-teal);
   background: var(--confirm-teal-soft);
 }
+
+
+/* ==========================================================================
+   v1.3.8-proto.5: AI 4-Step Stepper (External AI Step) & Post-Copy Banner
+   ========================================================================== */
+.bulk-stepper-4 {
+  gap: 3px;
+  padding: 6px 5px;
+  flex-wrap: wrap;
+}
+.bulk-stepper-4 .bulk-step-pill {
+  font-size: 0.7rem;
+  padding: 3px 7px;
+}
+.bulk-step-pill.is-external {
+  border: 1.5px dashed var(--confirm-teal);
+  color: var(--confirm-teal);
+}
+.bulk-step-pill.is-external.is-active {
+  background: var(--confirm-teal);
+  color: #FFFFFF;
+  border-style: solid;
+  border-color: var(--border-color);
+}
+.bulk-ai-next-banner {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+  color: #064E3B;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+html[data-theme="dark"] .bulk-ai-next-banner {
+  color: #6EE7B7;
+}
+
+
+/* ==========================================================================
+   v1.3.8-proto.6: Foreground .sprite-fallback on BG cards & 2-Row Requests Bar
+   ========================================================================== */
+.has-bg-img > .sprite-fallback {
+  position: relative;
+  z-index: 1;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #14171F;
+}
+html[data-theme="dark"] .has-bg-img > .sprite-fallback {
+  background: rgba(15, 23, 42, 0.85);
+  color: #F8FAFC;
+}
+
+.req-guest-switch-row {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 6px;
+}
+.req-guest-switch-row > .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}

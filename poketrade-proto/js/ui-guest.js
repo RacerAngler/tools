@@ -891,10 +891,21 @@ export class GuestUI {
       const mWants = this.autoMatch?.matchedWantIdx || new Set();
       const total = mOffers.size + mWants.size;
       if (total > 0) {
+        const prevOffers = new Set(this.selectedOfferIdx);
+        const prevWants = new Set(this.selectedWantIdx);
         mOffers.forEach((idx) => this.selectedOfferIdx.add(idx));
         mWants.forEach((idx) => this.selectedWantIdx.add(idx));
         this.render();
-        this.showToast(t('toastGuestMatchesApplied', this.lang, { total }));
+        this.showToast(t('toastGuestMatchesApplied', this.lang, { total }), {
+          actionLabel: t('btnUndo', this.lang),
+          duration: 4500,
+          onAction: () => {
+            this.selectedOfferIdx = prevOffers;
+            this.selectedWantIdx = prevWants;
+            this.render();
+            this.showToast(t('toastUndone', this.lang));
+          }
+        });
       }
       this._closeMatchResultPopup();
     });

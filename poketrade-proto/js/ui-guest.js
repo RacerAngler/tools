@@ -466,7 +466,9 @@ export class GuestUI {
 
     const exitBtn = this._el('#btn-exit-guest-preview');
     exitBtn.hidden = !(this.isPreview || this.canReturnToHost);
-    exitBtn.textContent = t('btnBackToHost', lang);
+    exitBtn.textContent = '✕';
+    exitBtn.setAttribute('aria-label', t('btnBackToHost', lang));
+    exitBtn.title = t('btnBackToHost', lang);
 
     const matchInfo = this._computeLocalAutoMatch(state, offers, wants);
     const matchCard = this._el('#guest-auto-match-card');
@@ -859,6 +861,12 @@ export class GuestUI {
     this._el('#guest-return-id-badge').textContent =
       `[${state.guestSession.id}] ${state.guestSession.nickname || t('guestNoNick', lang)}`;
     this._el('#guest-return-zoom-hint').textContent = t('btnZoomQr', lang);
+    const nextTitle = this._el('#guest-return-next-title');
+    const nextS1 = this._el('#guest-return-next-step1');
+    const nextS2 = this._el('#guest-return-next-step2');
+    if (nextTitle) nextTitle.textContent = t('guestReturnNextTitle', lang);
+    if (nextS1) nextS1.textContent = t('guestReturnNextStep1', lang, { host: hostNick });
+    if (nextS2) nextS2.textContent = t('guestReturnNextStep2', lang);
     const copyReturnBtn = this._el('#btn-copy-return-code');
     copyReturnBtn.textContent = t('btnCopyReturnCode', lang);
     copyReturnBtn.hidden = !(IS_PROTO || this.isPreview);

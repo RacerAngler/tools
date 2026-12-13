@@ -638,7 +638,10 @@ export const UI_STRINGS = {
     bulkAdvOptionsLabel: '⚙️ 詳細オプション（差替え・画像まとめ）',
     aiStepExtPill: '🤖 ② 外部AI',
     bulkAiCopiedNextZip: '✓ コピーしました！外部のAIアプリ（Gemini等）にスクショと一緒に送信し、できたZIPを戻ってから読み込んでください。',
-    bulkAiCopiedNextText: '✓ コピーしました！外部のAIアプリ（Gemini等）にスクショと一緒に送信し、できたCSVを下の欄へ貼り付けてください。'
+    bulkAiCopiedNextText: '✓ コピーしました！外部のAIアプリ（Gemini等）にスクショと一緒に送信し、できたCSVを下の欄へ貼り付けてください。',
+    guestReturnNextTitle: '📋 このあとの手順',
+    guestReturnNextStep1: '{host}に「リクエスト」タブ →「📷 返送QRを読む」で読み取ってもらってください。',
+    guestReturnNextStep2: '読み取り後、相手の画面（交換ボード）を見ながら条件を確認して交換を確定します。'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1232,7 +1235,10 @@ export const UI_STRINGS = {
     bulkAdvOptionsLabel: '⚙️ Advanced Options (Replace / Dedup)',
     aiStepExtPill: '🤖 2. AI App',
     bulkAiCopiedNextZip: '✓ Copied! Send it with screenshots in your AI app (e.g. Gemini), then return here to load the ZIP.',
-    bulkAiCopiedNextText: '✓ Copied! Send it with screenshots in your AI app (e.g. Gemini), then paste the CSV below.'
+    bulkAiCopiedNextText: '✓ Copied! Send it with screenshots in your AI app (e.g. Gemini), then paste the CSV below.',
+    guestReturnNextTitle: '📋 Next Steps',
+    guestReturnNextStep1: 'Ask {host} to open the "Requests" tab → "📷 Scan Return QR" and scan this code.',
+    guestReturnNextStep2: 'Then review the match together on the host’s Trade Board and confirm the trade.'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnScanGuest: '📷 掃描回傳QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -1748,7 +1754,10 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     bulkAdvOptionsLabel: '⚙️ 進階選項（覆寫・合併重複圖）',
     aiStepExtPill: '🤖 ② 外部AI',
     bulkAiCopiedNextZip: '✓ 已複製！請到外部 AI（如 Gemini）附上截圖送出，再回到這裡載入產生的 ZIP。',
-    bulkAiCopiedNextText: '✓ 已複製！請到外部 AI（如 Gemini）附上截圖送出，再將產生的 CSV 貼到下方。'
+    bulkAiCopiedNextText: '✓ 已複製！請到外部 AI（如 Gemini）附上截圖送出，再將產生的 CSV 貼到下方。',
+    guestReturnNextTitle: '📋 接下來的步驟',
+    guestReturnNextStep1: '請 {host} 開啟「請求」分頁 →「📷 掃描回傳QR」掃描此 QR 碼。',
+    guestReturnNextStep2: '掃描後，一起看著對方的交換看板確認條件並完成交換。'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnScanGuest: '📷 扫描回传QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2264,7 +2273,10 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     bulkAdvOptionsLabel: '⚙️ 高级选项（替换・合并重复图）',
     aiStepExtPill: '🤖 ② 外部AI',
     bulkAiCopiedNextZip: '✓ 已复制！请到外部 AI（如 Gemini）附上截图发送，再回到这里载入生成的 ZIP。',
-    bulkAiCopiedNextText: '✓ 已复制！请到外部 AI（如 Gemini）附上截图发送，再将生成的 CSV 粘贴到下方。'
+    bulkAiCopiedNextText: '✓ 已复制！请到外部 AI（如 Gemini）附上截图发送，再将生成的 CSV 粘贴到下方。',
+    guestReturnNextTitle: '📋 接下来的步骤',
+    guestReturnNextStep1: '请 {host} 打开“请求”标签 →“📷 扫描回传QR”扫描此二维码。',
+    guestReturnNextStep2: '扫描后，一起看着对方的交换看板确认条件并完成交换。'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가',    btnScanGuest: '📷 응답 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -2780,7 +2792,10 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     bulkAdvOptionsLabel: '⚙️ 상세 옵션 (교체 · 이미지 통합)',
     aiStepExtPill: '🤖 ② 외부AI',
     bulkAiCopiedNextZip: '✓ 복사 완료! 외부 AI 앱(Gemini 등)에 스크린샷과 함께 보낸 뒤, 생성된 ZIP을 돌아와서 불러오세요.',
-    bulkAiCopiedNextText: '✓ 복사 완료! 외부 AI 앱(Gemini 등)에 스크린샷과 함께 보낸 뒤, 생성된 CSV를 아래에 붙여넣으세요.'
+    bulkAiCopiedNextText: '✓ 복사 완료! 외부 AI 앱(Gemini 등)에 스크린샷과 함께 보낸 뒤, 생성된 CSV를 아래에 붙여넣으세요.',
+    guestReturnNextTitle: '📋 다음 단계',
+    guestReturnNextStep1: '{host}님께 "요청" 탭 → "📷 응답 QR 스캔"으로 이 QR을 스캔해 달라고 부탁하세요.',
+    guestReturnNextStep2: '스캔 후 상대방의 교환 보드를 함께 보며 조건을 확인하고 교환을 확정합니다.'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว',    btnScanGuest: '📷 สแกน QR ตอบกลับ', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -3296,7 +3311,10 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     bulkAdvOptionsLabel: '⚙️ ตัวเลือกเพิ่มเติม (แทนที่ / รวมภาพซ้ำ)',
     aiStepExtPill: '🤖 ② แอป AI',
     bulkAiCopiedNextZip: '✓ คัดลอกแล้ว! ส่งพร้อมภาพหน้าจอในแอป AI (เช่น Gemini) แล้วกลับมาโหลดไฟล์ ZIP ที่นี่',
-    bulkAiCopiedNextText: '✓ คัดลอกแล้ว! ส่งพร้อมภาพหน้าจอในแอป AI (เช่น Gemini) แล้วนำ CSV มาวางด้านล่าง'
+    bulkAiCopiedNextText: '✓ คัดลอกแล้ว! ส่งพร้อมภาพหน้าจอในแอป AI (เช่น Gemini) แล้วนำ CSV มาวางด้านล่าง',
+    guestReturnNextTitle: '📋 ขั้นตอนถัดไป',
+    guestReturnNextStep1: 'ให้ {host} เปิดแท็บ "คำขอ" → "📷 สแกน QR ตอบกลับ" เพื่อสแกน QR นี้',
+    guestReturnNextStep2: 'จากนั้นดูเงื่อนไขร่วมกันบนกระดานแลกเปลี่ยนของอีกฝ่ายแล้วยืนยันการแลก'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import',    btnScanGuest: '📷 Antwort-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -3812,7 +3830,10 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     bulkAdvOptionsLabel: '⚙️ Erweiterte Optionen (Ersetzen / Zusammenführen)',
     aiStepExtPill: '🤖 2. KI-App',
     bulkAiCopiedNextZip: '✓ Kopiert! In deiner KI-App (z. B. Gemini) mit Screenshots senden und die fertige ZIP hier laden.',
-    bulkAiCopiedNextText: '✓ Kopiert! In deiner KI-App (z. B. Gemini) mit Screenshots senden und die CSV unten einfügen.'
+    bulkAiCopiedNextText: '✓ Kopiert! In deiner KI-App (z. B. Gemini) mit Screenshots senden und die CSV unten einfügen.',
+    guestReturnNextTitle: '📋 Nächste Schritte',
+    guestReturnNextStep1: 'Bitte {host}, den Tab „Anfragen“ → „📷 Antwort-QR scannen“ zu öffnen und diesen Code zu scannen.',
+    guestReturnNextStep2: 'Prüft danach gemeinsam das Tausch-Board des Hosts und bestätigt den Tausch.'
   }
 };
 

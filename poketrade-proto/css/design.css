@@ -8534,3 +8534,56 @@ html[data-theme="dark"] .has-bg-img > .sprite-fallback {
   min-width: 0;
   width: auto;
 }
+
+
+/* ==========================================================================
+   v1.3.8-proto.7: Guest Header Fit & Return QR Mutual Next-Steps Guide
+   ========================================================================== */
+.guest-header-row-actions {
+  gap: 6px;
+}
+.guest-header-row-actions .lang-select-compact {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+}
+.guest-actions-right {
+  gap: 5px;
+  flex-shrink: 0;
+}
+.guest-actions-right .btn-sm {
+  padding: 0 9px;
+  font-size: 0.78rem;
+}
+.guest-actions-right .btn-icon {
+  min-width: 40px;
+  width: 40px;
+}
+
+.guest-return-next-box {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--confirm-teal-soft);
+  border: 1.5px solid var(--confirm-teal);
+}
+.guest-return-next-title {
+  font-size: 0.8rem;
+  font-weight: 900;
+  color: #064E3B;
+  margin-bottom: 4px;
+}
+.guest-return-next-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink-primary);
+}
+html[data-theme="dark"] .guest-return-next-title {
+  color: #6EE7B7;
+}

@@ -521,6 +521,7 @@ export class HostUI {
       defaultType: 'offer',
       mismatchDismissed: false,
       aiPromptCopied: false,
+      aiReturnedFromExt: false,
       csvParsed: [],
       images: [],
       cropCols: 3,
@@ -1278,6 +1279,7 @@ export class HostUI {
     this.bulk.overrideTarget = defaultType;
     this.bulk.mismatchDismissed = false;
     this.bulk.aiPromptCopied = false;
+    this.bulk.aiReturnedFromExt = false;
     this.bulk.importMode = 'append';
     this.bulk.cropTarget = defaultType;
     this.bulk.rapidTarget = defaultType;
@@ -1376,7 +1378,8 @@ export class HostUI {
     const lblAdv = this._el('#lbl-bulk-ai-adv');
     if (lblAdv) lblAdv.textContent = t('bulkAdvOptionsLabel', lang);
     const hasCsvValid = (this.bulk.csvParsed || []).some((r) => r.ok);
-    const aiStep = hasCsvValid ? 4 : this.bulk.aiPromptCopied ? 2 : 1;
+    const hasRawInput = Boolean((this._el('#input-bulk-csv')?.value || '').trim()) || (this.bulk.images || []).length > 0;
+    const aiStep = hasCsvValid ? 4 : (this.bulk.aiReturnedFromExt || hasRawInput) ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
     const aiS1 = this._el('#ai-step-ind-1');
     const aiS2 = this._el('#ai-step-ind-2');
     const aiS3 = this._el('#ai-step-ind-3');
@@ -2026,7 +2029,8 @@ export class HostUI {
     const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
     importBtn.textContent = t('btnImportRows', lang, { count: okList.length });
-    const aiStepNow = okList.length > 0 ? 4 : this.bulk.aiPromptCopied ? 2 : 1;
+    const hasRawNow = Boolean((this._el('#input-bulk-csv')?.value || '').trim()) || (this.bulk.images || []).length > 0;
+    const aiStepNow = okList.length > 0 ? 4 : (this.bulk.aiReturnedFromExt || hasRawNow) ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
     this._el('#ai-step-ind-1')?.classList.toggle('is-active', aiStepNow === 1);
     this._el('#ai-step-ind-1')?.classList.toggle('is-done', aiStepNow > 1);
     this._el('#ai-step-ind-2')?.classList.toggle('is-active', aiStepNow === 2);
@@ -2778,6 +2782,19 @@ export class HostUI {
 
     this._el('#input-bulk-csv')?.addEventListener('input', () => {
       this.bulk.mismatchDismissed = false;
+      if (this._el('#input-bulk-csv').value.trim()) {
+        this.bulk.aiReturnedFromExt = true;
+      }
+      this._renderBulkModal();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.bulk.aiPromptCopied && !this.bulk.aiReturnedFromExt) {
+        const bulkModal = this._el('#modal-bulk');
+        if (bulkModal && !bulkModal.hidden && this.bulk.activeTab === 'csv') {
+          this.bulk.aiReturnedFromExt = true;
+          this._renderBulkModal();
+        }
+      }
     });
     this._el('#btn-preview-csv').addEventListener('click', () => {
       this.bulk.mismatchDismissed = false;

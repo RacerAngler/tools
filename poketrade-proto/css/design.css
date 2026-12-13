@@ -8216,3 +8216,98 @@ html[data-theme="dark"] .guest-nick-chip {
 .slim-card.is-zoomable-card {
   cursor: zoom-in;
 }
+
+
+/* ==========================================================================
+   v1.3.8-proto.1: Bulk Target Mismatch Banner (Plan A) & Guest Auto-Match
+   ========================================================================== */
+.bulk-mismatch-banner {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warn-amber-soft, #FEF3C7);
+  border: 2px solid var(--warn-amber, #B45309);
+  box-shadow: 2px 2px 0 var(--warn-amber, #B45309);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bulk-mismatch-title {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #78350F;
+}
+.bulk-mismatch-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink-primary);
+}
+.bulk-mismatch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.bulk-mismatch-actions .btn {
+  flex: 1 1 auto;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 6px 10px;
+}
+html[data-theme="dark"] .bulk-mismatch-banner {
+  background: #2E1F08;
+  border-color: #F59E0B;
+  box-shadow: 2px 2px 0 #92400E;
+}
+html[data-theme="dark"] .bulk-mismatch-title {
+  color: #FDE68A;
+}
+
+.guest-auto-match-card {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(15, 118, 110, 0.12), rgba(14, 165, 233, 0.10));
+  border: 2px solid var(--confirm-teal);
+  box-shadow: 2px 2px 0 var(--confirm-teal);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.guest-auto-match-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.guest-auto-match-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--confirm-teal);
+  color: #FFFFFF;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+.guest-auto-match-summary {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+.guest-auto-match-actions {
+  display: flex;
+}
+html[data-theme="dark"] .guest-auto-match-card {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.18), rgba(56, 189, 248, 0.12));
+  border-color: #14B8A6;
+  box-shadow: 2px 2px 0 #0F766E;
+}
+.slim-card.is-local-match:not(.is-selected),
+.tile-card.is-local-match:not(.is-selected) {
+  border-color: var(--confirm-teal);
+  box-shadow: 2px 2px 0 var(--confirm-teal), inset 3px 0 0 var(--confirm-teal);
+}

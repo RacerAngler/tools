@@ -519,6 +519,7 @@ export class HostUI {
       importMode: 'append',
       overrideTarget: 'auto',
       defaultType: 'offer',
+      mismatchDismissed: false,
       csvParsed: [],
       images: [],
       cropCols: 3,
@@ -1273,6 +1274,8 @@ export class HostUI {
   // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
+    this.bulk.overrideTarget = defaultType;
+    this.bulk.mismatchDismissed = false;
     this.bulk.importMode = 'append';
     this.bulk.cropTarget = defaultType;
     this.bulk.rapidTarget = defaultType;
@@ -1744,6 +1747,8 @@ export class HostUI {
     let dupCount = 0;
     let mythCount = 0;
     let errCount = 0;
+    let csvExplicitWant = 0;
+    let csvExplicitOffer = 0;
 
     for (const line of lines) {
       const cols = line.split(/[,\t]/).map((c) => c.trim());
@@ -1756,7 +1761,9 @@ export class HostUI {
       const firstNorm = normalizeQuery(cols[0]);
       if (['区分', 'type', '種別'].includes(firstNorm)) continue;
 
-      const csvType = ['lf', 'want', '欲しい', '求'].includes(firstNorm) ? 'want' : 'offer';
+      const isExplicitWant = ['lf', 'want', '欲しい', '求'].includes(firstNorm);
+      const isExplicitOffer = ['ft', 'offer', '出せる', '譲', '出'].includes(firstNorm);
+      const csvType = isExplicitWant ? 'want' : isExplicitOffer ? 'offer' : (this.bulk.defaultType || 'offer');
       const targetType = override === 'auto' ? csvType : override;
 
       const entry = this.pokedex.resolveByNameOrDex(cols[1]);
@@ -1839,6 +1846,9 @@ export class HostUI {
       if (willMerge) dupCount++;
       else seenKeys[targetType].add(dedupKey);
 
+      if (isExplicitWant) csvExplicitWant++;
+      else if (isExplicitOffer) csvExplicitOffer++;
+
       parsed.push({
         ok: true,
         type: targetType,
@@ -1850,8 +1860,40 @@ export class HostUI {
     this.bulk.csvParsed = parsed;
     const okList = parsed.filter((p) => p.ok);
 
+    const isMixedCsv = csvExplicitWant > 0 && csvExplicitOffer > 0;
+    const isMismatchCsv =
+      !isMixedCsv &&
+      ((override === 'want' && csvExplicitOffer > 0) || (override === 'offer' && csvExplicitWant > 0));
+    const showMismatchBanner =
+      okList.length > 0 && override !== 'auto' && !this.bulk.mismatchDismissed && (isMixedCsv || isMismatchCsv);
+
+    let mismatchBannerHtml = '';
+    if (showMismatchBanner) {
+      const currentLabel = t(override === 'want' ? 'tabWant' : 'tabOffer', lang);
+      const csvLabel = t(csvExplicitWant > 0 ? 'tabWant' : 'tabOffer', lang);
+      const csvCount = csvExplicitWant > 0 ? csvExplicitWant : csvExplicitOffer;
+      const descText = isMixedCsv
+        ? t('bulkCsvMixedDesc', lang, { want: csvExplicitWant, offer: csvExplicitOffer })
+        : t('bulkCsvMismatchDesc', lang, { current: currentLabel, csv: csvLabel, count: csvCount });
+      const btnCsvText = isMixedCsv
+        ? t('btnBulkUseCsvSplit', lang)
+        : t('btnBulkUseCsvTarget', lang, { csv: csvLabel });
+      const btnKeepText = t('btnBulkKeepCurrentTarget', lang, { current: currentLabel });
+      mismatchBannerHtml = `
+        <div class="bulk-mismatch-banner" role="alert">
+          <div class="bulk-mismatch-title">⚠️ ${escapeHtml(t('bulkCsvMismatchTitle', lang))}</div>
+          <p class="bulk-mismatch-desc">${escapeHtml(descText)}</p>
+          <div class="bulk-mismatch-actions">
+            <button class="btn btn-primary btn-xs" type="button" data-bulk-resolve="auto">${escapeHtml(btnCsvText)}</button>
+            <button class="btn btn-secondary btn-xs" type="button" data-bulk-resolve="keep">${escapeHtml(btnKeepText)}</button>
+          </div>
+        </div>
+      `;
+    }
+
     const previewEl = this._el('#bulk-csv-preview');
     previewEl.innerHTML = `
+      ${mismatchBannerHtml}
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
         ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: dupCount, myth: mythCount, err: errCount }))}${matchedImgCount > 0 ? ` · 🖼️ ${matchedImgCount}/${okList.length}${mergedImgCount > 0 ? ` (→${matchedImgCount - mergedImgCount})` : ''}` : ''}${matchedBgCount > 0 ? ` · 🏞️ ${matchedBgCount}` : ''}
       </div>
@@ -1888,6 +1930,18 @@ export class HostUI {
           .join('')}
       </div>
     `;
+
+    previewEl.querySelectorAll('[data-bulk-resolve]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.bulkResolve;
+        this.bulk.mismatchDismissed = true;
+        if (action === 'auto') {
+          this.bulk.overrideTarget = 'auto';
+          this._renderBulkModal();
+        }
+        this._parseAndPreviewCsv();
+      });
+    });
 
     const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
@@ -2507,6 +2561,7 @@ export class HostUI {
     this._el('#btn-bulk-mode-replace').addEventListener('click', () => setBulkMode('replace'));
     const setBulkOverride = (target) => {
       this.bulk.overrideTarget = target;
+      this.bulk.mismatchDismissed = true;
       this._renderBulkModal();
       if (this._el('#input-bulk-csv').value.trim()) this._parseAndPreviewCsv();
     };
@@ -2584,6 +2639,7 @@ export class HostUI {
       const csvInput = this._el('#input-bulk-csv');
       if (extractedCsv && csvInput) {
         csvInput.value = extractedCsv;
+        this.bulk.mismatchDismissed = false;
       }
       this._renderBulkModal();
       if (csvInput && csvInput.value.trim()) {
@@ -2615,7 +2671,11 @@ export class HostUI {
       }
     });
 
+    this._el('#input-bulk-csv')?.addEventListener('input', () => {
+      this.bulk.mismatchDismissed = false;
+    });
     this._el('#btn-preview-csv').addEventListener('click', () => {
+      this.bulk.mismatchDismissed = false;
       this._parseAndPreviewCsv();
       const impBtn = this._el('#btn-import-csv');
       if (impBtn && !impBtn.hidden) {

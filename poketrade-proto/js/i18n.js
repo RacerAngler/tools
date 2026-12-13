@@ -604,7 +604,18 @@ export const UI_STRINGS = {
     toastScanHostQrInvalid: 'ホストの共有QRコードではありません',
     guestBecomeHostTitle: '自分の交換ボードを作る（ホスト）',
     guestBecomeHostDesc: '別タブで自分のリスト作成画面を開きます（今の取引には影響しません）',
-    btnGuestBecomeHost: '✨ ホスト画面を開く'
+    btnGuestBecomeHost: '✨ ホスト画面を開く',
+    bulkCsvMismatchTitle: '取り込み先の確認',
+    bulkCsvMismatchDesc: '現在の取り込み先は「{current}」ですが、CSVのデータは「{csv}」（{count}件）です。',
+    bulkCsvMixedDesc: 'CSVに「欲しい {want}件・出せる {offer}件」が混在しています。',
+    btnBulkUseCsvTarget: 'CSVに従う（{csv}へ）',
+    btnBulkUseCsvSplit: 'CSVに従う（それぞれ振り分け）',
+    btnBulkKeepCurrentTarget: 'このまま「{current}」に取り込む',
+    guestAutoMatchBadge: '🔍 自分のリストと自動照合（ゲスト中）',
+    guestAutoMatchSummary: '欲しい一致 {wantHit}件 · 出せる一致 {offerHit}件',
+    guestAutoMatchNone: '自分のリストと一致する候補は見つかりませんでした',
+    btnGuestApplyMatches: '✨ マッチ候補を一括選択（{total}件）',
+    toastGuestMatchesApplied: 'マッチ候補 {total}件を選択しました'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1164,7 +1175,18 @@ export const UI_STRINGS = {
     toastScanHostQrInvalid: 'Not a valid Host share QR code',
     guestBecomeHostTitle: 'Create Your Own Trade Board (Host)',
     guestBecomeHostDesc: 'Opens your host list in a new tab without affecting this trade.',
-    btnGuestBecomeHost: '✨ Open Host Mode'
+    btnGuestBecomeHost: '✨ Open Host Mode',
+    bulkCsvMismatchTitle: 'Confirm Import Target',
+    bulkCsvMismatchDesc: 'Current target is "{current}", but CSV contains "{csv}" ({count} items).',
+    bulkCsvMixedDesc: 'CSV contains both Want ({want}) and Offer ({offer}) items.',
+    btnBulkUseCsvTarget: 'Follow CSV ({csv})',
+    btnBulkUseCsvSplit: 'Follow CSV (Split automatically)',
+    btnBulkKeepCurrentTarget: 'Keep importing into "{current}"',
+    guestAutoMatchBadge: '🔍 Auto-Match with My List (Guest Mode)',
+    guestAutoMatchSummary: 'Want match: {wantHit} · Offer match: {offerHit}',
+    guestAutoMatchNone: 'No matches found with your local list',
+    btnGuestApplyMatches: '✨ Select All Matches ({total})',
+    toastGuestMatchesApplied: 'Selected {total} matched items'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnScanGuest: '📷 掃描對方QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -1646,7 +1668,18 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     toastScanHostQrInvalid: '這不是有效的主辦分享 QR 碼',
     guestBecomeHostTitle: '建立自己的交換看板（主辦）',
     guestBecomeHostDesc: '將在新分頁開啟主辦清單畫面（不影響目前交易）',
-    btnGuestBecomeHost: '✨ 開啟主辦畫面'
+    btnGuestBecomeHost: '✨ 開啟主辦畫面',
+    bulkCsvMismatchTitle: '確認匯入目標',
+    bulkCsvMismatchDesc: '目前目標為「{current}」，但 CSV 內容為「{csv}」（{count} 筆）。',
+    bulkCsvMixedDesc: 'CSV 同時包含「想要 {want} 筆・可出 {offer} 筆」。',
+    btnBulkUseCsvTarget: '依 CSV 匯入（至 {csv}）',
+    btnBulkUseCsvSplit: '依 CSV 自動分類匯入',
+    btnBulkKeepCurrentTarget: '維持匯入至「{current}」',
+    guestAutoMatchBadge: '🔍 與我的清單自動比對（訪客模式）',
+    guestAutoMatchSummary: '想要符合 {wantHit} 筆 · 可出符合 {offerHit} 筆',
+    guestAutoMatchNone: '未找到與您清單相符的項目',
+    btnGuestApplyMatches: '✨ 一鍵選取相符項目（{total} 筆）',
+    toastGuestMatchesApplied: '已選取 {total} 筆相符項目'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnScanGuest: '📷 扫描对方QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2128,7 +2161,18 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     toastScanHostQrInvalid: '不是有效的房主分享二维码',
     guestBecomeHostTitle: '创建自己的交换看板（房主）',
     guestBecomeHostDesc: '将在新标签页打开房主列表界面（不影响当前交易）',
-    btnGuestBecomeHost: '✨ 打开房主界面'
+    btnGuestBecomeHost: '✨ 打开房主界面',
+    bulkCsvMismatchTitle: '确认导入目标',
+    bulkCsvMismatchDesc: '当前目标为“{current}”，但 CSV 内容为“{csv}”（{count} 条）。',
+    bulkCsvMixedDesc: 'CSV 同时包含“想要 {want} 条・可出 {offer} 条”。',
+    btnBulkUseCsvTarget: '按 CSV 导入（至 {csv}）',
+    btnBulkUseCsvSplit: '按 CSV 自动分类导入',
+    btnBulkKeepCurrentTarget: '继续导入至“{current}”',
+    guestAutoMatchBadge: '🔍 与我的列表自动匹配（访客模式）',
+    guestAutoMatchSummary: '想要匹配 {wantHit} 条 · 可出匹配 {offerHit} 条',
+    guestAutoMatchNone: '未找到与您列表匹配的项目',
+    btnGuestApplyMatches: '✨ 一键选择匹配项（{total} 条）',
+    toastGuestMatchesApplied: '已选择 {total} 个匹配项'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가',    btnScanGuest: '📷 상대 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -2610,7 +2654,18 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     toastScanHostQrInvalid: '유효한 호스트 공유 QR 코드가 아닙니다',
     guestBecomeHostTitle: '나만의 교환 보드 만들기 (호스트)',
     guestBecomeHostDesc: '새 탭에서 호스트 목록 화면을 엽니다 (현재 거래에 영향 없음)',
-    btnGuestBecomeHost: '✨ 호스트 화면 열기'
+    btnGuestBecomeHost: '✨ 호스트 화면 열기',
+    bulkCsvMismatchTitle: '가져오기 대상 확인',
+    bulkCsvMismatchDesc: '현재 대상은 "{current}"이지만 CSV 데이터는 "{csv}"({count}건)입니다.',
+    bulkCsvMixedDesc: 'CSV에 구함 {want}건과 교환가능 {offer}건이 섞여 있습니다.',
+    btnBulkUseCsvTarget: 'CSV 따르기 ({csv})',
+    btnBulkUseCsvSplit: 'CSV 따르기 (자동 분류)',
+    btnBulkKeepCurrentTarget: '그대로 "{current}"에 가져오기',
+    guestAutoMatchBadge: '🔍 내 리스트와 자동 매칭 (게스트 모드)',
+    guestAutoMatchSummary: '구함 일치 {wantHit}건 · 교환가능 일치 {offerHit}건',
+    guestAutoMatchNone: '내 리스트와 일치하는 항목이 없습니다',
+    btnGuestApplyMatches: '✨ 매칭 항목 일괄 선택 ({total}건)',
+    toastGuestMatchesApplied: '매칭 항목 {total}건을 선택했습니다'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว',    btnScanGuest: '📷 สแกน QR คู่แลก', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -3092,7 +3147,18 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     toastScanHostQrInvalid: 'ไม่ใช่ QR แชร์ของโฮสต์ที่ถูกต้อง',
     guestBecomeHostTitle: 'สร้างบอร์ดแลกเปลี่ยนของคุณเอง (โฮสต์)',
     guestBecomeHostDesc: 'เปิดหน้าโฮสต์ในแท็บใหม่ (ไม่กระทบการแลกเปลี่ยนปัจจุบัน)',
-    btnGuestBecomeHost: '✨ เปิดโหมดโฮสต์'
+    btnGuestBecomeHost: '✨ เปิดโหมดโฮสต์',
+    bulkCsvMismatchTitle: 'ยืนยันปลายทางการนำเข้า',
+    bulkCsvMismatchDesc: 'ปลายทางปัจจุบันคือ "{current}" แต่ข้อมูลใน CSV เป็น "{csv}" ({count} รายการ)',
+    bulkCsvMixedDesc: 'CSV มีทั้งรายการต้องการ ({want}) และเสนอแลก ({offer}) ปนกัน',
+    btnBulkUseCsvTarget: 'ใช้ตาม CSV ({csv})',
+    btnBulkUseCsvSplit: 'ใช้ตาม CSV (แยกอัตโนมัติ)',
+    btnBulkKeepCurrentTarget: 'นำเข้าที่ "{current}" ตามเดิม',
+    guestAutoMatchBadge: '🔍 จับคู่อัตโนมัติกับรายการของฉัน (โหมดผู้เยี่ยมชม)',
+    guestAutoMatchSummary: 'ตรงกับที่ต้องการ {wantHit} · ตรงกับที่เสนอ {offerHit}',
+    guestAutoMatchNone: 'ไม่พบรายการที่ตรงกับลิสต์ของคุณ',
+    btnGuestApplyMatches: '✨ เลือกรายการที่ตรงกันทั้งหมด ({total})',
+    toastGuestMatchesApplied: 'เลือกรายการที่ตรงกัน {total} รายการแล้ว'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import',    btnScanGuest: '📷 Gast-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -3574,7 +3640,18 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     toastScanHostQrInvalid: 'Kein gültiger Host-Share-QR-Code',
     guestBecomeHostTitle: 'Eigenes Tausch-Board erstellen (Host)',
     guestBecomeHostDesc: 'Öffnet den Host-Modus in einem neuen Tab (aktueller Tausch bleibt unberührt).',
-    btnGuestBecomeHost: '✨ Host-Modus öffnen'
+    btnGuestBecomeHost: '✨ Host-Modus öffnen',
+    bulkCsvMismatchTitle: 'Importziel bestätigen',
+    bulkCsvMismatchDesc: 'Aktuelles Ziel ist „{current}“, aber die CSV enthält „{csv}“ ({count} Einträge).',
+    bulkCsvMixedDesc: 'Die CSV enthält sowohl Gesucht ({want}) als auch Biete ({offer}).',
+    btnBulkUseCsvTarget: 'CSV folgen ({csv})',
+    btnBulkUseCsvSplit: 'CSV folgen (automatisch aufteilen)',
+    btnBulkKeepCurrentTarget: 'Weiterhin in „{current}“ importieren',
+    guestAutoMatchBadge: '🔍 Auto-Abgleich mit eigener Liste (Gastmodus)',
+    guestAutoMatchSummary: 'Gesucht-Treffer: {wantHit} · Biete-Treffer: {offerHit}',
+    guestAutoMatchNone: 'Keine Übereinstimmungen mit deiner Liste gefunden',
+    btnGuestApplyMatches: '✨ Alle Treffer auswählen ({total})',
+    toastGuestMatchesApplied: '{total} passende Einträge ausgewählt'
   }
 };
 

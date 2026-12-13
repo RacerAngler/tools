@@ -615,7 +615,11 @@ export const UI_STRINGS = {
     guestAutoMatchSummary: '欲しい一致 {wantHit}件 · 出せる一致 {offerHit}件',
     guestAutoMatchNone: '自分のリストと一致する候補は見つかりませんでした',
     btnGuestApplyMatches: '✨ マッチ候補を一括選択（{total}件）',
-    toastGuestMatchesApplied: 'マッチ候補 {total}件を選択しました'
+    toastGuestMatchesApplied: 'マッチ候補 {total}件を選択しました',
+    btnScanOtherHost: '📷 相手のリストを読む（ゲストへ）',
+    scanOtherHostTitle: '相手ホストのQRを読み取る',
+    scanOtherHostGuide: '相手ホストの共有QRをカメラで読み取ると、このアプリのままゲスト画面へ切り替わり、自分のリストと自動照合できます。',
+    scanHostPasteLabel: 'カメラが使えない場合：ホスト共有URLを貼り付け'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1186,7 +1190,11 @@ export const UI_STRINGS = {
     guestAutoMatchSummary: 'Want match: {wantHit} · Offer match: {offerHit}',
     guestAutoMatchNone: 'No matches found with your local list',
     btnGuestApplyMatches: '✨ Select All Matches ({total})',
-    toastGuestMatchesApplied: 'Selected {total} matched items'
+    toastGuestMatchesApplied: 'Selected {total} matched items',
+    btnScanOtherHost: '📷 Scan Host QR (Switch to Guest)',
+    scanOtherHostTitle: 'Scan Another Host QR',
+    scanOtherHostGuide: 'Scan another host’s share QR to switch into Guest mode inside this app and auto-match with your local list.',
+    scanHostPasteLabel: 'Camera unavailable? Paste Host Share URL'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnScanGuest: '📷 掃描對方QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -1679,7 +1687,11 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     guestAutoMatchSummary: '想要符合 {wantHit} 筆 · 可出符合 {offerHit} 筆',
     guestAutoMatchNone: '未找到與您清單相符的項目',
     btnGuestApplyMatches: '✨ 一鍵選取相符項目（{total} 筆）',
-    toastGuestMatchesApplied: '已選取 {total} 筆相符項目'
+    toastGuestMatchesApplied: '已選取 {total} 筆相符項目',
+    btnScanOtherHost: '📷 掃描對方清單 QR（切換訪客）',
+    scanOtherHostTitle: '掃描對方主辦 QR',
+    scanOtherHostGuide: '使用相機掃描對方主辦的分享 QR，即可在同一個 App 內切換至訪客畫面並與自己的清單自動比對。',
+    scanHostPasteLabel: '無法使用相機時：貼上主辦分享網址'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnScanGuest: '📷 扫描对方QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2172,7 +2184,11 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     guestAutoMatchSummary: '想要匹配 {wantHit} 条 · 可出匹配 {offerHit} 条',
     guestAutoMatchNone: '未找到与您列表匹配的项目',
     btnGuestApplyMatches: '✨ 一键选择匹配项（{total} 条）',
-    toastGuestMatchesApplied: '已选择 {total} 个匹配项'
+    toastGuestMatchesApplied: '已选择 {total} 个匹配项',
+    btnScanOtherHost: '📷 扫描对方列表 QR（切换访客）',
+    scanOtherHostTitle: '扫描对方房主 QR',
+    scanOtherHostGuide: '使用相机扫描对方房主的分享 QR，即可在当前应用内切换至访客界面并与自己的列表自动匹配。',
+    scanHostPasteLabel: '无法使用相机时：粘贴房主分享链接'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가',    btnScanGuest: '📷 상대 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -2665,7 +2681,11 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     guestAutoMatchSummary: '구함 일치 {wantHit}건 · 교환가능 일치 {offerHit}건',
     guestAutoMatchNone: '내 리스트와 일치하는 항목이 없습니다',
     btnGuestApplyMatches: '✨ 매칭 항목 일괄 선택 ({total}건)',
-    toastGuestMatchesApplied: '매칭 항목 {total}건을 선택했습니다'
+    toastGuestMatchesApplied: '매칭 항목 {total}건을 선택했습니다',
+    btnScanOtherHost: '📷 상대 호스트 QR 스캔 (게스트로)',
+    scanOtherHostTitle: '상대 호스트 QR 스캔',
+    scanOtherHostGuide: '상대 호스트의 공유 QR을 스캔하면 이 앱 그대로 게스트 화면으로 전환되어 내 리스트와 자동 매칭됩니다.',
+    scanHostPasteLabel: '카메라 불가 시: 호스트 공유 URL 붙여넣기'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว',    btnScanGuest: '📷 สแกน QR คู่แลก', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -3158,7 +3178,11 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     guestAutoMatchSummary: 'ตรงกับที่ต้องการ {wantHit} · ตรงกับที่เสนอ {offerHit}',
     guestAutoMatchNone: 'ไม่พบรายการที่ตรงกับลิสต์ของคุณ',
     btnGuestApplyMatches: '✨ เลือกรายการที่ตรงกันทั้งหมด ({total})',
-    toastGuestMatchesApplied: 'เลือกรายการที่ตรงกัน {total} รายการแล้ว'
+    toastGuestMatchesApplied: 'เลือกรายการที่ตรงกัน {total} รายการแล้ว',
+    btnScanOtherHost: '📷 สแกน QR ของอีกฝ่าย (เข้าโหมดแขก)',
+    scanOtherHostTitle: 'สแกน QR ของโฮสต์อีกฝ่าย',
+    scanOtherHostGuide: 'สแกน QR แชร์ของอีกฝ่ายด้วยกล้องเพื่อสลับเป็นโหมดแขกในแอปเดิมและจับคู่กับรายการของคุณอัตโนมัติ',
+    scanHostPasteLabel: 'หากใช้กล้องไม่ได้: วาง URL แชร์ของโฮสต์'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import',    btnScanGuest: '📷 Gast-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -3651,7 +3675,11 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     guestAutoMatchSummary: 'Gesucht-Treffer: {wantHit} · Biete-Treffer: {offerHit}',
     guestAutoMatchNone: 'Keine Übereinstimmungen mit deiner Liste gefunden',
     btnGuestApplyMatches: '✨ Alle Treffer auswählen ({total})',
-    toastGuestMatchesApplied: '{total} passende Einträge ausgewählt'
+    toastGuestMatchesApplied: '{total} passende Einträge ausgewählt',
+    btnScanOtherHost: '📷 Host-QR scannen (Gastmodus)',
+    scanOtherHostTitle: 'Anderen Host-QR scannen',
+    scanOtherHostGuide: 'Scanne den Share-QR eines anderen Hosts, um direkt in dieser App in den Gastmodus zu wechseln und automatisch mit deiner Liste abzugleichen.',
+    scanHostPasteLabel: 'Keine Kamera? Host-Share-URL einfügen'
   }
 };
 

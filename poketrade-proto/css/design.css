@@ -8311,3 +8311,8 @@ html[data-theme="dark"] .guest-auto-match-card {
   border-color: var(--confirm-teal);
   box-shadow: 2px 2px 0 var(--confirm-teal), inset 3px 0 0 var(--confirm-teal);
 }
+
+/* v1.3.8-proto.2: Dedicated Host -> Guest QR Scan Row in Requests Tab */
+.req-guest-switch-row {
+  margin-top: 6px;
+}

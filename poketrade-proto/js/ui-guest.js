@@ -43,6 +43,7 @@ export class GuestUI {
     this.activeTab = 'host-offers';
     this.viewMode = window.localStorage.getItem(IS_PROTO ? 'poketrade_proto_guest_view_mode' : 'poketrade_guest_view_mode') === 'list' ? 'list' : 'tile'; // 'host-offers' | 'guest-offers'
     this.isPreview = false;
+    this.canReturnToHost = false;
     this.hostPayload = null; // decoded { nickname, hostLang, wants, offers }
     this.activeHostKey = '';
     this.activeToken = '';
@@ -212,10 +213,11 @@ export class GuestUI {
       .join('');
   }
 
-  async loadFromToken(token, { lang, isPreview = false, mediaRef = '' } = {}) {
+  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, mediaRef = '' } = {}) {
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this.activeTab = 'host-offers';
     this.isPreview = isPreview;
+    this.canReturnToHost = Boolean(canReturnToHost);
     this.selectedOfferIdx.clear();
     this.selectedWantIdx.clear();
     this.customOffers = [];
@@ -399,7 +401,7 @@ export class GuestUI {
     }
 
     const exitBtn = this._el('#btn-exit-guest-preview');
-    exitBtn.hidden = !this.isPreview;
+    exitBtn.hidden = !(this.isPreview || this.canReturnToHost);
     exitBtn.textContent = t('btnBackToHost', lang);
 
     const matchInfo = this._computeLocalAutoMatch(state, offers, wants);
@@ -430,7 +432,7 @@ export class GuestUI {
 
     const becomeHostCard = this._el('#guest-become-host-card');
     if (becomeHostCard) {
-      becomeHostCard.hidden = Boolean(this.isPreview);
+      becomeHostCard.hidden = Boolean(this.isPreview || this.canReturnToHost);
       const tEl = this._el('#guest-become-host-title');
       const dEl = this._el('#guest-become-host-desc');
       const bEl = this._el('#btn-guest-become-host');

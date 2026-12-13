@@ -36,7 +36,7 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onLaunchGuestFromHost, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -44,6 +44,7 @@ export class RequestsUI {
     this.openExportCardZoom = typeof openExportCardZoom === 'function' ? openExportCardZoom : (() => {});
     this._detailZoomContext = null;
     this.onLaunchGuestPreview = onLaunchGuestPreview;
+    this.onLaunchGuestFromHost = onLaunchGuestFromHost || (() => {});
     this.onOpenTradeBoard = onOpenTradeBoard;
     this.onOpenCompletedTrade = onOpenCompletedTrade;
     this.onOpenCatalog = onOpenCatalog || (() => {});
@@ -201,27 +202,33 @@ export class RequestsUI {
   }
 
   // -------------------- Camera Scanner Modal (Guest Return QR) --------------------
-  openScanModal({ mode = 'guest-return', lang: overrideLang = null, onHostQrScanned = null } = {}) {
+  openScanModal({ mode = 'guest-return', lang: overrideLang = null, onHostQrScanned = null, fromHost = false } = {}) {
     this.scanMode = mode;
     this.scanLang = overrideLang || this.hostLang;
     this.onHostQrScanned = typeof onHostQrScanned === 'function' ? onHostQrScanned : null;
     const lang = this.scanLang;
     const isHostQr = mode === 'host-qr';
-    this._el('#scan-modal-title').textContent = t(isHostQr ? 'scanHostQrTitle' : 'scanModalTitle', lang);
+    const titleKey = isHostQr ? (fromHost ? 'scanOtherHostTitle' : 'scanHostQrTitle') : 'scanModalTitle';
+    const guideKey = isHostQr ? (fromHost ? 'scanOtherHostGuide' : 'scanHostQrGuide') : 'scanGuide';
+    this._el('#scan-modal-title').textContent = t(titleKey, lang);
     const scanHelpBtn = this._el('#btn-help-scan');
     if (scanHelpBtn) {
       scanHelpBtn.hidden = isHostQr;
       scanHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
     }
-    this._el('#scan-guide').textContent = t(isHostQr ? 'scanHostQrGuide' : 'scanGuide', lang);
+    this._el('#scan-guide').textContent = t(guideKey, lang);
     this._el('#btn-start-host-cam').textContent = t('btnStartCamera', lang);
     this._el('#btn-stop-host-cam').textContent = t('btnStopCamera', lang);
     const showTest = Boolean(this.store.getState().prefs.showTestButtons);
     const pasteWrap = this._el('#scan-paste-wrap');
-    if (pasteWrap) pasteWrap.hidden = isHostQr || !showTest;
-    this._el('#lbl-scan-paste').textContent = t('scanPasteLabel', lang);
+    if (pasteWrap) pasteWrap.hidden = !showTest;
+    const pasteInput = this._el('#input-return-paste');
+    if (pasteInput) {
+      pasteInput.value = '';
+      pasteInput.placeholder = isHostQr ? 'https://...?mode=guest&d=...' : 'PTB1:...';
+    }
+    this._el('#lbl-scan-paste').textContent = t(isHostQr ? 'scanHostPasteLabel' : 'scanPasteLabel', lang);
     this._el('#btn-import-return-paste').textContent = t('btnImportPaste', lang);
-    this._el('#input-return-paste').value = '';
     this._el('#modal-scan').hidden = false;
     this.syncModalLock();
     if (isHostQr) {
@@ -893,6 +900,16 @@ export class RequestsUI {
 
     // Requests tab top actions
     this._el('#btn-scan-guest').addEventListener('click', () => this.openScanModal());
+    this._el('#btn-scan-other-host')?.addEventListener('click', () => {
+      this.openScanModal({
+        mode: 'host-qr',
+        lang: this.hostLang,
+        fromHost: true,
+        onHostQrScanned: async (res) => {
+          await this.onLaunchGuestFromHost(res);
+        }
+      });
+    });
     this._el('#btn-preview-guest').addEventListener('click', async () => {
       const res = await this._buildCurrentHostQr();
       this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '');
@@ -903,7 +920,12 @@ export class RequestsUI {
     this._el('#btn-start-host-cam').addEventListener('click', () => this._startCamera());
     this._el('#btn-stop-host-cam').addEventListener('click', () => this._stopCamera());
     this._el('#btn-import-return-paste').addEventListener('click', () => {
-      this.importReturnPayload(this._el('#input-return-paste').value, { fromCamera: false });
+      const val = this._el('#input-return-paste').value;
+      if (this.scanMode === 'host-qr') {
+        this._handleScannedHostQr(val, { fromCamera: false });
+      } else {
+        this.importReturnPayload(val, { fromCamera: false });
+      }
     });
 
     // Delegated clicks on pinned subtabs

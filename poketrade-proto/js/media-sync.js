@@ -3,7 +3,7 @@
 // Opt-in only: Zero external requests unless Host configures a Worker URL.
 // ==========================================================================
 
-const UPLOAD_TIMEOUT_MS = 7000;
+const UPLOAD_TIMEOUT_MS = 20000;
 const FETCH_TIMEOUT_MS = 6000;
 
 export function normalizeWorkerBaseUrl(raw) {
@@ -63,14 +63,25 @@ export function buildMediaBundle({ wants = [], offers = [], customImages = {}, b
   const imgs = {};
   const w = [];
   const o = [];
+  let inlineSeq = 0;
 
   const collect = (list, target) => {
     list.forEach((it, idx) => {
-      const cId = it?.customImageId && typeof customImages[it.customImageId] === 'string' ? it.customImageId : '';
-      const bId = it?.bgImageId && typeof bgImages[it.bgImageId] === 'string' ? it.bgImageId : '';
+      let cId = it?.customImageId && typeof customImages[it.customImageId] === 'string' ? it.customImageId : '';
+      let bId = it?.bgImageId && typeof bgImages[it.bgImageId] === 'string' ? it.bgImageId : '';
+      if (cId) {
+        imgs[cId] = customImages[cId];
+      } else if (typeof it?.customImage === 'string' && it.customImage.startsWith('data:image/')) {
+        cId = `_ic${inlineSeq++}`;
+        imgs[cId] = it.customImage;
+      }
+      if (bId) {
+        imgs[bId] = bgImages[bId];
+      } else if (typeof it?.bgImage === 'string' && it.bgImage.startsWith('data:image/')) {
+        bId = `_ib${inlineSeq++}`;
+        imgs[bId] = it.bgImage;
+      }
       if (!cId && !bId) return;
-      if (cId) imgs[cId] = customImages[cId];
-      if (bId) imgs[bId] = bgImages[bId];
       target.push([idx, cId, bId]);
     });
   };
@@ -80,6 +91,61 @@ export function buildMediaBundle({ wants = [], offers = [], customImages = {}, b
 
   if (Object.keys(imgs).length === 0) return null;
   return { v: 1, imgs, w, o };
+}
+
+function compressImageForRelay(dataUrl, maxDim = 240, quality = 0.72) {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(dataUrl);
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return Promise.resolve(dataUrl);
+  if (dataUrl.length <= 28000) return Promise.resolve(dataUrl);
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width || 0;
+        const h = img.naturalHeight || img.height || 0;
+        if (!w || !h) return resolve(dataUrl);
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        const tw = Math.max(1, Math.round(w * scale));
+        const th = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = tw;
+        canvas.height = th;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(dataUrl);
+        ctx.drawImage(img, 0, 0, tw, th);
+
+        let out = '';
+        try {
+          out = canvas.toDataURL('image/webp', quality);
+        } catch {
+          out = '';
+        }
+        if (!out || !out.startsWith('data:image/webp')) {
+          try {
+            out = canvas.toDataURL('image/jpeg', quality);
+          } catch {
+            out = '';
+          }
+        }
+        resolve(out && out.length < dataUrl.length ? out : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+async function compressBundleForUpload(bundle) {
+  if (!bundle || !bundle.imgs) return bundle;
+  const outImgs = {};
+  const entries = Object.entries(bundle.imgs);
+  for (const [k, v] of entries) {
+    outImgs[k] = await compressImageForRelay(v, 240, 0.72);
+  }
+  return { ...bundle, imgs: outImgs };
 }
 
 export function computeMediaBundleSignature(baseUrl, bundle) {
@@ -149,11 +215,12 @@ export async function uploadMediaBundle({
     if (String(apiKey || '').trim()) {
       headers['X-API-Key'] = String(apiKey).trim();
     }
+    const relayBundle = await compressBundleForUpload(bundle);
     const resp = await fetch(`${baseUrl}/upload`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        ...bundle,
+        ...relayBundle,
         _ttl: reqTtl,
         ...(previousId ? { _prevId: String(previousId).trim() } : {})
       }),

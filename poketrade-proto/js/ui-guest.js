@@ -359,6 +359,7 @@ export class GuestUI {
           }
           const count = applyMediaBundleToPayload(this.hostPayload, res.bundle);
           if (count > 0) {
+            if (!this.isPreview) this._persistCurrentHostSession();
             this.render();
           }
         });

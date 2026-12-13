@@ -11,7 +11,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, X-API-Key'
 };
 
-const MAX_JSON_BYTES = 1_500_000; // ~1.5MB limit for media bundles
+const MAX_JSON_BYTES = 5_000_000; // ~5MB limit for media bundles
 const MAX_INBOX_SUBMIT_BYTES = 16_384; // 16KB limit per guest submission
 const MAX_INBOX_ITEMS = 30;
 const MIN_TTL_SECONDS = 60;

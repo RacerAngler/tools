@@ -8667,3 +8667,48 @@ html[data-theme="dark"] .profile-save-status {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
+
+
+/* ==========================================================================
+   v1.4.0-proto.1: Optional 1-Line Guest Nickname Input Above KV Send CTA
+   ========================================================================== */
+.guest-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.guest-footer-nick-row {
+  width: 100%;
+}
+.guest-footer-nick-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 16px; /* Prevent iOS Safari auto-zoom */
+  border-radius: 10px;
+}
+
+
+/* ==========================================================================
+   v1.4.0-proto.2: Compact Quick-Match Pill in Guest Filter Row
+   ========================================================================== */
+.guest-quick-match-pill {
+  flex-shrink: 0;
+  appearance: none;
+  border: 1.5px solid var(--confirm-teal);
+  background: var(--confirm-teal-soft);
+  color: #065F46;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.guest-quick-match-pill:active {
+  transform: scale(0.97);
+}
+html[data-theme="dark"] .guest-quick-match-pill {
+  color: #6EE7B7;
+}

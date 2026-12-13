@@ -19,7 +19,7 @@ import {
   encodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-import { fetchMediaBundle, applyMediaBundleToPayload } from './media-sync.js';
+import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox } from './media-sync.js';
 import {
   BASE_FORMS,
   escapeHtml,
@@ -47,6 +47,8 @@ export class GuestUI {
     this.hostPayload = null; // decoded { nickname, hostLang, wants, offers }
     this.activeHostKey = '';
     this.activeToken = '';
+    this.activeInboxRef = '';
+    this._lastInboxSubmitAt = 0;
     this.savedHosts = this._loadSavedHosts();
     this.selectedOfferIdx = new Set(); // indices into hostPayload.offers
     this.selectedWantIdx = new Set();  // indices into hostPayload.wants
@@ -98,9 +100,34 @@ export class GuestUI {
     }
   }
 
+  _trimSavedHosts(list, max = 5) {
+    const arr = Array.isArray(list) ? [...list] : [];
+    while (arr.length > max) {
+      let oldestIdx = 0;
+      let oldestAt = Number(arr[0]?.updatedAt || 0);
+      for (let i = 1; i < arr.length; i++) {
+        const at = Number(arr[i]?.updatedAt || 0);
+        if (at < oldestAt) {
+          oldestAt = at;
+          oldestIdx = i;
+        }
+      }
+      arr.splice(oldestIdx, 1);
+    }
+    return arr;
+  }
+
+  _getMostRecentSavedHost() {
+    if (!this.savedHosts.length) return null;
+    return this.savedHosts.reduce((best, cur) =>
+      Number(cur?.updatedAt || 0) >= Number(best?.updatedAt || 0) ? cur : best
+    , this.savedHosts[0]);
+  }
+
   _saveSavedHosts() {
     try {
-      window.localStorage.setItem(IS_PROTO ? 'poketrade_proto_guest_hosts_v1' : 'poketrade_guest_hosts_v1', JSON.stringify(this.savedHosts.slice(0, 5)));
+      this.savedHosts = this._trimSavedHosts(this.savedHosts, 5);
+      window.localStorage.setItem(IS_PROTO ? 'poketrade_proto_guest_hosts_v1' : 'poketrade_guest_hosts_v1', JSON.stringify(this.savedHosts));
     } catch {}
   }
 
@@ -118,6 +145,7 @@ export class GuestUI {
       snapId: this.hostPayload.snapId || 0,
       nickname: this.hostPayload.nickname || '',
       token: this.activeToken || '',
+      inboxRef: this.activeInboxRef || '',
       hostPayload: this.hostPayload,
       selectedOfferIdx: Array.from(this.selectedOfferIdx),
       selectedWantIdx: Array.from(this.selectedWantIdx),
@@ -129,7 +157,7 @@ export class GuestUI {
     if (idx >= 0) {
       this.savedHosts[idx] = entry;
     } else {
-      this.savedHosts = [...this.savedHosts, entry].slice(-5);
+      this.savedHosts = this._trimSavedHosts([...this.savedHosts, entry], 5);
     }
     this._saveSavedHosts();
   }
@@ -138,6 +166,7 @@ export class GuestUI {
     if (!entry || !entry.hostPayload) return;
     this.activeHostKey = entry.key;
     this.activeToken = entry.token || '';
+    this.activeInboxRef = entry.inboxRef || '';
     this.hostPayload = entry.hostPayload;
     this.selectedOfferIdx = new Set(Array.isArray(entry.selectedOfferIdx) ? entry.selectedOfferIdx : []);
     this.selectedWantIdx = new Set(Array.isArray(entry.selectedWantIdx) ? entry.selectedWantIdx : []);
@@ -177,8 +206,9 @@ export class GuestUI {
     this.savedHosts = this.savedHosts.filter((h) => h.key !== hostKey);
     this._saveSavedHosts();
     if (isActive) {
-      if (this.savedHosts.length > 0) {
-        this._applyHostSession(this.savedHosts[0]);
+      const fallbackHost = this._getMostRecentSavedHost();
+      if (fallbackHost) {
+        this._applyHostSession(fallbackHost);
       } else {
         this.activeHostKey = '';
       }
@@ -233,7 +263,7 @@ export class GuestUI {
     this.isPreview = false;
     this.canReturnToHost = Boolean(canReturnToHost);
     this._syncHostNicknameToGuest();
-    const current = this.savedHosts.find((h) => h.key === this.activeHostKey) || this.savedHosts[0];
+    const current = this.savedHosts.find((h) => h.key === this.activeHostKey) || this._getMostRecentSavedHost();
     this._applyHostSession(current);
     this.render();
     return true;
@@ -275,7 +305,8 @@ export class GuestUI {
     this.syncModalLock();
   }
 
-  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '' } = {}) {
+  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', inboxRef = '' } = {}) {
+    this.activeInboxRef = String(inboxRef || '');
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this.activeTab = 'host-offers';
     this.isPreview = isPreview;
@@ -446,8 +477,19 @@ export class GuestUI {
       }
     }
 
+    const useFooterNick = Boolean(this.activeInboxRef && !this.isPreview && !showNickChip && !this.isEditingNick);
     const nickBar = this._el('#guest-nick-bar');
-    if (nickBar) nickBar.hidden = showNickChip;
+    if (nickBar) nickBar.hidden = showNickChip || useFooterNick;
+
+    const footerNickRow = this._el('#guest-footer-nick-row');
+    const footerNickInput = this._el('#input-guest-footer-nick');
+    if (footerNickRow) footerNickRow.hidden = !useFooterNick;
+    if (footerNickInput) {
+      if (footerNickInput.value !== state.guestSession.nickname) {
+        footerNickInput.value = state.guestSession.nickname;
+      }
+      footerNickInput.placeholder = t('guestFooterNickPlaceholder', lang, { id: state.guestSession.id || 'A1' });
+    }
 
     this._el('#lbl-guest-nickname').textContent = t('guestNickLabel', lang);
     const nickInput = this._el('#input-guest-nickname');
@@ -475,6 +517,15 @@ export class GuestUI {
     exitBtn.title = t('btnBackToHost', lang);
 
     const matchInfo = this._computeLocalAutoMatch(state, offers, wants);
+    const quickMatchBtn = this._el('#btn-guest-quick-match');
+    if (quickMatchBtn) {
+      const totalHit = matchInfo.matchedOfferIdx.size + matchInfo.matchedWantIdx.size;
+      const showQuick = Boolean(!this.isPreview && this.hostPayload && matchInfo.hasLocalList && totalHit > 0);
+      quickMatchBtn.hidden = !showQuick;
+      if (showQuick) {
+        quickMatchBtn.textContent = t('btnGuestQuickMatch', lang, { total: totalHit });
+      }
+    }
     const matchCard = this._el('#guest-auto-match-card');
     if (matchCard) {
       const showMatch = Boolean(!this.isPreview && this.hostPayload && matchInfo.hasLocalList);
@@ -520,8 +571,11 @@ export class GuestUI {
       `${t('guestTabHostOffers', lang, { host: hostNick })} (${offers.length})${offerCountLabel}`;
     this._el('#tab-guest-you-offer').textContent =
       `${t('guestTabYouOffer', lang)} (${wants.length})${youOfferCountLabel}`;
-    this._el('#tab-guest-host-offers').classList.toggle('is-active', this.activeTab === 'host-offers');
-    this._el('#tab-guest-you-offer').classList.toggle('is-active', this.activeTab === 'guest-offers');
+    const isHostTab = this.activeTab === 'host-offers';
+    this._el('#tab-guest-host-offers').classList.toggle('is-active', isHostTab);
+    this._el('#tab-guest-host-offers').setAttribute('aria-selected', String(isHostTab));
+    this._el('#tab-guest-you-offer').classList.toggle('is-active', !isHostTab);
+    this._el('#tab-guest-you-offer').setAttribute('aria-selected', String(!isHostTab));
 
     this._el('#guest-panel-host-offers').classList.toggle('is-active', this.activeTab === 'host-offers');
     this._el('#guest-panel-you-offer').classList.toggle('is-active', this.activeTab === 'guest-offers');
@@ -612,7 +666,7 @@ export class GuestUI {
       ? `<span class="req-mutual-pill mono">★${wCount} ⇄${oCount}</span>`
       : '';
     genBtn.innerHTML =
-      `<span>${escapeHtml(t('btnGenerateReturnQr', lang))}</span>${pillHtml}`;
+      `<span>${escapeHtml(t((this.activeInboxRef && !this.isPreview) ? 'btnSendToHostInbox' : 'btnGenerateReturnQr', lang))}</span>${pillHtml}`;
   }
 
   _renderSelectableSlimCard(item, kind, lang, hostLang) {
@@ -839,6 +893,43 @@ export class GuestUI {
       .join('');
   }
 
+  // -------------------- One-Way KV Submit or Return QR Fallback --------------------
+  async _handleGuestSubmitOrQr() {
+    if (!this.activeInboxRef || this.isPreview) {
+      return this._openReturnQrModal();
+    }
+    const now = Date.now();
+    if (now - this._lastInboxSubmitAt < 3000) return;
+    this._lastInboxSubmitAt = now;
+
+    const lang = this.lang;
+    const state = this.store.getState();
+    const btn = this._el('#btn-generate-return-qr');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await encodeGuestReturn({
+        hostUid: this.hostPayload?.hostUid || 0,
+        snapId: this.hostPayload?.snapId || 0,
+        guestId: state.guestSession.id,
+        guestNickname: state.guestSession.nickname,
+        guestLang: lang,
+        wantOfferIndices: Array.from(this.selectedOfferIdx),
+        haveWantIndices: Array.from(this.selectedWantIdx),
+        customOffers: this.customOffers
+      });
+      this.lastReturnPayload = res.payload;
+      const sub = await submitToHostInbox({ inboxRef: this.activeInboxRef, returnPayload: res.payload });
+      if (sub.ok) {
+        this.showToast(t('toastInboxSent', lang));
+        return;
+      }
+      this.showToast(t('toastInboxSendFallback', lang));
+      await this._openReturnQrModal();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   // -------------------- Generate Return QR Modal --------------------
   async _openReturnQrModal() {
     const lang = this.lang;
@@ -898,7 +989,7 @@ export class GuestUI {
 
     this._el('#btn-close-guest-match-popup')?.addEventListener('click', () => this._closeMatchResultPopup());
     this._el('#btn-guest-match-popup-open')?.addEventListener('click', () => this._closeMatchResultPopup());
-    this._el('#btn-guest-match-popup-apply')?.addEventListener('click', () => {
+    const applyAutoMatchesWithUndo = () => {
       const mOffers = this.autoMatch?.matchedOfferIdx || new Set();
       const mWants = this.autoMatch?.matchedWantIdx || new Set();
       const total = mOffers.size + mWants.size;
@@ -919,6 +1010,10 @@ export class GuestUI {
           }
         });
       }
+    };
+    this._el('#btn-guest-quick-match')?.addEventListener('click', applyAutoMatchesWithUndo);
+    this._el('#btn-guest-match-popup-apply')?.addEventListener('click', () => {
+      applyAutoMatchesWithUndo();
       this._closeMatchResultPopup();
     });
 
@@ -971,6 +1066,13 @@ export class GuestUI {
     };
 
     this._el('#btn-guest-nick-done')?.addEventListener('click', () => finishNickEdit());
+
+    this._el('#input-guest-footer-nick')?.addEventListener('input', (e) => {
+      const val = e.target.value;
+      this.store.setGuestNickname(val);
+      const topNick = this._el('#input-guest-nickname');
+      if (topNick && topNick.value !== val) topNick.value = val;
+    });
 
     const nickInputEl = this._el('#input-guest-nickname');
     nickInputEl.addEventListener('input', (e) => {
@@ -1228,7 +1330,7 @@ export class GuestUI {
     });
 
     // Return QR Modal
-    this._el('#btn-generate-return-qr').addEventListener('click', () => this._openReturnQrModal());
+    this._el('#btn-generate-return-qr').addEventListener('click', () => this._handleGuestSubmitOrQr());
     this._el('#btn-close-guest-return').addEventListener('click', () => {
       this._el('#modal-guest-return').hidden = true;
       this.syncModalLock();

@@ -40,3 +40,12 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
 【JSONバックアップについて】
 セキュリティ保護のため、JSONバックアップ書き出しには合言葉（APIキー）は含まれません。
 別端末へ復元した場合は、設定画面から合言葉を再入力してください。
+
+--------------------------------------------------------------------------
+v1.4.0 One-Way QR + Host Inbox Relay
+--------------------------------------------------------------------------
+The same Worker + MEDIA_KV + UPLOAD_KEY also powers the Host Inbox:
+  - POST /inbox/create      (Host, X-API-Key) -> creates 24h inbox + writeToken
+  - POST /inbox/:id/submit  (Guest, writeToken from Host QR) -> appends PTB1 payload
+  - GET  /inbox/:id         (Host, X-API-Key) -> fetches received requests
+No KV list/delete operations are used; all inbox keys auto-expire via TTL.

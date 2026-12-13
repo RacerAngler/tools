@@ -231,3 +231,141 @@ export function applyMediaBundleToPayload(payload, bundle) {
   applyList(payload.offers, bundle.o);
   return applied;
 }
+
+
+// ==========================================================================
+// One-Way QR + Host Inbox Relay (v1.4.0)
+// ==========================================================================
+export function encodeInboxRef(workerUrl, inboxId, writeToken) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const id = String(inboxId || '').trim();
+  const wt = String(writeToken || '').trim();
+  if (!base || !id || !wt) return '';
+  try {
+    const u = new URL(base);
+    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && !u.pathname) {
+      const sub = u.hostname.slice(0, -'.workers.dev'.length);
+      return `w:${sub}/${id}:${wt}`;
+    }
+  } catch {
+    // fallback
+  }
+  return `u:${base}|${id}:${wt}`;
+}
+
+export function decodeInboxRef(ref) {
+  const s = String(ref || '').trim();
+  if (!s) return null;
+  let baseUrl = '';
+  let pair = '';
+  if (s.startsWith('w:')) {
+    const body = s.slice(2);
+    const slash = body.lastIndexOf('/');
+    if (slash <= 0) return null;
+    const sub = body.slice(0, slash);
+    pair = body.slice(slash + 1);
+    if (!/^[a-zA-Z0-9.-]+$/.test(sub)) return null;
+    baseUrl = `https://${sub}.workers.dev`;
+  } else if (s.startsWith('u:')) {
+    const body = s.slice(2);
+    const pipe = body.lastIndexOf('|');
+    if (pipe <= 0) return null;
+    baseUrl = normalizeWorkerBaseUrl(body.slice(0, pipe));
+    pair = body.slice(pipe + 1);
+  } else {
+    return null;
+  }
+  const colon = pair.indexOf(':');
+  if (colon <= 0) return null;
+  const inboxId = pair.slice(0, colon);
+  const writeToken = pair.slice(colon + 1);
+  if (!baseUrl || !/^[a-zA-Z0-9_-]{4,32}$/.test(inboxId) || !/^[a-zA-Z0-9_-]{4,32}$/.test(writeToken)) {
+    return null;
+  }
+  return { baseUrl, inboxId, writeToken };
+}
+
+export async function createHostInbox({ workerUrl, apiKey, ttlSeconds = 86400 }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/inbox/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: JSON.stringify({ ttlSeconds }),
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    if (!data?.inboxId || !data?.writeToken) return { ok: false, reason: 'bad_response' };
+    return {
+      ok: true,
+      baseUrl: base,
+      inboxId: String(data.inboxId),
+      writeToken: String(data.writeToken),
+      expiresAt: Number(data.expiresAt) || (Date.now() + ttlSeconds * 1000),
+      inboxRef: encodeInboxRef(base, data.inboxId, data.writeToken)
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function submitToHostInbox({ inboxRef, returnPayload }) {
+  const parsed = decodeInboxRef(inboxRef);
+  if (!parsed || !returnPayload) return { ok: false, reason: 'invalid_ref' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${parsed.baseUrl}/inbox/${encodeURIComponent(parsed.inboxId)}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ writeToken: parsed.writeToken, raw: String(returnPayload) }),
+      signal: ctrl.signal
+    });
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    return { ok: Boolean(data?.ok), count: Number(data?.count || 0) };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchHostInbox({ workerUrl, apiKey, inboxId }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  const id = String(inboxId || '').trim();
+  if (!base || !key || !id) return { ok: false, reason: 'not_configured', items: [] };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/inbox/${encodeURIComponent(id)}`, {
+      method: 'GET',
+      headers: { 'X-API-Key': key },
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth', items: [] };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}`, items: [] };
+    const data = await resp.json();
+    return {
+      ok: true,
+      expired: Boolean(data?.expired),
+      items: Array.isArray(data?.items) ? data.items : []
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network', items: [] };
+  } finally {
+    clearTimeout(timer);
+  }
+}

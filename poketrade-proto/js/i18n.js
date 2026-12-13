@@ -641,7 +641,16 @@ export const UI_STRINGS = {
     bulkAiCopiedNextText: '✓ コピーしました！外部のAIアプリ（Gemini等）にスクショと一緒に送信し、できたCSVを下の欄へ貼り付けてください。',
     guestReturnNextTitle: '📋 このあとの手順',
     guestReturnNextStep1: '{host}に「リクエスト」タブ →「📷 返送QRを読む」で読み取ってもらってください。',
-    guestReturnNextStep2: '読み取り後、相手の画面（交換ボード）を見ながら条件を確認して交換を確定します。'
+    guestReturnNextStep2: '読み取り後、相手の画面（交換ボード）を見ながら条件を確認して交換を確定します。',
+    btnCheckInbox: '🔄 受信箱を確認',
+    btnSendToHostInbox: '📤 ホストへ送信',
+    guestFooterNickPlaceholder: '名前や特徴（任意・空欄なら Guest #{id}）',
+    toastInboxSent: '✅ ホストの受信箱へ送信しました！',
+    toastInboxSendFallback: '送信できなかったため返送QRを表示します',
+    toastInboxEmpty: '新しいリクエストはまだ届いていません',
+    toastInboxImported: '📥 受信箱から {count} 件取り込みました！',
+    toastInboxError: '受信箱の確認に失敗しました（通信またはAPIキーを確認）',
+    btnGuestQuickMatch: '✨ 一致選択 ({total})'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1238,7 +1247,16 @@ export const UI_STRINGS = {
     bulkAiCopiedNextText: '✓ Copied! Send it with screenshots in your AI app (e.g. Gemini), then paste the CSV below.',
     guestReturnNextTitle: '📋 Next Steps',
     guestReturnNextStep1: 'Ask {host} to open the "Requests" tab → "📷 Scan Return QR" and scan this code.',
-    guestReturnNextStep2: 'Then review the match together on the host’s Trade Board and confirm the trade.'
+    guestReturnNextStep2: 'Then review the match together on the host’s Trade Board and confirm the trade.',
+    btnCheckInbox: '🔄 Check Inbox',
+    btnSendToHostInbox: '📤 Send to Host',
+    guestFooterNickPlaceholder: 'Name or note (optional · default Guest #{id})',
+    toastInboxSent: '✅ Sent to host inbox!',
+    toastInboxSendFallback: 'Could not send online — showing Return QR instead',
+    toastInboxEmpty: 'No new requests in inbox yet',
+    toastInboxImported: '📥 Imported {count} request(s) from inbox!',
+    toastInboxError: 'Failed to check inbox (check connection or API key)',
+    btnGuestQuickMatch: '✨ Matches ({total})'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnScanGuest: '📷 掃描回傳QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -1757,7 +1775,16 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     bulkAiCopiedNextText: '✓ 已複製！請到外部 AI（如 Gemini）附上截圖送出，再將產生的 CSV 貼到下方。',
     guestReturnNextTitle: '📋 接下來的步驟',
     guestReturnNextStep1: '請 {host} 開啟「請求」分頁 →「📷 掃描回傳QR」掃描此 QR 碼。',
-    guestReturnNextStep2: '掃描後，一起看著對方的交換看板確認條件並完成交換。'
+    guestReturnNextStep2: '掃描後，一起看著對方的交換看板確認條件並完成交換。',
+    btnCheckInbox: '🔄 檢查收件匣',
+    btnSendToHostInbox: '📤 傳送給主辦',
+    guestFooterNickPlaceholder: '暱稱或特徵（選填・留空為 Guest #{id}）',
+    toastInboxSent: '✅ 已傳送至主辦收件匣！',
+    toastInboxSendFallback: '無法線上傳送，改為顯示回傳 QR',
+    toastInboxEmpty: '收件匣目前沒有新請求',
+    toastInboxImported: '📥 已從收件匣匯入 {count} 筆請求！',
+    toastInboxError: '無法檢查收件匣（請確認連線或 API 金鑰）',
+    btnGuestQuickMatch: '✨ 選取符合 ({total})'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnScanGuest: '📷 扫描回传QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2276,7 +2303,16 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     bulkAiCopiedNextText: '✓ 已复制！请到外部 AI（如 Gemini）附上截图发送，再将生成的 CSV 粘贴到下方。',
     guestReturnNextTitle: '📋 接下来的步骤',
     guestReturnNextStep1: '请 {host} 打开“请求”标签 →“📷 扫描回传QR”扫描此二维码。',
-    guestReturnNextStep2: '扫描后，一起看着对方的交换看板确认条件并完成交换。'
+    guestReturnNextStep2: '扫描后，一起看着对方的交换看板确认条件并完成交换。',
+    btnCheckInbox: '🔄 检查收件箱',
+    btnSendToHostInbox: '📤 发送给房主',
+    guestFooterNickPlaceholder: '昵称或特征（选填・留空为 Guest #{id}）',
+    toastInboxSent: '✅ 已发送至房主收件箱！',
+    toastInboxSendFallback: '无法在线发送，改为显示回传 QR',
+    toastInboxEmpty: '收件箱暂无新请求',
+    toastInboxImported: '📥 已从收件箱导入 {count} 条请求！',
+    toastInboxError: '检查收件箱失败（请检查网络或 API 密钥）',
+    btnGuestQuickMatch: '✨ 选择匹配 ({total})'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가',    btnScanGuest: '📷 응답 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -2795,7 +2831,16 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     bulkAiCopiedNextText: '✓ 복사 완료! 외부 AI 앱(Gemini 등)에 스크린샷과 함께 보낸 뒤, 생성된 CSV를 아래에 붙여넣으세요.',
     guestReturnNextTitle: '📋 다음 단계',
     guestReturnNextStep1: '{host}님께 "요청" 탭 → "📷 응답 QR 스캔"으로 이 QR을 스캔해 달라고 부탁하세요.',
-    guestReturnNextStep2: '스캔 후 상대방의 교환 보드를 함께 보며 조건을 확인하고 교환을 확정합니다.'
+    guestReturnNextStep2: '스캔 후 상대방의 교환 보드를 함께 보며 조건을 확인하고 교환을 확정합니다.',
+    btnCheckInbox: '🔄 수신함 확인',
+    btnSendToHostInbox: '📤 호스트에게 전송',
+    guestFooterNickPlaceholder: '이름/특징 (선택 · 비우면 Guest #{id})',
+    toastInboxSent: '✅ 호스트 수신함으로 전송했습니다!',
+    toastInboxSendFallback: '온라인 전송 실패 — 응답 QR을 표시합니다',
+    toastInboxEmpty: '아직 새 요청이 없습니다',
+    toastInboxImported: '📥 수신함에서 {count}건을 가져왔습니다!',
+    toastInboxError: '수신함 확인 실패 (연결 또는 API 키 확인)',
+    btnGuestQuickMatch: '✨ 일치 선택 ({total})'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว',    btnScanGuest: '📷 สแกน QR ตอบกลับ', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -3314,7 +3359,16 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     bulkAiCopiedNextText: '✓ คัดลอกแล้ว! ส่งพร้อมภาพหน้าจอในแอป AI (เช่น Gemini) แล้วนำ CSV มาวางด้านล่าง',
     guestReturnNextTitle: '📋 ขั้นตอนถัดไป',
     guestReturnNextStep1: 'ให้ {host} เปิดแท็บ "คำขอ" → "📷 สแกน QR ตอบกลับ" เพื่อสแกน QR นี้',
-    guestReturnNextStep2: 'จากนั้นดูเงื่อนไขร่วมกันบนกระดานแลกเปลี่ยนของอีกฝ่ายแล้วยืนยันการแลก'
+    guestReturnNextStep2: 'จากนั้นดูเงื่อนไขร่วมกันบนกระดานแลกเปลี่ยนของอีกฝ่ายแล้วยืนยันการแลก',
+    btnCheckInbox: '🔄 เช็กกล่องข้อความ',
+    btnSendToHostInbox: '📤 ส่งให้โฮสต์',
+    guestFooterNickPlaceholder: 'ชื่อหรือจุดสังเกต (ไม่บังคับ · ค่าเริ่มต้น Guest #{id})',
+    toastInboxSent: '✅ ส่งไปยังกล่องข้อความของโฮสต์แล้ว!',
+    toastInboxSendFallback: 'ส่งออนไลน์ไม่สำเร็จ — แสดง QR ตอบกลับแทน',
+    toastInboxEmpty: 'ยังไม่มีคำขอใหม่ในกล่องข้อความ',
+    toastInboxImported: '📥 นำเข้า {count} คำขอจากกล่องข้อความแล้ว!',
+    toastInboxError: 'เช็กกล่องข้อความไม่สำเร็จ (ตรวจสอบเน็ตหรือ API Key)',
+    btnGuestQuickMatch: '✨ เลือกที่ตรง ({total})'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import',    btnScanGuest: '📷 Antwort-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -3833,7 +3887,16 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     bulkAiCopiedNextText: '✓ Kopiert! In deiner KI-App (z. B. Gemini) mit Screenshots senden und die CSV unten einfügen.',
     guestReturnNextTitle: '📋 Nächste Schritte',
     guestReturnNextStep1: 'Bitte {host}, den Tab „Anfragen“ → „📷 Antwort-QR scannen“ zu öffnen und diesen Code zu scannen.',
-    guestReturnNextStep2: 'Prüft danach gemeinsam das Tausch-Board des Hosts und bestätigt den Tausch.'
+    guestReturnNextStep2: 'Prüft danach gemeinsam das Tausch-Board des Hosts und bestätigt den Tausch.',
+    btnCheckInbox: '🔄 Posteingang prüfen',
+    btnSendToHostInbox: '📤 An Host senden',
+    guestFooterNickPlaceholder: 'Name oder Hinweis (optional · sonst Guest #{id})',
+    toastInboxSent: '✅ An Host-Posteingang gesendet!',
+    toastInboxSendFallback: 'Online-Versand fehlgeschlagen — zeige Antwort-QR',
+    toastInboxEmpty: 'Noch keine neuen Anfragen im Posteingang',
+    toastInboxImported: '📥 {count} Anfrage(n) aus dem Posteingang importiert!',
+    toastInboxError: 'Posteingang konnte nicht geprüft werden (Netzwerk/API-Key)',
+    btnGuestQuickMatch: '✨ Treffer ({total})'
   }
 };
 

@@ -280,7 +280,8 @@ export async function buildHostShareUrl({
   partnerLang,
   wants,
   offers,
-  mediaRef = ''
+  mediaRef = '',
+  inboxRef = ''
 }) {
   const { token, stats } = await encodeHostPayload({
     hostUid,
@@ -296,6 +297,7 @@ export async function buildHostShareUrl({
   url.searchParams.set('l', partnerLang || 'en');
   url.searchParams.set('d', token);
   if (mediaRef) url.searchParams.set('m', String(mediaRef));
+  if (inboxRef) url.searchParams.set('ib', String(inboxRef));
   const fullUrl = url.toString();
 
   return {

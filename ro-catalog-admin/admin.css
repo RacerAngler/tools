@@ -578,3 +578,8 @@ details[open] > .card-summary::after { transform: rotate(180deg); }
 .bulk-item.is-unchecked {
   opacity: 0.52;
 }
+
+.bulk-chunk-card.is-skip-chunk {
+  opacity: 0.62;
+  border-style: dashed;
+}

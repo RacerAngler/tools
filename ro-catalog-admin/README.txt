@@ -18,3 +18,8 @@ PokéTrade Board — RO Catalog Admin（スマホ専用カタログ管理ツー�
 2. 新しい KV Namespace（CATALOG_KV）＋専用 Worker に worker.js と ADMIN_KEY をデプロイ。
 3. この管理ツールの接続先 URL を新 Worker に変え、「バックアップJSONから復元・移行」を実行。
 4. PokéTrade Board の設定画面「共有カタログ Worker URL」に新 Worker URL を入力して切り替え完了。
+
+【v1.5.0-proto.2 変更点】
+- ADMIN_KEY は localStorage に一切保存せず、現在のタブ内（sessionStorage）のみ保持します。
+- 接続フォームは OS 標準のパスワードマネージャ（Face ID / Touch ID 等）の自動入力に対応しています。
+- 一覧のサムネイル表示は管理APIのバッチ取得（POST /catalog/admin/assets、30件単位）へ移行しました。

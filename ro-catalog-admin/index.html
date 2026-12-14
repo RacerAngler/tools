@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.1">
+  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.2">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.0</span>
+          <span class="pill-ver mono">v1.5.0-p2</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -29,23 +29,24 @@
       <!-- Collapsible Connection Card -->
       <details id="conn-details" class="card" open>
         <summary class="card-summary">
-          <span>🔌 Worker 接続設定（端末内のみ保存）</span>
+          <span>🔌 Worker 接続設定（ADMIN_KEYはタブ限定・localStorage非保存）</span>
         </summary>
-        <div class="card-body">
+        <form id="form-conn" class="card-body" autocomplete="on">
           <label class="field">
-            <span class="field-lbl">Worker URL（試験運用Worker または 独立RO Worker）</span>
-            <input id="inp-worker-url" class="input mono" type="url" placeholder="https://poketrade-media.example.workers.dev" autocomplete="off">
+            <span class="field-lbl">Worker URL（URLのみ端末保存・試験運用 / 独立RO共通）</span>
+            <input id="inp-worker-url" name="username" class="input mono" type="url" placeholder="https://poketrade-media.example.workers.dev" autocomplete="username">
           </label>
           <label class="field">
-            <span class="field-lbl">管理者合言葉（ADMIN_KEY・バックアップJSON非出力）</span>
-            <input id="inp-admin-key" class="input mono" type="password" placeholder="••••••••" autocomplete="off">
+            <span class="field-lbl">管理者合言葉（ADMIN_KEY・タブ閉じで消去／パスワード管理から自動入力可）</span>
+            <input id="inp-admin-key" name="password" class="input mono" type="password" placeholder="••••••••" autocomplete="current-password">
           </label>
-          <div class="btn-row">
+          <div class="btn-row" style="margin-bottom:8px;">
             <button id="btn-test-conn" class="btn btn-accent" type="button">🔌 接続テスト</button>
-            <button id="btn-save-conn" class="btn btn-primary" type="button">💾 保存して読込</button>
+            <button id="btn-save-conn" class="btn btn-primary" type="submit">🔓 接続して読込</button>
           </div>
+          <button id="btn-clear-admin-key" class="btn btn-secondary btn-sm btn-block" type="button">🔒 キーを消去（ログアウト）</button>
           <p id="conn-test-msg" class="status-msg" hidden></p>
-        </div>
+        </form>
       </details>
 
       <!-- Navigation Tabs -->
@@ -200,6 +201,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.0-proto.1"></script>
+  <script type="module" src="./admin.js?v=1.5.0-proto.2"></script>
 </body>
 </html>

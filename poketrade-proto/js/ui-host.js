@@ -21,7 +21,7 @@ import {
   syncCatalogManifest,
   matchCatalogForCsvRow,
   resolveItemAssetKeys,
-  fetchCatalogAsset,
+  fetchCatalogAssetsBatch,
   pruneRoAssetCache,
   collectProtectedRoKeys
 } from './catalog-sync.js';
@@ -2141,23 +2141,24 @@ export class HostUI {
 
     this._renderCsvPreviewHtml();
 
-    // Stage 1 (Preview): Fetch ONLY lightweight thumb assets from RO KV (never std during preview)
+    // Stage 1 (Preview): Batch-fetch ONLY lightweight thumb assets from RO KV (never std during preview)
     if (roBaseUrl && roThumbQueue.size > 0) {
-      const tasks = Array.from(roThumbQueue.entries()).map(async ([thumbKey, ver]) => {
-        if (this.bulk.roThumbMap[thumbKey]) return false;
-        const res = await fetchCatalogAsset(roBaseUrl, thumbKey, ver);
-        if (res.ok && res.dataUrl) {
-          this.bulk.roThumbMap[thumbKey] = res.dataUrl;
-          return true;
-        }
-        return false;
-      });
-      Promise.all(tasks).then((flags) => {
-        if (this.bulk.roParseSeq !== parseSeq) return;
-        if (flags.some(Boolean)) {
-          this._renderCsvPreviewHtml();
-        }
-      }).catch(() => {});
+      const missingEntries = Array.from(roThumbQueue.entries()).filter(([k]) => !this.bulk.roThumbMap[k]);
+      if (missingEntries.length > 0) {
+        fetchCatalogAssetsBatch(roBaseUrl, missingEntries).then((resMap) => {
+          if (this.bulk.roParseSeq !== parseSeq) return;
+          let updated = false;
+          for (const [k, r] of resMap.entries()) {
+            if (r && r.ok && r.dataUrl) {
+              this.bulk.roThumbMap[k] = r.dataUrl;
+              updated = true;
+            }
+          }
+          if (updated) {
+            this._renderCsvPreviewHtml();
+          }
+        }).catch(() => {});
+      }
     }
   }
 
@@ -3155,13 +3156,12 @@ export class HostUI {
           importBtn.textContent = t('roFetchingStdProgress', this.lang, { count: stdJobs.size });
         }
         try {
-          await Promise.all(
-            Array.from(stdJobs.entries()).map(async ([stdKey, ver]) => {
-              const res = await fetchCatalogAsset(roBaseUrl, stdKey, ver);
-              stdResultMap.set(stdKey, Boolean(res.ok));
-              if (!res.ok) stdFailCount++;
-            })
-          );
+          const resMap = await fetchCatalogAssetsBatch(roBaseUrl, stdJobs);
+          for (const stdKey of stdJobs.keys()) {
+            const ok = Boolean(resMap.get(stdKey)?.ok);
+            stdResultMap.set(stdKey, ok);
+            if (!ok) stdFailCount++;
+          }
         } finally {
           if (importBtn) importBtn.disabled = false;
         }

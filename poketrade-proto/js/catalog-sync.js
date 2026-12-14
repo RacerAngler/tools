@@ -468,6 +468,108 @@ export async function fetchCatalogAsset(baseUrlInput, assetKey, v = 1) {
   return job;
 }
 
+export async function fetchCatalogAssetsBatch(baseUrlInput, keyVerEntries) {
+  const resultMap = new Map();
+  const pairs = keyVerEntries instanceof Map
+    ? Array.from(keyVerEntries.entries())
+    : Array.isArray(keyVerEntries)
+      ? keyVerEntries
+      : [];
+  if (!pairs.length) return resultMap;
+
+  const uncached = new Map(); // key -> v
+  for (const entry of pairs) {
+    const k = Array.isArray(entry) ? String(entry[0] || '').trim() : String(entry?.key || '').trim();
+    const v = Array.isArray(entry) ? (Number(entry[1]) || 1) : (Number(entry?.v) || 1);
+    if (!k) continue;
+    const hit = await readAssetFromCache(k, v);
+    if (hit) {
+      resultMap.set(k, { ok: true, fromCache: true, dataUrl: hit });
+    } else if (!uncached.has(k)) {
+      uncached.set(k, v);
+    }
+  }
+
+  if (uncached.size === 0) return resultMap;
+
+  const baseUrl = normalizeWorkerBaseUrl(baseUrlInput);
+  if (!baseUrl) {
+    for (const k of uncached.keys()) {
+      resultMap.set(k, { ok: false, reason: 'no_url', dataUrl: '' });
+    }
+    return resultMap;
+  }
+
+  const keysArr = Array.from(uncached.keys());
+  const CHUNK_SIZE = 30;
+  let fallbackSingle = false;
+
+  for (let i = 0; i < keysArr.length; i += CHUNK_SIZE) {
+    const chunk = keysArr.slice(i, i + CHUNK_SIZE);
+    if (!fallbackSingle && chunk.length > 1) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS + 4000);
+      try {
+        const resp = await fetch(`${baseUrl}/catalog/assets`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Catalog-Key': CATALOG_CLIENT_KEY
+          },
+          body: JSON.stringify({ keys: chunk }),
+          signal: ctrl.signal
+        });
+        if (resp.status === 404 || resp.status === 405) {
+          fallbackSingle = true;
+        } else if (resp.ok) {
+          const data = await resp.json().catch(() => null);
+          const mapObj = data?.assets && typeof data.assets === 'object' ? data.assets : {};
+          for (const k of chunk) {
+            const item = mapObj[k];
+            const dataUrl = typeof item?.dataUrl === 'string' ? item.dataUrl : '';
+            if (dataUrl.startsWith('data:image/')) {
+              const effVer = Number(item.v) || uncached.get(k) || 1;
+              await writeAssetToCache(k, effVer, dataUrl);
+              resultMap.set(k, { ok: true, fromCache: false, dataUrl });
+            } else {
+              resultMap.set(k, { ok: false, reason: 'not_found', dataUrl: '' });
+            }
+          }
+          continue;
+        } else {
+          const reason = resp.status === 429 ? 'rate_limit' : `http_${resp.status}`;
+          for (const k of chunk) {
+            resultMap.set(k, { ok: false, status: resp.status, reason, dataUrl: '' });
+          }
+          continue;
+        }
+      } catch (err) {
+        const reason = err?.name === 'AbortError' ? 'timeout' : 'network';
+        for (const k of chunk) {
+          resultMap.set(k, { ok: false, reason, dataUrl: '' });
+        }
+        continue;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // Single-key path (single item or fallback for older worker without POST /catalog/assets)
+    const CONC = 6;
+    for (let j = 0; j < chunk.length; j += CONC) {
+      const slice = chunk.slice(j, j + CONC);
+      await Promise.all(
+        slice.map(async (k) => {
+          const r = await fetchCatalogAsset(baseUrl, k, uncached.get(k) || 1);
+          resultMap.set(k, r);
+        })
+      );
+    }
+  }
+
+  return resultMap;
+}
+
 // Hydrate all RO assets referenced by saved wants/offers from Cache Storage (and retry pending std if online)
 export async function hydrateStoreRoAssets(store, { retryPendingStd = false, forceRefreshManifest = false } = {}) {
   const state = store.getState();
@@ -587,7 +689,7 @@ export function buildCatalogQrRef({ catalogBaseUrl, wants = [], offers = [] }) {
   let hostPart = `u:${base}`;
   try {
     const u = new URL(base);
-    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && !u.pathname) {
+    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && (!u.pathname || u.pathname === '/')) {
       hostPart = `w:${u.hostname.slice(0, -'.workers.dev'.length)}`;
     }
   } catch {}
@@ -653,9 +755,10 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
   }
 
   const map = new Map(manifest.items.map((m) => [m.id, m]));
-  const tasks = [];
+  const keyVerMap = new Map();
+  const bindings = [];
 
-  const queueSide = (items, entries) => {
+  const collectSide = (items, entries) => {
     if (!Array.isArray(items) || !Array.isArray(entries)) return;
     for (const [idx, cId, bId] of entries) {
       const item = items[idx];
@@ -664,39 +767,34 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
         const m = map.get(cId);
         const { thumbKey, v } = resolveItemAssetKeys(m, item.shiny);
         if (thumbKey) {
-          tasks.push(
-            fetchCatalogAsset(parsed.baseUrl, thumbKey, v).then((r) => {
-              if (r.ok && r.dataUrl) {
-                item.customImage = r.dataUrl;
-                return 1;
-              }
-              return 0;
-            })
-          );
+          keyVerMap.set(thumbKey, v);
+          bindings.push({ item, field: 'customImage', key: thumbKey });
         }
       }
       if (bId && map.has(bId)) {
         const m = map.get(bId);
         const thumbKey = m.thumbKey || m.stdKey;
         if (thumbKey) {
-          tasks.push(
-            fetchCatalogAsset(parsed.baseUrl, thumbKey, m.v).then((r) => {
-              if (r.ok && r.dataUrl) {
-                item.bgImage = r.dataUrl;
-                return 1;
-              }
-              return 0;
-            })
-          );
+          keyVerMap.set(thumbKey, Number(m.v) || 1);
+          bindings.push({ item, field: 'bgImage', key: thumbKey });
         }
       }
     }
   };
 
-  queueSide(payload.wants, parsed.w);
-  queueSide(payload.offers, parsed.o);
+  collectSide(payload.wants, parsed.w);
+  collectSide(payload.offers, parsed.o);
 
-  const results = await Promise.all(tasks);
-  const applied = results.reduce((s, n) => s + n, 0);
+  if (!bindings.length) return { ok: true, applied: 0 };
+
+  const fetchedMap = await fetchCatalogAssetsBatch(parsed.baseUrl, keyVerMap);
+  let applied = 0;
+  for (const b of bindings) {
+    const res = fetchedMap.get(b.key);
+    if (res && res.ok && res.dataUrl) {
+      b.item[b.field] = res.dataUrl;
+      applied++;
+    }
+  }
   return { ok: true, applied };
 }

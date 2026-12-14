@@ -1,11 +1,12 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.0
+// PokéTrade Board — Cloudflare Worker v1.5.0-proto.2
 // Modules:
-//   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY)
-//   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, GET only,
-//      no listing endpoint, /catalog/ -> 404, versioned X-Catalog-Key,
-//      IP sliding-window rate limit, 10-char random alphanumeric asset keys)
-//   3. Isolated Smartphone Admin Write API (/catalog/admin/* + ADMIN_KEY)
+//   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
+//   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
+//      /catalog/ -> 404, versioned X-Catalog-Key, IP rate limit 300 req/min & 15 misses/min,
+//      10-char random alnum asset keys, single GET & batch POST /catalog/assets)
+//   3. Isolated Smartphone Admin Write API (/catalog/admin/* + ADMIN_KEY + IP & 401 rate limit
+//      + batch POST /catalog/admin/assets for admin thumbnail previews)
 //
 // Bindings & Secrets:
 //   - KV Namespace binding: MEDIA_KV (required for Relay/Inbox; also trial fallback for Catalog)
@@ -25,6 +26,8 @@ const CORS_HEADERS = {
 const MAX_JSON_BYTES = 5_000_000; // ~5MB limit for personal media bundles
 const MAX_ADMIN_UPSERT_BYTES = 3_000_000; // ~3MB per single admin item upsert
 const MAX_ADMIN_IMPORT_BYTES = 20_000_000; // ~20MB for migration bundle
+const MAX_BATCH_REQ_BYTES = 8_192; // 8KB limit for batch asset key requests
+const MAX_BATCH_ASSET_KEYS = 30;
 const MAX_INBOX_SUBMIT_BYTES = 16_384; // 16KB limit per guest submission
 const MAX_INBOX_ITEMS = 30;
 const MIN_TTL_SECONDS = 60;
@@ -34,15 +37,20 @@ const MAX_TTL_SECONDS = 1209600; // 14 days
 const CATALOG_MANIFEST_KEY = 'cat_manifest_v1';
 const DEFAULT_CATALOG_KEY_V1 = 'v1:ptb_cat_pub_v1_9k4m2x8p1q';
 
-// Asset key format: cat_{c|b}_{slug}_{10-char random alnum}_{t|s}[_sh]
+// Asset key format: cat_{c|b}_{slug}_{8-12 char random alnum}_{t|s}[_sh]
 const ASSET_KEY_RE = /^cat_[cb]_[a-z0-9_]{1,42}_[a-z0-9]{8,12}_[ts](?:_sh)?$/;
 const ITEM_ID_RE = /^[a-z0-9_-]{2,48}$/;
 
-// Per-isolate IP sliding-window rate limiter (anti-brute-force on /catalog/*)
+// Per-isolate IP sliding-window rate limiters
 const RATE_WINDOW_MS = 60_000;
-const MAX_CAT_REQ_PER_MIN = 90;
-const MAX_CAT_404_PER_MIN = 15;
+const MAX_CAT_REQ_PER_MIN = 300;    // Legitimate catalog fetches (hits)
+const MAX_CAT_404_PER_MIN = 15;     // Strict anti-enumeration cap on 404/403 misses
+const MAX_ADMIN_REQ_PER_MIN = 120;  // Admin API request cap
+const MAX_AUTH_FAIL_PER_MIN = 5;    // Strict anti-brute-force cap on 401 auth failures
+
 const ipRateMap = new Map();
+const ipAdminRateMap = new Map();
+const ipAuthFailMap = new Map();
 
 function getClientIp(request) {
   return (
@@ -52,25 +60,64 @@ function getClientIp(request) {
   );
 }
 
-function checkRateLimit(ip, { recordMiss = false } = {}) {
+function pruneMapIfLarge(map, now) {
+  if (map.size <= 4000) return;
+  for (const [k, v] of map.entries()) {
+    if (now - v.winStart >= RATE_WINDOW_MS) map.delete(k);
+  }
+}
+
+function checkRateLimit(ip, { recordMiss = false, missDelta = 1 } = {}) {
   const now = Date.now();
   let bucket = ipRateMap.get(ip);
   if (!bucket || now - bucket.winStart >= RATE_WINDOW_MS) {
     bucket = { winStart: now, reqs: 0, misses: 0 };
-    if (ipRateMap.size > 4000) {
-      // Prune stale buckets
-      for (const [k, v] of ipRateMap.entries()) {
-        if (now - v.winStart >= RATE_WINDOW_MS) ipRateMap.delete(k);
-      }
-    }
+    pruneMapIfLarge(ipRateMap, now);
     ipRateMap.set(ip, bucket);
   }
   if (recordMiss) {
-    bucket.misses += 1;
+    bucket.misses += missDelta;
     return bucket.misses <= MAX_CAT_404_PER_MIN;
   }
   bucket.reqs += 1;
   return bucket.reqs <= MAX_CAT_REQ_PER_MIN && bucket.misses <= MAX_CAT_404_PER_MIN;
+}
+
+function checkAdminRateLimit(ip) {
+  const now = Date.now();
+  let bucket = ipAdminRateMap.get(ip);
+  if (!bucket || now - bucket.winStart >= RATE_WINDOW_MS) {
+    bucket = { winStart: now, reqs: 0 };
+    pruneMapIfLarge(ipAdminRateMap, now);
+    ipAdminRateMap.set(ip, bucket);
+  }
+  bucket.reqs += 1;
+  return bucket.reqs <= MAX_ADMIN_REQ_PER_MIN;
+}
+
+function isAuthBlocked(ip, scope) {
+  const now = Date.now();
+  const key = `${scope}:${ip}`;
+  const bucket = ipAuthFailMap.get(key);
+  if (!bucket) return false;
+  if (now - bucket.winStart >= RATE_WINDOW_MS) {
+    ipAuthFailMap.delete(key);
+    return false;
+  }
+  return bucket.fails >= MAX_AUTH_FAIL_PER_MIN;
+}
+
+function recordAuthFailure(ip, scope) {
+  const now = Date.now();
+  const key = `${scope}:${ip}`;
+  let bucket = ipAuthFailMap.get(key);
+  if (!bucket || now - bucket.winStart >= RATE_WINDOW_MS) {
+    bucket = { winStart: now, fails: 0 };
+    pruneMapIfLarge(ipAuthFailMap, now);
+    ipAuthFailMap.set(key, bucket);
+  }
+  bucket.fails += 1;
+  return bucket.fails >= MAX_AUTH_FAIL_PER_MIN;
 }
 
 function randomId(len = 7) {
@@ -103,18 +150,42 @@ function jsonResp(obj, status = 200, extraHeaders = {}) {
 }
 
 function checkHostAuth(request, env) {
+  const ip = getClientIp(request);
+  if (isAuthBlocked(ip, 'host')) {
+    return { ok: false, resp: jsonResp({ error: 'Too many failed attempts' }, 429, { 'Retry-After': '60' }) };
+  }
   const requiredKey = String(env.UPLOAD_KEY || '');
   if (!requiredKey) return { ok: false, resp: jsonResp({ error: 'UPLOAD_KEY not configured' }, 500) };
   const sentKey = request.headers.get('X-API-Key') || '';
-  if (sentKey !== requiredKey) return { ok: false, resp: jsonResp({ error: 'Unauthorized' }, 401) };
+  if (sentKey !== requiredKey) {
+    const blocked = recordAuthFailure(ip, 'host');
+    return {
+      ok: false,
+      resp: blocked
+        ? jsonResp({ error: 'Too many failed attempts' }, 429, { 'Retry-After': '60' })
+        : jsonResp({ error: 'Unauthorized' }, 401)
+    };
+  }
   return { ok: true };
 }
 
 function checkAdminAuth(request, env) {
+  const ip = getClientIp(request);
+  if (isAuthBlocked(ip, 'admin')) {
+    return { ok: false, resp: jsonResp({ error: 'Too many failed attempts' }, 429, { 'Retry-After': '60' }) };
+  }
   const requiredKey = String(env.ADMIN_KEY || '');
   if (!requiredKey) return { ok: false, resp: jsonResp({ error: 'ADMIN_KEY not configured' }, 500) };
   const sentKey = request.headers.get('X-Admin-Key') || '';
-  if (sentKey !== requiredKey) return { ok: false, resp: jsonResp({ error: 'Unauthorized' }, 401) };
+  if (sentKey !== requiredKey) {
+    const blocked = recordAuthFailure(ip, 'admin');
+    return {
+      ok: false,
+      resp: blocked
+        ? jsonResp({ error: 'Too many failed attempts' }, 429, { 'Retry-After': '60' })
+        : jsonResp({ error: 'Unauthorized' }, 401)
+    };
+  }
   return { ok: true };
 }
 
@@ -217,7 +288,10 @@ export default {
     const parts = url.pathname.split('/').filter(Boolean);
 
     // ======================================================================
-    // SECTION A: Read-Only Public Catalog Routes (/catalog/manifest, /catalog/asset/:key)
+    // SECTION A: Read-Only Public Catalog Routes
+    //   - GET  /catalog/manifest
+    //   - GET  /catalog/asset/:assetKey
+    //   - POST /catalog/assets (batch lookup up to 30 keys; misses count toward 404 cap)
     // Strict security: NO listing endpoint; /catalog and /catalog/ return 404.
     // ======================================================================
     if (parts[0] === 'catalog' && parts[1] !== 'admin') {
@@ -226,8 +300,8 @@ export default {
         return jsonResp({ error: 'Too many requests' }, 429, { 'Retry-After': '60' });
       }
 
-      // Block root /catalog or /catalog/ and any non-GET method
-      if (request.method !== 'GET' || !parts[1]) {
+      // Block root /catalog or /catalog/
+      if (!parts[1]) {
         checkRateLimit(ip, { recordMiss: true });
         return jsonResp({ error: 'Not found' }, 404);
       }
@@ -244,7 +318,7 @@ export default {
       }
 
       // 1. GET /catalog/manifest (minimal matching metadata only; no image payloads)
-      if (parts[1] === 'manifest' && !parts[2]) {
+      if (request.method === 'GET' && parts[1] === 'manifest' && !parts[2]) {
         const manifest = await loadManifest(kv);
         const etag = `"${manifest.version}"`;
         if (request.headers.get('If-None-Match') === etag) {
@@ -259,8 +333,8 @@ export default {
         });
       }
 
-      // 2. GET /catalog/asset/:assetKey (single asset only; strict 10-char suffix format)
-      if (parts[1] === 'asset' && parts[2] && !parts[3]) {
+      // 2. GET /catalog/asset/:assetKey (single asset only; strict random suffix format)
+      if (request.method === 'GET' && parts[1] === 'asset' && parts[2] && !parts[3]) {
         const assetKey = parts[2];
         if (!ASSET_KEY_RE.test(assetKey)) {
           checkRateLimit(ip, { recordMiss: true });
@@ -281,6 +355,62 @@ export default {
         });
       }
 
+      // 3. POST /catalog/assets (batch fetch up to 30 known asset keys in 1 request)
+      if (request.method === 'POST' && parts[1] === 'assets' && !parts[2]) {
+        const rawText = await request.text();
+        if (new TextEncoder().encode(rawText).length > MAX_BATCH_REQ_BYTES) {
+          return jsonResp({ error: 'Payload too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          return jsonResp({ error: 'Invalid JSON' }, 400);
+        }
+        const rawKeys = Array.isArray(body?.keys) ? body.keys : [];
+        if (!rawKeys.length || rawKeys.length > MAX_BATCH_ASSET_KEYS) {
+          return jsonResp({ error: `keys must contain 1..${MAX_BATCH_ASSET_KEYS} items` }, 400);
+        }
+
+        const uniqueKeys = Array.from(new Set(rawKeys.map((k) => String(k || '').trim()).filter(Boolean)));
+        const validKeys = [];
+        let invalidCount = 0;
+        for (const k of uniqueKeys) {
+          if (ASSET_KEY_RE.test(k)) validKeys.push(k);
+          else invalidCount++;
+        }
+        if (invalidCount > 0 && !checkRateLimit(ip, { recordMiss: true, missDelta: invalidCount })) {
+          return jsonResp({ error: 'Too many requests' }, 429, { 'Retry-After': '60' });
+        }
+
+        const assets = {};
+        let missCount = 0;
+        const rows = await Promise.all(
+          validKeys.map(async (k) => [k, await kv.get(k)])
+        );
+        for (const [k, raw] of rows) {
+          if (!raw) {
+            missCount++;
+            continue;
+          }
+          try {
+            const p = JSON.parse(raw);
+            if (p && typeof p.dataUrl === 'string' && p.dataUrl.startsWith('data:image/')) {
+              assets[k] = { v: Number(p.v) || 1, dataUrl: p.dataUrl };
+            } else {
+              missCount++;
+            }
+          } catch {
+            missCount++;
+          }
+        }
+        if (missCount > 0 && !checkRateLimit(ip, { recordMiss: true, missDelta: missCount })) {
+          return jsonResp({ error: 'Too many requests' }, 429, { 'Retry-After': '60' });
+        }
+
+        return jsonResp({ assets }, 200, { 'Cache-Control': 'no-store' });
+      }
+
       // Any other /catalog/* path -> 404
       checkRateLimit(ip, { recordMiss: true });
       return jsonResp({ error: 'Not found' }, 404);
@@ -288,9 +418,13 @@ export default {
 
     // ======================================================================
     // SECTION B: Isolated Smartphone Admin Write API (/catalog/admin/*)
-    // Protected strictly by ADMIN_KEY secret (never shared with public app).
+    // Protected by ADMIN_KEY + IP request rate limit + 401 brute-force lockout.
     // ======================================================================
     if (parts[0] === 'catalog' && parts[1] === 'admin') {
+      const ip = getClientIp(request);
+      if (!checkAdminRateLimit(ip)) {
+        return jsonResp({ error: 'Too many requests' }, 429, { 'Retry-After': '60' });
+      }
       const auth = checkAdminAuth(request, env);
       if (!auth.ok) return auth.resp;
 
@@ -316,6 +450,39 @@ export default {
       if (request.method === 'GET' && parts[2] === 'manifest') {
         const manifest = await loadManifest(kv);
         return jsonResp({ ...manifest, kvMode }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      // POST /catalog/admin/assets : Batch-fetch admin thumbnail previews (bypasses public rate pool)
+      if (request.method === 'POST' && parts[2] === 'assets' && !parts[3]) {
+        const rawText = await request.text();
+        if (new TextEncoder().encode(rawText).length > MAX_BATCH_REQ_BYTES) {
+          return jsonResp({ error: 'Payload too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          return jsonResp({ error: 'Invalid JSON' }, 400);
+        }
+        const rawKeys = Array.isArray(body?.keys) ? body.keys : [];
+        const uniqueKeys = Array.from(
+          new Set(rawKeys.map((k) => String(k || '').trim()).filter((k) => ASSET_KEY_RE.test(k)))
+        ).slice(0, MAX_BATCH_ASSET_KEYS);
+
+        const assets = {};
+        const rows = await Promise.all(
+          uniqueKeys.map(async (k) => [k, await kv.get(k)])
+        );
+        for (const [k, raw] of rows) {
+          if (!raw) continue;
+          try {
+            const p = JSON.parse(raw);
+            if (p && typeof p.dataUrl === 'string' && p.dataUrl.startsWith('data:image/')) {
+              assets[k] = p.dataUrl;
+            }
+          } catch {}
+        }
+        return jsonResp({ assets }, 200, { 'Cache-Control': 'no-store' });
       }
 
       // POST /catalog/admin/upsert : Create or update one catalog item (thumb + std)
@@ -378,7 +545,6 @@ export default {
         let shinyStdKey = prev?.shinyStdKey || '';
         const nextVer = (Number(prev?.v) || 0) + (hasNewThumb || hasNewStd || hasNewShinyThumb || hasNewShinyStd ? 1 : 0) || 1;
 
-        // When replacing images, write to fresh random keys (so immutable CDN/browser caches update cleanly)
         const keysToDelete = [];
         if (hasNewThumb) {
           if (prev?.thumbKey) keysToDelete.push(prev.thumbKey);
@@ -430,7 +596,6 @@ export default {
 
         const savedManifest = await saveManifest(kv, manifest.items);
 
-        // Clean up replaced old keys best-effort
         for (const oldKey of keysToDelete) {
           if (oldKey && oldKey !== thumbKey && oldKey !== stdKey && oldKey !== shinyThumbKey && oldKey !== shinyStdKey) {
             try { await kv.delete(oldKey); } catch {}
@@ -693,7 +858,7 @@ export default {
       );
     }
 
-    return new Response('PokéTrade Worker v1.5.0 OK', {
+    return new Response('PokéTrade Worker v1.5.0-proto.2 OK', {
       status: 200,
       headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' }
     });

@@ -4,12 +4,12 @@
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /export-bundle, /import-bundle (X-Admin-Key)
 //   - DELETE /catalog/admin/item/:id (X-Admin-Key)
-//   - GET  /catalog/asset/:key (X-Catalog-Key, for thumb previews)
+//   - POST /catalog/admin/assets (X-Admin-Key, 30-key batch thumb previews)
 // ==========================================================================
 
 const STORAGE_CONN_KEY = 'poketrade_ro_admin_conn_v1';
+const SESSION_ADMIN_KEY = 'poketrade_ro_admin_key_sess_v1';
 const STORAGE_THEME_KEY = 'poketrade_ro_admin_theme_v1';
-const CATALOG_CLIENT_KEY = 'v1:ptb_cat_pub_v1_9k4m2x8p1q';
 
 // Common Pokémon English name -> National Dex # for ZIP+CSV convenience
 const COMMON_DEX_MAP = {
@@ -304,42 +304,67 @@ async function adminFetch(path, { method = 'GET', body = null } = {}) {
   return data;
 }
 
-async function fetchThumbPreview(thumbKey) {
-  if (!thumbKey) return '';
-  if (state.thumbCache.has(thumbKey)) return state.thumbCache.get(thumbKey);
-  const base = normalizeUrl(state.workerUrl);
-  if (!base) return '';
-  try {
-    const resp = await fetch(`${base}/catalog/asset/${encodeURIComponent(thumbKey)}`, {
-      headers: { 'X-Catalog-Key': CATALOG_CLIENT_KEY }
-    });
-    if (!resp.ok) return '';
-    const data = await resp.json();
-    if (data?.dataUrl) {
-      state.thumbCache.set(thumbKey, data.dataUrl);
-      return data.dataUrl;
+async function fetchThumbsBatchAdmin(keys) {
+  const missing = Array.from(new Set(keys.filter((k) => k && !state.thumbCache.has(k))));
+  if (!missing.length) return;
+  const CHUNK = 30;
+  for (let i = 0; i < missing.length; i += CHUNK) {
+    const chunk = missing.slice(i, i + CHUNK);
+    try {
+      const res = await adminFetch('/catalog/admin/assets', {
+        method: 'POST',
+        body: { keys: chunk }
+      });
+      const assets = res?.assets && typeof res.assets === 'object' ? res.assets : {};
+      for (const [k, dataUrl] of Object.entries(assets)) {
+        if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+          state.thumbCache.set(k, dataUrl);
+        }
+      }
+    } catch {
+      // Stop further chunks on auth/rate errors
+      break;
     }
-  } catch {}
-  return '';
+  }
 }
 
 function saveConnToStorage() {
+  // Security: Store ONLY workerUrl in localStorage (never persist ADMIN_KEY in localStorage)
   try {
     localStorage.setItem(STORAGE_CONN_KEY, JSON.stringify({
-      workerUrl: state.workerUrl,
-      adminKey: state.adminKey
+      workerUrl: state.workerUrl
     }));
+  } catch {}
+  // Keep ADMIN_KEY in tab-scoped sessionStorage only (cleared when tab closes)
+  try {
+    if (state.adminKey) sessionStorage.setItem(SESSION_ADMIN_KEY, state.adminKey);
+    else sessionStorage.removeItem(SESSION_ADMIN_KEY);
   } catch {}
 }
 
 function loadConnFromStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_CONN_KEY);
-    if (!raw) return;
-    const p = JSON.parse(raw);
-    state.workerUrl = normalizeUrl(p.workerUrl || '');
-    state.adminKey = String(p.adminKey || '').trim();
+    if (raw) {
+      const p = JSON.parse(raw);
+      state.workerUrl = normalizeUrl(p.workerUrl || '');
+      // Strip legacy plaintext adminKey from localStorage if migrated from proto.1
+      if (p && Object.prototype.hasOwnProperty.call(p, 'adminKey')) {
+        localStorage.setItem(STORAGE_CONN_KEY, JSON.stringify({ workerUrl: state.workerUrl }));
+      }
+    }
   } catch {}
+  try {
+    state.adminKey = String(sessionStorage.getItem(SESSION_ADMIN_KEY) || '').trim();
+  } catch {}
+}
+
+function clearAdminSessionKey() {
+  state.adminKey = '';
+  try { sessionStorage.removeItem(SESSION_ADMIN_KEY); } catch {}
+  const inp = $('#inp-admin-key');
+  if (inp) inp.value = '';
+  updateConnSummary();
 }
 
 function updateConnSummary() {
@@ -423,14 +448,20 @@ function renderCatalogList() {
     `;
   }).join('');
 
-  // Lazy fetch thumb images
-  wrap.querySelectorAll('img[data-thumb-key]').forEach((imgEl) => {
-    const key = imgEl.dataset.thumbKey;
-    if (!key || state.thumbCache.has(key)) return;
-    fetchThumbPreview(key).then((url) => {
-      if (url) imgEl.src = url;
+  // Batch-fetch missing thumbnails via Admin API (30 keys/req, never hits public rate pool)
+  const imgEls = Array.from(wrap.querySelectorAll('img[data-thumb-key]'));
+  const missingKeys = imgEls
+    .map((el) => el.dataset.thumbKey)
+    .filter((k) => k && !state.thumbCache.has(k));
+  if (missingKeys.length > 0 && state.workerUrl && state.adminKey) {
+    fetchThumbsBatchAdmin(missingKeys).then(() => {
+      for (const el of imgEls) {
+        const k = el.dataset.thumbKey;
+        const url = k ? state.thumbCache.get(k) : '';
+        if (url) el.src = url;
+      }
     });
-  });
+  }
 }
 
 // -------------------- Tab 2: Single Editor --------------------
@@ -579,7 +610,8 @@ function bindEvents() {
     }
   });
 
-  $('#btn-save-conn').addEventListener('click', async () => {
+  $('#form-conn').addEventListener('submit', async (e) => {
+    e.preventDefault();
     const url = normalizeUrl($('#inp-worker-url').value);
     const key = $('#inp-admin-key').value.trim();
     if (!url || !key) {
@@ -591,6 +623,14 @@ function bindEvents() {
     saveConnToStorage();
     await loadManifestFromServer();
     $('#conn-details').open = false;
+  });
+
+  $('#btn-clear-admin-key').addEventListener('click', () => {
+    clearAdminSessionKey();
+    state.manifest = { version: '0', updatedAt: '', items: [] };
+    state.thumbCache.clear();
+    renderCatalogList();
+    showToast('管理者キーを消去しました');
   });
 
   $('#btn-reload-manifest').addEventListener('click', () => loadManifestFromServer());

@@ -25,7 +25,7 @@ export function encodeMediaRef(workerUrl, id) {
   if (!base || !cleanId) return '';
   try {
     const u = new URL(base);
-    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && !u.pathname) {
+    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && (!u.pathname || u.pathname === '/')) {
       const sub = u.hostname.slice(0, -'.workers.dev'.length);
       return `w:${sub}/${cleanId}`;
     }
@@ -340,7 +340,7 @@ export function encodeInboxRef(workerUrl, inboxId, writeToken) {
   if (!base || !id || !wt) return '';
   try {
     const u = new URL(base);
-    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && !u.pathname) {
+    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && (!u.pathname || u.pathname === '/')) {
       const sub = u.hostname.slice(0, -'.workers.dev'.length);
       return `w:${sub}/${id}:${wt}`;
     }

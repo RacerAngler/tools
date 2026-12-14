@@ -1,0 +1,20 @@
+PokéTrade Board — RO Catalog Admin（スマホ専用カタログ管理ツール）
+
+【配置先（アプリ本体から分離）】
+- GitHub Pages の別パス（例: /tools/ro-catalog-admin/）へ配置してください。
+- index.html には <meta name="robots" content="noindex, nofollow"> を設定済みです。
+- 公開側の PokéTrade Board からは一切リンクされません。
+
+【初回セットアップ（スマホ完結）】
+1. Cloudflare Worker に最新の poketrade-proto/cloudflare/worker.js (v1.5.0) をデプロイ。
+2. Cloudflare Worker の Settings > Variables and Secrets で
+   Key: ADMIN_KEY / Value: 任意の管理者合言葉（Secret ON）を追加して Deploy。
+3. スマホブラウザで /tools/ro-catalog-admin/ を開き、Worker URL と ADMIN_KEY を入力して保存。
+4. 「＋ 登録/編集」または「📦 ZIP一括」から衣装・背景を登録すると、
+   縮小版（thumb）と標準版（std）の2段階画像＋10桁ランダムキーが自動生成されてKVへ保存されます。
+
+【将来の独立 RO Worker（CATALOG_KV）への移行手順】
+1. 現在の試験運用Workerに接続した状態で「🔄 移行/控え」→「フルバックアップをJSON書き出し」。
+2. 新しい KV Namespace（CATALOG_KV）＋専用 Worker に worker.js と ADMIN_KEY をデプロイ。
+3. この管理ツールの接続先 URL を新 Worker に変え、「バックアップJSONから復元・移行」を実行。
+4. PokéTrade Board の設定画面「共有カタログ Worker URL」に新 Worker URL を入力して切り替え完了。

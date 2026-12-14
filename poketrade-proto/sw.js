@@ -6,20 +6,22 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.4.0-proto.9';
+const SW_VERSION = 'v1.5.0-proto.1';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
+const RO_ASSET_CACHE = 'poketrade-ro-assets-v1';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.4.0-proto.9',
+  './css/design.css?v=1.5.0-proto.1',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
   './js/media-sync.js',
+  './js/catalog-sync.js',
   './js/store.js',
   './js/ui-board.js',
   './js/ui-help.js',
@@ -77,7 +79,7 @@ self.addEventListener('activate', (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys.map((key) => {
-          if (key === APP_CACHE || key === DATA_CACHE || key === SPRITE_CACHE) return null;
+          if (key === APP_CACHE || key === DATA_CACHE || key === SPRITE_CACHE || key === RO_ASSET_CACHE) return null;
           if (key.startsWith(`${CACHE_PREFIX}-app-`) || key.startsWith(`${CACHE_PREFIX}-data-`)) {
             return caches.delete(key);
           }

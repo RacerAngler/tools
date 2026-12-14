@@ -9,12 +9,12 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.4.0';
-export const APP_PROTO_TAG = 'proto.9';
-export const APP_BUILD_DATE = '2026-12-13';
+export const APP_VERSION = '1.5.0';
+export const APP_PROTO_TAG = 'proto.1';
+export const APP_BUILD_DATE = '2026-12-14';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
-  ? `v${APP_VERSION}-${APP_PROTO_TAG}`
+  ? `v${APP_VERSION}${APP_PROTO_TAG ? `-${APP_PROTO_TAG}` : ''}`
   : `v${APP_VERSION}`;
 
 export const STORAGE_KEY = IS_PROTO
@@ -40,6 +40,18 @@ function normalizeTextKey(str) {
 
 let activeCustomImages = {};
 let activeBgImages = {};
+const activeRoAssets = {};
+
+export function setActiveRoAsset(key, dataUrl) {
+  if (typeof key === 'string' && key && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+    activeRoAssets[key] = dataUrl;
+  }
+}
+
+export function getActiveRoAsset(key) {
+  if (!key) return '';
+  return typeof activeRoAssets[key] === 'string' ? activeRoAssets[key] : '';
+}
 
 export function extractImageKeyword(filename) {
   let raw = String(filename || '').trim();
@@ -95,6 +107,15 @@ export function resolveCustomImage(item) {
   if (item.customImageId && typeof activeCustomImages[item.customImageId] === 'string') {
     return activeCustomImages[item.customImageId];
   }
+  if (!item.roCostumePendingStd && item.roCostumeStdKey && typeof activeRoAssets[item.roCostumeStdKey] === 'string') {
+    return activeRoAssets[item.roCostumeStdKey];
+  }
+  if (item.roCostumeThumbKey && typeof activeRoAssets[item.roCostumeThumbKey] === 'string') {
+    return activeRoAssets[item.roCostumeThumbKey];
+  }
+  if (item.roCostumeStdKey && typeof activeRoAssets[item.roCostumeStdKey] === 'string') {
+    return activeRoAssets[item.roCostumeStdKey];
+  }
   return '';
 }
 
@@ -105,6 +126,15 @@ export function resolveBgImage(item) {
   }
   if (item.bgImageId && typeof activeBgImages[item.bgImageId] === 'string') {
     return activeBgImages[item.bgImageId];
+  }
+  if (!item.roBgPendingStd && item.roBgStdKey && typeof activeRoAssets[item.roBgStdKey] === 'string') {
+    return activeRoAssets[item.roBgStdKey];
+  }
+  if (item.roBgThumbKey && typeof activeRoAssets[item.roBgThumbKey] === 'string') {
+    return activeRoAssets[item.roBgThumbKey];
+  }
+  if (item.roBgStdKey && typeof activeRoAssets[item.roBgStdKey] === 'string') {
+    return activeRoAssets[item.roBgStdKey];
   }
   return '';
 }
@@ -120,7 +150,9 @@ export function makeItemDedupKey(item) {
     item?.move ? '1' : '0',
     normalizeTextKey(item?.note || ''),
     String(item?.customImageId || ''),
-    String(item?.bgImageId || '')
+    String(item?.bgImageId || ''),
+    String(item?.roCostumeId || ''),
+    String(item?.roBgId || '')
   ].join('|');
 }
 
@@ -177,6 +209,26 @@ function makeLightItemSnap(item) {
   };
 }
 
+function pickRoFields(data) {
+  if (!data || typeof data !== 'object') return {};
+  const out = {};
+  if (data.roCostumeId) {
+    out.roCostumeId = String(data.roCostumeId);
+    if (data.roCostumeThumbKey) out.roCostumeThumbKey = String(data.roCostumeThumbKey);
+    if (data.roCostumeStdKey) out.roCostumeStdKey = String(data.roCostumeStdKey);
+    if (data.roCostumeVer) out.roCostumeVer = Number(data.roCostumeVer) || 1;
+    if (data.roCostumePendingStd) out.roCostumePendingStd = true;
+  }
+  if (data.roBgId) {
+    out.roBgId = String(data.roBgId);
+    if (data.roBgThumbKey) out.roBgThumbKey = String(data.roBgThumbKey);
+    if (data.roBgStdKey) out.roBgStdKey = String(data.roBgStdKey);
+    if (data.roBgVer) out.roBgVer = Number(data.roBgVer) || 1;
+    if (data.roBgPendingStd) out.roBgPendingStd = true;
+  }
+  return out;
+}
+
 function uid(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -196,7 +248,8 @@ function createEmptyState() {
       showTestButtons: IS_PROTO,
       cloudSyncEnabled: false,
       mediaWorkerUrl: '',
-      mediaApiKey: ''
+      mediaApiKey: '',
+      catalogWorkerUrl: ''
     },
     profile: {
       nickname: '',
@@ -560,9 +613,12 @@ export class Store {
     this._save();
   }
 
-  updateMediaSettings({ workerUrl = '', apiKey = '', enabled } = {}) {
+  updateMediaSettings({ workerUrl = '', apiKey = '', catalogWorkerUrl, enabled } = {}) {
     this.state.prefs.mediaWorkerUrl = String(workerUrl || '').trim().replace(/\/+$/, '');
     this.state.prefs.mediaApiKey = String(apiKey || '').trim();
+    if (catalogWorkerUrl !== undefined) {
+      this.state.prefs.catalogWorkerUrl = String(catalogWorkerUrl || '').trim().replace(/\/+$/, '');
+    }
     if (typeof enabled === 'boolean') {
       this.state.prefs.cloudSyncEnabled = enabled;
     } else if (!this.state.prefs.mediaWorkerUrl || !this.state.prefs.mediaApiKey) {
@@ -892,6 +948,7 @@ export class Store {
       note: String(data.note || '').trim().slice(0, 24),
       ...(data.customImageId ? { customImageId: String(data.customImageId) } : {}),
       ...(data.bgImageId ? { bgImageId: String(data.bgImageId) } : {}),
+      ...pickRoFields(data),
       ...(type === 'offer' ? { qty: Math.max(0, Number(data.qty) || 1) } : {})
     };
     const key = makeItemDedupKey(normalized);
@@ -946,6 +1003,7 @@ export class Store {
         note: String(data.note || '').trim().slice(0, 24),
         ...(data.customImageId ? { customImageId: String(data.customImageId) } : {}),
         ...(data.bgImageId ? { bgImageId: String(data.bgImageId) } : {}),
+        ...pickRoFields(data),
         ...(type === 'offer' ? { qty: Math.max(1, Number(data.qty) || 1) } : {})
       };
       const key = makeItemDedupKey(normalized);
@@ -994,6 +1052,36 @@ export class Store {
     if (patch.bgImageId !== undefined) {
       if (patch.bgImageId) item.bgImageId = String(patch.bgImageId);
       else delete item.bgImageId;
+    }
+    if (patch.roCostumeId !== undefined) {
+      if (patch.roCostumeId) {
+        item.roCostumeId = String(patch.roCostumeId);
+        if (patch.roCostumeThumbKey) item.roCostumeThumbKey = String(patch.roCostumeThumbKey);
+        if (patch.roCostumeStdKey) item.roCostumeStdKey = String(patch.roCostumeStdKey);
+        item.roCostumeVer = Number(patch.roCostumeVer) || 1;
+        item.roCostumePendingStd = Boolean(patch.roCostumePendingStd);
+      } else {
+        delete item.roCostumeId;
+        delete item.roCostumeThumbKey;
+        delete item.roCostumeStdKey;
+        delete item.roCostumeVer;
+        delete item.roCostumePendingStd;
+      }
+    }
+    if (patch.roBgId !== undefined) {
+      if (patch.roBgId) {
+        item.roBgId = String(patch.roBgId);
+        if (patch.roBgThumbKey) item.roBgThumbKey = String(patch.roBgThumbKey);
+        if (patch.roBgStdKey) item.roBgStdKey = String(patch.roBgStdKey);
+        item.roBgVer = Number(patch.roBgVer) || 1;
+        item.roBgPendingStd = Boolean(patch.roBgPendingStd);
+      } else {
+        delete item.roBgId;
+        delete item.roBgThumbKey;
+        delete item.roBgStdKey;
+        delete item.roBgVer;
+        delete item.roBgPendingStd;
+      }
     }
     this._pruneUnusedCustomImages();
     this._pruneUnusedBgImages();

@@ -57,3 +57,27 @@ The same Worker + MEDIA_KV + UPLOAD_KEY also powers the Host Inbox:
   - POST /inbox/:id/submit  (Guest, writeToken from Host QR) -> appends PTB1 payload
   - GET  /inbox/:id         (Host, X-API-Key) -> fetches received requests
 No KV list/delete operations are used; all inbox keys auto-expire via TTL.
+--------------------------------------------------------------------------
+v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
+
+【バインディングとシークレット（試験運用 → 本番分離）】
+1. 試験運用（現在の Worker に同居）:
+   - 追加 KV バインディングなしでも動作します（既存の MEDIA_KV に cat_ プレフィックスで分離保存）。
+   - Settings > Variables and Secrets で新しい Secret:
+       Key: ADMIN_KEY  /  Value: 任意の管理者合言葉（UPLOAD_KEY とは別の強固な文字列）
+     を追加して Deploy してください。
+   - 任意（キーローテーション時）:
+       Key: CATALOG_KEYS  /  Value: v1:ptb_cat_pub_v1_9k4m2x8p1q（カンマ区切りで v2:... を併記可能）
+
+2. 将来の独立 RO Worker 分離時:
+   - 新しい KV Namespace（例: POKETRADE_CATALOG）と専用 Worker を作成し、
+     Variable name: CATALOG_KV にバインド、同じ worker.js と ADMIN_KEY を設定。
+   - スマホ管理ツール（ro-catalog-admin）の「バックアップ書き出し」→ 新 Worker へ「復元・移行」を実行。
+   - PokéTrade Board の設定画面「共有カタログ Worker URL」に新 URL を入力するだけで切り替え完了。
+
+【セキュリティ設計】
+- /catalog および /catalog/ 直下の一覧取得エンドポイントは存在せず、すべて 404 を返します。
+- 公開エンドポイントは GET /catalog/manifest と GET /catalog/asset/:assetKey のみ。
+- X-Catalog-Key（バージョン付き v1）検証 + IP単位レート制限（404連発時は厳格に 429）。
+- アセットキーには 10桁英数字ランダムサフィックス（[a-z0-9]{10}）を自動付与します。
+- /media/:id からは cat_ / ibx_ プレフィックスのキーを直接参照できないよう遮断済みです。

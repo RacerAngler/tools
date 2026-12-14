@@ -15,6 +15,7 @@ import {
   renderQrToCanvas
 } from './qr.js';
 import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef } from './media-sync.js';
+import { resolveCatalogBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
 
 
 
@@ -124,6 +125,10 @@ export class RequestsUI {
       }
     }
 
+    const catalogBaseUrl = resolveCatalogBaseUrl(state.prefs);
+    const catalogRef = catalogBaseUrl
+      ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
+      : '';
     const inboxRef = this._hasKvConfigured() ? await this._ensureHostInbox() : '';
     const res = await buildHostShareUrl({
       baseUrl,
@@ -135,12 +140,14 @@ export class RequestsUI {
       wants: activeWants,
       offers: activeOffers,
       mediaRef,
+      catalogRef,
       inboxRef
     });
     this.lastApproachUrl = res.url;
     this.lastApproachToken = res.token;
     this.lastApproachMediaRef = mediaRef;
-    return { ...res, mediaRef };
+    this.lastApproachCatalogRef = catalogRef;
+    return { ...res, mediaRef, catalogRef };
   }
 
   async _renderApproachModal() {
@@ -323,12 +330,14 @@ export class RequestsUI {
     const lang = this.scanLang || this.hostLang;
     let token = '';
     let mediaRef = '';
+    let catalogRef = '';
     let inboxRef = '';
     try {
       const u = new URL(trimmed);
       if (u.searchParams.get('mode') === 'guest' && u.searchParams.get('d')) {
         token = u.searchParams.get('d') || '';
         mediaRef = u.searchParams.get('m') || '';
+        catalogRef = u.searchParams.get('c') || '';
         inboxRef = u.searchParams.get('ib') || '';
       }
     } catch {
@@ -344,7 +353,7 @@ export class RequestsUI {
     }
     this.closeScanModal();
     if (this.onHostQrScanned) {
-      await this.onHostQrScanned({ token, mediaRef, inboxRef });
+      await this.onHostQrScanned({ token, mediaRef, catalogRef, inboxRef });
     }
     return true;
   }
@@ -1059,7 +1068,7 @@ export class RequestsUI {
     this._el('#btn-approach-preview').addEventListener('click', async () => {
       const res = await this._buildCurrentHostQr();
       this._el('#modal-approach').hidden = true;
-      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '');
+      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '');
     });
 
     // Requests tab top actions
@@ -1081,7 +1090,7 @@ export class RequestsUI {
     });
     this._el('#btn-preview-guest').addEventListener('click', async () => {
       const res = await this._buildCurrentHostQr();
-      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '');
+      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '');
     });
 
     // Scan Modal Controls

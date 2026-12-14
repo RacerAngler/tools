@@ -71,13 +71,13 @@ export function buildMediaBundle({ wants = [], offers = [], customImages = {}, b
       let bId = it?.bgImageId && typeof bgImages[it.bgImageId] === 'string' ? it.bgImageId : '';
       if (cId) {
         imgs[cId] = customImages[cId];
-      } else if (typeof it?.customImage === 'string' && it.customImage.startsWith('data:image/')) {
+      } else if (!it?.roCostumeId && typeof it?.customImage === 'string' && it.customImage.startsWith('data:image/')) {
         cId = `_ic${inlineSeq++}`;
         imgs[cId] = it.customImage;
       }
       if (bId) {
         imgs[bId] = bgImages[bId];
-      } else if (typeof it?.bgImage === 'string' && it.bgImage.startsWith('data:image/')) {
+      } else if (!it?.roBgId && typeof it?.bgImage === 'string' && it.bgImage.startsWith('data:image/')) {
         bId = `_ib${inlineSeq++}`;
         imgs[bId] = it.bgImage;
       }

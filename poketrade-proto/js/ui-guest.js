@@ -20,6 +20,7 @@ import {
   renderQrToCanvas
 } from './qr.js';
 import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox } from './media-sync.js';
+import { fetchAndApplyCatalogRefToPayload } from './catalog-sync.js';
 import {
   BASE_FORMS,
   escapeHtml,
@@ -305,7 +306,7 @@ export class GuestUI {
     this.syncModalLock();
   }
 
-  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', inboxRef = '' } = {}) {
+  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '' } = {}) {
     this.activeInboxRef = String(inboxRef || '');
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this.activeTab = 'host-offers';
@@ -348,6 +349,16 @@ export class GuestUI {
       this.render();
       if (showMatchPopup && !isPreview && this.autoMatch?.hasLocalList) {
         this._openMatchResultPopup();
+      }
+      if (catalogRef) {
+        const currentToken = token;
+        fetchAndApplyCatalogRefToPayload(this.hostPayload, catalogRef).then((res) => {
+          if (this.activeToken !== currentToken || !this.hostPayload) return;
+          if (res && res.ok && res.applied > 0) {
+            if (!this.isPreview) this._persistCurrentHostSession();
+            this.render();
+          }
+        }).catch(() => {});
       }
       if (mediaRef) {
         const currentToken = token;

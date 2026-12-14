@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.4.0-proto.9">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.0-proto.1">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -288,6 +288,10 @@
                     <span class="field-label" data-i18n="fieldMediaApiKey"></span>
                     <input id="input-media-api-key" class="text-input mono" type="password" placeholder="••••••••" autocomplete="off">
                   </label>
+                  <label class="field-group">
+                    <span class="field-label" data-i18n="fieldCatalogWorkerUrl"></span>
+                    <input id="input-catalog-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-catalog.example.workers.dev" autocomplete="off">
+                  </label>
                   <label class="cloud-sync-toggle-row">
                     <input id="toggle-cloud-sync" type="checkbox">
                     <span data-i18n="toggleCloudSyncLabel"></span>
@@ -298,6 +302,13 @@
                     <button id="btn-clear-media-settings" class="btn btn-secondary btn-sm" type="button" data-i18n="btnClearMediaSettings"></button>
                   </div>
                   <p id="cloud-sync-test-status" class="cloud-sync-test-status" role="status" hidden></p>
+                  <div class="ro-catalog-settings-box">
+                    <div id="ro-catalog-status" class="ro-catalog-status mono"></div>
+                    <div class="btn-row" style="margin-bottom:0;">
+                      <button id="btn-sync-ro-catalog" class="btn btn-secondary btn-sm" type="button" data-i18n="btnSyncRoCatalog"></button>
+                      <button id="btn-prune-ro-cache" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPruneRoCache"></button>
+                    </div>
+                  </div>
                 </div>
               </details>
             </article>
@@ -1653,6 +1664,15 @@
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
     import { testWorkerConnection } from './js/media-sync.js';
+    import {
+      resolveCatalogBaseUrl,
+      getCachedManifest,
+      syncCatalogManifest,
+      getRoCacheStats,
+      clearUnusedRoCache,
+      collectProtectedRoKeys,
+      hydrateStoreRoAssets
+    } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
     import { renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
@@ -1930,14 +1950,14 @@
           exportUI.open();
         });
       },
-      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '') => {
+      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '', catalogRef = '') => {
         isGuestMode = true;
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = false;
-        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef });
+        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
         syncModalLock();
       },
-      onLaunchGuestFromHost: async ({ token, mediaRef = '', inboxRef = '' }) => {
+      onLaunchGuestFromHost: async ({ token, mediaRef = '', catalogRef = '', inboxRef = '' }) => {
         isGuestMode = true;
         $('#guest-shell').hidden = false;
         $('#guest-shell').classList.add('is-sheet-mode');
@@ -1947,6 +1967,7 @@
           canReturnToHost: true,
           showMatchPopup: true,
           mediaRef,
+          catalogRef,
           inboxRef
         });
         syncModalLock();
@@ -2024,13 +2045,14 @@
         requestsUI.openScanModal({
           mode: 'host-qr',
           lang: guestLang,
-          onHostQrScanned: async ({ token, mediaRef, inboxRef = '' }) => {
+          onHostQrScanned: async ({ token, mediaRef, catalogRef = '', inboxRef = '' }) => {
             await guestUI.loadFromToken(token, {
               lang: guestUI.lang || guestLang,
               isPreview: guestUI.isPreview,
               canReturnToHost: guestUI.canReturnToHost,
               showMatchPopup: !guestUI.isPreview,
               mediaRef: mediaRef || '',
+              catalogRef: catalogRef || '',
               inboxRef: inboxRef || ''
             });
           }
@@ -2126,7 +2148,9 @@
       $('#input-friend-code').value = state.profile.friendCode;
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = state.prefs.mediaWorkerUrl || '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
+      if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
+      renderRoCatalogStatus(lang);
       const hasFriendCode = Boolean(String(state.profile.friendCode || '').replace(/\D/g, ''));
       if ($('#btn-open-friend-from-settings')) {
         $('#btn-open-friend-from-settings').hidden = !hasFriendCode;
@@ -2353,23 +2377,78 @@
       }
     });
 
+    function renderRoCatalogStatus(lang = store.getState().prefs.hostLang) {
+      const el = $('#ro-catalog-status');
+      if (!el) return;
+      const manifest = getCachedManifest();
+      const cacheSt = getRoCacheStats();
+      if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0) {
+        const mb = (cacheSt.totalBytes / (1024 * 1024)).toFixed(1);
+        el.textContent = t('roCatalogStatusLoaded', lang, {
+          items: manifest.items.length,
+          ver: manifest.version || '1',
+          cache: cacheSt.count,
+          mb
+        });
+      } else {
+        el.textContent = t('roCatalogStatusEmpty', lang);
+      }
+    }
+
     $('#btn-save-media-settings')?.addEventListener('click', () => {
       const urlVal = ($('#input-media-worker-url')?.value || '').trim();
       const keyVal = ($('#input-media-api-key')?.value || '').trim();
+      const catUrlVal = ($('#input-catalog-worker-url')?.value || '').trim();
       const enabledVal = Boolean($('#toggle-cloud-sync')?.checked);
-      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, enabled: enabledVal });
+      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, catalogWorkerUrl: catUrlVal, enabled: enabledVal });
       requestsUI.render();
+      renderRoCatalogStatus();
       showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
     });
 
     $('#btn-clear-media-settings')?.addEventListener('click', () => {
-      store.updateMediaSettings({ workerUrl: '', apiKey: '', enabled: false });
+      store.updateMediaSettings({ workerUrl: '', apiKey: '', catalogWorkerUrl: '', enabled: false });
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
+      if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
       if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
       requestsUI.render();
+      renderRoCatalogStatus();
       showToast(t('toastMediaSettingsCleared', store.getState().prefs.hostLang));
+    });
+
+    $('#btn-sync-ro-catalog')?.addEventListener('click', async () => {
+      const lang = store.getState().prefs.hostLang;
+      const btn = $('#btn-sync-ro-catalog');
+      const customUrl = ($('#input-catalog-worker-url')?.value || '').trim();
+      const fallbackUrl = ($('#input-media-worker-url')?.value || '').trim();
+      const baseUrl = resolveCatalogBaseUrl({ catalogWorkerUrl: customUrl, mediaWorkerUrl: fallbackUrl });
+      if (!baseUrl) {
+        showToast(t('toastRoCatalogError', lang));
+        return;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        const res = await syncCatalogManifest(baseUrl, { force: true });
+        if (res.ok && res.manifest) {
+          await hydrateStoreRoAssets(store, { retryPendingStd: true, forceRefreshManifest: false });
+          hostUI.renderLists();
+          renderRoCatalogStatus(lang);
+          showToast(t('toastRoCatalogSynced', lang, { count: res.manifest.items.length }));
+        } else {
+          showToast(t('toastRoCatalogError', lang));
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    $('#btn-prune-ro-cache')?.addEventListener('click', async () => {
+      const lang = store.getState().prefs.hostLang;
+      const res = await clearUnusedRoCache(collectProtectedRoKeys(store.getState()));
+      renderRoCatalogStatus(lang);
+      showToast(t('toastRoCachePruned', lang, { count: res.evicted }));
     });
 
     $('#btn-copy-worker-js')?.addEventListener('click', async () => {
@@ -3141,7 +3220,7 @@
       isGuestMode = true;
       $('#host-shell').hidden = true;
       $('#guest-shell').hidden = false;
-      guestUI.loadFromToken(params.get('d'), { lang: validLang, isPreview: false, mediaRef: params.get('m') || '', inboxRef: params.get('ib') || '' });
+      guestUI.loadFromToken(params.get('d'), { lang: validLang, isPreview: false, mediaRef: params.get('m') || '', catalogRef: params.get('c') || '', inboxRef: params.get('ib') || '' });
     } else {
       renderAll();
       if (!store.getState().meta.tutorialSeen) {
@@ -3164,6 +3243,14 @@
       }
       if (pokedex.getStatus().count < 500 && navigator.onLine !== false) {
         refreshPokedex(true);
+      }
+      if (!isGuestMode) {
+        const roRes = await hydrateStoreRoAssets(store, { retryPendingStd: navigator.onLine !== false }).catch(() => null);
+        if (roRes && (roRes.loaded > 0 || roRes.upgradedStd > 0)) {
+          hostUI.renderLists();
+          requestsUI.render();
+          renderRoCatalogStatus();
+        }
       }
     })();
   </script>

@@ -8774,3 +8774,123 @@ html[data-theme="dark"] .cloud-sync-test-status.is-err {
   padding-left: 8px;
   padding-right: 8px;
 }
+/* ==========================================================================
+   v1.5.0-proto.1: Read-Only Shared Asset Catalog UI
+   ========================================================================== */
+.ro-catalog-settings-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ro-catalog-status {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+.ro-unmatched-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--warn-amber-soft);
+  border: 1.5px solid var(--warn-amber);
+}
+.ro-unmatched-text {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #78350F;
+}
+html[data-theme="dark"] .ro-unmatched-text {
+  color: #FDE68A;
+}
+.csv-row.has-ro-amb {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.csv-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.csv-row-thumb.is-bg-thumb {
+  object-fit: cover;
+}
+.ro-match-pill {
+  appearance: none;
+  border: 1px solid var(--confirm-teal);
+  background: var(--confirm-teal-soft);
+  color: #064E3B;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+html[data-theme="dark"] .ro-match-pill {
+  color: #6EE7B7;
+}
+.ro-unmatched-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--warn-amber-soft);
+  border: 1px solid var(--warn-amber);
+  color: #78350F;
+}
+html[data-theme="dark"] .ro-unmatched-pill {
+  color: #FDE68A;
+}
+.ro-amb-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px dashed var(--warn-amber);
+}
+.ro-amb-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #78350F;
+}
+html[data-theme="dark"] .ro-amb-label {
+  color: #FDE68A;
+}
+.ro-cand-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ro-cand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ro-cand-chip img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  border-radius: 5px;
+}

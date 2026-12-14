@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta id="meta-theme-color" name="theme-color" content="#0B1120">
+  <title>PokéTrade RO Catalog Admin</title>
+  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.1">
+</head>
+<body>
+  <div class="admin-shell">
+    <header class="admin-header">
+      <div class="header-row">
+        <div class="brand-wrap">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <h1>RO Catalog Admin</h1>
+          <span class="pill-ver mono">v1.5.0</span>
+        </div>
+        <div class="header-right">
+          <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
+          <button id="btn-reload-manifest" class="btn btn-secondary btn-sm" type="button">🔄 更新</button>
+        </div>
+      </div>
+      <div id="conn-summary" class="conn-summary mono">未接続（下の接続設定を入力してください）</div>
+    </header>
+
+    <main class="admin-main">
+      <!-- Collapsible Connection Card -->
+      <details id="conn-details" class="card" open>
+        <summary class="card-summary">
+          <span>🔌 Worker 接続設定（端末内のみ保存）</span>
+        </summary>
+        <div class="card-body">
+          <label class="field">
+            <span class="field-lbl">Worker URL（試験運用Worker または 独立RO Worker）</span>
+            <input id="inp-worker-url" class="input mono" type="url" placeholder="https://poketrade-media.example.workers.dev" autocomplete="off">
+          </label>
+          <label class="field">
+            <span class="field-lbl">管理者合言葉（ADMIN_KEY・バックアップJSON非出力）</span>
+            <input id="inp-admin-key" class="input mono" type="password" placeholder="••••••••" autocomplete="off">
+          </label>
+          <div class="btn-row">
+            <button id="btn-test-conn" class="btn btn-accent" type="button">🔌 接続テスト</button>
+            <button id="btn-save-conn" class="btn btn-primary" type="button">💾 保存して読込</button>
+          </div>
+          <p id="conn-test-msg" class="status-msg" hidden></p>
+        </div>
+      </details>
+
+      <!-- Navigation Tabs -->
+      <nav class="seg-tabs" role="tablist">
+        <button class="seg-btn is-active" data-tab="list" type="button">📋 一覧</button>
+        <button class="seg-btn" data-tab="editor" type="button">＋ 登録/編集</button>
+        <button class="seg-btn" data-tab="bulk" type="button">📦 ZIP一括</button>
+        <button class="seg-btn" data-tab="migrate" type="button">🔄 移行/控え</button>
+      </nav>
+
+      <!-- Tab 1: Catalog List -->
+      <section id="panel-list" class="tab-panel is-active">
+        <div class="card">
+          <div class="filter-bar">
+            <input id="inp-list-search" class="input" type="search" placeholder="図鑑番号・名前・エイリアス検索..." autocomplete="off">
+            <div class="chip-row">
+              <button class="chip is-active" data-kind-filter="all" type="button">すべて</button>
+              <button class="chip" data-kind-filter="costume" type="button">🎀 衣装</button>
+              <button class="chip" data-kind-filter="location" type="button">🗺️ ロケ背景</button>
+              <button class="chip" data-kind-filter="special" type="button">🎆 SP背景</button>
+            </div>
+          </div>
+          <div id="catalog-list-wrap" class="catalog-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Single Create / Edit -->
+      <section id="panel-editor" class="tab-panel" hidden>
+        <div class="card">
+          <div class="editor-head">
+            <h2 id="editor-title" class="sec-title">新規アセット登録</h2>
+            <button id="btn-editor-reset" class="btn btn-secondary btn-xs" type="button" hidden>新規へ戻す</button>
+          </div>
+
+          <div class="seg-2" style="margin-bottom:10px;">
+            <button id="btn-kind-costume" class="seg-btn is-active" type="button">🎀 衣装ポケモン</button>
+            <button id="btn-kind-bg" class="seg-btn" type="button">🏞️ 背景画像</button>
+          </div>
+
+          <div id="wrap-costume-fields">
+            <label class="field">
+              <span class="field-lbl">全国図鑑番号（必須）</span>
+              <input id="inp-ed-dex" class="input mono" type="number" min="1" max="2000" inputmode="numeric" placeholder="例: 25 (ピカチュウ)">
+            </label>
+            <div class="chip-row" style="margin-bottom:10px;">
+              <button class="chip" data-quick-dex="25" type="button">#25 ピカチュウ</button>
+              <button class="chip" data-quick-dex="133" type="button">#133 イーブイ</button>
+              <button class="chip" data-quick-dex="172" type="button">#172 ピチュー</button>
+              <button class="chip" data-quick-dex="143" type="button">#143 カビゴン</button>
+              <button class="chip" data-quick-dex="131" type="button">#131 ラプラス</button>
+              <button class="chip" data-quick-dex="94" type="button">#94 ゲンガー</button>
+            </div>
+          </div>
+
+          <div id="wrap-bg-fields" hidden>
+            <div class="field">
+              <span class="field-lbl">背景種別</span>
+              <div class="seg-2">
+                <button id="btn-bg-location" class="seg-btn is-active" type="button">🗺️ ロケーション背景</button>
+                <button id="btn-bg-special" class="seg-btn" type="button">🎆 スペシャル背景</button>
+              </div>
+            </div>
+          </div>
+
+          <label class="field">
+            <span class="field-lbl">表示ラベル（例: サリーピカチュウ / 千葉LBG）</span>
+            <input id="inp-ed-label" class="input" type="text" maxlength="48" placeholder="例: Saree / サリー" autocomplete="off">
+          </label>
+
+          <label class="field">
+            <span class="field-lbl">照合エイリアス（カンマ・改行区切りで日英キーワード登録）</span>
+            <textarea id="inp-ed-aliases" class="textarea" rows="3" placeholder="例: saree, サリー, indian, インド, pikachu saree"></textarea>
+          </label>
+
+          <!-- Main Image Picker -->
+          <div class="img-pick-box">
+            <div class="img-pick-head">
+              <span class="field-lbl" id="lbl-main-img">通常画像（選択すると縮小版＋標準版を自動生成）</span>
+              <input id="inp-ed-img" type="file" accept="image/*" hidden>
+              <button id="btn-pick-main-img" class="btn btn-secondary btn-sm" type="button">📷 画像を選ぶ</button>
+            </div>
+            <div id="prev-main-box" class="prev-pair" hidden>
+              <div class="prev-item">
+                <img id="prev-main-thumb" alt="thumb">
+                <span id="info-main-thumb" class="mono prev-meta"></span>
+              </div>
+              <div class="prev-item">
+                <img id="prev-main-std" alt="std">
+                <span id="info-main-std" class="mono prev-meta"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional Shiny Image Picker (Costume Only) -->
+          <div id="wrap-shiny-img" class="img-pick-box">
+            <div class="img-pick-head">
+              <span class="field-lbl">✨ 色違い画像（任意・差分がある場合のみ）</span>
+              <div class="btn-inline">
+                <input id="inp-ed-shiny-img" type="file" accept="image/*" hidden>
+                <button id="btn-pick-shiny-img" class="btn btn-secondary btn-xs" type="button">📷 色違い選択</button>
+                <button id="btn-clear-shiny-img" class="btn btn-danger-outline btn-xs" type="button" hidden>解除</button>
+              </div>
+            </div>
+            <div id="prev-shiny-box" class="prev-pair" hidden>
+              <div class="prev-item">
+                <img id="prev-shiny-thumb" alt="shiny thumb">
+                <span id="info-shiny-thumb" class="mono prev-meta"></span>
+              </div>
+              <div class="prev-item">
+                <img id="prev-shiny-std" alt="shiny std">
+                <span id="info-shiny-std" class="mono prev-meta"></span>
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-ed-submit" class="btn btn-primary btn-block" type="button">☁️ KVへ保存（登録／更新）</button>
+        </div>
+      </section>
+
+      <!-- Tab 3: Bulk ZIP + CSV Upload -->
+      <section id="panel-bulk" class="tab-panel" hidden>
+        <div class="card">
+          <h2 class="sec-title">📦 AI出力 ZIP / 画像の一括投入</h2>
+          <p class="help-text">AIが出力したアセットZIP（例: <code>pokemon_images.zip</code>）や複数画像をそのまま選ぶと、縮小版＋標準版を自動生成して一覧化します。内容を確認してからKVへ一括登録できます。</p>
+          <input id="inp-bulk-files" type="file" accept=".zip,application/zip,image/*" multiple hidden>
+          <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
+          <div id="bulk-queue-wrap" class="bulk-queue"></div>
+          <div id="bulk-progress" class="status-msg" hidden></div>
+          <button id="btn-bulk-upload" class="btn btn-primary btn-block" type="button" hidden>☁️ 選択項目をKVへ一括登録</button>
+        </div>
+      </section>
+
+      <!-- Tab 4: Backup & Migration -->
+      <section id="panel-migrate" class="tab-panel" hidden>
+        <div class="card">
+          <h2 class="sec-title">🔄 バックアップ＆独立 RO KV への移行</h2>
+          <p class="help-text">試験運用（<code>MEDIA_KV</code>同居）から独立した Read-Only Worker（<code>CATALOG_KV</code>）へ切り替える際は、ここで丸ごとJSON書き出し→接続先を新Workerへ変更→復元するだけで移行できます（※<code>ADMIN_KEY</code>は書き出しに含まれません）。</p>
+          <button id="btn-export-bundle" class="btn btn-secondary btn-block" type="button" style="margin-bottom:10px;">📤 フルバックアップをJSON書き出し</button>
+
+          <div class="divider"></div>
+
+          <label class="chk-row">
+            <input id="chk-import-replace" type="checkbox">
+            <span>既存のカタログを置き換えて復元する（OFF＝追加/上書きマージ）</span>
+          </label>
+          <input id="inp-import-bundle" type="file" accept="application/json,.json" hidden>
+          <button id="btn-import-bundle" class="btn btn-primary btn-block" type="button">📥 バックアップJSONから復元・移行</button>
+          <p id="migrate-status" class="status-msg" hidden></p>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+  </div>
+  <script type="module" src="./admin.js?v=1.5.0-proto.1"></script>
+</body>
+</html>

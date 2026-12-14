@@ -14,6 +14,7 @@ import {
   renderQrToCanvas
 } from './qr.js';
 import { uploadMediaBundle } from './media-sync.js';
+import { resolveCatalogBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
 import { IS_PROTO } from './store.js';
 import {
   resolveDisplayForm,
@@ -1160,6 +1161,10 @@ export class ExportUI {
         this.showToast(t(msgKey, state.prefs.hostLang));
       }
     }
+    const catalogBaseUrl = resolveCatalogBaseUrl(state.prefs);
+    const catalogRef = catalogBaseUrl
+      ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
+      : '';
     const res = await buildHostShareUrl({
       baseUrl,
       hostUid,
@@ -1169,7 +1174,8 @@ export class ExportUI {
       partnerLang: qrLang,
       wants: activeWants,
       offers: activeOffers,
-      mediaRef
+      mediaRef,
+      catalogRef
     });
     const qrCanvas = document.createElement('canvas');
     renderQrToCanvas(qrCanvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 420, quietModules: 4 });
@@ -2026,6 +2032,7 @@ export class ExportUI {
 
     try {
       this._setStatus(t('exportStatusImgs', hLang, { done: 0, total: allItems.length }), true);
+      await hydrateStoreRoAssets(this.store, { retryPendingStd: navigator.onLine !== false }).catch(() => {});
       await this._preloadImages(allItems, (done, total) => {
         this._setStatus(t('exportStatusImgs', hLang, { done, total }), true);
       });

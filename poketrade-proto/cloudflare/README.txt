@@ -87,3 +87,6 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 - 個人リレーAPI（UPLOAD_KEY）にも 401失敗ロック（5回/分で429）を追加。
 - 公開カタログの正規ヒット上限を 300 req/min に引き上げつつ、404/403ミス上限は 15回/分 のまま厳格維持。
 - バッチ取得エンドポイント（公開 POST /catalog/assets・管理 POST /catalog/admin/assets、最大30キー/回）を追加。
+
+【v1.5.0-proto.4 変更点】
+- 衣装アイテム（kind="costume"）において、通常画像が未入手でも色違い画像のみ（shinyThumbKey / shinyStdKey）での先行登録・インポートに対応。

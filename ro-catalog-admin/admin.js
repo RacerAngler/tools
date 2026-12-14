@@ -425,13 +425,17 @@ function renderCatalogList() {
   }
 
   wrap.innerHTML = items.map((it) => {
+    const hasNorm = Boolean(it.thumbKey);
+    const hasSh = Boolean(it.shinyThumbKey);
+    const shinyTag = hasSh ? (hasNorm ? ' ✨色違い有' : ' ✨色違いのみ') : '';
     const badge = it.kind === 'costume'
-      ? `🎀 #${it.dex}${it.shinyThumbKey ? ' ✨色違い有' : ''}`
+      ? `🎀 #${it.dex}${shinyTag}`
       : it.bgKind === 'special' ? '🎆 SP背景' : '🗺️ ロケ背景';
-    const thumbSrc = state.thumbCache.get(it.thumbKey) || '';
+    const previewKey = it.thumbKey || it.shinyThumbKey || '';
+    const thumbSrc = previewKey ? (state.thumbCache.get(previewKey) || '') : '';
     return `
       <div class="cat-row" data-item-id="${escapeHtml(it.id)}">
-        <img class="cat-thumb ${it.kind === 'bg' ? 'is-bg' : ''}" data-thumb-key="${escapeHtml(it.thumbKey)}" src="${thumbSrc}" alt="">
+        <img class="cat-thumb ${it.kind === 'bg' ? 'is-bg' : ''}" data-thumb-key="${escapeHtml(previewKey)}" src="${thumbSrc}" alt="">
         <div class="cat-info">
           <div class="cat-title-line">
             <span class="cat-badge">${escapeHtml(badge)}</span>
@@ -529,9 +533,114 @@ function openEditorForItem(item) {
   switchTab('editor');
 }
 
-// -------------------- Tab 3: Bulk ZIP + CSV --------------------
+// -------------------- Tab 3: Bulk ZIP + CSV (7-col Dedicated + 11-col Legacy + Auto-Pairing) --------------------
+function getOsReportLanguageName() {
+  const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase();
+  if (nav.startsWith('ja')) return 'Japanese';
+  if (nav.startsWith('zh-tw') || nav.startsWith('zh-hk') || nav.startsWith('zh-hant')) return 'Traditional Chinese';
+  if (nav.startsWith('zh')) return 'Simplified Chinese';
+  if (nav.startsWith('ko')) return 'Korean';
+  if (nav.startsWith('th')) return 'Thai';
+  if (nav.startsWith('de')) return 'German';
+  return 'English';
+}
+
+function getRoCatalogAssetPrompt() {
+  const reportLang = getOsReportLanguageName();
+  return [
+    'Read the attached Pokémon GO screenshot(s)—including background-only / scenery-only captures (with little or no Pokémon visible), individual detail screens, box lists, or Pokédex screens—and return a SINGLE downloadable ZIP file containing ALL cleaned asset images AND a headerless 7-column CSV file named `ro_catalog.csv` inside the same ZIP (also echo the CSV in a code block in your reply).',
+    '',
+    'Language Rule:',
+    '- Perform all internal processing, image filenames, Label, and CSV formatting strictly in English.',
+    `- Write all progress updates and your final processing report in ${reportLang}.`,
+    '',
+    'Step 0 — Classify EVERY screenshot/subject before generating images:',
+    '- Background asset (Kind = "bg"): Any screenshot showing a Location Background or Special Background—including background-only screenshots where the Pokémon is cropped out, hidden, or barely visible.',
+    '- Costume Pokémon asset (Kind = "costume"): ONLY Pokémon wearing an event costume/hat/outfit. NEVER export PNGs for standard, regional, origin, Unown, Vivillon, Furfrou, Spinda, Oricorio, or Gigantamax Pokémon.',
+    '',
+    '1) Image Generation & Cleansing Rules (bundle all outputs into the ZIP):',
+    '[A] Background Images (bg_*.jpg, 3:4 aspect ratio, JPEG/PNG):',
+    '- Completely remove all game UI and foreground overlays:',
+    '  * Top phone status bar (clock, signal bars, 5G/Wi-Fi, battery) and top close (X) button',
+    '  * CP text (e.g. "CP 2153"), white semi-circular CP level arc (fan-shaped meter) and level dot',
+    '  * Star/favorite, camera, menu, appraisal, or Poké Ball buttons, and shiny/lucky sparkles',
+    '  * Bottom white rounded info panel and any partially visible Pokémon silhouette/ears/paws',
+    '- Reconstruct/inpaint the full scenic background cleanly to the edges of a 3:4 frame.',
+    '- Identify the official Pokémon GO event/city/landmark from visual cues (e.g. zelkova trees wrapped in straw bands + bronze statue + autumn leaves -> Sendai Jozenji-dori / Wild Area Sendai; red brick warehouse/port -> Yokohama/Tennozu; palm trees/colonial brick -> Tainan/Bali).',
+    '- Name files cleanly in English: bg_<city_or_theme>_<spot>.jpg (e.g. bg_sendai_jozenji.jpg, bg_tokyo_lbg.jpg, bg_wild_area.jpg).',
+    '- Deduplicate identical backgrounds into a single file.',
+    '',
+    '[B] Costume Pokémon PNGs (01_<pokemon>_<costume>.png, 256x256 RGBA transparent):',
+    '- Strictly Costume Pokémon only; tightly crop (~2-3% padding) and center in 256x256 RGBA.',
+    '- Remove CP level arc/dot, bottom white info panel, sparkles, and Pokédex grid/lattice backgrounds (including enclosed gaps between legs/arms/tails). Never globally delete white pixels (protect white hats/fur).',
+    '- If both normal and shiny variants of the same costume appear, output separate PNGs (e.g. 01_pikachu_saree.png and 02_pikachu_saree_shiny.png) with matching Label so the admin tool pairs them automatically.',
+    '',
+    '2) `ro_catalog.csv` Inside the ZIP (EXACTLY 7 columns per row, headerless):',
+    'FileName,Kind,BgKind,Dex,Shiny,Label,Aliases',
+    '',
+    'Column Rules (aligned with PokéTrade CSV labels):',
+    '- FileName: Exact image filename in the ZIP (e.g. bg_sendai_jozenji.jpg or 01_pikachu_safari_hat.png).',
+    '- Kind: "bg" or "costume".',
+    '- BgKind: "location" or "special" when Kind is "bg"; leave BLANK when Kind is "costume".',
+    '- Dex: "0" when Kind is "bg"; National Pokédex integer (e.g. 25) when Kind is "costume".',
+    '- Shiny: "no" or "yes" (always "no" when Kind is "bg"; "yes" when Kind is "costume" and shiny coloration/sparkles are present).',
+    '- Label (Canonical English label matching PokéTrade CSV Note/Form):',
+    '  * For Location BG: "<City> LBG" or official city/event name (e.g. Sendai LBG, Tokyo LBG, Osaka BG, Chiba, Tennozu, Tainan).',
+    '  * For Special BG: Short English theme/event/species name (e.g. Wild Area, GO Fest, Zamazenta BG, Lunala BG).',
+    '  * For Costume: Concise English costume name matching PokéTrade Form (e.g. Safari Hat, Saree, Red hooded costume).',
+    '- Aliases: Quote-wrapped comma-separated keywords ("...") starting with English PokéTrade variants (city, event name, landmark) followed by Japanese/local search terms (e.g. "Sendai LBG, Sendai, Wild Area Sendai, Wild Area Sendai 2026, Jozenji, 仙台, ワイルドエリア仙台, 仙台WA, 定禅寺通").',
+    '',
+    'Example `ro_catalog.csv`:',
+    'bg_sendai_jozenji.jpg,bg,location,0,no,Sendai LBG,"Sendai LBG, Sendai, Wild Area Sendai, Wild Area Sendai 2026, Jozenji, 仙台, ワイルドエリア仙台, 仙台WA, 定禅寺通"',
+    'bg_wild_area.jpg,bg,special,0,no,Wild Area,"Wild Area, Wild Area BG, GO Wild Area, ワイルドエリア"',
+    '01_pikachu_safari_hat.png,costume,,25,no,Safari Hat,"Safari Hat, Safari, サファリ帽, サファリハット"',
+    '02_pikachu_safari_hat_shiny.png,costume,,25,yes,Safari Hat,"Safari Hat, Safari, サファリ帽, サファリハット"'
+  ].join('\n');
+}
+
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',' || ch === '\t') {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function parseTruthyShiny(val) {
+  const s = String(val || '').trim().toLowerCase();
+  return s === 'yes' || s === 'true' || s === '1' || s === 'shiny' || s === 'y' || s === 'はい';
+}
+
+function detectShinyFromFilename(name) {
+  return /(?:^|[_\-\s])shiny(?:[_\-\s.]|$)/i.test(String(name || ''));
+}
+
 function guessDexFromText(str) {
-  const clean = String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const raw = String(str || '').trim();
+  if (/^\d{1,4}$/.test(raw)) return parseInt(raw, 10) || 0;
+  const clean = raw.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   for (const tok of clean.split(/\s+/)) {
     if (COMMON_DEX_MAP[tok]) return COMMON_DEX_MAP[tok];
   }
@@ -544,8 +653,35 @@ function cleanLabelFromFilename(name) {
     .replace(/^0*\d+[_\-\s]+/, '')
     .replace(/^bg[_\-\s]+/i, '')
     .replace(/^(?:special|location)[_\-\s]+/i, '')
+    .replace(/(?:^|[_\-\s])shiny(?=[_\-\s]|$)/gi, ' ')
     .replace(/[_\-]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
+}
+
+function normalizePairKeyLabel(str) {
+  return String(str || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/(?:^|[_\-\s])shiny(?=[_\-\s]|$)/gi, ' ')
+    .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, '');
+}
+
+function mergeAliasStrings(a, b) {
+  const seen = new Set();
+  const list = [];
+  for (const src of [a, b]) {
+    for (const part of String(src || '').split(/[,、\n]/)) {
+      const t = part.trim();
+      if (!t) continue;
+      const k = t.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        list.push(t);
+      }
+    }
+  }
+  return list.join(', ');
 }
 
 function renderBulkQueue() {
@@ -561,25 +697,39 @@ function renderBulkQueue() {
   upBtn.textContent = `☁️ 選択した ${checkedCount}件 をKVへ一括登録`;
   upBtn.disabled = checkedCount === 0;
 
-  wrap.innerHTML = state.bulkItems.map((it, idx) => `
-    <div class="bulk-item" data-bidx="${idx}">
-      <input type="checkbox" data-b-sel="${idx}" ${it.selected ? 'checked' : ''}>
-      <img class="cat-thumb ${it.kind === 'bg' ? 'is-bg' : ''}" src="${it.thumbDataUrl}" alt="">
-      <div class="bulk-item-fields">
-        <div class="bulk-row-2">
-          <select class="input" data-b-kind="${idx}">
-            <option value="costume" ${it.kind === 'costume' ? 'selected' : ''}>🎀衣装</option>
-            <option value="location" ${it.kind === 'bg' && it.bgKind === 'location' ? 'selected' : ''}>🗺️ロケ</option>
-            <option value="special" ${it.kind === 'bg' && it.bgKind === 'special' ? 'selected' : ''}>🎆SP</option>
-          </select>
-          <input class="input" data-b-label="${idx}" type="text" value="${escapeHtml(it.label)}" placeholder="ラベル">
+  wrap.innerHTML = state.bulkItems.map((it, idx) => {
+    const hasNorm = Boolean(it.thumbDataUrl);
+    const hasSh = Boolean(it.shinyThumbDataUrl);
+    const thumbHtml = hasNorm && hasSh
+      ? `<div class="bulk-thumb-pair"><img class="cat-thumb" src="${it.thumbDataUrl}" alt=""><img class="cat-thumb is-shiny-thumb" src="${it.shinyThumbDataUrl}" alt=""></div>`
+      : `<img class="cat-thumb ${it.kind === 'bg' ? 'is-bg' : ''} ${!hasNorm && hasSh ? 'is-shiny-thumb' : ''}" src="${it.thumbDataUrl || it.shinyThumbDataUrl}" alt="">`;
+    const shinyBadge = hasNorm && hasSh
+      ? '<span class="bulk-shiny-tag is-paired">✨通常+色違いペア</span>'
+      : (!hasNorm && hasSh ? '<span class="bulk-shiny-tag is-only">✨色違いのみ</span>' : '');
+    const sizeText = hasNorm
+      ? `縮小 ${kbStr(it.thumbDataUrl)} / 標準 ${kbStr(it.stdDataUrl)}${hasSh ? ` · ✨${kbStr(it.shinyStdDataUrl)}` : ''}`
+      : `✨縮小 ${kbStr(it.shinyThumbDataUrl)} / 標準 ${kbStr(it.shinyStdDataUrl)}`;
+    return `
+      <div class="bulk-item" data-bidx="${idx}">
+        <input type="checkbox" data-b-sel="${idx}" ${it.selected ? 'checked' : ''}>
+        ${thumbHtml}
+        <div class="bulk-item-fields">
+          <div class="bulk-row-2">
+            <select class="input" data-b-kind="${idx}">
+              <option value="costume" ${it.kind === 'costume' ? 'selected' : ''}>🎀衣装</option>
+              <option value="location" ${it.kind === 'bg' && it.bgKind === 'location' ? 'selected' : ''}>🗺️ロケ</option>
+              <option value="special" ${it.kind === 'bg' && it.bgKind === 'special' ? 'selected' : ''}>🎆SP</option>
+            </select>
+            <input class="input" data-b-label="${idx}" type="text" value="${escapeHtml(it.label)}" placeholder="ラベル">
+          </div>
+          ${shinyBadge}
+          ${it.kind === 'costume' ? `<input class="input mono" data-b-dex="${idx}" type="number" inputmode="numeric" value="${it.dex || ''}" placeholder="図鑑番号 (例: 25)">` : ''}
+          <input class="input" data-b-aliases="${idx}" type="text" value="${escapeHtml(it.aliases)}" placeholder="エイリアス (カンマ区切り)">
+          <span class="cat-meta mono">${escapeHtml(it.fileName)} · ${sizeText}</span>
         </div>
-        ${it.kind === 'costume' ? `<input class="input mono" data-b-dex="${idx}" type="number" inputmode="numeric" value="${it.dex || ''}" placeholder="図鑑番号 (例: 25)">` : ''}
-        <input class="input" data-b-aliases="${idx}" type="text" value="${escapeHtml(it.aliases)}" placeholder="エイリアス (カンマ区切り)">
-        <span class="cat-meta mono">${escapeHtml(it.fileName)} · 縮小 ${kbStr(it.thumbDataUrl)} / 標準 ${kbStr(it.stdDataUrl)}</span>
       </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 // -------------------- Event Binding --------------------
@@ -757,8 +907,10 @@ function bindEvents() {
       showToast('ラベルまたはエイリアスを入力してください');
       return;
     }
-    if (!ed.editId && (!ed.thumbDataUrl || !ed.stdDataUrl)) {
-      showToast('画像を選択してください');
+    const hasNormUpload = Boolean(ed.thumbDataUrl && ed.stdDataUrl);
+    const hasShinyUpload = Boolean(ed.shinyThumbDataUrl && ed.shinyStdDataUrl);
+    if (!ed.editId && !hasNormUpload && !(ed.kind === 'costume' && hasShinyUpload)) {
+      showToast(ed.kind === 'costume' ? '通常画像または色違い画像を選択してください' : '画像を選択してください');
       return;
     }
     const btn = $('#btn-ed-submit');
@@ -792,6 +944,25 @@ function bindEvents() {
   });
 
   // Bulk ZIP + CSV
+  const promptPre = $('#bulk-prompt-preview');
+  if (promptPre) promptPre.textContent = getRoCatalogAssetPrompt();
+
+  $('#btn-bulk-copy-prompt')?.addEventListener('click', async () => {
+    const text = getRoCatalogAssetPrompt();
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`📋 ROアセット作成プロンプトをコピーしました（報告言語: ${getOsReportLanguageName()}）`, 3200);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('📋 プロンプトをコピーしました');
+    }
+  });
+
   $('#btn-bulk-pick').addEventListener('click', () => {
     $('#inp-bulk-files').value = '';
     $('#inp-bulk-files').click();
@@ -806,67 +977,164 @@ function bindEvents() {
         const res = await extractZip(f);
         rawImgs.push(...res.images);
         if (res.csvText && !csvText) csvText = res.csvText;
+      } else if (/\.csv$/i.test(f.name)) {
+        if (!csvText) csvText = await f.text();
       } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
         rawImgs.push({ name: f.name, blob: f });
       }
     }
 
-    // Parse optional CSV hints by filename
+    // Parse optional CSV hints (auto-detects 7-col dedicated ro_catalog.csv OR 11-col legacy PokéTrade CSV)
     const csvByFile = new Map();
+    let detectedFormat = '';
     if (csvText) {
-      for (const line of csvText.split(/\r?\n/)) {
-        const cols = line.split(/[,\t]/).map((c) => c.trim());
-        if (cols.length < 10) continue;
-        const poke = cols[1] || '';
-        const form = cols[2] || '';
-        const bgType = (cols[4] || '').toLowerCase();
-        const note = cols[8] || '';
-        const imgCol = (cols[9] || '').toLowerCase();
-        const bgCol = (cols[10] || '').toLowerCase();
-        if (imgCol) {
-          csvByFile.set(imgCol, {
-            kind: 'costume',
-            dex: guessDexFromText(poke),
-            label: form && form.toLowerCase() !== 'normal' ? form : cleanLabelFromFilename(imgCol),
-            aliases: [form, note, cleanLabelFromFilename(imgCol)].filter(Boolean).join(', ')
-          });
+      const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      for (const line of lines) {
+        const cols = parseCsvLine(line);
+        if (cols.length < 6) continue;
+        const c0Low = (cols[0] || '').toLowerCase();
+        const c1Low = (cols[1] || '').toLowerCase();
+
+        // Skip header rows
+        if (c0Low === 'filename' || c0Low === 'file_name' || c0Low === 'type') continue;
+
+        // Format A: Dedicated 7-col (or 6-col) RO Catalog CSV
+        // FileName,Kind,BgKind,Dex,Shiny,Label,Aliases  (or 6-col without Shiny)
+        if ((c1Low === 'bg' || c1Low === 'costume') && /\.(png|jpe?g|webp)$/i.test(c0Low)) {
+          detectedFormat = '7col';
+          const fname = c0Low.split('/').pop();
+          const kind = c1Low;
+          const bgKindRaw = (cols[2] || '').toLowerCase();
+          const bgKind = bgKindRaw.includes('special') ? 'special' : 'location';
+          const dex = kind === 'costume' ? (parseInt(cols[3], 10) || guessDexFromText(fname)) : 0;
+          let shiny = false;
+          let label = '';
+          let aliases = '';
+          if (cols.length >= 7) {
+            shiny = kind === 'costume' && (parseTruthyShiny(cols[4]) || detectShinyFromFilename(fname));
+            label = cols[5] || cleanLabelFromFilename(fname);
+            aliases = cols.slice(6).join(', ').trim() || label;
+          } else {
+            shiny = kind === 'costume' && detectShinyFromFilename(fname);
+            label = cols[4] || cleanLabelFromFilename(fname);
+            aliases = cols[5] || label;
+          }
+          csvByFile.set(fname, { kind, bgKind, dex, shiny, label, aliases });
+          continue;
         }
-        if (bgCol) {
-          csvByFile.set(bgCol, {
-            kind: 'bg',
-            bgKind: bgType.includes('special') || bgCol.includes('special') ? 'special' : 'location',
-            dex: 0,
-            label: note || cleanLabelFromFilename(bgCol),
-            aliases: [note, cleanLabelFromFilename(bgCol)].filter(Boolean).join(', ')
-          });
+
+        // Format B: Legacy 11-col PokéTrade CSV
+        // Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile,BgImageFile
+        if (cols.length >= 10) {
+          if (!detectedFormat) detectedFormat = '11col';
+          const poke = cols[1] || '';
+          const form = cols[2] || '';
+          const shiny = parseTruthyShiny(cols[3]);
+          const bgType = (cols[4] || '').toLowerCase();
+          const note = cols[8] || '';
+          const imgCol = (cols[9] || '').toLowerCase().split('/').pop();
+          const bgCol = (cols[10] || '').toLowerCase().split('/').pop();
+          if (imgCol) {
+            csvByFile.set(imgCol, {
+              kind: 'costume',
+              bgKind: '',
+              dex: guessDexFromText(poke),
+              shiny: shiny || detectShinyFromFilename(imgCol),
+              label: form && form.toLowerCase() !== 'normal' ? form : cleanLabelFromFilename(imgCol),
+              aliases: [form, note, cleanLabelFromFilename(imgCol)].filter(Boolean).join(', ')
+            });
+          }
+          if (bgCol) {
+            csvByFile.set(bgCol, {
+              kind: 'bg',
+              bgKind: bgType.includes('special') || bgCol.includes('special') ? 'special' : 'location',
+              dex: 0,
+              shiny: false,
+              label: note || cleanLabelFromFilename(bgCol),
+              aliases: [note, cleanLabelFromFilename(bgCol)].filter(Boolean).join(', ')
+            });
+          }
         }
       }
     }
 
+    // Generate two-stage images and auto-pair Normal + Shiny costumes sharing (dex + normalized label)
     const prepared = [];
+    const costumePairMap = new Map();
+    let pairedCount = 0;
+
     for (const ent of rawImgs) {
-      const low = ent.name.toLowerCase();
+      const baseName = ent.name.split('/').pop();
+      const low = baseName.toLowerCase();
       const hint = csvByFile.get(low);
-      const isBg = hint ? hint.kind === 'bg' : /^bg(?:[_\-]|$)/i.test(ent.name);
+      const isBg = hint ? hint.kind === 'bg' : /^bg(?:[_\-]|$)/i.test(baseName);
       const bgKind = hint?.bgKind || (low.includes('special') ? 'special' : 'location');
       const kind = isBg ? 'bg' : 'costume';
+      const isShiny = kind === 'costume' && (hint ? Boolean(hint.shiny) : detectShinyFromFilename(baseName));
       const pair = await generateTwoStageFromBlob(ent.blob, kind);
-      const cleanName = cleanLabelFromFilename(ent.name);
-      prepared.push({
-        selected: true,
-        fileName: ent.name,
-        kind,
-        bgKind,
-        dex: hint?.dex || (isBg ? 0 : guessDexFromText(ent.name)),
-        label: hint?.label || cleanName || ent.name,
-        aliases: hint?.aliases || cleanName,
-        thumbDataUrl: pair.thumbDataUrl,
-        stdDataUrl: pair.stdDataUrl
-      });
+      const cleanName = cleanLabelFromFilename(baseName);
+      const dex = hint?.dex || (isBg ? 0 : guessDexFromText(baseName));
+      const label = hint?.label || cleanName || baseName;
+      const aliases = hint?.aliases || cleanName;
+
+      if (kind === 'costume') {
+        const pairKey = `${dex}:${normalizePairKeyLabel(label)}`;
+        const existing = costumePairMap.get(pairKey);
+        if (existing) {
+          if (isShiny && !existing.shinyThumbDataUrl) {
+            existing.shinyThumbDataUrl = pair.thumbDataUrl;
+            existing.shinyStdDataUrl = pair.stdDataUrl;
+            existing.fileName = `${existing.fileName} + ${baseName}`;
+            existing.aliases = mergeAliasStrings(existing.aliases, aliases);
+            pairedCount++;
+            continue;
+          }
+          if (!isShiny && !existing.thumbDataUrl) {
+            existing.thumbDataUrl = pair.thumbDataUrl;
+            existing.stdDataUrl = pair.stdDataUrl;
+            existing.fileName = `${baseName} + ${existing.fileName}`;
+            existing.aliases = mergeAliasStrings(aliases, existing.aliases);
+            pairedCount++;
+            continue;
+          }
+        }
+        const entry = {
+          selected: true,
+          fileName: baseName,
+          kind: 'costume',
+          bgKind: '',
+          dex,
+          label,
+          aliases,
+          thumbDataUrl: isShiny ? '' : pair.thumbDataUrl,
+          stdDataUrl: isShiny ? '' : pair.stdDataUrl,
+          shinyThumbDataUrl: isShiny ? pair.thumbDataUrl : '',
+          shinyStdDataUrl: isShiny ? pair.stdDataUrl : ''
+        };
+        if (pairKey !== '0:') costumePairMap.set(pairKey, entry);
+        prepared.push(entry);
+      } else {
+        prepared.push({
+          selected: true,
+          fileName: baseName,
+          kind: 'bg',
+          bgKind,
+          dex: 0,
+          label,
+          aliases,
+          thumbDataUrl: pair.thumbDataUrl,
+          stdDataUrl: pair.stdDataUrl,
+          shinyThumbDataUrl: '',
+          shinyStdDataUrl: ''
+        });
+      }
     }
+
     state.bulkItems = prepared;
     renderBulkQueue();
-    showToast(`${prepared.length}件の画像アセットを展開しました`);
+    const fmtTag = detectedFormat === '7col' ? ' (専用7列CSV読込)' : detectedFormat === '11col' ? ' (11列CSV読込)' : '';
+    const pairTag = pairedCount > 0 ? ` · 通常/色違い ${pairedCount}組を自動統合` : '';
+    showToast(`${prepared.length}件のアセットを展開しました${fmtTag}${pairTag}`, 3400);
   });
 
   $('#bulk-queue-wrap').addEventListener('change', (e) => {
@@ -920,8 +1188,10 @@ function bindEvents() {
             bgKind: it.kind === 'bg' ? it.bgKind : '',
             label: it.label,
             aliases: it.aliases || it.label,
-            thumbDataUrl: it.thumbDataUrl,
-            stdDataUrl: it.stdDataUrl
+            thumbDataUrl: it.thumbDataUrl || undefined,
+            stdDataUrl: it.stdDataUrl || undefined,
+            shinyThumbDataUrl: it.shinyThumbDataUrl || undefined,
+            shinyStdDataUrl: it.shinyStdDataUrl || undefined
           }
         });
         okCount++;

@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.3">
+  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.4">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.0-p3</span>
+          <span class="pill-ver mono">v1.5.0-p4</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -170,7 +170,20 @@
       <section id="panel-bulk" class="tab-panel" hidden>
         <div class="card">
           <h2 class="sec-title">📦 AI出力 ZIP / 画像の一括投入</h2>
-          <p class="help-text">AIが出力したアセットZIP（例: <code>pokemon_images.zip</code>）や複数画像をそのまま選ぶと、縮小版＋標準版を自動生成して一覧化します。内容を確認してからKVへ一括登録できます。</p>
+          <p class="help-text">専用7列CSV（<code>ro_catalog.csv</code>）または従来の11列CSVを同梱したZIP、あるいは複数画像をそのまま選ぶと、縮小版＋標準版を自動生成して一覧化します。同一図鑑番号・同一ラベルの通常＆色違い衣装は1アイテムへ自動ペアリングされ、色違いのみ先行登録も可能です。</p>
+
+          <div class="prompt-box">
+            <div class="prompt-box-head">
+              <span class="prompt-box-title">🤖 ROカタログ登録用 AIプロンプト（英語固定・報告のみOS言語）</span>
+              <button id="btn-bulk-copy-prompt" class="btn btn-secondary btn-xs" type="button">📋 プロンプトをコピー</button>
+            </div>
+            <p class="help-text" style="margin:4px 0 6px;">背景のみスクショ（仙台・定禅寺通など）や衣装スクショをAIへ渡し、UI除去済み画像＋7列 <code>ro_catalog.csv</code> 同梱ZIPを生成します。</p>
+            <details class="prompt-details">
+              <summary>プロンプト全文を確認</summary>
+              <pre id="bulk-prompt-preview" class="prompt-pre"></pre>
+            </details>
+          </div>
+
           <input id="inp-bulk-files" type="file" accept=".zip,application/zip,image/*" multiple hidden>
           <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
           <div id="bulk-queue-wrap" class="bulk-queue"></div>
@@ -201,6 +214,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.0-proto.3"></script>
+  <script type="module" src="./admin.js?v=1.5.0-proto.4"></script>
 </body>
 </html>

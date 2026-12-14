@@ -23,3 +23,8 @@ PokéTrade Board — RO Catalog Admin（スマホ専用カタログ管理ツー�
 - ADMIN_KEY は localStorage に一切保存せず、現在のタブ内（sessionStorage）のみ保持します。
 - 接続フォームは OS 標準のパスワードマネージャ（Face ID / Touch ID 等）の自動入力に対応しています。
 - 一覧のサムネイル表示は管理APIのバッチ取得（POST /catalog/admin/assets、30件単位）へ移行しました。
+
+【v1.5.0-proto.4 新機能】
+- 「📦 ZIP一括」タブに ROアセット作成用・英語プロンプトのコピーボタンを追加（報告言語は端末のOS言語を自動適用）。
+- 専用7列CSV（FileName,Kind,BgKind,Dex,Shiny,Label,Aliases / クォート付きカンマ対応）および従来の11列CSVの自動判別に対応。
+- 同一図鑑番号＋同一ラベルの通常＆色違い衣装を1アイテムへ自動ペアリング。色違い画像のみの先行登録にも対応（要 cloudflare/worker.js v1.5.0-proto.4 反映）。

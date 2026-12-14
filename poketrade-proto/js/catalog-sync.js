@@ -35,10 +35,68 @@ export function resolveCatalogBaseUrl(prefs = {}) {
   return normalizeWorkerBaseUrl(prefs.mediaWorkerUrl || '');
 }
 
-// -------------------- Normalization & Alias Matching --------------------
+// -------------------- Normalization, Synonyms & Fuzzy Matching --------------------
+const NOISE_TOKENS = new Set([
+  'costume', 'event', 'with', 'wearing', 'outfit', 'pokemon', 'poke', 'bg', 'lbg', 'sbg',
+  'special', 'location', 'background', 'normal', 'form', 'version', 'ver', 'the', 'and', 'in', 'of', 'a',
+  'イショウ', 'コスチューム', 'イベント', 'ポケモン', 'ハイケイ', 'ロケハイケイ', 'スペシャルハイケイ', 'ツウジョウ'
+]);
+
+// Synonym groups (each entry normalized via normalizeCatalogToken)
+const SYNONYM_GROUPS = [
+  ['hat', 'cap', 'ボウシ', 'ボウ', 'ハット', 'キャップ'],
+  ['saree', 'sari', 'サリー'],
+  ['kurta', 'クルタ'],
+  ['scarf', 'muffler', 'マフラー', 'スカーフ'],
+  ['sunglasses', 'shades', 'glasses', 'サングラス', 'メガネ'],
+  ['crown', 'tiara', 'オウカン', 'クラウン', 'ティアラ'],
+  ['shirt', 'tee', 'tshirt', 'シャツ', 'tシャツ', 'かりゆし', 'カリユシ'],
+  ['balloon', 'flying', 'ソラトブ', 'フウセン', 'バルーン'],
+  ['coat', 'jacket', 'コート', 'ジャケット'],
+  ['hoodie', 'hooded', 'hood', 'パーカー', 'フード'],
+  ['ribbon', 'bow', 'リボン'],
+  ['flower', 'floral', 'blossom', 'ハナ', 'フラワー', 'ハナカザリ'],
+  ['witch', 'wizard', 'マジョ', 'ウィッチ'],
+  ['santa', 'holiday', 'christmas', 'xmas', 'サンタ', 'ホリデー', 'クリスマス'],
+  ['detective', 'タンテイ', 'メイタンテイ'],
+  ['safari', 'サファリ'],
+  ['party', 'パーティ', 'パーティー'],
+  ['world', 'wcs', 'worlds', 'ワールド'],
+  ['raincoat', 'poncho', 'レインコート', 'ポンチョ'],
+  ['kimono', 'yukata', 'キモノ', 'ユカタ'],
+  ['visor', 'sunvisor', 'バイザー', 'サンバイザー'],
+  ['beanie', 'knit', 'ニット', 'ビーニー'],
+  ['shiny', 'イロチガイ', 'イロチ', 'シャイニー'],
+  ['sendai', 'センダイ', 'ジョウゼンジ', 'jozenji'],
+  ['chiba', 'チバ', 'マクハリ', 'makuhari'],
+  ['tennozu', 'テンノウズ'],
+  ['tokyo', 'トウキョウ'],
+  ['osaka', 'オオサカ'],
+  ['fukuoka', 'フクオカ'],
+  ['nagasaki', 'ナガサキ'],
+  ['tainan', 'タイナン'],
+  ['taipei', 'タイペイ'],
+  ['yokohama', 'ヨコハマ']
+];
+
+const SYNONYM_CANON_MAP = new Map();
+SYNONYM_GROUPS.forEach((grp, idx) => {
+  const canon = `@syn${idx}`;
+  for (const w of grp) {
+    const k = String(w)
+      .normalize('NFKC')
+      .replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60))
+      .toLowerCase()
+      .replace(/\s+/g, '');
+    if (k) SYNONYM_CANON_MAP.set(k, canon);
+  }
+});
+
 export function normalizeCatalogToken(raw) {
   return String(raw || '')
     .normalize('NFKC')
+    .replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60))
+    .replace(/[ーｰ]/g, 'ー')
     .toLowerCase()
     .replace(/[_\-‐‑‒–—・/\\|()[\]{}.,:;!?'"`~@#%^&*+=<>]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -49,10 +107,69 @@ function compactToken(raw) {
   return normalizeCatalogToken(raw).replace(/\s+/g, '');
 }
 
-function splitTokens(raw) {
-  return normalizeCatalogToken(raw)
+function splitTokens(raw, { stripNoise = false, extraNoise = null } = {}) {
+  const rawTokens = normalizeCatalogToken(raw)
     .split(/\s+/)
     .filter((t) => t.length >= 2);
+  if (!stripNoise && !extraNoise) return rawTokens;
+  return rawTokens.filter((t) => {
+    if (stripNoise && NOISE_TOKENS.has(t)) return false;
+    if (extraNoise && extraNoise.has(t)) return false;
+    return true;
+  });
+}
+
+function stripSpeciesFromCompact(comp, speciesCompList) {
+  let out = comp;
+  for (const sp of speciesCompList) {
+    if (sp && sp.length >= 3 && out.includes(sp) && out.length > sp.length) {
+      out = out.replaceAll(sp, '');
+    }
+  }
+  return out;
+}
+
+function toSynonymCanon(tok) {
+  return SYNONYM_CANON_MAP.get(tok) || tok;
+}
+
+// Fast bounded Levenshtein distance (returns maxDist + 1 if exceeded)
+function boundedLevenshtein(a, b, maxDist = 2) {
+  if (a === b) return 0;
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > maxDist) return maxDist + 1;
+  let prev = new Array(lb + 1);
+  let curr = new Array(lb + 1);
+  for (let j = 0; j <= lb; j++) prev[j] = j;
+  for (let i = 1; i <= la; i++) {
+    curr[0] = i;
+    let rowMin = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= lb; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[lb];
+}
+
+function areTokensFuzzyMatch(tokA, tokB) {
+  if (tokA === tokB) return 1.0;
+  if (toSynonymCanon(tokA) === toSynonymCanon(tokB)) return 0.96;
+  const minLen = Math.min(tokA.length, tokB.length);
+  if (minLen >= 4) {
+    const maxD = minLen >= 7 ? 2 : 1;
+    const d = boundedLevenshtein(tokA, tokB, maxD);
+    if (d <= maxD) return d === 1 ? 0.85 : 0.75;
+  }
+  return 0;
 }
 
 export function getCachedManifest() {
@@ -136,39 +253,59 @@ export async function syncCatalogManifest(baseUrlInput, { force = false } = {}) 
   }
 }
 
-function scoreAliasMatch(candidate, queries, queryTokens) {
+function scoreAliasMatch(candidate, queries, queryTokens, { speciesCompList = [], extraNoise = null } = {}) {
   const rawAliases = [candidate.label, ...(Array.isArray(candidate.aliases) ? candidate.aliases : [])].filter(Boolean);
+  const qTokArr = Array.from(queryTokens);
   let best = 0;
 
   for (const alias of rawAliases) {
     const aNorm = normalizeCatalogToken(alias);
     const aComp = compactToken(alias);
     if (!aNorm || !aComp) continue;
-    const aTokens = splitTokens(alias);
+    const aCore = stripSpeciesFromCompact(aComp, speciesCompList);
+    const aTokens = splitTokens(alias, { stripNoise: true, extraNoise });
+    const aTokensAll = aTokens.length ? aTokens : splitTokens(alias);
 
     for (const q of queries) {
       const qNorm = normalizeCatalogToken(q);
       const qComp = compactToken(q);
       if (!qNorm || !qComp) continue;
-      if (qComp === aComp || qNorm === aNorm) {
+      const qCore = stripSpeciesFromCompact(qComp, speciesCompList);
+
+      if (qComp === aComp || qNorm === aNorm || (qCore.length >= 2 && aCore.length >= 2 && qCore === aCore)) {
         best = Math.max(best, 100);
         continue;
       }
-      if (aComp.length >= 3 && qComp.includes(aComp)) {
-        best = Math.max(best, 84);
-      } else if (qComp.length >= 3 && aComp.includes(qComp)) {
-        best = Math.max(best, 72);
+      if (toSynonymCanon(qCore) === toSynonymCanon(aCore) && qCore.length >= 2) {
+        best = Math.max(best, 94);
+        continue;
+      }
+      if (aCore.length >= 3 && qCore.includes(aCore)) {
+        best = Math.max(best, 85);
+      } else if (qCore.length >= 3 && aCore.includes(qCore)) {
+        best = Math.max(best, 76);
+      } else if (aCore.length >= 4 && qCore.length >= 4) {
+        const maxD = Math.min(aCore.length, qCore.length) >= 7 ? 2 : 1;
+        const d = boundedLevenshtein(aCore, qCore, maxD);
+        if (d <= maxD) {
+          best = Math.max(best, d === 1 ? 82 : 70);
+        }
       }
     }
 
-    if (aTokens.length > 0 && queryTokens.size > 0) {
-      let hits = 0;
-      for (const at of aTokens) {
-        if (queryTokens.has(at)) hits++;
+    if (aTokensAll.length > 0 && qTokArr.length > 0) {
+      let hitSum = 0;
+      for (const at of aTokensAll) {
+        let tokBest = 0;
+        for (const qt of qTokArr) {
+          const m = areTokensFuzzyMatch(at, qt);
+          if (m > tokBest) tokBest = m;
+        }
+        hitSum += tokBest;
       }
-      if (hits > 0) {
-        const ratio = hits / aTokens.length;
-        const sc = Math.round(50 + ratio * 35);
+      if (hitSum > 0) {
+        const ratio = hitSum / aTokensAll.length;
+        const sc = Math.round(48 + ratio * 42);
         best = Math.max(best, sc);
       }
     }
@@ -176,24 +313,169 @@ function scoreAliasMatch(candidate, queries, queryTokens) {
   return best;
 }
 
+export function resolveItemAssetKeys(catalogItem, shiny = false) {
+  if (!catalogItem) {
+    return {
+      thumbKey: '',
+      stdKey: '',
+      v: 1,
+      hasNormal: false,
+      hasShiny: false,
+      isShinyAsset: false,
+      usedNormalFallback: false,
+      missingAsset: true
+    };
+  }
+  const hasNormal = Boolean(catalogItem.thumbKey || catalogItem.stdKey);
+  const hasShiny = Boolean(catalogItem.shinyThumbKey || catalogItem.shinyStdKey);
+  const wantShiny = Boolean(shiny);
+
+  if (wantShiny) {
+    if (hasShiny) {
+      return {
+        thumbKey: catalogItem.shinyThumbKey || catalogItem.shinyStdKey || '',
+        stdKey: catalogItem.shinyStdKey || catalogItem.shinyThumbKey || '',
+        v: Number(catalogItem.v) || 1,
+        hasNormal,
+        hasShiny,
+        isShinyAsset: true,
+        usedNormalFallback: false,
+        missingAsset: false
+      };
+    }
+    if (hasNormal) {
+      return {
+        thumbKey: catalogItem.thumbKey || catalogItem.stdKey || '',
+        stdKey: catalogItem.stdKey || catalogItem.thumbKey || '',
+        v: Number(catalogItem.v) || 1,
+        hasNormal,
+        hasShiny,
+        isShinyAsset: false,
+        usedNormalFallback: true,
+        missingAsset: false
+      };
+    }
+  } else if (hasNormal) {
+    return {
+      thumbKey: catalogItem.thumbKey || catalogItem.stdKey || '',
+      stdKey: catalogItem.stdKey || catalogItem.thumbKey || '',
+      v: Number(catalogItem.v) || 1,
+      hasNormal,
+      hasShiny,
+      isShinyAsset: false,
+      usedNormalFallback: false,
+      missingAsset: false
+    };
+  }
+
+  return {
+    thumbKey: '',
+    stdKey: '',
+    v: Number(catalogItem.v) || 1,
+    hasNormal,
+    hasShiny,
+    isShinyAsset: false,
+    usedNormalFallback: false,
+    missingAsset: true
+  };
+}
+
+export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, query = '', includeNormalFallback = false } = {}) {
+  if (!manifest || !Array.isArray(manifest.items) || !Number(dex)) {
+    return {
+      primary: [],
+      fallback: [],
+      totalForDex: 0,
+      shinyRegisteredCount: 0,
+      normalOnlyCount: 0,
+      autoExpandedFallback: false
+    };
+  }
+  const allForDex = manifest.items.filter((it) => it.kind === 'costume' && Number(it.dex) === Number(dex));
+  if (!allForDex.length) {
+    return {
+      primary: [],
+      fallback: [],
+      totalForDex: 0,
+      shinyRegisteredCount: 0,
+      normalOnlyCount: 0,
+      autoExpandedFallback: false
+    };
+  }
+
+  const qRaw = String(query || '').trim();
+  const qTokens = qRaw ? new Set(splitTokens(qRaw, { stripNoise: true })) : null;
+  const qNorm = qRaw ? normalizeCatalogToken(qRaw) : '';
+
+  const matchesQuery = (it) => {
+    if (!qRaw) return true;
+    const hay = normalizeCatalogToken([it.label, ...(it.aliases || [])].join(' '));
+    if (hay.includes(qNorm)) return true;
+    const sc = scoreAliasMatch(it, [qRaw], qTokens || new Set());
+    return sc >= 55;
+  };
+
+  const filtered = allForDex.filter(matchesQuery);
+  const shinyRegisteredCount = allForDex.filter((it) => Boolean(it.shinyThumbKey || it.shinyStdKey)).length;
+  const normalOnlyCount = allForDex.filter((it) => Boolean(it.thumbKey || it.stdKey) && !(it.shinyThumbKey || it.shinyStdKey)).length;
+
+  if (shiny) {
+    const withShiny = filtered.filter((it) => Boolean(it.shinyThumbKey || it.shinyStdKey));
+    const fallbackNormal = filtered.filter((it) => !(it.shinyThumbKey || it.shinyStdKey) && Boolean(it.thumbKey || it.stdKey));
+    const autoExpandedFallback = withShiny.length === 0 && fallbackNormal.length > 0;
+    return {
+      primary: withShiny,
+      fallback: (includeNormalFallback || autoExpandedFallback) ? fallbackNormal : [],
+      totalForDex: allForDex.length,
+      shinyRegisteredCount,
+      normalOnlyCount: fallbackNormal.length,
+      autoExpandedFallback
+    };
+  }
+
+  // Normal mode: strictly show costumes that have a normal image (never silently use shiny-only image for normal Pokémon)
+  const withNormal = filtered.filter((it) => Boolean(it.thumbKey || it.stdKey));
+  return {
+    primary: withNormal,
+    fallback: [],
+    totalForDex: allForDex.length,
+    shinyRegisteredCount,
+    normalOnlyCount: 0,
+    autoExpandedFallback: false
+  };
+}
+
 export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, formLabel, shiny, bg, note, imageCol, bgImageCol }) {
   const result = {
-    costume: { status: 'none', best: null, candidates: [] },
+    costume: { status: 'none', best: null, candidates: [], rescuedFromNormal: false },
     bg: { status: 'none', best: null, candidates: [] }
   };
   if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) {
     return result;
   }
 
+  const speciesCompList = (Array.isArray(pokemonNames) ? pokemonNames : [])
+    .map((n) => compactToken(n))
+    .filter((s) => s.length >= 2);
+  const speciesNoiseSet = new Set(speciesCompList);
+
   // 1. Costume match (mandatory anchor: dex)
-  const needsCostumeCheck =
+  const isExplicitCostume =
     form === 'costume' ||
     Boolean(formLabel) ||
     Boolean(imageCol) ||
     (form && !['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin'].includes(form));
 
-  if (needsCostumeCheck && Number(dex) > 0) {
-    const costumeItems = manifest.items.filter((it) => it.kind === 'costume' && Number(it.dex) === Number(dex));
+  // Form=Normal rescue: also check when Note exists and dex has registered costumes
+  const canRescueNormal = (!form || form === 'normal') && Boolean(note) && Number(dex) > 0;
+
+  if ((isExplicitCostume || canRescueNormal) && Number(dex) > 0) {
+    const allCostumesForDex = manifest.items.filter((it) => it.kind === 'costume' && Number(it.dex) === Number(dex));
+    // Safety: when shiny=false, never match shiny-only items
+    const costumeItems = shiny
+      ? allCostumesForDex
+      : allCostumesForDex.filter((it) => Boolean(it.thumbKey || it.stdKey));
+
     if (costumeItems.length > 0) {
       const queries = [
         formLabel,
@@ -202,32 +484,69 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
         String(imageCol || '').replace(/\.[^.]+$/, '')
       ].filter(Boolean);
       const qTokens = new Set();
-      queries.forEach((q) => splitTokens(q).forEach((tok) => qTokens.add(tok)));
+      queries.forEach((q) => splitTokens(q, { stripNoise: true, extraNoise: speciesNoiseSet }).forEach((tok) => qTokens.add(tok)));
 
       let matchedByAlias = false;
+      const minThreshold = isExplicitCostume ? 55 : 74; // Stricter threshold for Form=Normal Note rescue
+
       if (queries.length > 0) {
         const scored = costumeItems
-          .map((item) => ({ item, score: scoreAliasMatch(item, queries, qTokens) }))
-          .filter((x) => x.score >= 55)
+          .map((item) => {
+            const baseScore = scoreAliasMatch(item, queries, qTokens, {
+              speciesCompList,
+              extraNoise: speciesNoiseSet
+            });
+            const hasShinyAsset = Boolean(item.shinyThumbKey || item.shinyStdKey);
+            // Shiny boost breaks ties in favor of items that have a real shiny costume asset
+            const shinyBonus = shiny && hasShinyAsset && baseScore >= minThreshold ? 6 : 0;
+            return { item, baseScore, score: baseScore + shinyBonus, hasShinyAsset };
+          })
+          .filter((x) => x.baseScore >= minThreshold)
           .sort((a, b) => b.score - a.score);
 
         if (scored.length === 1) {
-          result.costume = { status: 'matched', best: scored[0].item, candidates: scored.map((s) => s.item) };
+          result.costume = {
+            status: 'matched',
+            best: scored[0].item,
+            candidates: scored.map((s) => s.item),
+            rescuedFromNormal: !isExplicitCostume
+          };
           matchedByAlias = true;
         } else if (scored.length > 1) {
           const top = scored[0];
           const second = scored[1];
-          if (top.score >= 95 && top.score - second.score >= 15) {
-            result.costume = { status: 'matched', best: top.item, candidates: scored.slice(0, 6).map((s) => s.item) };
+          if (top.baseScore >= 92 && top.score - second.score >= 12) {
+            result.costume = {
+              status: 'matched',
+              best: top.item,
+              candidates: scored.slice(0, 6).map((s) => s.item),
+              rescuedFromNormal: !isExplicitCostume
+            };
           } else {
-            result.costume = { status: 'ambiguous', best: null, candidates: scored.slice(0, 6).map((s) => s.item) };
+            result.costume = {
+              status: 'ambiguous',
+              best: null,
+              candidates: scored.slice(0, 6).map((s) => s.item),
+              rescuedFromNormal: !isExplicitCostume
+            };
           }
           matchedByAlias = true;
         }
       }
-      // Fallback: if form is explicitly costume (or had costume query) but no alias hit, offer dex-matched candidates for 1-tap pick
+      // Fallback: if form is explicitly costume (or had costume label) but no alias hit, offer dex-matched candidates for 1-tap pick
       if (!matchedByAlias && (form === 'costume' || Boolean(formLabel))) {
-        result.costume = { status: 'ambiguous', best: null, candidates: costumeItems.slice(0, 8) };
+        const ordered = shiny
+          ? [
+              ...costumeItems.filter((it) => Boolean(it.shinyThumbKey || it.shinyStdKey)),
+              ...costumeItems.filter((it) => !(it.shinyThumbKey || it.shinyStdKey))
+            ]
+          : costumeItems;
+        result.costume = {
+          status: 'ambiguous',
+          best: null,
+          candidates: ordered.slice(0, 8),
+          rescuedFromNormal: false
+        };
       }
     }
   }
@@ -243,7 +562,7 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
       const speciesQueries = bg === 'special' && Array.isArray(pokemonNames) ? pokemonNames.filter(Boolean) : [];
       const queries = [note, formLabel, bgFileClean, ...speciesQueries].filter(Boolean);
       const qTokens = new Set();
-      queries.forEach((q) => splitTokens(q).forEach((tok) => qTokens.add(tok)));
+      queries.forEach((q) => splitTokens(q, { stripNoise: true }).forEach((tok) => qTokens.add(tok)));
 
       let matchedByAlias = false;
       if (queries.length > 0) {
@@ -258,7 +577,7 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
         } else if (scored.length > 1) {
           const top = scored[0];
           const second = scored[1];
-          if (top.score >= 95 && top.score - second.score >= 15) {
+          if (top.score >= 92 && top.score - second.score >= 12) {
             result.bg = { status: 'matched', best: top.item, candidates: scored.slice(0, 6).map((s) => s.item) };
           } else {
             result.bg = { status: 'ambiguous', best: null, candidates: scored.slice(0, 6).map((s) => s.item) };
@@ -274,16 +593,6 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
   }
 
   return result;
-}
-
-export function resolveItemAssetKeys(catalogItem, shiny = false) {
-  if (!catalogItem) return { thumbKey: '', stdKey: '', v: 1 };
-  const useShiny = Boolean(shiny) && Boolean(catalogItem.shinyThumbKey || catalogItem.shinyStdKey);
-  return {
-    thumbKey: (useShiny && catalogItem.shinyThumbKey) || catalogItem.thumbKey || '',
-    stdKey: (useShiny && catalogItem.shinyStdKey) || catalogItem.stdKey || '',
-    v: Number(catalogItem.v) || 1
-  };
 }
 
 // -------------------- Cache Storage + LRU Management --------------------

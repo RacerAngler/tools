@@ -449,3 +449,65 @@ details[open] > .card-summary::after { transform: rotate(180deg); }
   max-width: 92vw;
   text-align: center;
 }
+
+/* v1.5.0-proto.4: RO Prompt Copy Box & Shiny Pairing Badges */
+.prompt-box {
+  margin: 10px 0 12px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--accent, #0d9488);
+  background: rgba(13, 148, 136, 0.06);
+}
+.prompt-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.prompt-box-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.prompt-details summary {
+  font-size: 0.78rem;
+  cursor: pointer;
+  color: var(--muted, #64748b);
+}
+.prompt-pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.08);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+.bulk-thumb-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.cat-thumb.is-shiny-thumb {
+  box-shadow: 0 0 0 2px #f59e0b;
+}
+.bulk-shiny-tag {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.bulk-shiny-tag.is-paired {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+}
+.bulk-shiny-tag.is-only {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+}

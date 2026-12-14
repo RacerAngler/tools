@@ -20,6 +20,7 @@ import {
   getCachedManifest,
   syncCatalogManifest,
   matchCatalogForCsvRow,
+  filterCatalogCostumesForPicker,
   resolveItemAssetKeys,
   fetchCatalogAssetsBatch,
   pruneRoAssetCache,
@@ -896,7 +897,9 @@ export class HostUI {
       pendingBgImage: '',
       pendingBgImageLabel: '',
       roCostume: null,
-      roBg: null
+      roBg: null,
+      roCostumeQuery: '',
+      showRoNormalFallback: false
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -930,20 +933,34 @@ export class HostUI {
       bgImageId: item.bgImageId || '',
       pendingBgImage: '',
       pendingBgImageLabel: '',
-      roCostume: item.roCostumeId ? {
-        roCostumeId: item.roCostumeId,
-        roCostumeThumbKey: item.roCostumeThumbKey || '',
-        roCostumeStdKey: item.roCostumeStdKey || '',
-        roCostumeVer: item.roCostumeVer || 1,
-        roCostumePendingStd: Boolean(item.roCostumePendingStd)
-      } : null,
-      roBg: item.roBgId ? {
-        roBgId: item.roBgId,
-        roBgThumbKey: item.roBgThumbKey || '',
-        roBgStdKey: item.roBgStdKey || '',
-        roBgVer: item.roBgVer || 1,
-        roBgPendingStd: Boolean(item.roBgPendingStd)
-      } : null
+      roCostume: item.roCostumeId ? (() => {
+        const m = getCachedManifest();
+        const found = m?.items?.find((x) => x.id === item.roCostumeId) || null;
+        const k = found ? resolveItemAssetKeys(found, Boolean(item.shiny)) : null;
+        return {
+          roCostumeId: item.roCostumeId,
+          roCostumeThumbKey: item.roCostumeThumbKey || '',
+          roCostumeStdKey: item.roCostumeStdKey || '',
+          roCostumeVer: item.roCostumeVer || 1,
+          roCostumePendingStd: Boolean(item.roCostumePendingStd),
+          label: found?.label || '',
+          usedNormalFallback: Boolean(item.shiny && k?.usedNormalFallback)
+        };
+      })() : null,
+      roBg: item.roBgId ? (() => {
+        const m = getCachedManifest();
+        const found = m?.items?.find((x) => x.id === item.roBgId) || null;
+        return {
+          roBgId: item.roBgId,
+          roBgThumbKey: item.roBgThumbKey || '',
+          roBgStdKey: item.roBgStdKey || '',
+          roBgVer: item.roBgVer || 1,
+          roBgPendingStd: Boolean(item.roBgPendingStd),
+          label: found?.label || ''
+        };
+      })() : null,
+      roCostumeQuery: '',
+      showRoNormalFallback: false
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -971,6 +988,9 @@ export class HostUI {
     if (!hasGmaxForDex(id)) {
       this.editor.gmax = false;
     }
+    this.editor.roCostume = null;
+    this.editor.roCostumeQuery = '';
+    this.editor.showRoNormalFallback = false;
     this._renderAddModal();
   }
 
@@ -1071,58 +1091,7 @@ export class HostUI {
       }
     }
 
-    // Shared RO Catalog Costume Picker (filtered by selectedDex)
-    const roCostumeWrap = this._el('#add-ro-costume-library');
-    const roCostumeGrid = this._el('#add-ro-costume-lib-grid');
-    const lblRoCostume = this._el('#lbl-ro-costume-lib');
-    if (roCostumeWrap && roCostumeGrid) {
-      const manifest = getCachedManifest();
-      const roCostumes = ed.selectedDex && manifest?.items?.length
-        ? manifest.items.filter((it) => it.kind === 'costume' && Number(it.dex) === Number(ed.selectedDex))
-        : [];
-      if (roCostumes.length > 0) {
-        roCostumeWrap.hidden = false;
-        if (lblRoCostume) lblRoCostume.textContent = t('labelRoCatalogCostume', lang);
-        const thumbJobs = [];
-        roCostumeGrid.innerHTML = roCostumes.map((it) => {
-          const k = resolveItemAssetKeys(it, ed.shiny);
-          if (k.thumbKey) thumbJobs.push([k.thumbKey, k.v]);
-          const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveCustomImage({ roCostumeThumbKey: k.thumbKey }))) || '';
-          const isSel = !ed.pendingCustomImage && !ed.customImageId && ed.roCostume?.roCostumeId === it.id;
-          return `<button class="custom-img-lib-btn has-caption${isSel ? ' is-selected' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}" title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="">` : `<span class="ro-thumb-placeholder">☁️</span>`}<span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
-        }).join('');
-        roCostumeGrid.querySelectorAll('[data-ro-cimg-id]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const found = roCostumes.find((x) => x.id === btn.dataset.roCimgId);
-            if (!found || !this.editor) return;
-            const k = resolveItemAssetKeys(found, this.editor.shiny);
-            this.editor.roCostume = {
-              roCostumeId: found.id,
-              roCostumeThumbKey: k.thumbKey,
-              roCostumeStdKey: k.stdKey,
-              roCostumeVer: k.v,
-              label: found.label || ''
-            };
-            this.editor.customImageId = '';
-            this.editor.pendingCustomImage = '';
-            this.editor.pendingCustomImageLabel = '';
-            if (this.editor.form === 'normal') {
-              this.editor.form = 'costume';
-            }
-            if (this.editor.form === 'costume' && !this.editor.customForm) {
-              this.editor.customForm = String(found.label || '').slice(0, 24);
-            }
-            this._renderAddModal();
-          });
-        });
-        this._fetchRoThumbsAndRefresh(thumbJobs, () => {
-          if (!this._el('#modal-add').hidden) this._renderAddModal();
-        });
-      } else {
-        roCostumeWrap.hidden = true;
-        roCostumeGrid.innerHTML = '';
-      }
-    }
+    this._renderRoCostumePickerOnly();
 
     const activeBgUrl = ed.pendingBgImage || (ed.bgImageId ? this.store.getBgImage(ed.bgImageId) : '') || this._resolveRoPreviewSrc(ed.roBg, 'bg');
     const lblBgImg = this._el('#lbl-bg-img');
@@ -1385,6 +1354,140 @@ export class HostUI {
         `;
       })
       .join('') + moreBtnHtml;
+  }
+
+  _renderRoCostumePickerOnly() {
+    const ed = this.editor;
+    const lang = this.lang;
+    const wrap = this._el('#add-ro-costume-picker-wrap');
+    const grid = this._el('#add-ro-costume-picker-grid');
+    const lbl = this._el('#lbl-ro-costume-picker');
+    const shinyBadge = this._el('#add-ro-costume-shiny-badge');
+    const clearBtn = this._el('#btn-clear-ro-costume-picker');
+    const searchInput = this._el('#input-add-ro-costume-search');
+    const fallbackBar = this._el('#add-ro-costume-fallback-bar');
+    const fallbackBtn = this._el('#btn-toggle-ro-costume-fallback');
+    const shinyWarn = this._el('#add-ro-costume-shiny-warn');
+    if (!wrap || !grid || !ed) return;
+
+    const manifest = getCachedManifest();
+    const res = ed.selectedDex && manifest?.items?.length
+      ? filterCatalogCostumesForPicker(manifest, {
+          dex: ed.selectedDex,
+          shiny: ed.shiny,
+          query: ed.roCostumeQuery || '',
+          includeNormalFallback: Boolean(ed.showRoNormalFallback)
+        })
+      : { primary: [], fallback: [], totalForDex: 0, shinyRegisteredCount: 0, normalOnlyCount: 0, autoExpandedFallback: false };
+
+    if (res.totalForDex === 0 || (!ed.shiny && !ed.roCostumeQuery && res.primary.length === 0)) {
+      wrap.hidden = true;
+      grid.innerHTML = '';
+      if (fallbackBar) fallbackBar.hidden = true;
+      if (shinyWarn) shinyWarn.hidden = true;
+      return;
+    }
+
+    wrap.hidden = false;
+    if (lbl) lbl.textContent = `${t('roCostumePickerTitle', lang)} (${res.totalForDex})`;
+    if (shinyBadge) {
+      shinyBadge.hidden = !ed.shiny;
+      if (ed.shiny) shinyBadge.textContent = t('roShinyFilterBadge', lang);
+    }
+    if (clearBtn) {
+      const hasRo = Boolean(!ed.pendingCustomImage && !ed.customImageId && ed.roCostume?.roCostumeId);
+      clearBtn.hidden = !hasRo;
+      clearBtn.textContent = `✕ ${t('btnClearCustomImage', lang)}`;
+    }
+    if (searchInput) {
+      const showSearch = res.totalForDex >= 6;
+      searchInput.hidden = !showSearch;
+      searchInput.placeholder = t('roCostumeSearchPlaceholder', lang);
+      if (showSearch && searchInput.value !== (ed.roCostumeQuery || '')) {
+        searchInput.value = ed.roCostumeQuery || '';
+      }
+    }
+
+    const thumbJobs = [];
+    const renderTile = (it, isFallbackTile) => {
+      const k = resolveItemAssetKeys(it, ed.shiny);
+      if (k.thumbKey) thumbJobs.push([k.thumbKey, k.v]);
+      const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveCustomImage({ roCostumeThumbKey: k.thumbKey }))) || '';
+      const isSel = !ed.pendingCustomImage && !ed.customImageId && ed.roCostume?.roCostumeId === it.id;
+      const badgeHtml = ed.shiny
+        ? (k.isShinyAsset
+          ? '<span class="ro-tile-shiny-tag is-shiny" aria-hidden="true">✨</span>'
+          : `<span class="ro-tile-shiny-tag is-fallback">${escapeHtml(t('roNormalFallbackTag', lang))}</span>`)
+        : '';
+      return `<button class="custom-img-lib-btn has-caption ro-costume-tile${isSel ? ' is-selected' : ''}${isFallbackTile ? ' is-fallback-tile' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}" title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="">` : '<span class="ro-thumb-placeholder">☁️</span>'}${badgeHtml}<span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
+    };
+
+    const allRenderedItems = [...res.primary, ...res.fallback];
+    const htmlParts = [];
+    if (res.primary.length > 0) {
+      htmlParts.push(...res.primary.map((it) => renderTile(it, false)));
+    }
+    if (res.fallback.length > 0) {
+      if (res.primary.length > 0) {
+        htmlParts.push(`<div class="ro-costume-divider">${escapeHtml(t('roShinyMissingWarn', lang))}</div>`);
+      }
+      htmlParts.push(...res.fallback.map((it) => renderTile(it, true)));
+    }
+    if (!htmlParts.length) {
+      grid.innerHTML = `<div class="ro-costume-empty">${escapeHtml(t('emptyList', lang))}</div>`;
+    } else {
+      grid.innerHTML = htmlParts.join('');
+    }
+
+    grid.querySelectorAll('[data-ro-cimg-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const found = allRenderedItems.find((x) => x.id === btn.dataset.roCimgId);
+        if (!found || !this.editor) return;
+        const k = resolveItemAssetKeys(found, this.editor.shiny);
+        if (k.missingAsset) return;
+        this.editor.roCostume = {
+          roCostumeId: found.id,
+          roCostumeThumbKey: k.thumbKey,
+          roCostumeStdKey: k.stdKey,
+          roCostumeVer: k.v,
+          label: found.label || '',
+          usedNormalFallback: Boolean(k.usedNormalFallback)
+        };
+        this.editor.customImageId = '';
+        this.editor.pendingCustomImage = '';
+        this.editor.pendingCustomImageLabel = '';
+        const picker = getSpecialPickerForDex(this.editor.selectedDex);
+        if (!picker) {
+          this.editor.form = 'costume';
+          this.editor.customForm = String(found.label || '').slice(0, 24);
+        }
+        this._renderAddModal();
+      });
+    });
+
+    if (fallbackBar && fallbackBtn) {
+      if (ed.shiny && !res.autoExpandedFallback && res.normalOnlyCount > 0) {
+        fallbackBar.hidden = false;
+        fallbackBtn.textContent = ed.showRoNormalFallback
+          ? t('roHideNormalFallbackBtn', lang)
+          : t('roShowNormalFallbackBtn', lang, { count: res.normalOnlyCount });
+      } else {
+        fallbackBar.hidden = true;
+      }
+    }
+
+    if (shinyWarn) {
+      const selectedFallback = Boolean(ed.shiny && ed.roCostume?.usedNormalFallback);
+      const showAutoNote = Boolean(ed.shiny && res.autoExpandedFallback);
+      shinyWarn.hidden = !(selectedFallback || showAutoNote);
+      if (!shinyWarn.hidden) {
+        shinyWarn.textContent = t('roShinyMissingWarn', lang);
+      }
+    }
+
+    this._fetchRoThumbsAndRefresh(thumbJobs, () => {
+      if (!this._el('#modal-add').hidden) this._renderRoCostumePickerOnly();
+    });
   }
 
   async _saveAddModal() {
@@ -2504,7 +2607,12 @@ export class HostUI {
 
             const roBadges = [];
             if (row.roCostumeItem) {
-              roBadges.push(`<button class="ro-match-pill" type="button" data-ro-clear="${row.rowKey}:costume" title="${escapeHtml(t('roTapToUnlink', lang))}">☁️ ${escapeHtml(row.roCostumeItem.label)} ✕</button>`);
+              const cKeys = resolveItemAssetKeys(row.roCostumeItem, d.shiny);
+              const cIcon = d.shiny && cKeys.isShinyAsset ? '☁️✨' : '☁️';
+              roBadges.push(`<button class="ro-match-pill" type="button" data-ro-clear="${row.rowKey}:costume" title="${escapeHtml(t('roTapToUnlink', lang))}">${cIcon} ${escapeHtml(row.roCostumeItem.label)} ✕</button>`);
+              if (d.shiny && cKeys.usedNormalFallback) {
+                roBadges.push(`<span class="ro-unmatched-pill is-shiny-warn">${escapeHtml(t('roShinyMissingWarn', lang))}</span>`);
+              }
             }
             if (row.roBgItem) {
               roBadges.push(`<button class="ro-match-pill is-bg" type="button" data-ro-clear="${row.rowKey}:bg" title="${escapeHtml(t('roTapToUnlink', lang))}">☁️🏞️ ${escapeHtml(row.roBgItem.label)} ✕</button>`);
@@ -2516,9 +2624,10 @@ export class HostUI {
             const ambBlocks = [];
             if (row.roCostumeStatus === 'ambiguous' && row.roCostumeCandidates?.length) {
               const chips = row.roCostumeCandidates.map((cand) => {
-                const tk = resolveItemAssetKeys(cand, d.shiny).thumbKey;
-                const ts = tk ? this.bulk.roThumbMap[tk] || '' : '';
-                return `<button class="ro-cand-chip" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img src="${ts}" alt="">` : ''}<span>${escapeHtml(cand.label)}</span></button>`;
+                const ck = resolveItemAssetKeys(cand, d.shiny);
+                const ts = ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
+                const shTag = d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
+                return `<button class="ro-cand-chip" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img src="${ts}" alt="">` : ''}<span>${escapeHtml(shTag + cand.label)}</span></button>`;
               }).join('');
               ambBlocks.push(`<div class="ro-amb-row"><span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickCostume', lang, { count: row.roCostumeCandidates.length }))}</span><div class="ro-cand-list">${chips}</div></div>`);
             }
@@ -2837,20 +2946,45 @@ export class HostUI {
 
     this._el('#toggle-shiny').addEventListener('click', () => {
       this.editor.shiny = !this.editor.shiny;
+      this.editor.showRoNormalFallback = false;
       if (this.editor.roCostume?.roCostumeId) {
         const m = getCachedManifest();
         const found = m?.items?.find((x) => x.id === this.editor.roCostume.roCostumeId);
         if (found) {
           const k = resolveItemAssetKeys(found, this.editor.shiny);
-          this.editor.roCostume = {
-            ...this.editor.roCostume,
-            roCostumeThumbKey: k.thumbKey,
-            roCostumeStdKey: k.stdKey,
-            roCostumeVer: k.v
-          };
+          if (k.missingAsset) {
+            // Shiny-only item cannot be applied to a non-shiny Pokémon
+            this.editor.roCostume = null;
+          } else {
+            this.editor.roCostume = {
+              ...this.editor.roCostume,
+              roCostumeThumbKey: k.thumbKey,
+              roCostumeStdKey: k.stdKey,
+              roCostumeVer: k.v,
+              usedNormalFallback: Boolean(k.usedNormalFallback)
+            };
+          }
         }
       }
       this._renderAddModal();
+    });
+
+    this._el('#input-add-ro-costume-search')?.addEventListener('input', (e) => {
+      if (!this.editor) return;
+      this.editor.roCostumeQuery = e.target.value || '';
+      this._renderRoCostumePickerOnly();
+    });
+
+    this._el('#btn-clear-ro-costume-picker')?.addEventListener('click', () => {
+      if (!this.editor) return;
+      this.editor.roCostume = null;
+      this._renderAddModal();
+    });
+
+    this._el('#btn-toggle-ro-costume-fallback')?.addEventListener('click', () => {
+      if (!this.editor) return;
+      this.editor.showRoNormalFallback = !this.editor.showRoNormalFallback;
+      this._renderRoCostumePickerOnly();
     });
     this._el('#toggle-gmax').addEventListener('click', () => {
       this.editor.gmax = !this.editor.gmax;
@@ -3457,12 +3591,18 @@ export class HostUI {
           } else if (cleanData._roCostumeItem) {
             const cItem = cleanData._roCostumeItem;
             const k = resolveItemAssetKeys(cItem, cleanData.shiny);
-            cleanData.roCostumeId = cItem.id;
-            cleanData.roCostumeThumbKey = k.thumbKey;
-            cleanData.roCostumeStdKey = k.stdKey;
-            cleanData.roCostumeVer = k.v;
-            if (k.stdKey && stdResultMap.get(k.stdKey) === false) {
-              cleanData.roCostumePendingStd = true;
+            if (!k.missingAsset) {
+              cleanData.roCostumeId = cItem.id;
+              cleanData.roCostumeThumbKey = k.thumbKey;
+              cleanData.roCostumeStdKey = k.stdKey;
+              cleanData.roCostumeVer = k.v;
+              if (cleanData.form === 'normal') {
+                cleanData.form = 'costume';
+                if (!cleanData.formLabel) cleanData.formLabel = String(cItem.label || '').slice(0, 24);
+              }
+              if (k.stdKey && stdResultMap.get(k.stdKey) === false) {
+                cleanData.roCostumePendingStd = true;
+              }
             }
           }
           delete cleanData._bulkImageDataUrl;

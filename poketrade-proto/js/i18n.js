@@ -680,7 +680,14 @@ export const UI_STRINGS = {
     roFetchingStdProgress: '高画質カタログ画像を取得中… ({count}件)',
     toastRoStdPartialFail: '⚠️ {count}件の高画質取得に失敗（縮小版で保存済・オンライン時に自動再取得）',
     labelRoCatalogBg: '☁️ 共有カタログの背景から選ぶ：',
-    labelRoCatalogCostume: '☁️ 共有カタログの衣装から選ぶ：'
+    labelRoCatalogCostume: '☁️ 共有カタログの衣装から選ぶ：',
+    roCostumePickerTitle: '☁️ 共有カタログの衣装ピッカー',
+    roCostumeSearchPlaceholder: '衣装名・キーワードで絞り込み...',
+    roShinyFilterBadge: '✨ 色違い対応を抽出中',
+    roShinyMissingWarn: '⚠️ 色違い画像未登録（通常色で仮表示）',
+    roShowNormalFallbackBtn: '通常色で代用できる未登録衣装を表示 (+{count})',
+    roHideNormalFallbackBtn: '通常色代用を隠す',
+    roNormalFallbackTag: '通常色代用'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1316,7 +1323,14 @@ export const UI_STRINGS = {
     roFetchingStdProgress: 'Fetching standard images… ({count})',
     toastRoStdPartialFail: '⚠️ {count} standard image(s) failed (saved with thumbnails; will auto-retry online)',
     labelRoCatalogBg: '☁️ Shared Catalog Backgrounds:',
-    labelRoCatalogCostume: '☁️ Shared Catalog Costumes:'
+    labelRoCatalogCostume: '☁️ Shared Catalog Costumes:',
+    roCostumePickerTitle: '☁️ Shared Catalog Costumes',
+    roCostumeSearchPlaceholder: 'Filter costumes by name or keyword...',
+    roShinyFilterBadge: '✨ Filtering Shiny Assets',
+    roShinyMissingWarn: '⚠️ Shiny image not registered (using normal)',
+    roShowNormalFallbackBtn: 'Show normal-only costumes (+{count})',
+    roHideNormalFallbackBtn: 'Hide normal-only costumes',
+    roNormalFallbackTag: 'Normal'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnScanGuest: '📷 掃描回傳QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -1874,7 +1888,14 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     roFetchingStdProgress: '正在取得標準畫質圖片…（{count} 筆）',
     toastRoStdPartialFail: '⚠️ {count} 筆標準圖片取得失敗（已先以縮圖儲存，連線後會自動重試）',
     labelRoCatalogBg: '☁️ 從共享目錄選擇背景：',
-    labelRoCatalogCostume: '☁️ 從共享目錄選擇服裝：'
+    labelRoCatalogCostume: '☁️ 從共享目錄選擇服裝：',
+    roCostumePickerTitle: '☁️ 共享目錄服裝選擇器',
+    roCostumeSearchPlaceholder: '以服裝名稱或關鍵字篩選...',
+    roShinyFilterBadge: '✨ 已篩選異色圖檔',
+    roShinyMissingWarn: '⚠️ 尚未登錄異色圖（暫以原色顯示）',
+    roShowNormalFallbackBtn: '顯示可暫用原色替代的服裝 (+{count})',
+    roHideNormalFallbackBtn: '隱藏原色替代服裝',
+    roNormalFallbackTag: '原色替代'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnScanGuest: '📷 扫描回传QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2432,7 +2453,14 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     roFetchingStdProgress: '正在获取标准画质图片…（{count} 项）',
     toastRoStdPartialFail: '⚠️ {count} 项标准图片获取失败（已用缩略图保存，联网后自动重试）',
     labelRoCatalogBg: '☁️ 从共享目录选择背景：',
-    labelRoCatalogCostume: '☁️ 从共享目录选择服装：'
+    labelRoCatalogCostume: '☁️ 从共享目录选择服装：',
+    roCostumePickerTitle: '☁️ 共享目录服装选择器',
+    roCostumeSearchPlaceholder: '按服装名称或关键词筛选...',
+    roShinyFilterBadge: '✨ 已筛选闪光图档',
+    roShinyMissingWarn: '⚠️ 尚未登记闪光图（暂以原色显示）',
+    roShowNormalFallbackBtn: '显示可暂用原色替代的服装 (+{count})',
+    roHideNormalFallbackBtn: '隐藏原色替代服装',
+    roNormalFallbackTag: '原色替代'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가',    btnScanGuest: '📷 응답 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -2990,7 +3018,14 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     roFetchingStdProgress: '표준 화질 이미지 불러오는 중… ({count}건)',
     toastRoStdPartialFail: '⚠️ {count}건의 표준 화질 로딩 실패 (축소판으로 저장됨 · 온라인 시 자동 재시도)',
     labelRoCatalogBg: '☁️ 공유 카탈로그 배경에서 선택:',
-    labelRoCatalogCostume: '☁️ 공유 카탈로그 의상에서 선택:'
+    labelRoCatalogCostume: '☁️ 공유 카탈로그 의상에서 선택:',
+    roCostumePickerTitle: '☁️ 공유 카탈로그 의상 선택',
+    roCostumeSearchPlaceholder: '의상 이름·키워드로 필터링...',
+    roShinyFilterBadge: '✨ 이로치 이미지 필터링 중',
+    roShinyMissingWarn: '⚠️ 이로치 이미지 미등록 (일반색 임시 표시)',
+    roShowNormalFallbackBtn: '일반색 대체 의상도 표시 (+{count})',
+    roHideNormalFallbackBtn: '일반색 대체 의상 숨기기',
+    roNormalFallbackTag: '일반색'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว',    btnScanGuest: '📷 สแกน QR ตอบกลับ', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -3548,7 +3583,14 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     roFetchingStdProgress: 'กำลังโหลดภาพมาตรฐาน… ({count})',
     toastRoStdPartialFail: '⚠️ โหลดภาพมาตรฐานไม่สำเร็จ {count} รายการ (บันทึกแบบย่อไว้แล้ว จะลองใหม่เมื่อออนไลน์)',
     labelRoCatalogBg: '☁️ เลือกพื้นหลังจากแคตตาล็อกร่วม:',
-    labelRoCatalogCostume: '☁️ เลือกชุดจากแคตตาล็อกร่วม:'
+    labelRoCatalogCostume: '☁️ เลือกชุดจากแคตตาล็อกร่วม:',
+    roCostumePickerTitle: '☁️ ตัวเลือกชุดจากแคตตาล็อกร่วม',
+    roCostumeSearchPlaceholder: 'กรองตามชื่อชุดหรือคำค้น...',
+    roShinyFilterBadge: '✨ กรองเฉพาะชุดที่มีภาพไชนี่',
+    roShinyMissingWarn: '⚠️ ยังไม่มีภาพไชนี่ (แสดงสีปกติชั่วคราว)',
+    roShowNormalFallbackBtn: 'แสดงชุดที่ใช้สีปกติแทนได้ (+{count})',
+    roHideNormalFallbackBtn: 'ซ่อนชุดสีปกติ',
+    roNormalFallbackTag: 'สีปกติ'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import',    btnScanGuest: '📷 Antwort-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -4106,7 +4148,14 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     roFetchingStdProgress: 'Lade Standard-Bilder… ({count})',
     toastRoStdPartialFail: '⚠️ {count} Standard-Bild(er) fehlgeschlagen (Vorschau gespeichert; Auto-Retry online)',
     labelRoCatalogBg: '☁️ Aus Shared-Catalog-Hintergründen wählen:',
-    labelRoCatalogCostume: '☁️ Aus Shared-Catalog-Kostümen wählen:'
+    labelRoCatalogCostume: '☁️ Aus Shared-Catalog-Kostümen wählen:',
+    roCostumePickerTitle: '☁️ Shared-Catalog Kostüm-Auswahl',
+    roCostumeSearchPlaceholder: 'Kostüme nach Name oder Stichwort filtern...',
+    roShinyFilterBadge: '✨ Filtert Schillernd-Bilder',
+    roShinyMissingWarn: '⚠️ Kein Schillernd-Bild (Normal als Ersatz)',
+    roShowNormalFallbackBtn: 'Kostüme ohne Schillernd-Bild zeigen (+{count})',
+    roHideNormalFallbackBtn: 'Ohne Schillernd-Bild ausblenden',
+    roNormalFallbackTag: 'Normal'
   }
 };
 

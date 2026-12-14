@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.0-proto.2
+// PokéTrade Board — Cloudflare Worker v1.5.0-proto.4
 // Modules:
 //   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -524,8 +524,14 @@ export default {
         const hasNewShinyThumb = isValidDataUrl(body.shinyThumbDataUrl);
         const hasNewShinyStd = isValidDataUrl(body.shinyStdDataUrl);
 
-        if (!prev && (!hasNewThumb || !hasNewStd)) {
-          return jsonResp({ error: 'thumbDataUrl and stdDataUrl are required for new items' }, 400);
+        const hasNormalPair = hasNewThumb && hasNewStd;
+        const hasShinyPair = hasNewShinyThumb && hasNewShinyStd;
+        if (!prev && !hasNormalPair && !(kind === 'costume' && hasShinyPair)) {
+          return jsonResp({ error: 'Normal (or shiny costume) thumbDataUrl and stdDataUrl are required for new items' }, 400);
+        }
+        const willHaveNormal = Boolean(hasNewThumb || prev?.thumbKey) && Boolean(hasNewStd || prev?.stdKey);
+        if (body.clearShiny && !willHaveNormal) {
+          return jsonResp({ error: 'Cannot clear shiny image when no normal image is registered' }, 400);
         }
 
         const slug = kind === 'costume'
@@ -539,8 +545,8 @@ export default {
           itemId = `${kind === 'costume' ? 'c' : 'b'}${randomAlnum(6)}`;
         }
 
-        let thumbKey = prev?.thumbKey || `${prefix}_${slug}_${rand}_t`;
-        let stdKey = prev?.stdKey || `${prefix}_${slug}_${rand}_s`;
+        let thumbKey = prev?.thumbKey || '';
+        let stdKey = prev?.stdKey || '';
         let shinyThumbKey = prev?.shinyThumbKey || '';
         let shinyStdKey = prev?.shinyStdKey || '';
         const nextVer = (Number(prev?.v) || 0) + (hasNewThumb || hasNewStd || hasNewShinyThumb || hasNewShinyStd ? 1 : 0) || 1;
@@ -581,8 +587,8 @@ export default {
           label: label || aliases[0],
           aliases,
           v: nextVer,
-          thumbKey,
-          stdKey,
+          ...(thumbKey ? { thumbKey } : {}),
+          ...(stdKey ? { stdKey } : {}),
           ...(shinyThumbKey ? { shinyThumbKey } : {}),
           ...(shinyStdKey ? { shinyStdKey } : {}),
           updatedAt: new Date().toISOString()
@@ -673,8 +679,10 @@ export default {
         let importedCount = 0;
 
         for (const it of incomingItems) {
-          if (!it || !it.id || !it.thumbKey || !it.stdKey) continue;
-          if (!ASSET_KEY_RE.test(it.thumbKey) || !ASSET_KEY_RE.test(it.stdKey)) continue;
+          if (!it || !it.id) continue;
+          const hasNormKeys = Boolean(it.thumbKey && it.stdKey && ASSET_KEY_RE.test(it.thumbKey) && ASSET_KEY_RE.test(it.stdKey));
+          const hasShKeys = Boolean(it.shinyThumbKey && it.shinyStdKey && ASSET_KEY_RE.test(it.shinyThumbKey) && ASSET_KEY_RE.test(it.shinyStdKey));
+          if (!hasNormKeys && !hasShKeys) continue;
           for (const k of [it.thumbKey, it.stdKey, it.shinyThumbKey, it.shinyStdKey]) {
             if (k && isValidDataUrl(incomingAssets[k])) {
               await kv.put(k, JSON.stringify({ v: Number(it.v) || 1, dataUrl: incomingAssets[k] }));
@@ -858,7 +866,7 @@ export default {
       );
     }
 
-    return new Response('PokéTrade Worker v1.5.0-proto.2 OK', {
+    return new Response('PokéTrade Worker v1.5.0-proto.4 OK', {
       status: 200,
       headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' }
     });

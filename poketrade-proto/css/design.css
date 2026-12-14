@@ -8910,3 +8910,114 @@ html[data-theme="dark"] .ro-amb-label {
   background: var(--bg-subtle);
   font-size: 1.1rem;
 }
+
+/* v1.5.0-proto.4: Dedicated RO Costume Picker inside +Add/Edit & Shiny Warning Pills */
+.ro-costume-picker-card {
+  padding: 10px;
+  border: 1.5px dashed var(--confirm-teal);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+.ro-costume-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ro-costume-picker-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ro-shiny-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+[data-theme="dark"] .ro-shiny-pill {
+  color: #fcd34d;
+}
+.ro-costume-mini-search {
+  margin-bottom: 8px;
+  min-height: 36px;
+  font-size: 16px;
+}
+.ro-costume-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 8px;
+}
+.ro-costume-tile {
+  position: relative;
+  width: 100%;
+  min-height: 76px;
+}
+.ro-costume-tile.is-fallback-tile {
+  opacity: 0.85;
+  border-style: dashed;
+}
+.ro-tile-shiny-tag {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 1px 4px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.ro-tile-shiny-tag.is-shiny {
+  background: rgba(245, 158, 11, 0.9);
+  color: #111827;
+}
+.ro-tile-shiny-tag.is-fallback {
+  background: rgba(15, 23, 42, 0.75);
+  color: #f8fafc;
+}
+.ro-costume-divider {
+  grid-column: 1 / -1;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #b45309;
+  padding: 4px 2px 0;
+  border-top: 1px dashed var(--border-subtle);
+}
+[data-theme="dark"] .ro-costume-divider {
+  color: #fcd34d;
+}
+.ro-costume-fallback-bar {
+  margin-top: 8px;
+}
+.ro-shiny-warn-inline {
+  margin: 6px 0 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #b45309;
+}
+[data-theme="dark"] .ro-shiny-warn-inline {
+  color: #fcd34d;
+}
+.ro-costume-empty {
+  grid-column: 1 / -1;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 10px 4px;
+}
+.ro-unmatched-pill.is-shiny-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+[data-theme="dark"] .ro-unmatched-pill.is-shiny-warn {
+  color: #fcd34d;
+}

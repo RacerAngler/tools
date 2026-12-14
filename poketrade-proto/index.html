@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.0-proto.3">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.0-proto.4">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1174,6 +1174,22 @@
           <div id="add-special-picker-grid"></div>
         </div>
 
+        <div id="add-ro-costume-picker-wrap" class="field-group ro-costume-picker-card" hidden>
+          <div class="ro-costume-picker-head">
+            <span class="field-label" id="lbl-ro-costume-picker" style="margin:0;"></span>
+            <div class="ro-costume-picker-head-right">
+              <span id="add-ro-costume-shiny-badge" class="ro-shiny-pill" hidden></span>
+              <button id="btn-clear-ro-costume-picker" class="btn btn-xs btn-danger-outline" type="button" hidden></button>
+            </div>
+          </div>
+          <input id="input-add-ro-costume-search" class="text-input ro-costume-mini-search" type="search" autocomplete="off" hidden>
+          <div id="add-ro-costume-picker-grid" class="ro-costume-picker-grid"></div>
+          <div id="add-ro-costume-fallback-bar" class="ro-costume-fallback-bar" hidden>
+            <button id="btn-toggle-ro-costume-fallback" class="btn btn-secondary btn-xs btn-block" type="button"></button>
+          </div>
+          <p id="add-ro-costume-shiny-warn" class="ro-shiny-warn-inline" hidden></p>
+        </div>
+
         <div id="add-custom-form-wrap" class="field-group" hidden>
           <span class="field-label" id="lbl-custom-form"></span>
           <input id="input-custom-form" class="text-input" type="text" maxlength="24" autocomplete="off">
@@ -1243,10 +1259,7 @@
             <span id="lbl-reuse-custom-img" class="custom-img-lib-label"></span>
             <div id="add-custom-img-lib-grid" class="custom-img-lib-grid"></div>
           </div>
-          <div id="add-ro-costume-library" class="custom-img-lib is-ro-lib" hidden>
-            <span id="lbl-ro-costume-lib" class="custom-img-lib-label"></span>
-            <div id="add-ro-costume-lib-grid" class="custom-img-lib-grid"></div>
-          </div>
+
         </div>
 
 

@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.0-proto.4
+// PokéTrade Board — Cloudflare Worker v1.5.0-proto.6
 // Modules:
 //   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -25,6 +25,9 @@ const CORS_HEADERS = {
 
 const MAX_JSON_BYTES = 5_000_000; // ~5MB limit for personal media bundles
 const MAX_ADMIN_UPSERT_BYTES = 3_000_000; // ~3MB per single admin item upsert
+const MAX_ADMIN_BATCH_BYTES = 8_000_000; // ~8MB per chunked admin upsert-batch request
+const MAX_ADMIN_BATCH_ITEMS = 12;        // Max items per upsert-batch chunk
+const MAX_ADMIN_BATCH_KV_OPS = 36;       // Stay safely below Cloudflare Workers 50-subrequest free limit
 const MAX_ADMIN_IMPORT_BYTES = 20_000_000; // ~20MB for migration bundle
 const MAX_BATCH_REQ_BYTES = 8_192; // 8KB limit for batch asset key requests
 const MAX_BATCH_ASSET_KEYS = 30;
@@ -611,6 +614,208 @@ export default {
         return jsonResp({ ok: true, item: entry, manifestVersion: savedManifest.version, kvMode }, 200);
       }
 
+      // POST /catalog/admin/upsert-batch : Chunked bulk upsert (writes manifest ONCE per chunk)
+      if (request.method === 'POST' && parts[2] === 'upsert-batch') {
+        const rawText = await request.text();
+        if (new TextEncoder().encode(rawText).length > MAX_ADMIN_BATCH_BYTES) {
+          return jsonResp({ error: 'Batch payload too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          return jsonResp({ error: 'Invalid JSON' }, 400);
+        }
+
+        const rawItems = Array.isArray(body?.items) ? body.items : [];
+        if (!rawItems.length || rawItems.length > MAX_ADMIN_BATCH_ITEMS) {
+          return jsonResp({ error: `items must contain 1..${MAX_ADMIN_BATCH_ITEMS} entries` }, 400);
+        }
+
+        const manifest = await loadManifest(kv);
+        const results = [];
+        const keysToDelete = [];
+        let succeededCount = 0;
+        let failedCount = 0;
+        let assetKvOps = 0;
+
+        for (let idx = 0; idx < rawItems.length; idx++) {
+          const it = rawItems[idx];
+          if (!it || typeof it !== 'object') {
+            results.push({ index: idx, ok: false, error: 'Invalid item object' });
+            failedCount++;
+            continue;
+          }
+
+          const kind = it.kind === 'bg' ? 'bg' : 'costume';
+          const dex = kind === 'costume' ? Math.max(0, parseInt(it.dex, 10) || 0) : 0;
+          const bgKind = kind === 'bg' ? (it.bgKind === 'special' ? 'special' : 'location') : '';
+          if (kind === 'costume' && !dex) {
+            results.push({ index: idx, ok: false, error: 'dex is required for costume items' });
+            failedCount++;
+            continue;
+          }
+
+          const label = String(it.label || '').trim().slice(0, 48);
+          const aliases = sanitizeAliases(it.aliases);
+          if (label && !aliases.some((a) => a.toLowerCase() === label.toLowerCase())) {
+            aliases.unshift(label);
+          }
+          if (aliases.length === 0) {
+            results.push({ index: idx, ok: false, error: 'At least one alias/keyword is required' });
+            failedCount++;
+            continue;
+          }
+
+          const existingId = typeof it.id === 'string' && ITEM_ID_RE.test(it.id.trim()) ? it.id.trim() : '';
+          const existingIdx = existingId ? manifest.items.findIndex((x) => x.id === existingId) : -1;
+          const prev = existingIdx >= 0 ? manifest.items[existingIdx] : null;
+
+          const hasNewThumb = isValidDataUrl(it.thumbDataUrl);
+          const hasNewStd = isValidDataUrl(it.stdDataUrl);
+          const hasNewShinyThumb = isValidDataUrl(it.shinyThumbDataUrl);
+          const hasNewShinyStd = isValidDataUrl(it.shinyStdDataUrl);
+
+          const hasNormalPair = hasNewThumb && hasNewStd;
+          const hasShinyPair = hasNewShinyThumb && hasNewShinyStd;
+          if (!prev && !hasNormalPair && !(kind === 'costume' && hasShinyPair)) {
+            results.push({ index: idx, ok: false, error: 'Normal (or shiny costume) thumbDataUrl and stdDataUrl are required' });
+            failedCount++;
+            continue;
+          }
+          const willHaveNormal = Boolean(hasNewThumb || prev?.thumbKey) && Boolean(hasNewStd || prev?.stdKey);
+          if (it.clearShiny && !willHaveNormal) {
+            results.push({ index: idx, ok: false, error: 'Cannot clear shiny image when no normal image is registered' });
+            failedCount++;
+            continue;
+          }
+
+          const neededPuts =
+            (hasNewThumb ? 1 : 0) +
+            (hasNewStd ? 1 : 0) +
+            (!it.clearShiny && hasNewShinyThumb ? 1 : 0) +
+            (!it.clearShiny && hasNewShinyStd ? 1 : 0);
+          if (assetKvOps + neededPuts > MAX_ADMIN_BATCH_KV_OPS) {
+            results.push({ index: idx, ok: false, error: 'Batch KV op limit reached; split chunk' });
+            failedCount++;
+            continue;
+          }
+
+          const slug = kind === 'costume'
+            ? `${String(dex).padStart(4, '0')}_${normalizeSlug(label || aliases[0], 'c')}`
+            : `${bgKind === 'special' ? 'sp' : 'loc'}_${normalizeSlug(label || aliases[0], 'bg')}`;
+          const rand = randomAlnum(10);
+          const prefix = kind === 'costume' ? 'cat_c' : 'cat_b';
+
+          let itemId = prev?.id || `${kind === 'costume' ? 'c' : 'b'}${randomAlnum(6)}`;
+          while (!prev && manifest.items.some((x) => x.id === itemId)) {
+            itemId = `${kind === 'costume' ? 'c' : 'b'}${randomAlnum(6)}`;
+          }
+
+          let thumbKey = prev?.thumbKey || '';
+          let stdKey = prev?.stdKey || '';
+          let shinyThumbKey = prev?.shinyThumbKey || '';
+          let shinyStdKey = prev?.shinyStdKey || '';
+          const nextVer = (Number(prev?.v) || 0) + (hasNewThumb || hasNewStd || hasNewShinyThumb || hasNewShinyStd ? 1 : 0) || 1;
+
+          const putTasks = [];
+          if (hasNewThumb) {
+            if (prev?.thumbKey) keysToDelete.push(prev.thumbKey);
+            thumbKey = `${prefix}_${slug}_${rand}_t`;
+            putTasks.push(kv.put(thumbKey, JSON.stringify({ v: nextVer, dataUrl: it.thumbDataUrl })));
+          }
+          if (hasNewStd) {
+            if (prev?.stdKey) keysToDelete.push(prev.stdKey);
+            stdKey = `${prefix}_${slug}_${rand}_s`;
+            putTasks.push(kv.put(stdKey, JSON.stringify({ v: nextVer, dataUrl: it.stdDataUrl })));
+          }
+          if (it.clearShiny) {
+            if (prev?.shinyThumbKey) keysToDelete.push(prev.shinyThumbKey);
+            if (prev?.shinyStdKey) keysToDelete.push(prev.shinyStdKey);
+            shinyThumbKey = '';
+            shinyStdKey = '';
+          } else {
+            if (hasNewShinyThumb) {
+              if (prev?.shinyThumbKey) keysToDelete.push(prev.shinyThumbKey);
+              shinyThumbKey = `${prefix}_${slug}_${rand}_t_sh`;
+              putTasks.push(kv.put(shinyThumbKey, JSON.stringify({ v: nextVer, dataUrl: it.shinyThumbDataUrl })));
+            }
+            if (hasNewShinyStd) {
+              if (prev?.shinyStdKey) keysToDelete.push(prev.shinyStdKey);
+              shinyStdKey = `${prefix}_${slug}_${rand}_s_sh`;
+              putTasks.push(kv.put(shinyStdKey, JSON.stringify({ v: nextVer, dataUrl: it.shinyStdDataUrl })));
+            }
+          }
+
+          try {
+            if (putTasks.length) {
+              await Promise.all(putTasks);
+              assetKvOps += putTasks.length;
+            }
+          } catch {
+            results.push({ index: idx, ok: false, error: 'KV put failed' });
+            failedCount++;
+            continue;
+          }
+
+          const entry = {
+            id: itemId,
+            kind,
+            ...(kind === 'costume' ? { dex } : { bgKind }),
+            label: label || aliases[0],
+            aliases,
+            v: nextVer,
+            ...(thumbKey ? { thumbKey } : {}),
+            ...(stdKey ? { stdKey } : {}),
+            ...(shinyThumbKey ? { shinyThumbKey } : {}),
+            ...(shinyStdKey ? { shinyStdKey } : {}),
+            updatedAt: new Date().toISOString()
+          };
+
+          if (existingIdx >= 0) {
+            manifest.items[existingIdx] = entry;
+          } else {
+            manifest.items.unshift(entry);
+          }
+
+          results.push({ index: idx, ok: true, id: itemId, item: entry });
+          succeededCount++;
+        }
+
+        let manifestVersion = manifest.version;
+        let kvWrites = assetKvOps;
+        if (succeededCount > 0) {
+          const savedManifest = await saveManifest(kv, manifest.items);
+          manifestVersion = savedManifest.version;
+          kvWrites += 1;
+
+          if (keysToDelete.length > 0) {
+            const activeKeys = new Set();
+            for (const x of manifest.items) {
+              if (x.thumbKey) activeKeys.add(x.thumbKey);
+              if (x.stdKey) activeKeys.add(x.stdKey);
+              if (x.shinyThumbKey) activeKeys.add(x.shinyThumbKey);
+              if (x.shinyStdKey) activeKeys.add(x.shinyStdKey);
+            }
+            for (const oldKey of keysToDelete) {
+              if (oldKey && !activeKeys.has(oldKey) && assetKvOps < MAX_ADMIN_BATCH_KV_OPS + 6) {
+                try { await kv.delete(oldKey); assetKvOps++; } catch {}
+              }
+            }
+          }
+        }
+
+        return jsonResp({
+          ok: true,
+          succeededCount,
+          failedCount,
+          kvWrites,
+          results,
+          manifestVersion,
+          kvMode
+        }, 200);
+      }
+
       // DELETE /catalog/admin/item/:id
       if (request.method === 'DELETE' && parts[2] === 'item' && parts[3]) {
         const targetId = parts[3].trim();
@@ -866,7 +1071,7 @@ export default {
       );
     }
 
-    return new Response('PokéTrade Worker v1.5.0-proto.4 OK', {
+    return new Response('PokéTrade Worker v1.5.0-proto.6 OK', {
       status: 200,
       headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' }
     });

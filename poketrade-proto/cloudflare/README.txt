@@ -90,3 +90,7 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 
 【v1.5.0-proto.4 変更点】
 - 衣装アイテム（kind="costume"）において、通常画像が未入手でも色違い画像のみ（shinyThumbKey / shinyStdKey）での先行登録・インポートに対応。
+
+【v1.5.0-proto.6 変更点】
+- チャンク一括登録API（POST /catalog/admin/upsert-batch、最大12件・KV書込36回/チャンクまで）を追加。
+- 1チャンクごとに cat_manifest_v1 の更新を1回へ集約し、100件以上の大量投入時のKV書込回数を大幅に削減しつつ、Workers 無料枠サブリクエスト上限（50回）内に安全に収まるよう制御。

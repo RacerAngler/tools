@@ -458,7 +458,12 @@ function getAiCropCsvPrompt(lang = 'en') {
     '1) A ZIP file containing ONLY needed custom images (Costume Pokémon PNGs and/or Background images) AND optionally the CSV file (e.g. list.csv) inside the same ZIP:',
     '[A] Costume Pokémon PNGs (RGBA, transparent background) — STRICTLY COSTUME POKÉMON ONLY:',
     '- NEVER crop or include PNGs for non-costume Pokémon (e.g. normal Mewtwo, Charizard, Galarian Zapdos, etc.) because the app uses official artwork automatically.',
-    '- For Costume Pokémon only: name PNGs in reading order (e.g. 01_pikachu_coat.png), remove background completely (transparent RGBA; exclude UI/CP/HP/icons), tightly crop (~2-3% padding), and center into a 256x256 square PNG.',
+    '- For Costume Pokémon only: name PNGs in reading order (e.g. 01_pikachu_coat.png), cleanly isolate ONLY the Pokémon + its costume onto a fully transparent RGBA background, tightly crop (~2-3% padding), and center into a 256x256 square PNG.',
+    '- UI & Background Pattern Removal Rules (CRITICAL):',
+    '  1) Detail / Box screens: Completely remove the curved white semi-circular CP level arc (fan-shaped meter) and its white level dot, CP text, star/camera/close/menu icons, shiny/lucky sparkles, and the bottom white rounded info panel. Do NOT leave stray arc fragments or white panel edges attached to the Pokémon.',
+    '  2) Pokédex screens: Completely remove the geometric grid / lattice background pattern (grid lines, squares, pale cyan/gray shading), Pokédex numbers, gender/shiny buttons, and tile borders—including any grid background trapped inside enclosed gaps (between legs, arms, tails, or accessories).',
+    '  3) Protect white costumes & bodies: NEVER blindly delete all white/light-gray pixels globally (which puts holes in white hats, eyes, or fur).',
+    '  4) Preferred method: If image editing/segmentation is available, cleanly erase overlapping UI (CP arc, white panel) and reconstruct any occluded Pokémon silhouette before exporting transparent RGBA. If using Python only, use foreground segmentation / edge-aware masking rather than single-color thresholding, remove detached thin arc/dot artifacts via connected-component filtering, clear enclosed background holes, and apply light edge defringing (no white halo).',
     '- Reuse identical costume images: if the same Pokémon with the exact same costume and shiny status appears multiple times, include only ONE PNG in the ZIP and reuse its filename.',
     '',
     '[B] Background Images (Location BG / Special BG) — REQUIRED when a special/location background is visible:',
@@ -477,7 +482,7 @@ function getAiCropCsvPrompt(lang = 'en') {
     '- Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
     '- Qty: Integer count (merge identical rows with summed Qty; default 1)',
-    '- Note: Short extra note only (e.g. Tokyo LBG, XXL, trade condition). Never include Trainer Name, GPS, or personal info.',
+    '- Note (REQUIRED when Background is location or special): For Location BG, ALWAYS write the official in-game event city/landmark name (e.g. Tokyo LBG, Chiba, Tennozu, Sendai, Tainan)—official Location BG city names are NOT private GPS info. For Special BG, ALWAYS write the event/theme/species background name (e.g. Wild Area, GO Fest, Zamazenta BG). Exclude ONLY personal info like Trainer Name or the personal catch address/map at the bottom of the screen.',
     '- ImageFile (10th column): exact costume PNG filename from the ZIP ONLY for Costume Pokémon; MUST be BLANK for non-costume Pokémon.',
     '- BgImageFile (11th column): exact shared background filename from the ZIP (e.g. bg_tokyo.jpg) when a Location/Special background image is created; otherwise BLANK.',
     '- Always include all 11 columns (10 commas per row) even when ImageFile or BgImageFile is blank.',
@@ -546,6 +551,7 @@ export class HostUI {
       cropDedupImg: true,
       bulkDedupImg: true,
       selectedBgImageId: '',
+      selectedRoBgItem: null,
       cropSelected: new Set(),
       cropItems: [],
       cropBatchDex: 25,
@@ -555,6 +561,7 @@ export class HostUI {
       rapidQueue: []
     };
 
+    this.roThumbCache = {};
     this._bindEvents();
   }
 
@@ -804,6 +811,69 @@ export class HostUI {
     if (btnC) btnC.textContent = t('nextStepBtnCatalog', lang);
   }
 
+  _syncManifestAndRefreshEditor() {
+    const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
+    if (!roBase || navigator.onLine === false) return;
+    const cached = getCachedManifest();
+    if (cached && cached.baseUrl === roBase && cached.items?.length) return;
+    syncCatalogManifest(roBase).then((res) => {
+      if (res?.ok && res.manifest?.items?.length) {
+        const addModal = this._el('#modal-add');
+        if (addModal && !addModal.hidden) this._renderAddModal();
+        const bulkModal = this._el('#modal-bulk');
+        if (bulkModal && !bulkModal.hidden) this._renderBulkModal();
+      }
+    }).catch(() => {});
+  }
+
+  _fetchRoThumbsAndRefresh(keyVerPairs, onLoaded) {
+    const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
+    if (!roBase || !keyVerPairs.length) return;
+    const missing = keyVerPairs.filter(([k]) => k && !this.roThumbCache[k]);
+    if (!missing.length) return;
+    fetchCatalogAssetsBatch(roBase, missing).then((resMap) => {
+      let updated = false;
+      for (const [k, r] of resMap.entries()) {
+        if (r && r.ok && r.dataUrl) {
+          this.roThumbCache[k] = r.dataUrl;
+          updated = true;
+        }
+      }
+      if (updated && typeof onLoaded === 'function') onLoaded();
+    }).catch(() => {});
+  }
+
+  _resolveRoPreviewSrc(roObj, kind) {
+    if (!roObj) return '';
+    const resolved = kind === 'bg' ? resolveBgImage(roObj) : resolveCustomImage(roObj);
+    if (resolved) return resolved;
+    const tKey = kind === 'bg' ? roObj.roBgThumbKey : roObj.roCostumeThumbKey;
+    const sKey = kind === 'bg' ? roObj.roBgStdKey : roObj.roCostumeStdKey;
+    return (tKey && this.roThumbCache[tKey]) || (sKey && this.roThumbCache[sKey]) || '';
+  }
+
+  async _prepareBulkRoBgPayload() {
+    const bItem = this.bulk.selectedRoBgItem;
+    if (!bItem) return { bgKind: '', roFields: null };
+    const k = resolveItemAssetKeys(bItem, false);
+    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
+    let pendingStd = false;
+    if (roBaseUrl && k.stdKey) {
+      const resMap = await fetchCatalogAssetsBatch(roBaseUrl, [[k.stdKey, k.v]]);
+      if (!resMap.get(k.stdKey)?.ok) pendingStd = true;
+    }
+    return {
+      bgKind: bItem.bgKind === 'special' ? 'special' : 'location',
+      roFields: {
+        roBgId: bItem.id,
+        roBgThumbKey: k.thumbKey,
+        roBgStdKey: k.stdKey,
+        roBgVer: k.v,
+        ...(pendingStd ? { roBgPendingStd: true } : {})
+      }
+    };
+  }
+
   openAddModal(type) {
     this.editor = {
       mode: 'add',
@@ -832,6 +902,7 @@ export class HostUI {
     this._renderAddModal();
     this._el('#modal-add').hidden = false;
     this.syncModalLock();
+    this._syncManifestAndRefreshEditor();
   }
 
   openEditModal(type, id) {
@@ -878,6 +949,7 @@ export class HostUI {
     this._renderAddModal();
     this._el('#modal-add').hidden = false;
     this.syncModalLock();
+    this._syncManifestAndRefreshEditor();
   }
 
   _selectDexInEditor(dex) {
@@ -941,7 +1013,7 @@ export class HostUI {
     this._el('#lbl-attrs').textContent = t('labelAttrs', lang);
     this._el('#lbl-qty').textContent = t('labelQty', lang);
     this._el('#lbl-note').textContent = t('labelNote', lang);
-    const activePreviewUrl = ed.pendingCustomImage || (ed.customImageId ? this.store.getCustomImage(ed.customImageId) : '') || (ed.roCostume ? resolveCustomImage(ed.roCostume) : '');
+    const activePreviewUrl = ed.pendingCustomImage || (ed.customImageId ? this.store.getCustomImage(ed.customImageId) : '') || this._resolveRoPreviewSrc(ed.roCostume, 'costume');
     const lblCImg = this._el('#lbl-custom-img');
     if (lblCImg) lblCImg.textContent = t('fieldCustomImage', lang);
     const btnPickCImg = this._el('#btn-pick-custom-img');
@@ -956,7 +1028,7 @@ export class HostUI {
     const activeCustomLabel = ed.pendingCustomImage
       ? (ed.pendingCustomImageLabel || '')
       : (ed.customImageId && typeof this.store.getCustomImageLabel === 'function' ? this.store.getCustomImageLabel(ed.customImageId) : '')
-      || (ed.roCostume ? t('roCatalogLinkedBadge', lang) : '');
+      || (ed.roCostume ? `${t('roCatalogLinkedBadge', lang)}${ed.roCostume.label ? ' · ' + ed.roCostume.label : ''}` : '');
     const prevCImg = this._el('#add-custom-img-preview');
     if (prevCImg) {
       prevCImg.hidden = !activePreviewUrl;
@@ -999,7 +1071,60 @@ export class HostUI {
       }
     }
 
-    const activeBgUrl = ed.pendingBgImage || (ed.bgImageId ? this.store.getBgImage(ed.bgImageId) : '') || (ed.roBg ? resolveBgImage(ed.roBg) : '');
+    // Shared RO Catalog Costume Picker (filtered by selectedDex)
+    const roCostumeWrap = this._el('#add-ro-costume-library');
+    const roCostumeGrid = this._el('#add-ro-costume-lib-grid');
+    const lblRoCostume = this._el('#lbl-ro-costume-lib');
+    if (roCostumeWrap && roCostumeGrid) {
+      const manifest = getCachedManifest();
+      const roCostumes = ed.selectedDex && manifest?.items?.length
+        ? manifest.items.filter((it) => it.kind === 'costume' && Number(it.dex) === Number(ed.selectedDex))
+        : [];
+      if (roCostumes.length > 0) {
+        roCostumeWrap.hidden = false;
+        if (lblRoCostume) lblRoCostume.textContent = t('labelRoCatalogCostume', lang);
+        const thumbJobs = [];
+        roCostumeGrid.innerHTML = roCostumes.map((it) => {
+          const k = resolveItemAssetKeys(it, ed.shiny);
+          if (k.thumbKey) thumbJobs.push([k.thumbKey, k.v]);
+          const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveCustomImage({ roCostumeThumbKey: k.thumbKey }))) || '';
+          const isSel = !ed.pendingCustomImage && !ed.customImageId && ed.roCostume?.roCostumeId === it.id;
+          return `<button class="custom-img-lib-btn has-caption${isSel ? ' is-selected' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}" title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="">` : `<span class="ro-thumb-placeholder">☁️</span>`}<span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
+        }).join('');
+        roCostumeGrid.querySelectorAll('[data-ro-cimg-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const found = roCostumes.find((x) => x.id === btn.dataset.roCimgId);
+            if (!found || !this.editor) return;
+            const k = resolveItemAssetKeys(found, this.editor.shiny);
+            this.editor.roCostume = {
+              roCostumeId: found.id,
+              roCostumeThumbKey: k.thumbKey,
+              roCostumeStdKey: k.stdKey,
+              roCostumeVer: k.v,
+              label: found.label || ''
+            };
+            this.editor.customImageId = '';
+            this.editor.pendingCustomImage = '';
+            this.editor.pendingCustomImageLabel = '';
+            if (this.editor.form === 'normal') {
+              this.editor.form = 'costume';
+            }
+            if (this.editor.form === 'costume' && !this.editor.customForm) {
+              this.editor.customForm = String(found.label || '').slice(0, 24);
+            }
+            this._renderAddModal();
+          });
+        });
+        this._fetchRoThumbsAndRefresh(thumbJobs, () => {
+          if (!this._el('#modal-add').hidden) this._renderAddModal();
+        });
+      } else {
+        roCostumeWrap.hidden = true;
+        roCostumeGrid.innerHTML = '';
+      }
+    }
+
+    const activeBgUrl = ed.pendingBgImage || (ed.bgImageId ? this.store.getBgImage(ed.bgImageId) : '') || this._resolveRoPreviewSrc(ed.roBg, 'bg');
     const lblBgImg = this._el('#lbl-bg-img');
     if (lblBgImg) lblBgImg.textContent = t('labelBgSection', lang);
     const btnPickBg = this._el('#btn-pick-bg-img');
@@ -1014,7 +1139,7 @@ export class HostUI {
     const activeBgLabel = ed.pendingBgImage
       ? (ed.pendingBgImageLabel || '')
       : (ed.bgImageId && typeof this.store.getBgImageLabel === 'function' ? this.store.getBgImageLabel(ed.bgImageId) : '')
-      || (ed.roBg ? t('roCatalogLinkedBadge', lang) : '');
+      || (ed.roBg ? `${t('roCatalogLinkedBadge', lang)}${ed.roBg.label ? ' · ' + ed.roBg.label : ''}` : '');
     const prevBg = this._el('#add-bg-img-preview');
     if (prevBg) {
       prevBg.hidden = !activeBgUrl;
@@ -1065,6 +1190,59 @@ export class HostUI {
       } else {
         bgLibWrap.hidden = true;
         bgLibGrid.innerHTML = '';
+      }
+    }
+
+    // Shared RO Catalog Background Picker
+    const roBgWrap = this._el('#add-ro-bg-library');
+    const roBgGrid = this._el('#add-ro-bg-lib-grid');
+    const lblRoBg = this._el('#lbl-ro-bg-lib');
+    if (roBgWrap && roBgGrid) {
+      const manifest = getCachedManifest();
+      const allRoBgs = manifest?.items?.length ? manifest.items.filter((it) => it.kind === 'bg') : [];
+      const filteredRoBgs = (ed.bg === 'location' || ed.bg === 'special')
+        ? allRoBgs.filter((it) => !it.bgKind || it.bgKind === ed.bg)
+        : allRoBgs;
+      const showRoBgs = filteredRoBgs.length > 0 ? filteredRoBgs : allRoBgs;
+      if (showRoBgs.length > 0) {
+        roBgWrap.hidden = false;
+        if (lblRoBg) lblRoBg.textContent = t('labelRoCatalogBg', lang);
+        const thumbJobs = [];
+        roBgGrid.innerHTML = showRoBgs.map((it) => {
+          const k = resolveItemAssetKeys(it, false);
+          if (k.thumbKey) thumbJobs.push([k.thumbKey, k.v]);
+          const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveBgImage({ roBgThumbKey: k.thumbKey }))) || '';
+          const isSel = !ed.pendingBgImage && !ed.bgImageId && ed.roBg?.roBgId === it.id;
+          const kindBadge = it.bgKind === 'special'
+            ? '<span class="bg-kind-badge" aria-hidden="true">🎆</span>'
+            : '<span class="bg-kind-badge" aria-hidden="true">🗺️</span>';
+          return `<button class="custom-img-lib-btn has-caption${isSel ? ' is-selected' : ''}" type="button" data-ro-bgimg-id="${escapeHtml(it.id)}" title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="" style="object-fit:cover;">` : `<span class="ro-thumb-placeholder">☁️</span>`}${kindBadge}<span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
+        }).join('');
+        roBgGrid.querySelectorAll('[data-ro-bgimg-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const found = showRoBgs.find((x) => x.id === btn.dataset.roBgimgId);
+            if (!found || !this.editor) return;
+            const k = resolveItemAssetKeys(found, false);
+            this.editor.roBg = {
+              roBgId: found.id,
+              roBgThumbKey: k.thumbKey,
+              roBgStdKey: k.stdKey,
+              roBgVer: k.v,
+              label: found.label || ''
+            };
+            this.editor.bgImageId = '';
+            this.editor.pendingBgImage = '';
+            this.editor.pendingBgImageLabel = '';
+            this.editor.bg = found.bgKind === 'special' ? 'special' : 'location';
+            this._renderAddModal();
+          });
+        });
+        this._fetchRoThumbsAndRefresh(thumbJobs, () => {
+          if (!this._el('#modal-add').hidden) this._renderAddModal();
+        });
+      } else {
+        roBgWrap.hidden = true;
+        roBgGrid.innerHTML = '';
       }
     }
     this._el('#input-add-note').placeholder = t('placeholderNote', lang);
@@ -1209,7 +1387,7 @@ export class HostUI {
       .join('') + moreBtnHtml;
   }
 
-  _saveAddModal() {
+  async _saveAddModal() {
     const ed = this.editor;
     const lang = this.lang;
     if (!ed.selectedDex) {
@@ -1235,6 +1413,58 @@ export class HostUI {
     }
     const customForm = this._el('#input-custom-form').value.trim();
 
+    // Stage 2 (Save Confirmation): fetch standard-resolution RO catalog asset(s) when selected
+    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
+    const roCostumeObj = !finalCustomImageId && ed.roCostume?.roCostumeId ? { ...ed.roCostume } : null;
+    const roBgObj = !finalBgImageId && ed.roBg?.roBgId ? { ...ed.roBg } : null;
+    const stdJobs = new Map();
+    if (roCostumeObj?.roCostumeStdKey) stdJobs.set(roCostumeObj.roCostumeStdKey, roCostumeObj.roCostumeVer || 1);
+    if (roBgObj?.roBgStdKey) stdJobs.set(roBgObj.roBgStdKey, roBgObj.roBgVer || 1);
+
+    let stdFailCount = 0;
+    if (roBaseUrl && stdJobs.size > 0) {
+      const saveBtn = this._el('#btn-save-add');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = t('roFetchingStdProgress', lang, { count: stdJobs.size });
+      }
+      try {
+        const resMap = await fetchCatalogAssetsBatch(roBaseUrl, stdJobs);
+        if (roCostumeObj?.roCostumeStdKey) {
+          const ok = Boolean(resMap.get(roCostumeObj.roCostumeStdKey)?.ok);
+          roCostumeObj.roCostumePendingStd = !ok;
+          if (!ok) stdFailCount++;
+        }
+        if (roBgObj?.roBgStdKey) {
+          const ok = Boolean(resMap.get(roBgObj.roBgStdKey)?.ok);
+          roBgObj.roBgPendingStd = !ok;
+          if (!ok) stdFailCount++;
+        }
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = t('btnSave', lang);
+        }
+      }
+    }
+
+    const roPayload = {
+      roCostumeId: roCostumeObj ? roCostumeObj.roCostumeId : '',
+      ...(roCostumeObj ? {
+        roCostumeThumbKey: roCostumeObj.roCostumeThumbKey || '',
+        roCostumeStdKey: roCostumeObj.roCostumeStdKey || '',
+        roCostumeVer: roCostumeObj.roCostumeVer || 1,
+        roCostumePendingStd: Boolean(roCostumeObj.roCostumePendingStd)
+      } : {}),
+      roBgId: roBgObj ? roBgObj.roBgId : '',
+      ...(roBgObj ? {
+        roBgThumbKey: roBgObj.roBgThumbKey || '',
+        roBgStdKey: roBgObj.roBgStdKey || '',
+        roBgVer: roBgObj.roBgVer || 1,
+        roBgPendingStd: Boolean(roBgObj.roBgPendingStd)
+      } : {})
+    };
+
     if (ed.mode === 'edit') {
       const formCode = picker?.multi ? Array.from(ed.unownSelected)[0] || 'A' : ed.form;
       const formLabel =
@@ -1256,10 +1486,7 @@ export class HostUI {
         note,
         customImageId: finalCustomImageId,
         bgImageId: finalBgImageId,
-        roCostumeId: finalCustomImageId ? '' : (ed.roCostume?.roCostumeId || ''),
-        ...(finalCustomImageId ? {} : (ed.roCostume || {})),
-        roBgId: finalBgImageId ? '' : (ed.roBg?.roBgId || ''),
-        ...(finalBgImageId ? {} : (ed.roBg || {}))
+        ...roPayload
       });
       this.showToast(t('toastUpdated', lang));
     } else if (picker?.multi && ed.unownSelected.size > 0) {
@@ -1277,7 +1504,8 @@ export class HostUI {
           qty: ed.qty,
           note,
           customImageId: finalCustomImageId,
-        bgImageId: finalBgImageId
+          bgImageId: finalBgImageId,
+          ...roPayload
         }
       }));
       const res = this.store.addItemsBatch(batch, { mode: 'append' });
@@ -1301,13 +1529,20 @@ export class HostUI {
         qty: ed.qty,
         note,
         customImageId: finalCustomImageId,
-        bgImageId: finalBgImageId
+        bgImageId: finalBgImageId,
+        ...roPayload
       });
       this._notifyImportResult({ added: merged ? 0 : 1, merged: merged ? 1 : 0 });
     }
 
+    if (roCostumeObj || roBgObj) {
+      pruneRoAssetCache(collectProtectedRoKeys(this.store.getState())).catch(() => {});
+    }
     this._el('#modal-add').hidden = true;
     this.syncModalLock();
+    if (stdFailCount > 0) {
+      setTimeout(() => this.showToast(t('toastRoStdPartialFail', lang, { count: stdFailCount }), { duration: 4200 }), 350);
+    }
     this.onStateChanged();
   }
 
@@ -1363,30 +1598,57 @@ export class HostUI {
     const bgClr = this._el('#btn-bulk-bg-clear');
     if (bgBar && bgGrid) {
       const savedBgs = this.store.getBgImagesList();
-      if (savedBgs.length > 0) {
+      const manifest = getCachedManifest();
+      const roBgs = manifest?.items?.length ? manifest.items.filter((it) => it.kind === 'bg') : [];
+      if (savedBgs.length > 0 || roBgs.length > 0) {
         bgBar.hidden = false;
         if (bgLbl) bgLbl.textContent = t('labelBulkBgApply', lang);
         if (bgClr) {
           bgClr.textContent = t('btnClearBgImg', lang);
-          bgClr.hidden = !this.bulk.selectedBgImageId;
+          bgClr.hidden = !(this.bulk.selectedBgImageId || this.bulk.selectedRoBgItem);
         }
-        bgGrid.innerHTML = savedBgs
-          .map(({ id, dataUrl }) => {
-            const isSel = this.bulk.selectedBgImageId === id;
-            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}" type="button" data-bulk-bg-id="${id}"><img src="${dataUrl}" alt="" style="object-fit:cover;"></button>`;
+        const thumbJobs = [];
+        const localHtml = savedBgs
+          .map(({ id, dataUrl, label }) => {
+            const isSel = !this.bulk.selectedRoBgItem && this.bulk.selectedBgImageId === id;
+            return `<button class="custom-img-lib-btn${label ? ' has-caption' : ''}${isSel ? ' is-selected' : ''}" type="button" data-bulk-bg-id="${id}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" style="object-fit:cover;">${label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : ''}</button>`;
           })
           .join('');
+        const roHtml = roBgs
+          .map((it) => {
+            const k = resolveItemAssetKeys(it, false);
+            if (k.thumbKey) thumbJobs.push([k.thumbKey, k.v]);
+            const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveBgImage({ roBgThumbKey: k.thumbKey }))) || '';
+            const isSel = this.bulk.selectedRoBgItem?.id === it.id;
+            const kindBadge = it.bgKind === 'special' ? '☁️🎆' : '☁️🗺️';
+            return `<button class="custom-img-lib-btn has-caption${isSel ? ' is-selected' : ''}" type="button" data-bulk-ro-bg-id="${escapeHtml(it.id)}" title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="" style="object-fit:cover;">` : `<span class="ro-thumb-placeholder">☁️</span>`}<span class="bg-kind-badge" aria-hidden="true">${kindBadge}</span><span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
+          })
+          .join('');
+        bgGrid.innerHTML = localHtml + roHtml;
         bgGrid.querySelectorAll('[data-bulk-bg-id]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const id = btn.dataset.bulkBgId || '';
+            this.bulk.selectedRoBgItem = null;
             this.bulk.selectedBgImageId = this.bulk.selectedBgImageId === id ? '' : id;
             this._renderBulkModal();
           });
+        });
+        bgGrid.querySelectorAll('[data-bulk-ro-bg-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const found = roBgs.find((x) => x.id === btn.dataset.bulkRoBgId) || null;
+            this.bulk.selectedBgImageId = '';
+            this.bulk.selectedRoBgItem = this.bulk.selectedRoBgItem?.id === found?.id ? null : found;
+            this._renderBulkModal();
+          });
+        });
+        this._fetchRoThumbsAndRefresh(thumbJobs, () => {
+          if (!this._el('#modal-bulk').hidden) this._renderBulkModal();
         });
       } else {
         bgBar.hidden = true;
         bgGrid.innerHTML = '';
         this.bulk.selectedBgImageId = '';
+        this.bulk.selectedRoBgItem = null;
       }
     }
     this._el('#tab-bulk-crop').textContent = t('bulkTabCrop', lang);
@@ -2008,6 +2270,7 @@ export class HostUI {
       const roMatch = roManifest
         ? matchCatalogForCsvRow(roManifest, {
             dex: entry.dex,
+            pokemonNames: [entry.names?.en, entry.names?.ja].filter(Boolean),
             form,
             formLabel,
             shiny,
@@ -2574,6 +2837,19 @@ export class HostUI {
 
     this._el('#toggle-shiny').addEventListener('click', () => {
       this.editor.shiny = !this.editor.shiny;
+      if (this.editor.roCostume?.roCostumeId) {
+        const m = getCachedManifest();
+        const found = m?.items?.find((x) => x.id === this.editor.roCostume.roCostumeId);
+        if (found) {
+          const k = resolveItemAssetKeys(found, this.editor.shiny);
+          this.editor.roCostume = {
+            ...this.editor.roCostume,
+            roCostumeThumbKey: k.thumbKey,
+            roCostumeStdKey: k.stdKey,
+            roCostumeVer: k.v
+          };
+        }
+      }
       this._renderAddModal();
     });
     this._el('#toggle-gmax').addEventListener('click', () => {
@@ -2724,6 +3000,7 @@ export class HostUI {
     });
     this._el('#btn-bulk-bg-clear')?.addEventListener('click', () => {
       this.bulk.selectedBgImageId = '';
+      this.bulk.selectedRoBgItem = null;
       this._renderBulkModal();
     });
 
@@ -2925,8 +3202,9 @@ export class HostUI {
       }
       this._renderCropExtractedList();
     });
-    this._el('#btn-crop-register')?.addEventListener('click', () => {
+    this._el('#btn-crop-register')?.addEventListener('click', async () => {
       if (!this.bulk.cropItems.length) return;
+      const roBgBatch = await this._prepareBulkRoBgPayload();
       const repsByGroup = new Map();
       const entries = this.bulk.cropItems.map((it) => {
         const names = this.pokedex.getNames(it.dex);
@@ -2951,13 +3229,14 @@ export class HostUI {
             form: it.form,
             formLabel: '',
             shiny: Boolean(it.shiny),
-            bg: 'none',
+            bg: roBgBatch.bgKind || 'none',
             gmax: false,
             move: false,
             qty: 1,
             note: it.note || '',
             customImageId: cimgId,
-            bgImageId: this.bulk.selectedBgImageId || ''
+            bgImageId: roBgBatch.roFields ? '' : (this.bulk.selectedBgImageId || ''),
+            ...(roBgBatch.roFields || {})
           }
         };
       });
@@ -3142,8 +3421,8 @@ export class HostUI {
           const k = resolveItemAssetKeys(d._roCostumeItem, d.shiny);
           if (k.stdKey && !stdJobs.has(k.stdKey)) stdJobs.set(k.stdKey, k.v);
         }
-        if (!d._bulkBgImageDataUrl && d._roBgItem) {
-          const k = resolveItemAssetKeys(d._roBgItem, false);
+        if (!d._bulkBgImageDataUrl && (d._roBgItem || this.bulk.selectedRoBgItem)) {
+          const k = resolveItemAssetKeys(d._roBgItem || this.bulk.selectedRoBgItem, false);
           if (k.stdKey && !stdJobs.has(k.stdKey)) stdJobs.set(k.stdKey, k.v);
         }
       }
@@ -3205,6 +3484,15 @@ export class HostUI {
             if (k.stdKey && stdResultMap.get(k.stdKey) === false) {
               cleanData.roBgPendingStd = true;
             }
+          } else if (this.bulk.selectedRoBgItem) {
+            const bItem = this.bulk.selectedRoBgItem;
+            const k = resolveItemAssetKeys(bItem, false);
+            cleanData.roBgId = bItem.id;
+            cleanData.roBgThumbKey = k.thumbKey;
+            cleanData.roBgStdKey = k.stdKey;
+            cleanData.roBgVer = k.v;
+            if (cleanData.bg === 'none') cleanData.bg = bItem.bgKind === 'special' ? 'special' : 'location';
+            if (k.stdKey && stdResultMap.get(k.stdKey) === false) cleanData.roBgPendingStd = true;
           } else if (this.bulk.selectedBgImageId) {
             cleanData.bgImageId = this.bulk.selectedBgImageId;
           }
@@ -3291,8 +3579,9 @@ export class HostUI {
       this._renderRapidQueueBar();
     });
 
-    this._el('#btn-commit-queue').addEventListener('click', () => {
+    this._el('#btn-commit-queue').addEventListener('click', async () => {
       if (!this.bulk.rapidQueue.length) return;
+      const roBgBatch = await this._prepareBulkRoBgPayload();
       const entries = this.bulk.rapidQueue.map((q) => ({
         type: this.bulk.rapidTarget,
         data: {
@@ -3300,9 +3589,10 @@ export class HostUI {
           name: q.name,
           form: 'normal',
           shiny: q.shiny,
-          bg: 'none',
+          bg: roBgBatch.bgKind || 'none',
           qty: 1,
-          bgImageId: this.bulk.selectedBgImageId || ''
+          bgImageId: roBgBatch.roFields ? '' : (this.bulk.selectedBgImageId || ''),
+          ...(roBgBatch.roFields || {})
         }
       }));
       const res = this.store.addItemsBatch(entries, { mode: 'append' });

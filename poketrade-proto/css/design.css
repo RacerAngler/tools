@@ -8894,3 +8894,19 @@ html[data-theme="dark"] .ro-amb-label {
   object-fit: contain;
   border-radius: 5px;
 }
+
+/* v1.5.0-proto.3: RO Catalog Gallery Picker inside +Add/Edit & Bulk */
+.custom-img-lib.is-ro-lib {
+  border-style: dashed;
+  border-color: var(--confirm-teal);
+}
+.ro-thumb-placeholder {
+  width: 52px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  font-size: 1.1rem;
+}

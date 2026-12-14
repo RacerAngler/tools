@@ -176,7 +176,7 @@ function scoreAliasMatch(candidate, queries, queryTokens) {
   return best;
 }
 
-export function matchCatalogForCsvRow(manifest, { dex, form, formLabel, shiny, bg, note, imageCol, bgImageCol }) {
+export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, formLabel, shiny, bg, note, imageCol, bgImageCol }) {
   const result = {
     costume: { status: 'none', best: null, candidates: [] },
     bg: { status: 'none', best: null, candidates: [] }
@@ -204,6 +204,7 @@ export function matchCatalogForCsvRow(manifest, { dex, form, formLabel, shiny, b
       const qTokens = new Set();
       queries.forEach((q) => splitTokens(q).forEach((tok) => qTokens.add(tok)));
 
+      let matchedByAlias = false;
       if (queries.length > 0) {
         const scored = costumeItems
           .map((item) => ({ item, score: scoreAliasMatch(item, queries, qTokens) }))
@@ -212,15 +213,21 @@ export function matchCatalogForCsvRow(manifest, { dex, form, formLabel, shiny, b
 
         if (scored.length === 1) {
           result.costume = { status: 'matched', best: scored[0].item, candidates: scored.map((s) => s.item) };
+          matchedByAlias = true;
         } else if (scored.length > 1) {
           const top = scored[0];
           const second = scored[1];
           if (top.score >= 95 && top.score - second.score >= 15) {
-            result.costume = { status: 'matched', best: top.item, candidates: scored.slice(0, 4).map((s) => s.item) };
+            result.costume = { status: 'matched', best: top.item, candidates: scored.slice(0, 6).map((s) => s.item) };
           } else {
-            result.costume = { status: 'ambiguous', best: null, candidates: scored.slice(0, 4).map((s) => s.item) };
+            result.costume = { status: 'ambiguous', best: null, candidates: scored.slice(0, 6).map((s) => s.item) };
           }
+          matchedByAlias = true;
         }
+      }
+      // Fallback: if form is explicitly costume (or had costume query) but no alias hit, offer dex-matched candidates for 1-tap pick
+      if (!matchedByAlias && (form === 'costume' || Boolean(formLabel))) {
+        result.costume = { status: 'ambiguous', best: null, candidates: costumeItems.slice(0, 8) };
       }
     }
   }
@@ -233,10 +240,12 @@ export function matchCatalogForCsvRow(manifest, { dex, form, formLabel, shiny, b
         .replace(/\.[^.]+$/, '')
         .replace(/^bg[_\-\s]+/i, '')
         .replace(/^(?:special|location)[_\-\s]+/i, '');
-      const queries = [note, formLabel, bgFileClean].filter(Boolean);
+      const speciesQueries = bg === 'special' && Array.isArray(pokemonNames) ? pokemonNames.filter(Boolean) : [];
+      const queries = [note, formLabel, bgFileClean, ...speciesQueries].filter(Boolean);
       const qTokens = new Set();
       queries.forEach((q) => splitTokens(q).forEach((tok) => qTokens.add(tok)));
 
+      let matchedByAlias = false;
       if (queries.length > 0) {
         const scored = bgItems
           .map((item) => ({ item, score: scoreAliasMatch(item, queries, qTokens) }))
@@ -245,15 +254,21 @@ export function matchCatalogForCsvRow(manifest, { dex, form, formLabel, shiny, b
 
         if (scored.length === 1) {
           result.bg = { status: 'matched', best: scored[0].item, candidates: scored.map((s) => s.item) };
+          matchedByAlias = true;
         } else if (scored.length > 1) {
           const top = scored[0];
           const second = scored[1];
           if (top.score >= 95 && top.score - second.score >= 15) {
-            result.bg = { status: 'matched', best: top.item, candidates: scored.slice(0, 4).map((s) => s.item) };
+            result.bg = { status: 'matched', best: top.item, candidates: scored.slice(0, 6).map((s) => s.item) };
           } else {
-            result.bg = { status: 'ambiguous', best: null, candidates: scored.slice(0, 4).map((s) => s.item) };
+            result.bg = { status: 'ambiguous', best: null, candidates: scored.slice(0, 6).map((s) => s.item) };
           }
+          matchedByAlias = true;
         }
+      }
+      // Fallback: when Note is blank (e.g. ChatGPT omitted city) or no alias hit, present registered BGs of this kind for 1-tap selection
+      if (!matchedByAlias) {
+        result.bg = { status: 'ambiguous', best: null, candidates: bgItems.slice(0, 10) };
       }
     }
   }

@@ -678,7 +678,9 @@ export const UI_STRINGS = {
     roCandidatePickCostume: '衣装候補 {count}件（タップで選択）',
     roCandidatePickBg: '背景候補 {count}件（タップで選択）',
     roFetchingStdProgress: '高画質カタログ画像を取得中… ({count}件)',
-    toastRoStdPartialFail: '⚠️ {count}件の高画質取得に失敗（縮小版で保存済・オンライン時に自動再取得）'
+    toastRoStdPartialFail: '⚠️ {count}件の高画質取得に失敗（縮小版で保存済・オンライン時に自動再取得）',
+    labelRoCatalogBg: '☁️ 共有カタログの背景から選ぶ：',
+    labelRoCatalogCostume: '☁️ 共有カタログの衣装から選ぶ：'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1312,7 +1314,9 @@ export const UI_STRINGS = {
     roCandidatePickCostume: '{count} costume matches (tap to select)',
     roCandidatePickBg: '{count} background matches (tap to select)',
     roFetchingStdProgress: 'Fetching standard images… ({count})',
-    toastRoStdPartialFail: '⚠️ {count} standard image(s) failed (saved with thumbnails; will auto-retry online)'
+    toastRoStdPartialFail: '⚠️ {count} standard image(s) failed (saved with thumbnails; will auto-retry online)',
+    labelRoCatalogBg: '☁️ Shared Catalog Backgrounds:',
+    labelRoCatalogCostume: '☁️ Shared Catalog Costumes:'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnScanGuest: '📷 掃描回傳QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -1868,7 +1872,9 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     roCandidatePickCostume: '服裝候選 {count} 筆（點擊選取）',
     roCandidatePickBg: '背景候選 {count} 筆（點擊選取）',
     roFetchingStdProgress: '正在取得標準畫質圖片…（{count} 筆）',
-    toastRoStdPartialFail: '⚠️ {count} 筆標準圖片取得失敗（已先以縮圖儲存，連線後會自動重試）'
+    toastRoStdPartialFail: '⚠️ {count} 筆標準圖片取得失敗（已先以縮圖儲存，連線後會自動重試）',
+    labelRoCatalogBg: '☁️ 從共享目錄選擇背景：',
+    labelRoCatalogCostume: '☁️ 從共享目錄選擇服裝：'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnScanGuest: '📷 扫描回传QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2424,7 +2430,9 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     roCandidatePickCostume: '服装候选 {count} 项（点击选择）',
     roCandidatePickBg: '背景候选 {count} 项（点击选择）',
     roFetchingStdProgress: '正在获取标准画质图片…（{count} 项）',
-    toastRoStdPartialFail: '⚠️ {count} 项标准图片获取失败（已用缩略图保存，联网后自动重试）'
+    toastRoStdPartialFail: '⚠️ {count} 项标准图片获取失败（已用缩略图保存，联网后自动重试）',
+    labelRoCatalogBg: '☁️ 从共享目录选择背景：',
+    labelRoCatalogCostume: '☁️ 从共享目录选择服装：'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가',    btnScanGuest: '📷 응답 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -2980,7 +2988,9 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     roCandidatePickCostume: '의상 후보 {count}건 (탭하여 선택)',
     roCandidatePickBg: '배경 후보 {count}건 (탭하여 선택)',
     roFetchingStdProgress: '표준 화질 이미지 불러오는 중… ({count}건)',
-    toastRoStdPartialFail: '⚠️ {count}건의 표준 화질 로딩 실패 (축소판으로 저장됨 · 온라인 시 자동 재시도)'
+    toastRoStdPartialFail: '⚠️ {count}건의 표준 화질 로딩 실패 (축소판으로 저장됨 · 온라인 시 자동 재시도)',
+    labelRoCatalogBg: '☁️ 공유 카탈로그 배경에서 선택:',
+    labelRoCatalogCostume: '☁️ 공유 카탈로그 의상에서 선택:'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว',    btnScanGuest: '📷 สแกน QR ตอบกลับ', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -3536,7 +3546,9 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     roCandidatePickCostume: 'ตัวเลือกชุด {count} รายการ (แตะเพื่อเลือก)',
     roCandidatePickBg: 'ตัวเลือกพื้นหลัง {count} รายการ (แตะเพื่อเลือก)',
     roFetchingStdProgress: 'กำลังโหลดภาพมาตรฐาน… ({count})',
-    toastRoStdPartialFail: '⚠️ โหลดภาพมาตรฐานไม่สำเร็จ {count} รายการ (บันทึกแบบย่อไว้แล้ว จะลองใหม่เมื่อออนไลน์)'
+    toastRoStdPartialFail: '⚠️ โหลดภาพมาตรฐานไม่สำเร็จ {count} รายการ (บันทึกแบบย่อไว้แล้ว จะลองใหม่เมื่อออนไลน์)',
+    labelRoCatalogBg: '☁️ เลือกพื้นหลังจากแคตตาล็อกร่วม:',
+    labelRoCatalogCostume: '☁️ เลือกชุดจากแคตตาล็อกร่วม:'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import',    btnScanGuest: '📷 Antwort-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -4092,7 +4104,9 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     roCandidatePickCostume: '{count} Kostüm-Treffer (zum Wählen tippen)',
     roCandidatePickBg: '{count} Hintergrund-Treffer (zum Wählen tippen)',
     roFetchingStdProgress: 'Lade Standard-Bilder… ({count})',
-    toastRoStdPartialFail: '⚠️ {count} Standard-Bild(er) fehlgeschlagen (Vorschau gespeichert; Auto-Retry online)'
+    toastRoStdPartialFail: '⚠️ {count} Standard-Bild(er) fehlgeschlagen (Vorschau gespeichert; Auto-Retry online)',
+    labelRoCatalogBg: '☁️ Aus Shared-Catalog-Hintergründen wählen:',
+    labelRoCatalogCostume: '☁️ Aus Shared-Catalog-Kostümen wählen:'
   }
 };
 
@@ -4112,7 +4126,10 @@ Rules:
 - Gigantamax: Yes / No
 - SpecialMove: Yes / No (No if unknown)
 - Qty: Integer count (sum identical Pokémon if multiple appear; default 1)
-- Note: Short costume or city note only (NEVER include Trainer Name, GPS location, or personal info)
+- Note (REQUIRED for Location BG / Special BG):
+  - When Background is "Location BG": ALWAYS write the official in-game event city or landmark name (e.g., Osaka BG, Chiba, Tennozu, Sendai, Tokyo, Tainan) in Note. Official Pokémon GO Location Background city names are public event names, NOT private GPS data.
+  - When Background is "Special BG": ALWAYS write the short event/theme/species background name if identifiable (e.g., Wild Area, GO Fest, Zamazenta BG, Lunala BG).
+  - For privacy, exclude ONLY personal info such as Trainer Name, nicknames, or the personal catch address/map at the bottom of the screen.
 - IMPORTANT: Exclude untradable Mythical Pokémon (such as Mew, Celebi, Jirachi, Deoxys, Darkrai, Genesect, Hoopa, Zarude). Meltan and Melmetal ARE tradable and may be included.
 
 Example:

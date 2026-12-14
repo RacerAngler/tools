@@ -2,7 +2,7 @@
 // PokéTrade RO Catalog Admin v1.5.0 — Standalone Smartphone Manager
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
-//   - POST /catalog/admin/upsert, /export-bundle, /import-bundle (X-Admin-Key)
+//   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
 //   - DELETE /catalog/admin/item/:id (X-Admin-Key)
 //   - POST /catalog/admin/assets (X-Admin-Key, 30-key batch thumb previews)
 // ==========================================================================
@@ -299,7 +299,10 @@ async function adminFetch(path, { method = 'GET', body = null } = {}) {
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    throw new Error(data.error || `HTTP ${resp.status}`);
+    const err = new Error(data.error || `HTTP ${resp.status}`);
+    err.status = resp.status;
+    err.data = data;
+    throw err;
   }
   return data;
 }
@@ -684,18 +687,119 @@ function mergeAliasStrings(a, b) {
   return list.join(', ');
 }
 
+// -------------------- Bulk Chunk Planner (100+ items safe for Cloudflare KV) --------------------
+const BULK_CHUNK_MAX_ITEMS = 10;       // Worker allows up to 12 items/chunk
+const BULK_CHUNK_MAX_ASSET_PUTS = 32;  // Keep total Worker subrequests safely under 50 (32 puts + 1 get + 1 manifest put = 34)
+const BULK_CHUNK_MAX_BYTES = 5_000_000;// Keep chunk payload safely under Worker 8MB cap
+const BULK_CHUNK_PACING_MS = 1200;     // Respect KV 1-write/sec per shared manifest key
+const BULK_LEGACY_PACING_MS = 1150;    // Safe pacing when falling back to pre-proto.6 Worker
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function estimateBulkItemKvPuts(it) {
+  let puts = 0;
+  if (it.thumbDataUrl) puts++;
+  if (it.stdDataUrl) puts++;
+  if (it.shinyThumbDataUrl) puts++;
+  if (it.shinyStdDataUrl) puts++;
+  return puts;
+}
+
+function estimateBulkItemBytes(it) {
+  return (
+    (it.thumbDataUrl ? it.thumbDataUrl.length : 0) +
+    (it.stdDataUrl ? it.stdDataUrl.length : 0) +
+    (it.shinyThumbDataUrl ? it.shinyThumbDataUrl.length : 0) +
+    (it.shinyStdDataUrl ? it.shinyStdDataUrl.length : 0) +
+    (it.label ? it.label.length * 3 : 0) +
+    (it.aliases ? it.aliases.length * 3 : 0) +
+    256
+  );
+}
+
+function planBulkUploadChunks(items) {
+  const chunks = [];
+  let cur = [];
+  let curPuts = 0;
+  let curBytes = 0;
+  let totalAssetPuts = 0;
+
+  for (const it of items) {
+    const puts = Math.max(1, estimateBulkItemKvPuts(it));
+    const bytes = estimateBulkItemBytes(it);
+    totalAssetPuts += puts;
+
+    const exceeds =
+      cur.length > 0 && (
+        cur.length >= BULK_CHUNK_MAX_ITEMS ||
+        curPuts + puts > BULK_CHUNK_MAX_ASSET_PUTS ||
+        curBytes + bytes > BULK_CHUNK_MAX_BYTES
+      );
+    if (exceeds) {
+      chunks.push(cur);
+      cur = [];
+      curPuts = 0;
+      curBytes = 0;
+    }
+    cur.push(it);
+    curPuts += puts;
+    curBytes += bytes;
+  }
+  if (cur.length) chunks.push(cur);
+
+  const batchKvWrites = totalAssetPuts + chunks.length;
+  const legacyKvWrites = totalAssetPuts + items.length;
+  return {
+    chunks,
+    totalAssetPuts,
+    batchKvWrites,
+    legacyKvWrites,
+    savedWrites: Math.max(0, legacyKvWrites - batchKvWrites)
+  };
+}
+
+function toBulkPayloadItem(it) {
+  return {
+    kind: it.kind,
+    dex: it.kind === 'costume' ? it.dex : 0,
+    bgKind: it.kind === 'bg' ? it.bgKind : '',
+    label: it.label,
+    aliases: it.aliases || it.label,
+    thumbDataUrl: it.thumbDataUrl || undefined,
+    stdDataUrl: it.stdDataUrl || undefined,
+    shinyThumbDataUrl: it.shinyThumbDataUrl || undefined,
+    shinyStdDataUrl: it.shinyStdDataUrl || undefined
+  };
+}
+
 function renderBulkQueue() {
   const wrap = $('#bulk-queue-wrap');
   const upBtn = $('#btn-bulk-upload');
+  const planEl = $('#bulk-plan-summary');
   if (!state.bulkItems.length) {
     wrap.innerHTML = '';
     upBtn.hidden = true;
+    if (planEl) planEl.hidden = true;
     return;
   }
   upBtn.hidden = false;
-  const checkedCount = state.bulkItems.filter((x) => x.selected).length;
+  const checked = state.bulkItems.filter((x) => x.selected);
+  const checkedCount = checked.length;
   upBtn.textContent = `☁️ 選択した ${checkedCount}件 をKVへ一括登録`;
   upBtn.disabled = checkedCount === 0;
+  if (planEl) {
+    if (checkedCount > 0) {
+      const plan = planBulkUploadChunks(checked);
+      const savedNote = plan.savedWrites > 0 ? `（従来 ${plan.legacyKvWrites}回 → ${plan.savedWrites}回削減）` : '';
+      const estSec = Math.max(1, Math.ceil((plan.chunks.length - 1) * (BULK_CHUNK_PACING_MS / 1000) + plan.chunks.length * 0.6));
+      planEl.hidden = false;
+      planEl.textContent = `送信プラン: ${checkedCount}件 → ${plan.chunks.length}チャンク送信 / KV書込 約${plan.batchKvWrites}回${savedNote} · 目安 ${estSec}秒`;
+    } else {
+      planEl.hidden = true;
+    }
+  }
 
   wrap.innerHTML = state.bulkItems.map((it, idx) => {
     const hasNorm = Boolean(it.thumbDataUrl);
@@ -1174,37 +1278,101 @@ function bindEvents() {
     btn.disabled = true;
     prog.hidden = false;
     prog.className = 'status-msg';
+
+    const plan = planBulkUploadChunks(targets);
+    const succeededSet = new Set();
     let okCount = 0;
     let errCount = 0;
-    for (let i = 0; i < targets.length; i++) {
-      const it = targets[i];
-      prog.textContent = `登録中… (${i + 1}/${targets.length}) ${it.label}`;
-      try {
-        await adminFetch('/catalog/admin/upsert', {
-          method: 'POST',
-          body: {
-            kind: it.kind,
-            dex: it.kind === 'costume' ? it.dex : 0,
-            bgKind: it.kind === 'bg' ? it.bgKind : '',
-            label: it.label,
-            aliases: it.aliases || it.label,
-            thumbDataUrl: it.thumbDataUrl || undefined,
-            stdDataUrl: it.stdDataUrl || undefined,
-            shinyThumbDataUrl: it.shinyThumbDataUrl || undefined,
-            shinyStdDataUrl: it.shinyStdDataUrl || undefined
-          }
-        });
-        okCount++;
-      } catch {
-        errCount++;
+    let totalKvWrites = 0;
+    let usedLegacyFallback = false;
+    let lastErrMsg = '';
+
+    async function postWithRetry(path, body, maxRetries = 2) {
+      let attempt = 0;
+      while (true) {
+        try {
+          return await adminFetch(path, { method: 'POST', body });
+        } catch (err) {
+          const retryable = err?.status === 429 || err?.status === 502 || err?.status === 503 || !err?.status;
+          if (!retryable || attempt >= maxRetries) throw err;
+          attempt++;
+          const waitMs = attempt === 1 ? 2200 : 4000;
+          prog.textContent = `一時的な制限を検出（${err.message}）— ${(waitMs / 1000).toFixed(1)}秒後に自動リトライ (${attempt}/${maxRetries})…`;
+          await sleepMs(waitMs);
+        }
       }
     }
+
+    for (let cIdx = 0; cIdx < plan.chunks.length; cIdx++) {
+      const chunk = plan.chunks[cIdx];
+      if (!usedLegacyFallback) {
+        prog.textContent = `チャンク登録中… (${cIdx + 1}/${plan.chunks.length} · 今回 ${chunk.length}件 / 完了 ${okCount}件)`;
+        try {
+          const res = await postWithRetry('/catalog/admin/upsert-batch', {
+            items: chunk.map(toBulkPayloadItem)
+          });
+          totalKvWrites += Number(res?.kvWrites) || 0;
+          const resList = Array.isArray(res?.results) ? res.results : [];
+          for (let j = 0; j < chunk.length; j++) {
+            const r = resList[j];
+            if (r && r.ok) {
+              succeededSet.add(chunk[j]);
+              okCount++;
+            } else {
+              errCount++;
+              if (r?.error) lastErrMsg = r.error;
+            }
+          }
+          if (cIdx + 1 < plan.chunks.length) {
+            await sleepMs(BULK_CHUNK_PACING_MS);
+          }
+          continue;
+        } catch (err) {
+          if (err?.status === 404) {
+            usedLegacyFallback = true;
+          } else {
+            errCount += chunk.length;
+            lastErrMsg = err?.message || '通信エラー';
+            if (cIdx + 1 < plan.chunks.length) {
+              await sleepMs(BULK_CHUNK_PACING_MS);
+            }
+            continue;
+          }
+        }
+      }
+
+      for (let j = 0; j < chunk.length; j++) {
+        const it = chunk[j];
+        prog.textContent = `旧Worker互換モードで登録中… (${okCount + errCount + 1}/${targets.length}) ${it.label}`;
+        try {
+          await postWithRetry('/catalog/admin/upsert', toBulkPayloadItem(it));
+          succeededSet.add(it);
+          okCount++;
+          totalKvWrites += estimateBulkItemKvPuts(it) + 1;
+        } catch (err) {
+          errCount++;
+          lastErrMsg = err?.message || '登録エラー';
+        }
+        if (okCount + errCount < targets.length) {
+          await sleepMs(BULK_LEGACY_PACING_MS);
+        }
+      }
+    }
+
+    if (succeededSet.size > 0) {
+      state.bulkItems = state.bulkItems.filter((it) => !succeededSet.has(it));
+    }
     btn.disabled = false;
+    renderBulkQueue();
+
+    const modeNote = usedLegacyFallback
+      ? '（旧Worker互換・1件ずつ送信）'
+      : `（${plan.chunks.length}チャンク · KV書込 ${totalKvWrites}回）`;
+    const errNote = errCount > 0 ? ` — 失敗分 ${errCount}件は下に残っています${lastErrMsg ? ` [${lastErrMsg}]` : ''}` : '';
     prog.className = errCount ? 'status-msg is-err' : 'status-msg is-ok';
-    prog.textContent = `完了: 成功 ${okCount}件 / 失敗 ${errCount}件`;
+    prog.textContent = `完了: 成功 ${okCount}件 / 失敗 ${errCount}件 ${modeNote}${errNote}`;
+
     if (okCount > 0) {
-      state.bulkItems = [];
-      renderBulkQueue();
       await loadManifestFromServer({ silent: true });
     }
   });

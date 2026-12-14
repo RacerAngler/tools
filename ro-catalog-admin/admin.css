@@ -511,3 +511,14 @@ details[open] > .card-summary::after { transform: rotate(180deg); }
   background: rgba(245, 158, 11, 0.18);
   color: #b45309;
 }
+
+.bulk-plan-summary {
+  margin: 8px 0 4px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--ink-sub);
+  background: var(--subtle);
+  border: 1px dashed var(--border);
+}

@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.4">
+  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.5">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.0-p4</span>
+          <span class="pill-ver mono">v1.5.0-p5</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -187,6 +187,7 @@
           <input id="inp-bulk-files" type="file" accept=".zip,application/zip,image/*" multiple hidden>
           <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
           <div id="bulk-queue-wrap" class="bulk-queue"></div>
+          <div id="bulk-plan-summary" class="bulk-plan-summary mono" hidden></div>
           <div id="bulk-progress" class="status-msg" hidden></div>
           <button id="btn-bulk-upload" class="btn btn-primary btn-block" type="button" hidden>☁️ 選択項目をKVへ一括登録</button>
         </div>
@@ -214,6 +215,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.0-proto.4"></script>
+  <script type="module" src="./admin.js?v=1.5.0-proto.5"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.5">
+  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.6">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.0-p5</span>
+          <span class="pill-ver mono">v1.5.0-p6</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -170,7 +170,7 @@
       <section id="panel-bulk" class="tab-panel" hidden>
         <div class="card">
           <h2 class="sec-title">📦 AI出力 ZIP / 画像の一括投入</h2>
-          <p class="help-text">専用7列CSV（<code>ro_catalog.csv</code>）または従来の11列CSVを同梱したZIP、あるいは複数画像をそのまま選ぶと、縮小版＋標準版を自動生成して一覧化します。同一図鑑番号・同一ラベルの通常＆色違い衣装は1アイテムへ自動ペアリングされ、色違いのみ先行登録も可能です。</p>
+          <p class="help-text">専用7列CSV（<code>ro_catalog.csv</code>）または従来の11列CSVを同梱したZIP（複数ZIP同時選択可）、あるいは複数画像を選ぶと、縮小版＋標準版を自動生成し、<strong>件数にかかわらず無条件でチャンク単位に分割</strong>してKVへ一括登録します。同一図鑑番号・同一ラベルの通常＆色違い衣装は1アイテムへ自動ペアリングされ、色違いのみ先行登録も可能です。</p>
 
           <div class="prompt-box">
             <div class="prompt-box-head">
@@ -184,7 +184,7 @@
             </details>
           </div>
 
-          <input id="inp-bulk-files" type="file" accept=".zip,application/zip,image/*" multiple hidden>
+          <input id="inp-bulk-files" type="file" accept=".zip,application/zip,.csv,image/*" multiple hidden>
           <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
           <div id="bulk-queue-wrap" class="bulk-queue"></div>
           <div id="bulk-plan-summary" class="bulk-plan-summary mono" hidden></div>
@@ -215,6 +215,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.0-proto.5"></script>
+  <script type="module" src="./admin.js?v=1.5.0-proto.6"></script>
 </body>
 </html>

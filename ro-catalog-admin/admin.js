@@ -50,7 +50,9 @@ const state = {
     shinyStdDataUrl: '',
     clearShiny: false
   },
-  bulkItems: []
+  bulkItems: [],
+  bulkChunks: [],
+  bulkCollapsedChunks: new Set()
 };
 
 function escapeHtml(s) {
@@ -692,7 +694,6 @@ const BULK_CHUNK_MAX_ITEMS = 10;       // Worker allows up to 12 items/chunk
 const BULK_CHUNK_MAX_ASSET_PUTS = 32;  // Keep total Worker subrequests safely under 50 (32 puts + 1 get + 1 manifest put = 34)
 const BULK_CHUNK_MAX_BYTES = 5_000_000;// Keep chunk payload safely under Worker 8MB cap
 const BULK_CHUNK_PACING_MS = 1200;     // Respect KV 1-write/sec per shared manifest key
-const BULK_LEGACY_PACING_MS = 1150;    // Safe pacing when falling back to pre-proto.6 Worker
 
 function sleepMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -774,62 +775,104 @@ function toBulkPayloadItem(it) {
   };
 }
 
+function renderBulkItemCard(it, idx) {
+  const hasNorm = Boolean(it.thumbDataUrl);
+  const hasSh = Boolean(it.shinyThumbDataUrl);
+  const thumbHtml = hasNorm && hasSh
+    ? `<div class="bulk-thumb-pair"><img class="cat-thumb" src="${it.thumbDataUrl}" alt=""><img class="cat-thumb is-shiny-thumb" src="${it.shinyThumbDataUrl}" alt=""></div>`
+    : `<img class="cat-thumb ${it.kind === 'bg' ? 'is-bg' : ''} ${!hasNorm && hasSh ? 'is-shiny-thumb' : ''}" src="${it.thumbDataUrl || it.shinyThumbDataUrl}" alt="">`;
+  const shinyBadge = hasNorm && hasSh
+    ? '<span class="bulk-shiny-tag is-paired">✨通常+色違いペア</span>'
+    : (!hasNorm && hasSh ? '<span class="bulk-shiny-tag is-only">✨色違いのみ</span>' : '');
+  const sizeText = hasNorm
+    ? `縮小 ${kbStr(it.thumbDataUrl)} / 標準 ${kbStr(it.stdDataUrl)}${hasSh ? ` · ✨${kbStr(it.shinyStdDataUrl)}` : ''}`
+    : `✨縮小 ${kbStr(it.shinyThumbDataUrl)} / 標準 ${kbStr(it.shinyStdDataUrl)}`;
+  return `
+    <div class="bulk-item ${it.selected ? '' : 'is-unchecked'}" data-bidx="${idx}">
+      <input type="checkbox" data-b-sel="${idx}" ${it.selected ? 'checked' : ''}>
+      ${thumbHtml}
+      <div class="bulk-item-fields">
+        <div class="bulk-row-2">
+          <select class="input" data-b-kind="${idx}">
+            <option value="costume" ${it.kind === 'costume' ? 'selected' : ''}>🎀衣装</option>
+            <option value="location" ${it.kind === 'bg' && it.bgKind === 'location' ? 'selected' : ''}>🗺️ロケ</option>
+            <option value="special" ${it.kind === 'bg' && it.bgKind === 'special' ? 'selected' : ''}>🎆SP</option>
+          </select>
+          <input class="input" data-b-label="${idx}" type="text" value="${escapeHtml(it.label)}" placeholder="ラベル">
+        </div>
+        ${shinyBadge}
+        ${it.kind === 'costume' ? `<input class="input mono" data-b-dex="${idx}" type="number" inputmode="numeric" value="${it.dex || ''}" placeholder="図鑑番号 (例: 25)">` : ''}
+        <input class="input" data-b-aliases="${idx}" type="text" value="${escapeHtml(it.aliases)}" placeholder="エイリアス (カンマ区切り)">
+        <span class="cat-meta mono">${escapeHtml(it.fileName)} · ${sizeText}</span>
+      </div>
+    </div>
+  `;
+}
+
 function renderBulkQueue() {
   const wrap = $('#bulk-queue-wrap');
   const upBtn = $('#btn-bulk-upload');
   const planEl = $('#bulk-plan-summary');
   if (!state.bulkItems.length) {
+    state.bulkChunks = [];
+    state.bulkCollapsedChunks.clear();
     wrap.innerHTML = '';
     upBtn.hidden = true;
     if (planEl) planEl.hidden = true;
     return;
   }
+
+  // Unconditionally split received items into chunks regardless of count (1..N)
+  const allPlan = planBulkUploadChunks(state.bulkItems);
+  state.bulkChunks = allPlan.chunks;
+
   upBtn.hidden = false;
   const checked = state.bulkItems.filter((x) => x.selected);
   const checkedCount = checked.length;
-  upBtn.textContent = `☁️ 選択した ${checkedCount}件 をKVへ一括登録`;
+  const uploadPlan = checkedCount > 0 ? planBulkUploadChunks(checked) : { chunks: [], batchKvWrites: 0, legacyKvWrites: 0, savedWrites: 0 };
+
+  upBtn.textContent = checkedCount > 0
+    ? `☁️ 選択した ${checkedCount}件 を ${uploadPlan.chunks.length}チャンクでKVへ一括登録`
+    : '☁️ 登録対象を選択してください';
   upBtn.disabled = checkedCount === 0;
+
   if (planEl) {
     if (checkedCount > 0) {
-      const plan = planBulkUploadChunks(checked);
-      const savedNote = plan.savedWrites > 0 ? `（従来 ${plan.legacyKvWrites}回 → ${plan.savedWrites}回削減）` : '';
-      const estSec = Math.max(1, Math.ceil((plan.chunks.length - 1) * (BULK_CHUNK_PACING_MS / 1000) + plan.chunks.length * 0.6));
+      const savedNote = uploadPlan.savedWrites > 0
+        ? `（従来 ${uploadPlan.legacyKvWrites}回 → ${uploadPlan.savedWrites}回削減）`
+        : '';
+      const estSec = Math.max(1, Math.ceil((uploadPlan.chunks.length - 1) * (BULK_CHUNK_PACING_MS / 1000) + uploadPlan.chunks.length * 0.6));
       planEl.hidden = false;
-      planEl.textContent = `送信プラン: ${checkedCount}件 → ${plan.chunks.length}チャンク送信 / KV書込 約${plan.batchKvWrites}回${savedNote} · 目安 ${estSec}秒`;
+      planEl.textContent = `チャンク送信プラン: ${checkedCount}件 → ${uploadPlan.chunks.length}チャンク / KV書込 約${uploadPlan.batchKvWrites}回${savedNote} · 目安 ${estSec}秒`;
     } else {
       planEl.hidden = true;
     }
   }
 
-  wrap.innerHTML = state.bulkItems.map((it, idx) => {
-    const hasNorm = Boolean(it.thumbDataUrl);
-    const hasSh = Boolean(it.shinyThumbDataUrl);
-    const thumbHtml = hasNorm && hasSh
-      ? `<div class="bulk-thumb-pair"><img class="cat-thumb" src="${it.thumbDataUrl}" alt=""><img class="cat-thumb is-shiny-thumb" src="${it.shinyThumbDataUrl}" alt=""></div>`
-      : `<img class="cat-thumb ${it.kind === 'bg' ? 'is-bg' : ''} ${!hasNorm && hasSh ? 'is-shiny-thumb' : ''}" src="${it.thumbDataUrl || it.shinyThumbDataUrl}" alt="">`;
-    const shinyBadge = hasNorm && hasSh
-      ? '<span class="bulk-shiny-tag is-paired">✨通常+色違いペア</span>'
-      : (!hasNorm && hasSh ? '<span class="bulk-shiny-tag is-only">✨色違いのみ</span>' : '');
-    const sizeText = hasNorm
-      ? `縮小 ${kbStr(it.thumbDataUrl)} / 標準 ${kbStr(it.stdDataUrl)}${hasSh ? ` · ✨${kbStr(it.shinyStdDataUrl)}` : ''}`
-      : `✨縮小 ${kbStr(it.shinyThumbDataUrl)} / 標準 ${kbStr(it.shinyStdDataUrl)}`;
+  let globalIdx = 0;
+  wrap.innerHTML = state.bulkChunks.map((chunk, cIdx) => {
+    const startIdx = globalIdx;
+    const chunkSelectedCount = chunk.filter((x) => x.selected).length;
+    const allChecked = chunkSelectedCount === chunk.length;
+    const chunkPuts = chunk.reduce((s, it) => s + (it.selected ? estimateBulkItemKvPuts(it) : 0), 0) + (chunkSelectedCount > 0 ? 1 : 0);
+    const missingDexCount = chunk.filter((x) => x.selected && x.kind === 'costume' && !x.dex).length;
+    const isCollapsed = state.bulkCollapsedChunks.has(cIdx);
+    const itemsHtml = chunk.map((it, offset) => renderBulkItemCard(it, startIdx + offset)).join('');
+    globalIdx += chunk.length;
+
+    const warnTag = missingDexCount > 0 ? ` · ⚠️図鑑番号未入力 ${missingDexCount}件` : '';
     return `
-      <div class="bulk-item" data-bidx="${idx}">
-        <input type="checkbox" data-b-sel="${idx}" ${it.selected ? 'checked' : ''}>
-        ${thumbHtml}
-        <div class="bulk-item-fields">
-          <div class="bulk-row-2">
-            <select class="input" data-b-kind="${idx}">
-              <option value="costume" ${it.kind === 'costume' ? 'selected' : ''}>🎀衣装</option>
-              <option value="location" ${it.kind === 'bg' && it.bgKind === 'location' ? 'selected' : ''}>🗺️ロケ</option>
-              <option value="special" ${it.kind === 'bg' && it.bgKind === 'special' ? 'selected' : ''}>🎆SP</option>
-            </select>
-            <input class="input" data-b-label="${idx}" type="text" value="${escapeHtml(it.label)}" placeholder="ラベル">
+      <div class="bulk-chunk-card ${isCollapsed ? 'is-collapsed' : ''}" data-chunk-idx="${cIdx}">
+        <div class="bulk-chunk-head">
+          <div class="bulk-chunk-head-left">
+            <input type="checkbox" data-b-chunk-sel="${cIdx}" ${allChecked ? 'checked' : ''} aria-label="チャンク ${cIdx + 1} 全選択">
+            <span class="bulk-chunk-title">チャンク ${cIdx + 1}/${state.bulkChunks.length}（${chunkSelectedCount}/${chunk.length}件）</span>
+            <span class="bulk-chunk-meta mono">KV約${chunkPuts}回${warnTag}</span>
           </div>
-          ${shinyBadge}
-          ${it.kind === 'costume' ? `<input class="input mono" data-b-dex="${idx}" type="number" inputmode="numeric" value="${it.dex || ''}" placeholder="図鑑番号 (例: 25)">` : ''}
-          <input class="input" data-b-aliases="${idx}" type="text" value="${escapeHtml(it.aliases)}" placeholder="エイリアス (カンマ区切り)">
-          <span class="cat-meta mono">${escapeHtml(it.fileName)} · ${sizeText}</span>
+          <button class="btn btn-secondary btn-xs" type="button" data-b-chunk-toggle="${cIdx}">${isCollapsed ? '開く ▸' : '畳む ▾'}</button>
+        </div>
+        <div class="bulk-chunk-body">
+          ${itemsHtml}
         </div>
       </div>
     `;
@@ -1071,95 +1114,116 @@ function bindEvents() {
     $('#inp-bulk-files').value = '';
     $('#inp-bulk-files').click();
   });
+  function parseCsvHintsText(csvText) {
+    const csvByFile = new Map();
+    let detectedFormat = '';
+    if (!csvText) return { csvByFile, detectedFormat };
+    const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (const line of lines) {
+      const cols = parseCsvLine(line);
+      if (cols.length < 6) continue;
+      const c0Low = (cols[0] || '').toLowerCase();
+      const c1Low = (cols[1] || '').toLowerCase();
+
+      if (c0Low === 'filename' || c0Low === 'file_name' || c0Low === 'type') continue;
+
+      // Format A: Dedicated 7-col (or 6-col) RO Catalog CSV
+      if ((c1Low === 'bg' || c1Low === 'costume') && /\.(png|jpe?g|webp)$/i.test(c0Low)) {
+        detectedFormat = '7col';
+        const fname = c0Low.split('/').pop();
+        const kind = c1Low;
+        const bgKindRaw = (cols[2] || '').toLowerCase();
+        const bgKind = bgKindRaw.includes('special') ? 'special' : 'location';
+        const dex = kind === 'costume' ? (parseInt(cols[3], 10) || guessDexFromText(fname)) : 0;
+        let shiny = false;
+        let label = '';
+        let aliases = '';
+        if (cols.length >= 7) {
+          shiny = kind === 'costume' && (parseTruthyShiny(cols[4]) || detectShinyFromFilename(fname));
+          label = cols[5] || cleanLabelFromFilename(fname);
+          aliases = cols.slice(6).join(', ').trim() || label;
+        } else {
+          shiny = kind === 'costume' && detectShinyFromFilename(fname);
+          label = cols[4] || cleanLabelFromFilename(fname);
+          aliases = cols[5] || label;
+        }
+        csvByFile.set(fname, { kind, bgKind, dex, shiny, label, aliases });
+        continue;
+      }
+
+      // Format B: Legacy 11-col PokéTrade CSV
+      if (cols.length >= 10) {
+        if (!detectedFormat) detectedFormat = '11col';
+        const poke = cols[1] || '';
+        const form = cols[2] || '';
+        const shiny = parseTruthyShiny(cols[3]);
+        const bgType = (cols[4] || '').toLowerCase();
+        const note = cols[8] || '';
+        const imgCol = (cols[9] || '').toLowerCase().split('/').pop();
+        const bgCol = (cols[10] || '').toLowerCase().split('/').pop();
+        if (imgCol) {
+          csvByFile.set(imgCol, {
+            kind: 'costume',
+            bgKind: '',
+            dex: guessDexFromText(poke),
+            shiny: shiny || detectShinyFromFilename(imgCol),
+            label: form && form.toLowerCase() !== 'normal' ? form : cleanLabelFromFilename(imgCol),
+            aliases: [form, note, cleanLabelFromFilename(imgCol)].filter(Boolean).join(', ')
+          });
+        }
+        if (bgCol) {
+          csvByFile.set(bgCol, {
+            kind: 'bg',
+            bgKind: bgType.includes('special') || bgCol.includes('special') ? 'special' : 'location',
+            dex: 0,
+            shiny: false,
+            label: note || cleanLabelFromFilename(bgCol),
+            aliases: [note, cleanLabelFromFilename(bgCol)].filter(Boolean).join(', ')
+          });
+        }
+      }
+    }
+    return { csvByFile, detectedFormat };
+  }
+
   $('#inp-bulk-files').addEventListener('change', async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
-    const rawImgs = [];
-    let csvText = '';
+    const prog = $('#bulk-progress');
+    prog.hidden = false;
+    prog.className = 'status-msg';
+    prog.textContent = 'ファイル展開・チャンク生成中…';
+
+    // Support multiple ZIPs + standalone CSVs + loose images without cross-ZIP CSV collisions
+    const rawEntries = []; // { name, blob, localCsvByFile }
+    const globalCsvTexts = [];
+    let detectedFormat = '';
+
     for (const f of files) {
       if (/\.zip$/i.test(f.name) || f.type.includes('zip')) {
         const res = await extractZip(f);
-        rawImgs.push(...res.images);
-        if (res.csvText && !csvText) csvText = res.csvText;
+        let localCsvByFile = null;
+        if (res.csvText) {
+          globalCsvTexts.push(res.csvText);
+          const parsed = parseCsvHintsText(res.csvText);
+          localCsvByFile = parsed.csvByFile;
+          if (parsed.detectedFormat === '7col' || !detectedFormat) {
+            detectedFormat = parsed.detectedFormat;
+          }
+        }
+        for (const im of res.images) {
+          rawEntries.push({ name: im.name, blob: im.blob, localCsvByFile });
+        }
       } else if (/\.csv$/i.test(f.name)) {
-        if (!csvText) csvText = await f.text();
+        globalCsvTexts.push(await f.text());
       } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
-        rawImgs.push({ name: f.name, blob: f });
+        rawEntries.push({ name: f.name, blob: f, localCsvByFile: null });
       }
     }
 
-    // Parse optional CSV hints (auto-detects 7-col dedicated ro_catalog.csv OR 11-col legacy PokéTrade CSV)
-    const csvByFile = new Map();
-    let detectedFormat = '';
-    if (csvText) {
-      const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      for (const line of lines) {
-        const cols = parseCsvLine(line);
-        if (cols.length < 6) continue;
-        const c0Low = (cols[0] || '').toLowerCase();
-        const c1Low = (cols[1] || '').toLowerCase();
-
-        // Skip header rows
-        if (c0Low === 'filename' || c0Low === 'file_name' || c0Low === 'type') continue;
-
-        // Format A: Dedicated 7-col (or 6-col) RO Catalog CSV
-        // FileName,Kind,BgKind,Dex,Shiny,Label,Aliases  (or 6-col without Shiny)
-        if ((c1Low === 'bg' || c1Low === 'costume') && /\.(png|jpe?g|webp)$/i.test(c0Low)) {
-          detectedFormat = '7col';
-          const fname = c0Low.split('/').pop();
-          const kind = c1Low;
-          const bgKindRaw = (cols[2] || '').toLowerCase();
-          const bgKind = bgKindRaw.includes('special') ? 'special' : 'location';
-          const dex = kind === 'costume' ? (parseInt(cols[3], 10) || guessDexFromText(fname)) : 0;
-          let shiny = false;
-          let label = '';
-          let aliases = '';
-          if (cols.length >= 7) {
-            shiny = kind === 'costume' && (parseTruthyShiny(cols[4]) || detectShinyFromFilename(fname));
-            label = cols[5] || cleanLabelFromFilename(fname);
-            aliases = cols.slice(6).join(', ').trim() || label;
-          } else {
-            shiny = kind === 'costume' && detectShinyFromFilename(fname);
-            label = cols[4] || cleanLabelFromFilename(fname);
-            aliases = cols[5] || label;
-          }
-          csvByFile.set(fname, { kind, bgKind, dex, shiny, label, aliases });
-          continue;
-        }
-
-        // Format B: Legacy 11-col PokéTrade CSV
-        // Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile,BgImageFile
-        if (cols.length >= 10) {
-          if (!detectedFormat) detectedFormat = '11col';
-          const poke = cols[1] || '';
-          const form = cols[2] || '';
-          const shiny = parseTruthyShiny(cols[3]);
-          const bgType = (cols[4] || '').toLowerCase();
-          const note = cols[8] || '';
-          const imgCol = (cols[9] || '').toLowerCase().split('/').pop();
-          const bgCol = (cols[10] || '').toLowerCase().split('/').pop();
-          if (imgCol) {
-            csvByFile.set(imgCol, {
-              kind: 'costume',
-              bgKind: '',
-              dex: guessDexFromText(poke),
-              shiny: shiny || detectShinyFromFilename(imgCol),
-              label: form && form.toLowerCase() !== 'normal' ? form : cleanLabelFromFilename(imgCol),
-              aliases: [form, note, cleanLabelFromFilename(imgCol)].filter(Boolean).join(', ')
-            });
-          }
-          if (bgCol) {
-            csvByFile.set(bgCol, {
-              kind: 'bg',
-              bgKind: bgType.includes('special') || bgCol.includes('special') ? 'special' : 'location',
-              dex: 0,
-              shiny: false,
-              label: note || cleanLabelFromFilename(bgCol),
-              aliases: [note, cleanLabelFromFilename(bgCol)].filter(Boolean).join(', ')
-            });
-          }
-        }
-      }
+    const globalParsed = parseCsvHintsText(globalCsvTexts.join('\n'));
+    if (globalParsed.detectedFormat === '7col' || !detectedFormat) {
+      detectedFormat = globalParsed.detectedFormat;
     }
 
     // Generate two-stage images and auto-pair Normal + Shiny costumes sharing (dex + normalized label)
@@ -1167,10 +1231,15 @@ function bindEvents() {
     const costumePairMap = new Map();
     let pairedCount = 0;
 
-    for (const ent of rawImgs) {
+    for (let i = 0; i < rawEntries.length; i++) {
+      if (i === 0 || (i + 1) % 6 === 0 || i + 1 === rawEntries.length) {
+        prog.textContent = `ファイル展開・チャンク生成中… (${i + 1}/${rawEntries.length})`;
+        await sleepMs(0);
+      }
+      const ent = rawEntries[i];
       const baseName = ent.name.split('/').pop();
       const low = baseName.toLowerCase();
-      const hint = csvByFile.get(low);
+      const hint = ent.localCsvByFile?.get(low) || globalParsed.csvByFile.get(low);
       const isBg = hint ? hint.kind === 'bg' : /^bg(?:[_\-]|$)/i.test(baseName);
       const bgKind = hint?.bgKind || (low.includes('special') ? 'special' : 'location');
       const kind = isBg ? 'bg' : 'costume';
@@ -1234,16 +1303,44 @@ function bindEvents() {
       }
     }
 
+    // Unconditionally partition into chunks immediately upon receipt
     state.bulkItems = prepared;
+    const initPlan = planBulkUploadChunks(prepared);
+    state.bulkChunks = initPlan.chunks;
+    state.bulkCollapsedChunks.clear();
+    if (initPlan.chunks.length > 3) {
+      initPlan.chunks.forEach((ch, cIdx) => {
+        const hasMissingDex = ch.some((x) => x.kind === 'costume' && !x.dex);
+        if (cIdx > 0 && !hasMissingDex) {
+          state.bulkCollapsedChunks.add(cIdx);
+        }
+      });
+    }
+
+    prog.hidden = true;
     renderBulkQueue();
     const fmtTag = detectedFormat === '7col' ? ' (専用7列CSV読込)' : detectedFormat === '11col' ? ' (11列CSV読込)' : '';
     const pairTag = pairedCount > 0 ? ` · 通常/色違い ${pairedCount}組を自動統合` : '';
-    showToast(`${prepared.length}件のアセットを展開しました${fmtTag}${pairTag}`, 3400);
+    showToast(`${prepared.length}件を ${initPlan.chunks.length}チャンクへ分割しました${fmtTag}${pairTag}`, 3600);
+  });
+
+  $('#bulk-queue-wrap').addEventListener('click', (e) => {
+    const toggleBtn = e.target.closest('[data-b-chunk-toggle]');
+    if (!toggleBtn) return;
+    const cIdx = Number(toggleBtn.dataset.bChunkToggle);
+    if (state.bulkCollapsedChunks.has(cIdx)) state.bulkCollapsedChunks.delete(cIdx);
+    else state.bulkCollapsedChunks.add(cIdx);
+    renderBulkQueue();
   });
 
   $('#bulk-queue-wrap').addEventListener('change', (e) => {
     const t = e.target;
-    if (t.dataset.bSel !== undefined) {
+    if (t.dataset.bChunkSel !== undefined) {
+      const cIdx = Number(t.dataset.bChunkSel);
+      const chunk = state.bulkChunks[cIdx] || [];
+      for (const it of chunk) it.selected = t.checked;
+      renderBulkQueue();
+    } else if (t.dataset.bSel !== undefined) {
       state.bulkItems[Number(t.dataset.bSel)].selected = t.checked;
       renderBulkQueue();
     } else if (t.dataset.bKind !== undefined) {
@@ -1279,19 +1376,20 @@ function bindEvents() {
     prog.hidden = false;
     prog.className = 'status-msg';
 
+    // Unconditionally upload strictly via chunk batch API (/catalog/admin/upsert-batch)
     const plan = planBulkUploadChunks(targets);
     const succeededSet = new Set();
     let okCount = 0;
     let errCount = 0;
     let totalKvWrites = 0;
-    let usedLegacyFallback = false;
+    let abortedUnsupported = false;
     let lastErrMsg = '';
 
-    async function postWithRetry(path, body, maxRetries = 2) {
+    async function postChunkWithRetry(body, maxRetries = 2) {
       let attempt = 0;
       while (true) {
         try {
-          return await adminFetch(path, { method: 'POST', body });
+          return await adminFetch('/catalog/admin/upsert-batch', { method: 'POST', body });
         } catch (err) {
           const retryable = err?.status === 429 || err?.status === 502 || err?.status === 503 || !err?.status;
           if (!retryable || attempt >= maxRetries) throw err;
@@ -1305,72 +1403,53 @@ function bindEvents() {
 
     for (let cIdx = 0; cIdx < plan.chunks.length; cIdx++) {
       const chunk = plan.chunks[cIdx];
-      if (!usedLegacyFallback) {
-        prog.textContent = `チャンク登録中… (${cIdx + 1}/${plan.chunks.length} · 今回 ${chunk.length}件 / 完了 ${okCount}件)`;
-        try {
-          const res = await postWithRetry('/catalog/admin/upsert-batch', {
-            items: chunk.map(toBulkPayloadItem)
-          });
-          totalKvWrites += Number(res?.kvWrites) || 0;
-          const resList = Array.isArray(res?.results) ? res.results : [];
-          for (let j = 0; j < chunk.length; j++) {
-            const r = resList[j];
-            if (r && r.ok) {
-              succeededSet.add(chunk[j]);
-              okCount++;
-            } else {
-              errCount++;
-              if (r?.error) lastErrMsg = r.error;
-            }
-          }
-          if (cIdx + 1 < plan.chunks.length) {
-            await sleepMs(BULK_CHUNK_PACING_MS);
-          }
-          continue;
-        } catch (err) {
-          if (err?.status === 404) {
-            usedLegacyFallback = true;
+      prog.textContent = `チャンク登録中… (${cIdx + 1}/${plan.chunks.length} · 今回 ${chunk.length}件 / 完了 ${okCount}件)`;
+      try {
+        const res = await postChunkWithRetry({
+          items: chunk.map(toBulkPayloadItem)
+        });
+        totalKvWrites += Number(res?.kvWrites) || 0;
+        const resList = Array.isArray(res?.results) ? res.results : [];
+        for (let j = 0; j < chunk.length; j++) {
+          const r = resList[j];
+          if (r && r.ok) {
+            succeededSet.add(chunk[j]);
+            okCount++;
           } else {
-            errCount += chunk.length;
-            lastErrMsg = err?.message || '通信エラー';
-            if (cIdx + 1 < plan.chunks.length) {
-              await sleepMs(BULK_CHUNK_PACING_MS);
-            }
-            continue;
+            errCount++;
+            if (r?.error) lastErrMsg = r.error;
           }
         }
+      } catch (err) {
+        if (err?.status === 404) {
+          abortedUnsupported = true;
+          errCount = targets.length - okCount;
+          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0-proto.6 をデプロイしてください）';
+          break;
+        }
+        errCount += chunk.length;
+        lastErrMsg = err?.message || '通信エラー';
       }
-
-      for (let j = 0; j < chunk.length; j++) {
-        const it = chunk[j];
-        prog.textContent = `旧Worker互換モードで登録中… (${okCount + errCount + 1}/${targets.length}) ${it.label}`;
-        try {
-          await postWithRetry('/catalog/admin/upsert', toBulkPayloadItem(it));
-          succeededSet.add(it);
-          okCount++;
-          totalKvWrites += estimateBulkItemKvPuts(it) + 1;
-        } catch (err) {
-          errCount++;
-          lastErrMsg = err?.message || '登録エラー';
-        }
-        if (okCount + errCount < targets.length) {
-          await sleepMs(BULK_LEGACY_PACING_MS);
-        }
+      if (cIdx + 1 < plan.chunks.length) {
+        await sleepMs(BULK_CHUNK_PACING_MS);
       }
     }
 
     if (succeededSet.size > 0) {
       state.bulkItems = state.bulkItems.filter((it) => !succeededSet.has(it));
+      state.bulkCollapsedChunks.clear();
     }
     btn.disabled = false;
     renderBulkQueue();
 
-    const modeNote = usedLegacyFallback
-      ? '（旧Worker互換・1件ずつ送信）'
-      : `（${plan.chunks.length}チャンク · KV書込 ${totalKvWrites}回）`;
-    const errNote = errCount > 0 ? ` — 失敗分 ${errCount}件は下に残っています${lastErrMsg ? ` [${lastErrMsg}]` : ''}` : '';
-    prog.className = errCount ? 'status-msg is-err' : 'status-msg is-ok';
-    prog.textContent = `完了: 成功 ${okCount}件 / 失敗 ${errCount}件 ${modeNote}${errNote}`;
+    if (abortedUnsupported) {
+      prog.className = 'status-msg is-err';
+      prog.textContent = `❌ ${lastErrMsg}`;
+    } else {
+      const errNote = errCount > 0 ? ` — 失敗分 ${errCount}件は下に残っています${lastErrMsg ? ` [${lastErrMsg}]` : ''}` : '';
+      prog.className = errCount ? 'status-msg is-err' : 'status-msg is-ok';
+      prog.textContent = `完了: 成功 ${okCount}件 / 失敗 ${errCount}件（${plan.chunks.length}チャンク送信 · KV書込 ${totalKvWrites}回）${errNote}`;
+    }
 
     if (okCount > 0) {
       await loadManifestFromServer({ silent: true });

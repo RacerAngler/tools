@@ -522,3 +522,59 @@ details[open] > .card-summary::after { transform: rotate(180deg); }
   background: var(--subtle);
   border: 1px dashed var(--border);
 }
+
+.bulk-chunk-card {
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  overflow: hidden;
+}
+.bulk-chunk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  background: var(--subtle);
+  border-bottom: 1px solid var(--border);
+}
+.bulk-chunk-card.is-collapsed .bulk-chunk-head {
+  border-bottom: none;
+}
+.bulk-chunk-head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+.bulk-chunk-head-left input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--teal);
+  flex-shrink: 0;
+}
+.bulk-chunk-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bulk-chunk-meta {
+  font-size: 0.69rem;
+  color: var(--ink-sub);
+  white-space: nowrap;
+}
+.bulk-chunk-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bulk-chunk-card.is-collapsed .bulk-chunk-body {
+  display: none;
+}
+.bulk-item.is-unchecked {
+  opacity: 0.52;
+}

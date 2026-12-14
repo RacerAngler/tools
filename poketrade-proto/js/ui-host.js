@@ -21,6 +21,7 @@ import {
   syncCatalogManifest,
   matchCatalogForCsvRow,
   filterCatalogCostumesForPicker,
+  resolveCostumeVariantForShiny,
   resolveItemAssetKeys,
   fetchCatalogAssetsBatch,
   pruneRoAssetCache,
@@ -899,7 +900,7 @@ export class HostUI {
       roCostume: null,
       roBg: null,
       roCostumeQuery: '',
-      showRoNormalFallback: false
+      shinyOnlyCostumes: false
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -960,7 +961,7 @@ export class HostUI {
         };
       })() : null,
       roCostumeQuery: '',
-      showRoNormalFallback: false
+      shinyOnlyCostumes: false
     };
     this._el('#input-add-search').value = '';
     this._renderAddModal();
@@ -990,7 +991,7 @@ export class HostUI {
     }
     this.editor.roCostume = null;
     this.editor.roCostumeQuery = '';
-    this.editor.showRoNormalFallback = false;
+    this.editor.shinyOnlyCostumes = false;
     this._renderAddModal();
   }
 
@@ -1362,11 +1363,10 @@ export class HostUI {
     const wrap = this._el('#add-ro-costume-picker-wrap');
     const grid = this._el('#add-ro-costume-picker-grid');
     const lbl = this._el('#lbl-ro-costume-picker');
-    const shinyBadge = this._el('#add-ro-costume-shiny-badge');
-    const clearBtn = this._el('#btn-clear-ro-costume-picker');
+    const shinyOnlyWrap = this._el('#add-ro-shiny-only-wrap');
+    const shinyOnlyChk = this._el('#chk-ro-shiny-only');
+    const shinyOnlyLbl = this._el('#lbl-ro-shiny-only');
     const searchInput = this._el('#input-add-ro-costume-search');
-    const fallbackBar = this._el('#add-ro-costume-fallback-bar');
-    const fallbackBtn = this._el('#btn-toggle-ro-costume-fallback');
     const shinyWarn = this._el('#add-ro-costume-shiny-warn');
     if (!wrap || !grid || !ed) return;
 
@@ -1376,29 +1376,33 @@ export class HostUI {
           dex: ed.selectedDex,
           shiny: ed.shiny,
           query: ed.roCostumeQuery || '',
-          includeNormalFallback: Boolean(ed.showRoNormalFallback)
+          shinyOnly: Boolean(ed.shiny && ed.shinyOnlyCostumes)
         })
-      : { primary: [], fallback: [], totalForDex: 0, shinyRegisteredCount: 0, normalOnlyCount: 0, autoExpandedFallback: false };
+      : { items: [], totalForDex: 0, visibleTotalBeforeQuery: 0, shinyRegisteredCount: 0, normalFallbackCount: 0 };
 
-    if (res.totalForDex === 0 || (!ed.shiny && !ed.roCostumeQuery && res.primary.length === 0)) {
+    // Spec 4.3: Hide section when no costumes exist for this Dex (or none valid in Normal mode)
+    if (res.totalForDex === 0 || (!ed.shiny && !ed.roCostumeQuery && res.visibleTotalBeforeQuery === 0)) {
       wrap.hidden = true;
       grid.innerHTML = '';
-      if (fallbackBar) fallbackBar.hidden = true;
+      if (shinyOnlyWrap) shinyOnlyWrap.hidden = true;
       if (shinyWarn) shinyWarn.hidden = true;
       return;
     }
 
     wrap.hidden = false;
-    if (lbl) lbl.textContent = `${t('roCostumePickerTitle', lang)} (${res.totalForDex})`;
-    if (shinyBadge) {
-      shinyBadge.hidden = !ed.shiny;
-      if (ed.shiny) shinyBadge.textContent = t('roShinyFilterBadge', lang);
+    if (lbl) lbl.textContent = `${t('roCostumePickerTitle', lang)} (${res.visibleTotalBeforeQuery})`;
+
+    // Spec 4.2: Toggle "色違い画像があるものだけ表示" when Shiny is ON and normal-fallback items exist
+    if (shinyOnlyWrap && shinyOnlyChk && shinyOnlyLbl) {
+      const showStrictToggle = Boolean(ed.shiny && res.normalFallbackCount > 0);
+      shinyOnlyWrap.hidden = !showStrictToggle;
+      if (showStrictToggle) {
+        shinyOnlyChk.checked = Boolean(ed.shinyOnlyCostumes);
+        shinyOnlyLbl.textContent = t('roShinyOnlyFilterLabel', lang);
+      }
     }
-    if (clearBtn) {
-      const hasRo = Boolean(!ed.pendingCustomImage && !ed.customImageId && ed.roCostume?.roCostumeId);
-      clearBtn.hidden = !hasRo;
-      clearBtn.textContent = `✕ ${t('btnClearCustomImage', lang)}`;
-    }
+
+    // Spec 5.1: Mini keyword filter shown when >= 6 candidates exist for this Pokémon
     if (searchInput) {
       const showSearch = res.totalForDex >= 6;
       searchInput.hidden = !showSearch;
@@ -1408,50 +1412,108 @@ export class HostUI {
       }
     }
 
+    const hasRoSelected = Boolean(!ed.pendingCustomImage && !ed.customImageId && ed.roCostume?.roCostumeId);
+    const isNoneSelected = !hasRoSelected && !ed.pendingCustomImage && !ed.customImageId && ed.form === 'normal';
+    const isOtherSelected = !hasRoSelected && ed.form === 'costume';
+
     const thumbJobs = [];
-    const renderTile = (it, isFallbackTile) => {
-      const k = resolveItemAssetKeys(it, ed.shiny);
+    const htmlParts = [];
+
+    // Spec 5.1: Leading chip — 「衣装なし（通常）」
+    if (!ed.roCostumeQuery) {
+      htmlParts.push(
+        `<button class="ro-costume-tile ro-costume-action-tile${isNoneSelected ? ' is-selected' : ''}" type="button" data-ro-cimg-action="none">` +
+          `<span class="ro-action-icon" aria-hidden="true">○</span>` +
+          `<span class="ro-tile-caption">${escapeHtml(t('roCostumeNoneLabel', lang))}</span>` +
+        `</button>`
+      );
+    }
+
+    // Spec 5.1: Costume candidate chips (52x52 transparent PNG + clear wrapping label)
+    for (const entry of res.items) {
+      const it = entry.item;
+      const k = entry.keys;
       if (k.thumbKey) thumbJobs.push([k.thumbKey, k.v]);
       const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveCustomImage({ roCostumeThumbKey: k.thumbKey }))) || '';
-      const isSel = !ed.pendingCustomImage && !ed.customImageId && ed.roCostume?.roCostumeId === it.id;
+      const isSel = hasRoSelected && (ed.roCostume?.roCostumeId === it.id || (ed.roCostume?.label && ed.roCostume.label === entry.label));
       const badgeHtml = ed.shiny
         ? (k.isShinyAsset
           ? '<span class="ro-tile-shiny-tag is-shiny" aria-hidden="true">✨</span>'
           : `<span class="ro-tile-shiny-tag is-fallback">${escapeHtml(t('roNormalFallbackTag', lang))}</span>`)
         : '';
-      return `<button class="custom-img-lib-btn has-caption ro-costume-tile${isSel ? ' is-selected' : ''}${isFallbackTile ? ' is-fallback-tile' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}" title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="">` : '<span class="ro-thumb-placeholder">☁️</span>'}${badgeHtml}<span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
-    };
-
-    const allRenderedItems = [...res.primary, ...res.fallback];
-    const htmlParts = [];
-    if (res.primary.length > 0) {
-      htmlParts.push(...res.primary.map((it) => renderTile(it, false)));
-    }
-    if (res.fallback.length > 0) {
-      if (res.primary.length > 0) {
-        htmlParts.push(`<div class="ro-costume-divider">${escapeHtml(t('roShinyMissingWarn', lang))}</div>`);
-      }
-      htmlParts.push(...res.fallback.map((it) => renderTile(it, true)));
-    }
-    if (!htmlParts.length) {
-      grid.innerHTML = `<div class="ro-costume-empty">${escapeHtml(t('emptyList', lang))}</div>`;
-    } else {
-      grid.innerHTML = htmlParts.join('');
+      htmlParts.push(
+        `<button class="ro-costume-tile${isSel ? ' is-selected' : ''}${entry.usedNormalFallback ? ' is-fallback-tile' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}" title="${escapeHtml(entry.label || '')}">` +
+          `<span class="ro-tile-thumb-wrap">${src ? `<img src="${src}" alt="">` : '<span class="ro-thumb-placeholder">🎀</span>'}</span>` +
+          `${badgeHtml}` +
+          `<span class="ro-tile-caption">${escapeHtml(entry.label || '')}</span>` +
+        `</button>`
+      );
     }
 
+    if (res.items.length === 0 && ed.roCostumeQuery) {
+      htmlParts.push(`<div class="ro-costume-empty">${escapeHtml(t('emptyList', lang))}</div>`);
+    }
+
+    // Spec 5.1: Trailing chip — 「その他（衣装名を入力）」
+    htmlParts.push(
+      `<button class="ro-costume-tile ro-costume-action-tile${isOtherSelected ? ' is-selected' : ''}" type="button" data-ro-cimg-action="other">` +
+        `<span class="ro-action-icon" aria-hidden="true">✎</span>` +
+        `<span class="ro-tile-caption">${escapeHtml(t('roCostumeOtherLabel', lang))}</span>` +
+      `</button>`
+    );
+
+    grid.innerHTML = htmlParts.join('');
+
+    // Wire 「衣装なし（通常）」 & 「その他（衣装名を入力）」
+    grid.querySelectorAll('[data-ro-cimg-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!this.editor) return;
+        const act = btn.dataset.roCimgAction;
+        if (act === 'none') {
+          this.editor.roCostume = null;
+          this.editor.customImageId = '';
+          this.editor.pendingCustomImage = '';
+          this.editor.pendingCustomImageLabel = '';
+          const picker = getSpecialPickerForDex(this.editor.selectedDex);
+          if (!picker) {
+            this.editor.form = 'normal';
+            this.editor.customForm = '';
+          }
+          this._renderAddModal();
+        } else if (act === 'other') {
+          const prevRoLabel = this.editor.roCostume?.label || '';
+          this.editor.roCostume = null;
+          const picker = getSpecialPickerForDex(this.editor.selectedDex);
+          if (!picker) {
+            this.editor.form = 'costume';
+            if (prevRoLabel && this.editor.customForm === String(prevRoLabel).slice(0, 24)) {
+              this.editor.customForm = '';
+            }
+          }
+          this._renderAddModal();
+          const cfInp = this._el('#input-custom-form');
+          if (cfInp && !cfInp.closest('[hidden]')) {
+            cfInp.focus();
+          }
+        }
+      });
+    });
+
+    // Wire Costume candidate tiles (instant 1-tap selection, no confirmation modal)
     grid.querySelectorAll('[data-ro-cimg-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const found = allRenderedItems.find((x) => x.id === btn.dataset.roCimgId);
-        if (!found || !this.editor) return;
-        const k = resolveItemAssetKeys(found, this.editor.shiny);
+        const entry = res.items.find((x) => x.item.id === btn.dataset.roCimgId);
+        if (!entry || !this.editor) return;
+        const found = entry.item;
+        const k = entry.keys;
         if (k.missingAsset) return;
         this.editor.roCostume = {
           roCostumeId: found.id,
           roCostumeThumbKey: k.thumbKey,
           roCostumeStdKey: k.stdKey,
           roCostumeVer: k.v,
-          label: found.label || '',
-          usedNormalFallback: Boolean(k.usedNormalFallback)
+          label: entry.label || '',
+          usedNormalFallback: Boolean(entry.usedNormalFallback)
         };
         this.editor.customImageId = '';
         this.editor.pendingCustomImage = '';
@@ -1459,28 +1521,16 @@ export class HostUI {
         const picker = getSpecialPickerForDex(this.editor.selectedDex);
         if (!picker) {
           this.editor.form = 'costume';
-          this.editor.customForm = String(found.label || '').slice(0, 24);
+          this.editor.customForm = String(entry.label || '').slice(0, 24);
         }
         this._renderAddModal();
       });
     });
 
-    if (fallbackBar && fallbackBtn) {
-      if (ed.shiny && !res.autoExpandedFallback && res.normalOnlyCount > 0) {
-        fallbackBar.hidden = false;
-        fallbackBtn.textContent = ed.showRoNormalFallback
-          ? t('roHideNormalFallbackBtn', lang)
-          : t('roShowNormalFallbackBtn', lang, { count: res.normalOnlyCount });
-      } else {
-        fallbackBar.hidden = true;
-      }
-    }
-
     if (shinyWarn) {
-      const selectedFallback = Boolean(ed.shiny && ed.roCostume?.usedNormalFallback);
-      const showAutoNote = Boolean(ed.shiny && res.autoExpandedFallback);
-      shinyWarn.hidden = !(selectedFallback || showAutoNote);
-      if (!shinyWarn.hidden) {
+      const selectedFallback = Boolean(ed.shiny && hasRoSelected && ed.roCostume?.usedNormalFallback);
+      shinyWarn.hidden = !selectedFallback;
+      if (selectedFallback) {
         shinyWarn.textContent = t('roShinyMissingWarn', lang);
       }
     }
@@ -2918,6 +2968,9 @@ export class HostUI {
       const btn = e.target.closest('[data-base-form]');
       if (!btn) return;
       this.editor.form = btn.dataset.baseForm;
+      if (this.editor.form !== 'costume') {
+        this.editor.roCostume = null;
+      }
       this._renderAddModal();
     });
 
@@ -2946,24 +2999,30 @@ export class HostUI {
 
     this._el('#toggle-shiny').addEventListener('click', () => {
       this.editor.shiny = !this.editor.shiny;
-      this.editor.showRoNormalFallback = false;
-      if (this.editor.roCostume?.roCostumeId) {
+      if (!this.editor.shiny) {
+        this.editor.shinyOnlyCostumes = false;
+      }
+      // Spec 4.2: Auto-follow selected costume when toggling Shiny ON/OFF (paired by dex + Label)
+      if (this.editor.roCostume?.roCostumeId || (this.editor.form === 'costume' && this.editor.customForm)) {
         const m = getCachedManifest();
-        const found = m?.items?.find((x) => x.id === this.editor.roCostume.roCostumeId);
-        if (found) {
-          const k = resolveItemAssetKeys(found, this.editor.shiny);
-          if (k.missingAsset) {
-            // Shiny-only item cannot be applied to a non-shiny Pokémon
-            this.editor.roCostume = null;
-          } else {
-            this.editor.roCostume = {
-              ...this.editor.roCostume,
-              roCostumeThumbKey: k.thumbKey,
-              roCostumeStdKey: k.stdKey,
-              roCostumeVer: k.v,
-              usedNormalFallback: Boolean(k.usedNormalFallback)
-            };
-          }
+        const resolved = resolveCostumeVariantForShiny(m, {
+          dex: this.editor.selectedDex,
+          currentItemId: this.editor.roCostume?.roCostumeId || '',
+          currentLabel: this.editor.roCostume?.label || this.editor.customForm || '',
+          shiny: this.editor.shiny
+        });
+        if (resolved && !resolved.missingForMode && resolved.item) {
+          this.editor.roCostume = {
+            roCostumeId: resolved.item.id,
+            roCostumeThumbKey: resolved.keys.thumbKey,
+            roCostumeStdKey: resolved.keys.stdKey,
+            roCostumeVer: resolved.keys.v,
+            label: resolved.label || '',
+            usedNormalFallback: Boolean(resolved.keys.usedNormalFallback)
+          };
+        } else if (resolved?.missingForMode) {
+          // Shiny-only image cannot be used for non-shiny; keep form & customForm label intact
+          this.editor.roCostume = null;
         }
       }
       this._renderAddModal();
@@ -2975,15 +3034,9 @@ export class HostUI {
       this._renderRoCostumePickerOnly();
     });
 
-    this._el('#btn-clear-ro-costume-picker')?.addEventListener('click', () => {
+    this._el('#chk-ro-shiny-only')?.addEventListener('change', (e) => {
       if (!this.editor) return;
-      this.editor.roCostume = null;
-      this._renderAddModal();
-    });
-
-    this._el('#btn-toggle-ro-costume-fallback')?.addEventListener('click', () => {
-      if (!this.editor) return;
-      this.editor.showRoNormalFallback = !this.editor.showRoNormalFallback;
+      this.editor.shinyOnlyCostumes = Boolean(e.target.checked);
       this._renderRoCostumePickerOnly();
     });
     this._el('#toggle-gmax').addEventListener('click', () => {

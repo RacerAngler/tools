@@ -380,26 +380,76 @@ export function resolveItemAssetKeys(catalogItem, shiny = false) {
   };
 }
 
-export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, query = '', includeNormalFallback = false } = {}) {
-  if (!manifest || !Array.isArray(manifest.items) || !Number(dex)) {
-    return {
-      primary: [],
-      fallback: [],
-      totalForDex: 0,
-      shinyRegisteredCount: 0,
-      normalOnlyCount: 0,
-      autoExpandedFallback: false
-    };
+export function pairCostumeCatalogItemsForDex(manifest, dex) {
+  if (!manifest || !Array.isArray(manifest.items) || !Number(dex)) return [];
+  const raw = manifest.items.filter((it) => it && it.kind === 'costume' && Number(it.dex) === Number(dex));
+  if (!raw.length) return [];
+
+  const groups = [];
+  const byKey = new Map();
+  for (const it of raw) {
+    const normLbl = compactToken(it.label || (Array.isArray(it.aliases) ? it.aliases[0] : '') || it.id);
+    const gKey = normLbl || it.id;
+    let grp = byKey.get(gKey);
+    if (!grp) {
+      grp = {
+        key: gKey,
+        label: it.label || '',
+        aliases: Array.isArray(it.aliases) ? [...it.aliases] : [],
+        normalItem: null,
+        shinyItem: null,
+        items: []
+      };
+      byKey.set(gKey, grp);
+      groups.push(grp);
+    } else if (Array.isArray(it.aliases)) {
+      for (const a of it.aliases) {
+        if (a && !grp.aliases.includes(a)) grp.aliases.push(a);
+      }
+    }
+    grp.items.push(it);
+    if ((it.thumbKey || it.stdKey) && !grp.normalItem) grp.normalItem = it;
+    if ((it.shinyThumbKey || it.shinyStdKey) && !grp.shinyItem) grp.shinyItem = it;
   }
-  const allForDex = manifest.items.filter((it) => it.kind === 'costume' && Number(it.dex) === Number(dex));
-  if (!allForDex.length) {
+  return groups;
+}
+
+export function resolveCostumeVariantForShiny(manifest, { dex, currentItemId = '', currentLabel = '', shiny = false } = {}) {
+  const groups = pairCostumeCatalogItemsForDex(manifest, dex);
+  if (!groups.length) return null;
+
+  let grp = null;
+  if (currentItemId) {
+    grp = groups.find((g) => g.items.some((it) => it.id === currentItemId)) || null;
+  }
+  if (!grp && currentLabel) {
+    const targetKey = compactToken(currentLabel);
+    grp = groups.find((g) => g.key === targetKey) || null;
+  }
+  if (!grp) return null;
+
+  const targetItem = shiny ? (grp.shinyItem || grp.normalItem) : grp.normalItem;
+  if (!targetItem) return { missingForMode: true, label: grp.label };
+
+  const k = resolveItemAssetKeys(targetItem, shiny);
+  if (k.missingAsset) return { missingForMode: true, label: grp.label };
+  return {
+    missingForMode: false,
+    item: targetItem,
+    keys: k,
+    label: targetItem.label || grp.label
+  };
+}
+
+export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, query = '', shinyOnly = false } = {}) {
+  const groups = pairCostumeCatalogItemsForDex(manifest, dex);
+  if (!groups.length) {
     return {
-      primary: [],
-      fallback: [],
+      items: [],
       totalForDex: 0,
+      visibleTotalBeforeQuery: 0,
       shinyRegisteredCount: 0,
-      normalOnlyCount: 0,
-      autoExpandedFallback: false
+      normalFallbackCount: 0
     };
   }
 
@@ -407,41 +457,53 @@ export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, q
   const qTokens = qRaw ? new Set(splitTokens(qRaw, { stripNoise: true })) : null;
   const qNorm = qRaw ? normalizeCatalogToken(qRaw) : '';
 
-  const matchesQuery = (it) => {
+  const matchesQuery = (grp) => {
     if (!qRaw) return true;
-    const hay = normalizeCatalogToken([it.label, ...(it.aliases || [])].join(' '));
+    const hay = normalizeCatalogToken([grp.label, ...(grp.aliases || [])].join(' '));
     if (hay.includes(qNorm)) return true;
-    const sc = scoreAliasMatch(it, [qRaw], qTokens || new Set());
+    const sc = scoreAliasMatch({ label: grp.label, aliases: grp.aliases }, [qRaw], qTokens || new Set());
     return sc >= 55;
   };
 
-  const filtered = allForDex.filter(matchesQuery);
-  const shinyRegisteredCount = allForDex.filter((it) => Boolean(it.shinyThumbKey || it.shinyStdKey)).length;
-  const normalOnlyCount = allForDex.filter((it) => Boolean(it.thumbKey || it.stdKey) && !(it.shinyThumbKey || it.shinyStdKey)).length;
+  // Determine base candidates valid for current shiny state (before keyword query)
+  const shinyRegisteredCount = groups.filter((g) => Boolean(g.shinyItem)).length;
+  const normalFallbackCount = groups.filter((g) => !g.shinyItem && Boolean(g.normalItem)).length;
 
+  let modeGroups;
   if (shiny) {
-    const withShiny = filtered.filter((it) => Boolean(it.shinyThumbKey || it.shinyStdKey));
-    const fallbackNormal = filtered.filter((it) => !(it.shinyThumbKey || it.shinyStdKey) && Boolean(it.thumbKey || it.stdKey));
-    const autoExpandedFallback = withShiny.length === 0 && fallbackNormal.length > 0;
-    return {
-      primary: withShiny,
-      fallback: (includeNormalFallback || autoExpandedFallback) ? fallbackNormal : [],
-      totalForDex: allForDex.length,
-      shinyRegisteredCount,
-      normalOnlyCount: fallbackNormal.length,
-      autoExpandedFallback
-    };
+    // Spec 4.2: When Shiny is ON, default shows all costumes (shiny image if registered, else normal image fallback);
+    // when shinyOnly is ON, restrict strictly to costumes with a registered shiny image.
+    const withShiny = groups.filter((g) => Boolean(g.shinyItem));
+    const normalOnly = groups.filter((g) => !g.shinyItem && Boolean(g.normalItem));
+    modeGroups = shinyOnly ? withShiny : [...withShiny, ...normalOnly];
+  } else {
+    // Spec 4.2: When Shiny is OFF, show costumes that have a normal image.
+    modeGroups = groups.filter((g) => Boolean(g.normalItem));
   }
 
-  // Normal mode: strictly show costumes that have a normal image (never silently use shiny-only image for normal Pokémon)
-  const withNormal = filtered.filter((it) => Boolean(it.thumbKey || it.stdKey));
+  const resolvedItems = modeGroups
+    .filter(matchesQuery)
+    .map((grp) => {
+      const targetItem = shiny ? (grp.shinyItem || grp.normalItem) : grp.normalItem;
+      const keys = resolveItemAssetKeys(targetItem, shiny);
+      return {
+        groupKey: grp.key,
+        item: targetItem,
+        label: targetItem.label || grp.label,
+        aliases: grp.aliases,
+        keys,
+        hasShinyAsset: Boolean(grp.shinyItem),
+        usedNormalFallback: Boolean(shiny && !grp.shinyItem && grp.normalItem)
+      };
+    })
+    .filter((x) => !x.keys.missingAsset);
+
   return {
-    primary: withNormal,
-    fallback: [],
-    totalForDex: allForDex.length,
+    items: resolvedItems,
+    totalForDex: groups.length,
+    visibleTotalBeforeQuery: modeGroups.length,
     shinyRegisteredCount,
-    normalOnlyCount: 0,
-    autoExpandedFallback: false
+    normalFallbackCount
   };
 }
 

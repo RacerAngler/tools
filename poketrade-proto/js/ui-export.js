@@ -1598,13 +1598,12 @@ export class ExportUI {
       ctx.globalAlpha = isMuted ? 0.45 : 0.85;
       ctx.drawImage(bgImg, x + (w - bw) / 2, y + (cardH - bh) / 2, bw, bh);
 
-      // Start bottom fade right around the Costume/Form badge above Pokémon name
-      const fadeTop = Math.max(y + cardH * 0.56, footTop - badgeBaseH - 3);
+      // Start bottom fade right at the top edge of the Pokémon name (below Costume/Form badge)
+      const fadeTop = Math.max(y + cardH * 0.66, footTop - 4);
       const fadeH = Math.max(1, y + cardH - fadeTop);
-      const nameStop = Math.min(0.68, Math.max(0.28, (footTop - fadeTop) / fadeH));
       const fadeGrad = ctx.createLinearGradient(x, fadeTop, x, y + cardH);
       fadeGrad.addColorStop(0, isShiny ? 'rgba(255,251,235,0)' : 'rgba(255,255,255,0)');
-      fadeGrad.addColorStop(nameStop, isShiny ? 'rgba(255,251,235,0.84)' : 'rgba(255,255,255,0.84)');
+      fadeGrad.addColorStop(0.30, isShiny ? 'rgba(255,251,235,0.82)' : 'rgba(255,255,255,0.82)');
       fadeGrad.addColorStop(1, isShiny ? 'rgba(255,251,235,0.96)' : 'rgba(255,255,255,0.96)');
       ctx.globalAlpha = 1;
       ctx.fillStyle = fadeGrad;

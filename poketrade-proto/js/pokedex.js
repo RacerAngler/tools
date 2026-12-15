@@ -3,6 +3,8 @@
 // Read-only GET fetch (zero user data sent). Full offline fallback included.
 // ==========================================================================
 
+import { getFormLabel } from './i18n.js';
+
 export const POKEDEX_SCHEMA_VERSION = 2;
 export const SPRITE_CACHE_NAME = 'poketrade-sprites-v1';
 const POKEDEX_CACHE_KEY = `poketrade_board_pokedex_v${POKEDEX_SCHEMA_VERSION}`;
@@ -166,91 +168,350 @@ const BUILTIN_ROWS = [
 const THAI_BY_DEX = new Map(BUILTIN_ROWS.map((r) => [r[0], r[7]]));
 
 // Dedicated Visual Pickers for Special Species (Q6 Option 1)
+const VIVILLON_ITEMS = [
+  { code: 'viv_icy', swatch: '#E2F1F8' },
+  { code: 'viv_polar', swatch: '#3B5998' },
+  { code: 'viv_tundra', swatch: '#89CFF0' },
+  { code: 'viv_continental', swatch: '#EAB308' },
+  { code: 'viv_garden', swatch: '#16A34A' },
+  { code: 'viv_elegant', swatch: '#7C3AED' },
+  { code: 'viv_meadow', swatch: '#EC4899' },
+  { code: 'viv_modern', swatch: '#EF4444' },
+  { code: 'viv_marine', swatch: '#2563EB' },
+  { code: 'viv_archipelago', swatch: '#B45309' },
+  { code: 'viv_highplains', swatch: '#D97706' },
+  { code: 'viv_sandstorm', swatch: '#D6B88D' },
+  { code: 'viv_river', swatch: '#92400E' },
+  { code: 'viv_monsoon', swatch: '#475569' },
+  { code: 'viv_savanna', swatch: '#0EA5E9' },
+  { code: 'viv_sun', swatch: '#F97316' },
+  { code: 'viv_ocean', swatch: '#F43F5E' },
+  { code: 'viv_jungle', swatch: '#15803D' }
+];
+
+const FLABEBE_ITEMS = [
+  { code: 'fla_red', swatch: '#EF4444' },
+  { code: 'fla_yellow', swatch: '#EAB308' },
+  { code: 'fla_orange', swatch: '#F97316' },
+  { code: 'fla_blue', swatch: '#3B82F6' },
+  { code: 'fla_white', swatch: '#F8FAFC' }
+];
+
+const BURMY_ITEMS = [
+  { code: 'bur_plant', swatch: '#16A34A' },
+  { code: 'bur_sandy', swatch: '#D97706' },
+  { code: 'bur_trash', swatch: '#EC4899' }
+];
+
+const SHELLOS_ITEMS = [
+  { code: 'sh_west', swatch: '#EC4899' },
+  { code: 'sh_east', swatch: '#0EA5E9' }
+];
+
+const DEERLING_ITEMS = [
+  { code: 'sea_spring', swatch: '#F472B6' },
+  { code: 'sea_summer', swatch: '#16A34A' },
+  { code: 'sea_autumn', swatch: '#EA580C' },
+  { code: 'sea_winter', swatch: '#94A3B8' }
+];
+
+const FORCES_ITEMS = [
+  { code: 'incarnate', swatch: '#0F766E', hasArt: true },
+  { code: 'therian', swatch: '#1E3A5F', hasArt: true }
+];
+
+const PUMPKABOO_ITEMS = [
+  { code: 'size_s', swatch: '#F59E0B' },
+  { code: 'size_m', swatch: '#EA580C' },
+  { code: 'size_l', swatch: '#C2410C' },
+  { code: 'size_xl', swatch: '#7C2D12' }
+];
+
+const SINISTEA_ITEMS = [
+  { code: 'sin_phony', swatch: '#64748B' },
+  { code: 'sin_antique', swatch: '#7C3AED' }
+];
+
+const POLTCHAGEIST_ITEMS = [
+  { code: 'pol_counterfeit', swatch: '#64748B' },
+  { code: 'pol_artisan', swatch: '#15803D' }
+];
+
+const GENDER_ART_ITEMS = [
+  { code: 'gender_m', swatch: '#2563EB', hasArt: true },
+  { code: 'gender_f', swatch: '#EC4899', hasArt: true }
+];
+
+const GENDER_SWATCH_ITEMS = [
+  { code: 'gender_m', swatch: '#2563EB' },
+  { code: 'gender_f', swatch: '#EC4899' }
+];
+
+const REGION_SWATCH = {
+  normal: '#64748B',
+  alola: '#0284C7',
+  galar: '#9333EA',
+  hisui: '#C2410C',
+  paldea: '#D97706',
+  origin: '#1E3A5F'
+};
+
 export const SPECIAL_PICKERS = {
+  // Unown (A-Z, !, ? — multi-select)
   201: {
     multi: true,
+    allowCostume: false,
     items: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ!?'.split('').map((ch) => ({
       code: ch,
       label: ch,
       swatch: '#14171F'
     }))
   },
-  666: {
+  // Paldean Tauros (3 breeds + Normal)
+  128: {
     multi: false,
+    allowCostume: true,
+    defaultCode: 'normal',
     items: [
-      { code: 'viv_icy', label: '雪原 / Icy Snow', swatch: '#E2F1F8' },
-      { code: 'viv_polar', label: '雪国 / Polar', swatch: '#3B5998' },
-      { code: 'viv_tundra', label: '氷雪 / Tundra', swatch: '#89CFF0' },
-      { code: 'viv_continental', label: '大陸 / Continental', swatch: '#EAB308' },
-      { code: 'viv_garden', label: '庭園 / Garden', swatch: '#16A34A' },
-      { code: 'viv_elegant', label: '雅 / Elegant', swatch: '#7C3AED' },
-      { code: 'viv_meadow', label: '花園 / Meadow', swatch: '#EC4899' },
-      { code: 'viv_modern', label: 'モダン / Modern', swatch: '#EF4444' },
-      { code: 'viv_marine', label: 'マリン / Marine', swatch: '#2563EB' },
-      { code: 'viv_archipelago', label: '群島 / Archipelago', swatch: '#B45309' },
-      { code: 'viv_highplains', label: '荒野 / High Plains', swatch: '#D97706' },
-      { code: 'viv_sandstorm', label: '砂塵 / Sandstorm', swatch: '#D6B88D' },
-      { code: 'viv_river', label: '大河 / River', swatch: '#92400E' },
-      { code: 'viv_monsoon', label: 'スコール / Monsoon', swatch: '#475569' },
-      { code: 'viv_savanna', label: 'サバンナ / Savanna', swatch: '#0EA5E9' },
-      { code: 'viv_sun', label: '太陽 / Sun', swatch: '#F97316' },
-      { code: 'viv_ocean', label: 'オーシャン / Ocean', swatch: '#F43F5E' },
-      { code: 'viv_jungle', label: 'ジャングル / Jungle', swatch: '#15803D' }
+      { code: 'normal', swatch: '#64748B', hasArt: true },
+      { code: 'pal_combat', swatch: '#D97706', hasArt: true },
+      { code: 'pal_blaze', swatch: '#DC2626', hasArt: true },
+      { code: 'pal_aqua', swatch: '#2563EB', hasArt: true }
     ]
   },
-  676: {
-    multi: false,
-    items: [
-      { code: 'fur_natural', label: 'やせい / Natural', swatch: '#F3F4F6' },
-      { code: 'fur_heart', label: 'ハート / Heart', swatch: '#F472B6' },
-      { code: 'fur_star', label: 'スター / Star', swatch: '#60A5FA' },
-      { code: 'fur_diamond', label: 'ダイヤ / Diamond', swatch: '#FACC15' },
-      { code: 'fur_debutante', label: 'レディ / Debutante', swatch: '#FBBF24' },
-      { code: 'fur_matron', label: 'マダム / Matron', swatch: '#A855F7' },
-      { code: 'fur_dandy', label: 'ジェントル / Dandy', swatch: '#22C55E' },
-      { code: 'fur_lareine', label: 'クイーン / La Reine', swatch: '#3B82F6' },
-      { code: 'fur_kabuki', label: 'カブキ / Kabuki', swatch: '#DC2626' },
-      { code: 'fur_pharaoh', label: 'キングダム / Pharaoh', swatch: '#CA8A04' }
-    ]
-  },
+  // Spinda (#1-9 + Heart)
   327: {
     multi: false,
+    allowCostume: true,
     items: [
       ...Array.from({ length: 9 }, (_, i) => ({
         code: `spinda_${i + 1}`,
-        label: `#${i + 1}`,
         swatch: '#F87171'
       })),
-      { code: 'spinda_heart', label: 'Heart ❤️', swatch: '#EC4899' }
+      { code: 'spinda_heart', swatch: '#EC4899' }
     ]
   },
+  // Castform (4 weather forms)
+  351: {
+    multi: false,
+    allowCostume: true,
+    defaultCode: 'normal',
+    items: [
+      { code: 'normal', swatch: '#94A3B8', hasArt: true },
+      { code: 'cas_sunny', swatch: '#EF4444', hasArt: true },
+      { code: 'cas_rainy', swatch: '#3B82F6', hasArt: true },
+      { code: 'cas_snowy', swatch: '#38BDF8', hasArt: true }
+    ]
+  },
+  // Burmy & Wormadam (3 cloaks)
+  412: { multi: false, allowCostume: true, items: BURMY_ITEMS },
+  413: {
+    multi: false,
+    allowCostume: true,
+    items: BURMY_ITEMS.map((it) => ({ ...it, hasArt: true }))
+  },
+  // Combee (Gender — Female evolves to Vespiquen)
+  415: { multi: false, allowCostume: true, items: GENDER_SWATCH_ITEMS },
+  // Cherrim (2 forms)
+  421: {
+    multi: false,
+    allowCostume: true,
+    items: [
+      { code: 'che_overcast', swatch: '#7C3AED' },
+      { code: 'che_sunshine', swatch: '#F472B6' }
+    ]
+  },
+  // Shellos & Gastrodon (West / East Sea)
+  422: { multi: false, allowCostume: true, items: SHELLOS_ITEMS },
+  423: { multi: false, allowCostume: true, items: SHELLOS_ITEMS },
+  // Rotom (6 forms)
+  479: {
+    multi: false,
+    allowCostume: true,
+    defaultCode: 'normal',
+    items: [
+      { code: 'normal', swatch: '#F97316', hasArt: true },
+      { code: 'rot_heat', swatch: '#DC2626', hasArt: true },
+      { code: 'rot_wash', swatch: '#2563EB', hasArt: true },
+      { code: 'rot_frost', swatch: '#38BDF8', hasArt: true },
+      { code: 'rot_fan', swatch: '#EAB308', hasArt: true },
+      { code: 'rot_mow', swatch: '#16A34A', hasArt: true }
+    ]
+  },
+  // Basculin (3 stripes)
+  550: {
+    multi: false,
+    allowCostume: true,
+    items: [
+      { code: 'bas_red', swatch: '#EF4444', hasArt: true },
+      { code: 'bas_blue', swatch: '#2563EB', hasArt: true },
+      { code: 'bas_white', swatch: '#E2E8F0', hasArt: true }
+    ]
+  },
+  // Deerling & Sawsbuck (4 seasons)
+  585: { multi: false, allowCostume: true, items: DEERLING_ITEMS },
+  586: { multi: false, allowCostume: true, items: DEERLING_ITEMS },
+  // Forces of Nature (Tornadus, Thundurus, Landorus, Enamorus)
+  641: { multi: false, allowCostume: true, defaultCode: 'incarnate', items: FORCES_ITEMS },
+  642: { multi: false, allowCostume: true, defaultCode: 'incarnate', items: FORCES_ITEMS },
+  645: { multi: false, allowCostume: true, defaultCode: 'incarnate', items: FORCES_ITEMS },
+  905: { multi: false, allowCostume: true, defaultCode: 'incarnate', items: FORCES_ITEMS },
+  // Scatterbug / Spewpa / Vivillon (18 patterns)
+  664: { multi: false, allowCostume: true, items: VIVILLON_ITEMS },
+  665: { multi: false, allowCostume: true, items: VIVILLON_ITEMS },
+  666: { multi: false, allowCostume: true, items: VIVILLON_ITEMS },
+  // Flabébé / Floette / Florges (5 colors)
+  669: { multi: false, allowCostume: true, items: FLABEBE_ITEMS },
+  670: { multi: false, allowCostume: true, items: FLABEBE_ITEMS },
+  671: { multi: false, allowCostume: true, items: FLABEBE_ITEMS },
+  // Furfrou (10 trims)
+  676: {
+    multi: false,
+    allowCostume: true,
+    items: [
+      { code: 'fur_natural', swatch: '#F3F4F6' },
+      { code: 'fur_heart', swatch: '#F472B6' },
+      { code: 'fur_star', swatch: '#60A5FA' },
+      { code: 'fur_diamond', swatch: '#FACC15' },
+      { code: 'fur_debutante', swatch: '#FBBF24' },
+      { code: 'fur_matron', swatch: '#A855F7' },
+      { code: 'fur_dandy', swatch: '#22C55E' },
+      { code: 'fur_lareine', swatch: '#3B82F6' },
+      { code: 'fur_kabuki', swatch: '#DC2626' },
+      { code: 'fur_pharaoh', swatch: '#CA8A04' }
+    ]
+  },
+  // Meowstic (Male / Female)
+  678: { multi: false, allowCostume: true, items: GENDER_ART_ITEMS },
+  // Pumpkaboo & Gourgeist (4 sizes)
+  710: { multi: false, allowCostume: true, items: PUMPKABOO_ITEMS },
+  711: { multi: false, allowCostume: true, items: PUMPKABOO_ITEMS },
+  // Oricorio (4 styles)
   741: {
     multi: false,
+    allowCostume: true,
     items: [
-      { code: 'ori_baile', label: 'めらめら / Baile', swatch: '#DC2626' },
-      { code: 'ori_pompom', label: 'ぱちぱち / Pom-Pom', swatch: '#FACC15' },
-      { code: 'ori_pau', label: 'ふらふら / Pa’u', swatch: '#F472B6' },
-      { code: 'ori_sensu', label: 'まいまい / Sensu', swatch: '#7C3AED' }
+      { code: 'ori_baile', swatch: '#DC2626', hasArt: true },
+      { code: 'ori_pompom', swatch: '#FACC15', hasArt: true },
+      { code: 'ori_pau', swatch: '#F472B6', hasArt: true },
+      { code: 'ori_sensu', swatch: '#7C3AED', hasArt: true }
     ]
   },
-  669: {
+  // Lycanroc (3 forms)
+  745: {
     multi: false,
+    allowCostume: true,
     items: [
-      { code: 'fla_red', label: '赤 / Red', swatch: '#EF4444' },
-      { code: 'fla_yellow', label: '黄 / Yellow', swatch: '#EAB308' },
-      { code: 'fla_orange', label: '橙 / Orange', swatch: '#F97316' },
-      { code: 'fla_blue', label: '青 / Blue', swatch: '#3B82F6' },
-      { code: 'fla_white', label: '白 / White', swatch: '#F8FAFC' }
+      { code: 'lyc_midday', swatch: '#D97706', hasArt: true },
+      { code: 'lyc_midnight', swatch: '#DC2626', hasArt: true },
+      { code: 'lyc_dusk', swatch: '#F97316', hasArt: true }
     ]
-  }
+  },
+  // Salandit (Gender — Female evolves to Salazzle)
+  757: { multi: false, allowCostume: true, items: GENDER_SWATCH_ITEMS },
+  // Toxtricity (Amped / Low Key)
+  849: {
+    multi: false,
+    allowCostume: true,
+    items: [
+      { code: 'tox_amped', swatch: '#EAB308', hasArt: true },
+      { code: 'tox_lowkey', swatch: '#0284C7', hasArt: true }
+    ]
+  },
+  // Sinistea & Polteageist (Phony / Antique)
+  854: { multi: false, allowCostume: true, items: SINISTEA_ITEMS },
+  855: { multi: false, allowCostume: true, items: SINISTEA_ITEMS },
+  // Indeedee (Male / Female)
+  876: { multi: false, allowCostume: true, items: GENDER_ART_ITEMS },
+  // Urshifu (Single Strike / Rapid Strike)
+  892: {
+    multi: false,
+    allowCostume: true,
+    items: [
+      { code: 'urs_single', swatch: '#1E293B', hasArt: true },
+      { code: 'urs_rapid', swatch: '#2563EB', hasArt: true }
+    ]
+  },
+  // Basculegion (Male / Female)
+  902: { multi: false, allowCostume: true, items: GENDER_ART_ITEMS },
+  // Oinkologne (Male / Female)
+  916: { multi: false, allowCostume: true, items: GENDER_ART_ITEMS },
+  // Maushold (Family of Four / Three)
+  925: {
+    multi: false,
+    allowCostume: true,
+    items: [
+      { code: 'mau_four', swatch: '#94A3B8', hasArt: true },
+      { code: 'mau_three', swatch: '#EAB308', hasArt: true }
+    ]
+  },
+  // Squawkabilly (4 plumages)
+  931: {
+    multi: false,
+    allowCostume: true,
+    items: [
+      { code: 'sq_green', swatch: '#16A34A', hasArt: true },
+      { code: 'sq_blue', swatch: '#2563EB', hasArt: true },
+      { code: 'sq_yellow', swatch: '#EAB308', hasArt: true },
+      { code: 'sq_white', swatch: '#E2E8F0', hasArt: true }
+    ]
+  },
+  // Tatsugiri (3 forms)
+  978: {
+    multi: false,
+    allowCostume: true,
+    items: [
+      { code: 'tat_curly', swatch: '#F97316', hasArt: true },
+      { code: 'tat_droopy', swatch: '#EC4899', hasArt: true },
+      { code: 'tat_stretchy', swatch: '#EAB308', hasArt: true }
+    ]
+  },
+  // Dudunsparce (Two / Three Segment)
+  982: {
+    multi: false,
+    allowCostume: true,
+    items: [
+      { code: 'dud_two', swatch: '#EAB308', hasArt: true },
+      { code: 'dud_three', swatch: '#0284C7', hasArt: true }
+    ]
+  },
+  // Poltchageist & Sinistcha (Counterfeit / Artisan)
+  1012: { multi: false, allowCostume: true, items: POLTCHAGEIST_ITEMS },
+  1013: { multi: false, allowCostume: true, items: POLTCHAGEIST_ITEMS }
 };
 
 export function getSpecialPickerForDex(dex) {
-  return SPECIAL_PICKERS[Number(dex)] || null;
+  const id = Number(dex) || 0;
+  if (!id) return null;
+  if (SPECIAL_PICKERS[id]) return SPECIAL_PICKERS[id];
+
+  // Dynamic regional / origin form picker from forms-artwork.json
+  const avail = getAvailableFormsForDex(id);
+  if (avail.length > 0) {
+    return {
+      multi: false,
+      allowCostume: true,
+      isRegional: true,
+      defaultCode: 'normal',
+      items: [
+        { code: 'normal', swatch: REGION_SWATCH.normal, hasArt: true },
+        ...avail.map((code) => ({
+          code,
+          swatch: REGION_SWATCH[code] || '#0F766E',
+          hasArt: true
+        }))
+      ]
+    };
+  }
+  return null;
 }
 
-export function getSpecialFormLabel(dex, code) {
-  const picker = SPECIAL_PICKERS[Number(dex)];
+export function getSpecialFormLabel(dex, code, lang = 'ja') {
+  if (!code) return '';
+  if (Number(dex) === 201) return String(code);
+  const translated = getFormLabel(code, lang);
+  if (translated && translated !== code) return translated;
+  const picker = getSpecialPickerForDex(dex);
   if (!picker) return '';
   return picker.items.find((it) => it.code === code)?.label || code;
 }

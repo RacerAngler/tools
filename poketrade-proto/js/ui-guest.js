@@ -9,6 +9,7 @@ import { IS_PROTO } from './store.js';
 import {
   getSpecialPickerForDex,
   getSpecialFormLabel,
+  getArtworkUrl,
   getSpriteUrl,
   normalizeQuery,
   sortPokemonItems
@@ -845,28 +846,42 @@ export class GuestUI {
     if (picker) {
       baseWrap.hidden = true;
       spWrap.hidden = false;
-      customWrap.hidden = true;
       const grid = this._el('#guest-add-special-grid');
       grid.className = picker.multi ? 'unown-grid' : 'visual-picker-grid';
-      grid.innerHTML = picker.items
-        .map(
-          (it) => `
-          <button class="picker-chip ${d.form === it.code ? 'is-active' : ''}" data-gsp-code="${escapeHtml(it.code)}" type="button">
-            ${picker.multi ? '' : `<span class="swatch-dot" style="background:${it.swatch}"></span>`}
-            <span>${escapeHtml(it.label)}</span>
-          </button>`
-        )
+      const itemsHtml = picker.items
+        .map((it) => {
+          const active = d.form === it.code || (it.code === 'incarnate' && d.form === 'normal') || (it.code === 'pal_combat' && d.form === 'paldea');
+          const lbl = picker.multi ? it.code : getSpecialFormLabel(d.dex, it.code, lang);
+          const iconHtml = picker.multi
+            ? ''
+            : it.hasArt
+              ? `<img class="picker-chip-thumb" src="${getArtworkUrl(d.dex, d.shiny, { form: it.code })}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});">`
+              : `<span class="swatch-dot" style="background:${it.swatch}"></span>`;
+          return `
+          <button class="picker-chip ${active ? 'is-active' : ''}${it.hasArt ? ' has-thumb' : ''}" data-gsp-code="${escapeHtml(it.code)}" type="button">
+            ${iconHtml}
+            <span class="picker-chip-label">${escapeHtml(lbl)}</span>
+          </button>`;
+        })
         .join('');
+      const costumeHtml = (!picker.multi && picker.allowCostume !== false)
+        ? `
+          <button class="picker-chip ${d.form === 'costume' ? 'is-active' : ''}" data-gsp-code="costume" type="button">
+            <span class="picker-chip-ico" aria-hidden="true">🎀</span>
+            <span class="picker-chip-label">${escapeHtml(getFormLabel('costume', lang))}</span>
+          </button>`
+        : '';
+      grid.innerHTML = itemsHtml + costumeHtml;
     } else {
       baseWrap.hidden = false;
       spWrap.hidden = true;
-      baseWrap.innerHTML = BASE_FORMS.map(
+      baseWrap.innerHTML = BASE_FORMS.filter((f) => f === 'normal' || f === 'costume' || d.form === f).map(
         (f) =>
           `<button class="chip ${d.form === f ? 'is-active' : ''}" data-gbase-form="${f}" type="button">${escapeHtml(getFormLabel(f, lang))}</button>`
       ).join('');
-      customWrap.hidden = d.form !== 'costume';
-      this._el('#input-guest-custom-form').value = d.customForm;
     }
+    customWrap.hidden = !(d.form === 'costume' && !(picker && picker.multi));
+    this._el('#input-guest-custom-form').value = d.customForm;
 
     this._el('#g-toggle-shiny').textContent = t('attrShiny', lang);
     this._el('#g-toggle-shiny').classList.toggle('is-active', d.shiny);
@@ -1265,7 +1280,7 @@ export class GuestUI {
       }
       this.customDraft.dex = dex;
       const picker = getSpecialPickerForDex(dex);
-      this.customDraft.form = picker ? picker.items[0].code : 'normal';
+      this.customDraft.form = picker ? (picker.defaultCode || picker.items[0].code) : 'normal';
       this._renderCustomAddModal();
     });
 
@@ -1323,8 +1338,8 @@ export class GuestUI {
       const formLabel =
         d.form === 'costume'
           ? d.customForm.trim()
-          : picker
-            ? getSpecialFormLabel(d.dex, d.form)
+          : picker && !BASE_FORMS.includes(d.form)
+            ? getSpecialFormLabel(d.dex, d.form, this.lang)
             : '';
       this.customOffers.push({
         dex: d.dex,

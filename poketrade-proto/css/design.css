@@ -9950,3 +9950,39 @@ html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay 
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* ==========================================================================
+   v1.5.0-proto.14: Unified Multi-Form Visual Picker (Thumbnails + 7-Lang Labels)
+   ========================================================================== */
+.visual-picker-grid {
+  max-height: 224px;
+}
+.picker-chip.has-thumb {
+  justify-content: flex-start;
+  padding: 4px 8px 4px 5px;
+  gap: 6px;
+  text-align: left;
+}
+.picker-chip-thumb {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.14);
+  padding: 1px;
+}
+.picker-chip.is-active .picker-chip-thumb {
+  background: rgba(255, 255, 255, 0.18);
+}
+.picker-chip-ico {
+  font-size: 0.9rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.picker-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -36,7 +36,10 @@ const FORM_COLORS = {
 
 function getFormPillColor(form) {
   const key = String(form || '').toLowerCase();
-  return FORM_COLORS[key] || FORM_COLORS.special;
+  if (FORM_COLORS[key]) return FORM_COLORS[key];
+  if (key.startsWith('pal_')) return FORM_COLORS.paldea;
+  if (key === 'therian' || key === 'incarnate') return FORM_COLORS.origin;
+  return FORM_COLORS.special;
 }
 
 function rrectPath(ctx, x, y, w, h, r) {
@@ -480,6 +483,7 @@ export class ExportUI {
       subLang: null,
       qrLangChoice: 'primary',
       includeQr: true,
+      customTitle: savedNote.title,
       freeText: savedNote.text
     };
     this._syncedHostLang = null;
@@ -502,14 +506,15 @@ export class ExportUI {
   _loadSavedNote() {
     try {
       const raw = window.localStorage.getItem(this.noteStorageKey);
-      if (!raw) return { text: '', pos: 'header' };
+      if (!raw) return { title: '', text: '', pos: 'header' };
       const parsed = JSON.parse(raw);
       return {
+        title: typeof parsed?.title === 'string' ? parsed.title.slice(0, 40) : '',
         text: typeof parsed?.text === 'string' ? parsed.text.slice(0, 80) : '',
         pos: parsed?.pos === 'footer' ? 'footer' : 'header'
       };
     } catch {
-      return { text: '', pos: 'header' };
+      return { title: '', text: '', pos: 'header' };
     }
   }
 
@@ -518,6 +523,7 @@ export class ExportUI {
       window.localStorage.setItem(
         this.noteStorageKey,
         JSON.stringify({
+          title: String(this.opts.customTitle || '').slice(0, 40),
           text: String(this.opts.freeText || '').slice(0, 80)
         })
       );
@@ -983,6 +989,15 @@ export class ExportUI {
         if (btnSub && subMeta) btnSub.textContent = `${subMeta.flag} ${subMeta.nativeName}`;
       }
     }
+    const titleLbl = this._el('#lbl-export-title');
+    if (titleLbl) titleLbl.textContent = t('exportTitleLabel', hLang);
+    const titleInput = this._el('#input-export-title');
+    if (titleInput) {
+      titleInput.placeholder = t('exportTitlePlaceholder', hLang);
+      if (titleInput.value !== (this.opts.customTitle || '')) {
+        titleInput.value = this.opts.customTitle || '';
+      }
+    }
     const noteLbl = this._el('#lbl-export-note');
     if (noteLbl) noteLbl.textContent = t('exportNoteLabel', hLang);
     const noteInput = this._el('#input-export-freeword');
@@ -1342,12 +1357,13 @@ export class ExportUI {
     ctx.textAlign = 'left';
   }
 
-  _drawPageHeader(ctx, { x, y, w, h, isFirst, pageNum, totalPages, wantsCount, offersCount, isLand, primaryLang, freeText }) {
+  _drawPageHeader(ctx, { x, y, w, h, isFirst, pageNum, totalPages, wantsCount, offersCount, isLand, primaryLang, freeText, customTitle }) {
     const state = this.store.getState();
     const nick = String(state.profile.nickname || '').trim();
     const dateStr = new Date().toISOString().slice(0, 10);
     const wantLabel = t('tabWant', primaryLang);
     const offerLabel = t('tabOffer', primaryLang);
+    const titleText = String(customTitle || '').trim() || 'PokéTrade Board';
 
     if (!isFirst) {
       rrectPath(ctx, x, y, w, h, 8);
@@ -1357,26 +1373,33 @@ export class ExportUI {
       ctx.strokeStyle = '#14171F';
       ctx.stroke();
 
+      const pageReserve = totalPages > 1 ? 52 : 12;
+      const nickReserve = nick ? 136 : 0;
       drawPokeballIcon(ctx, x + 16, y + h / 2, 7.5);
       ctx.font = `900 13px ${FONT_UI}`;
       ctx.fillStyle = '#14171F';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillText('PokéTrade Board', x + 28, y + h / 2);
+      const maxTitleW = Math.max(120, w - 34 - pageReserve - nickReserve);
+      const drawnTitle = truncateText(ctx, titleText, maxTitleW);
+      ctx.fillText(drawnTitle, x + 28, y + h / 2);
 
       if (nick) {
-        const titleW = ctx.measureText('PokéTrade Board').width;
+        const titleW = ctx.measureText(drawnTitle).width;
         const px = x + 36 + titleW;
-        ctx.font = `800 10px ${FONT_UI}`;
-        const nw = Math.min(180, ctx.measureText(nick).width + 16);
-        rrectPath(ctx, px, y + h / 2 - 9, nw, 18, 9);
-        ctx.fillStyle = '#E0F7F4';
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = '#0F766E';
-        ctx.stroke();
-        ctx.fillStyle = '#064E3B';
-        ctx.fillText(truncateText(ctx, nick, nw - 12), px + 8, y + h / 2);
+        const availNickW = Math.max(0, (x + w - pageReserve) - px - 6);
+        if (availNickW >= 44) {
+          ctx.font = `800 10px ${FONT_UI}`;
+          const nw = Math.min(180, availNickW, ctx.measureText(nick).width + 16);
+          rrectPath(ctx, px, y + h / 2 - 9, nw, 18, 9);
+          ctx.fillStyle = '#E0F7F4';
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = '#0F766E';
+          ctx.stroke();
+          ctx.fillStyle = '#064E3B';
+          ctx.fillText(truncateText(ctx, nick, nw - 12), px + 8, y + h / 2);
+        }
       }
 
       if (totalPages > 1) {
@@ -1405,24 +1428,32 @@ export class ExportUI {
     const rx = x + w - 14;
 
     if (isLand) {
+      const countLine = `${wantLabel} ${wantsCount} / ${offerLabel} ${offersCount}`;
+      ctx.font = `800 11.5px ${FONT_MONO}`;
+      const countW = Math.max(130, ctx.measureText(countLine).width + 18);
+
       const titleY = y + 20;
       drawPokeballIcon(ctx, lx + 9, titleY, 9);
       ctx.font = `900 18px ${FONT_UI}`;
       ctx.fillStyle = '#14171F';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillText('PokéTrade Board', lx + 24, titleY);
+      const maxLandTitleW = msg
+        ? Math.max(150, Math.min(270, (rx - countW) - (lx + 24) - 180))
+        : Math.max(180, (rx - countW) - (lx + 24) - 12);
+      const drawnLandTitle = truncateText(ctx, titleText, maxLandTitleW);
+      ctx.fillText(drawnLandTitle, lx + 24, titleY);
+      const landTitleEnd = lx + 24 + ctx.measureText(drawnLandTitle).width + 14;
 
       const subY = y + h - 15;
       ctx.font = `700 11px ${FONT_MONO}`;
       ctx.fillStyle = '#0F766E';
       const hostInfo = nick ? `${nick} · ${dateStr}` : dateStr;
-      ctx.fillText(truncateText(ctx, hostInfo, 240), lx, subY);
+      ctx.fillText(truncateText(ctx, hostInfo, Math.max(200, landTitleEnd - lx)), lx, subY);
 
       ctx.font = `800 11.5px ${FONT_MONO}`;
       ctx.fillStyle = '#334155';
       ctx.textAlign = 'right';
-      const countLine = `${wantLabel} ${wantsCount} / ${offerLabel} ${offersCount}`;
       ctx.fillText(countLine, rx, totalPages > 1 ? y + h - 15 : y + h / 2);
       if (totalPages > 1) {
         ctx.font = `700 10px ${FONT_MONO}`;
@@ -1432,9 +1463,8 @@ export class ExportUI {
       ctx.textAlign = 'left';
 
       if (msg) {
-        const countW = Math.max(130, ctx.measureText(countLine).width + 18);
-        const leftEnd = lx + 220;
-        const msgW = Math.max(160, (rx - countW) - leftEnd - 12);
+        const leftEnd = Math.max(lx + 220, landTitleEnd);
+        const msgW = (rx - countW) - leftEnd - 12;
         if (msgW >= 140) {
           this._drawCenteredMessageBox(ctx, {
             x: leftEnd,
@@ -1449,16 +1479,17 @@ export class ExportUI {
     }
 
     const titleY = y + 21;
+    const pageBadgeW = totalPages > 1 ? 38 : 0;
+    const rightLimit = rx - pageBadgeW;
+
     drawPokeballIcon(ctx, lx + 9, titleY, 9.5);
     ctx.font = `900 19px ${FONT_UI}`;
     ctx.fillStyle = '#14171F';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    const brandText = 'PokéTrade Board';
+    const maxPortraitTitleW = Math.max(140, rightLimit - (lx + 25) - (nick ? 96 : 4));
+    const brandText = truncateText(ctx, titleText, maxPortraitTitleW);
     ctx.fillText(brandText, lx + 25, titleY);
-
-    const pageBadgeW = totalPages > 1 ? 38 : 0;
-    const rightLimit = rx - pageBadgeW;
 
     if (nick) {
       const bw = ctx.measureText(brandText).width;
@@ -1837,6 +1868,7 @@ export class ExportUI {
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
     const scale = 2;
     const freeText = this.opts.freeText || '';
+    const customTitle = this.opts.customTitle || '';
 
     if (effectiveFit === 'multipage') {
       const plan = this._computeMultiPagePlan(wants, offers, this.opts);
@@ -1859,7 +1891,8 @@ export class ExportUI {
           offersCount: offers.length,
           isLand: plan.isLand,
           primaryLang,
-          freeText
+          freeText,
+          customTitle
         });
 
         if (pg.isFirst && plan.includeQr && qrCanvas) {
@@ -1930,7 +1963,8 @@ export class ExportUI {
       offersCount: offers.length,
       isLand: layout.isLand,
       primaryLang,
-      freeText
+      freeText,
+      customTitle
     });
 
     if (layout.includeQr && qrCanvas) {
@@ -2256,6 +2290,12 @@ export class ExportUI {
       this.opts.qrLangChoice = 'primary';
       this._clearLastResult();
       this._renderModal();
+    });
+
+    this._el('#input-export-title')?.addEventListener('input', (e) => {
+      this.opts.customTitle = String(e.target.value || '').slice(0, 40);
+      this._saveNote();
+      this._clearLastResult();
     });
 
     this._el('#input-export-freeword')?.addEventListener('input', (e) => {

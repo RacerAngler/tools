@@ -20,11 +20,13 @@ export function escapeHtml(str) {
 
 export function resolveDisplayForm(item, lang) {
   if (!item || !item.form || item.form === 'normal') return '';
-  if (BASE_FORMS.includes(item.form)) {
-    if (item.form === 'costume' && item.formLabel) return item.formLabel;
-    return getFormLabel(item.form, lang);
+  if (item.form === 'costume') {
+    return item.formLabel || getFormLabel('costume', lang);
   }
-  const sp = getSpecialFormLabel(item.dex, item.form);
+  if (Number(item.dex) === 201) return String(item.form);
+  const translated = getFormLabel(item.form, lang);
+  if (translated && translated !== item.form) return translated;
+  const sp = getSpecialFormLabel(item.dex, item.form, lang);
   if (sp) return sp;
   return item.formLabel || item.form;
 }
@@ -104,15 +106,14 @@ export function renderAttrPills(item, pokedex, lang, { pillClass = 'detail-pill'
 
 // Unified 1-column Slim List Card used by Host Want/Offer, Trade Catalog, Guest, and Requests Detail
 function getFormPillClass(form) {
-  switch (String(form || '').toLowerCase()) {
-    case 'galar': return 'is-form-galar';
-    case 'hisui': return 'is-form-hisui';
-    case 'alola': return 'is-form-alola';
-    case 'paldea': return 'is-form-paldea';
-    case 'origin': return 'is-form-origin';
-    case 'costume': return 'is-form-costume';
-    default: return 'is-form-special';
-  }
+  const f = String(form || '').toLowerCase();
+  if (f === 'galar') return 'is-form-galar';
+  if (f === 'hisui') return 'is-form-hisui';
+  if (f === 'alola') return 'is-form-alola';
+  if (f === 'paldea' || f.startsWith('pal_')) return 'is-form-paldea';
+  if (f === 'origin' || f === 'therian' || f === 'incarnate') return 'is-form-origin';
+  if (f === 'costume') return 'is-form-costume';
+  return 'is-form-special';
 }
 
 export function renderSlimCard(
@@ -733,7 +734,9 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
 
   const formP = resolveDisplayForm(item, primaryLang);
   const showFormPill = Boolean(formP && !isUnown);
-  const formColor = EXPORT_FORM_COLORS[String(item.form || '').toLowerCase()] || EXPORT_FORM_COLORS.special;
+  const _fk = String(item.form || '').toLowerCase();
+  const formColor = EXPORT_FORM_COLORS[_fk]
+    || (_fk.startsWith('pal_') ? EXPORT_FORM_COLORS.paldea : (_fk === 'therian' || _fk === 'incarnate') ? EXPORT_FORM_COLORS.origin : EXPORT_FORM_COLORS.special);
 
   const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
   const bgUrl = resolveBgImage(item);

@@ -2,7 +2,7 @@
 // PokéTrade Board v1.1.0 — Host Inventory, AND Filters, Sort & Smart Bulk (Phase B)
 // ==========================================================================
 
-import { t, getFormLabel, getAiCsvPrompt, getPromptReportLangName, getSpeechLocale } from './i18n.js';
+import { t, getFormLabel, getAllFormLabelVariants, getAiCsvPrompt, getPromptReportLangName, getSpeechLocale } from './i18n.js';
 import {
   QUICK_SPECIAL_SPECIES,
   getSpecialPickerForDex,
@@ -75,10 +75,18 @@ function parseFormToken(val, dex) {
   const picker = getSpecialPickerForDex(dex);
   if (picker) {
     const upper = raw.toUpperCase();
-    const matched = picker.items.find(
-      (it) => it.code.toUpperCase() === upper || normCsvToken(it.label).includes(s)
-    );
-    if (matched) return { form: matched.code, formLabel: matched.label };
+    const matched = picker.items.find((it) => {
+      if (it.code.toUpperCase() === upper) return true;
+      if (it.label && normCsvToken(it.label).includes(s)) return true;
+      const variants = getAllFormLabelVariants(it.code);
+      return variants.some((v) => {
+        const nv = normCsvToken(v);
+        return nv && (nv === s || nv.includes(s) || (s.length >= 2 && s.includes(nv)));
+      });
+    });
+    if (matched) {
+      return { form: matched.code, formLabel: getSpecialFormLabel(dex, matched.code, 'en') };
+    }
   }
 
   return { form: 'costume', formLabel: raw.slice(0, 24) };
@@ -536,7 +544,7 @@ export class HostUI {
     // Bulk modal state (Append default / Replace selectable)
     this.bulk = {
       activeTab: 'crop',
-      aiMode: 'zip',
+      aiMode: 'text',
       importMode: 'append',
       overrideTarget: 'auto',
       defaultType: 'offer',
@@ -1061,7 +1069,7 @@ export class HostUI {
     this.editor.selectedDex = id;
     const picker = getSpecialPickerForDex(id);
     if (picker && !picker.multi) {
-      this.editor.form = picker.items[0].code;
+      this.editor.form = picker.defaultCode || picker.items[0].code;
     } else if (picker?.multi) {
       this.editor.unownSelected = new Set(['A']);
     } else {
@@ -1291,23 +1299,39 @@ export class HostUI {
     if (picker) {
       baseWrap.hidden = true;
       specialWrap.hidden = false;
-      customWrap.hidden = true;
       this._el('#special-picker-hint').textContent =
         picker.multi && ed.mode === 'add' ? t('unownMultiHint', lang) : '';
 
       const grid = this._el('#add-special-picker-grid');
       grid.className = picker.multi ? 'unown-grid' : 'visual-picker-grid';
-      grid.innerHTML = picker.items
+      const pickerHtml = picker.items
         .map((it) => {
-          const active = picker.multi ? ed.unownSelected.has(it.code) : ed.form === it.code;
+          const active = picker.multi
+            ? ed.unownSelected.has(it.code)
+            : (ed.form === it.code || (it.code === 'incarnate' && ed.form === 'normal') || (it.code === 'pal_combat' && ed.form === 'paldea'));
+          const lbl = picker.multi ? it.code : getSpecialFormLabel(ed.selectedDex, it.code, lang);
+          const iconHtml = picker.multi
+            ? ''
+            : it.hasArt
+              ? `<img class="picker-chip-thumb" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: it.code })}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(ed.selectedDex) || 0});">`
+              : `<span class="swatch-dot" style="background:${it.swatch}"></span>`;
           return `
-            <button class="picker-chip ${active ? 'is-active' : ''}" data-special-code="${escapeHtml(it.code)}" type="button">
-              ${picker.multi ? '' : `<span class="swatch-dot" style="background:${it.swatch}"></span>`}
-              <span>${escapeHtml(it.label)}</span>
+            <button class="picker-chip ${active ? 'is-active' : ''}${it.hasArt ? ' has-thumb' : ''}" data-special-code="${escapeHtml(it.code)}" type="button">
+              ${iconHtml}
+              <span class="picker-chip-label">${escapeHtml(lbl)}</span>
             </button>
           `;
         })
         .join('');
+      const costumeChipHtml = (!picker.multi && picker.allowCostume !== false)
+        ? `
+          <button class="picker-chip ${ed.form === 'costume' ? 'is-active' : ''}" data-special-code="costume" type="button">
+            <span class="picker-chip-ico" aria-hidden="true">🎀</span>
+            <span class="picker-chip-label">${escapeHtml(getFormLabel('costume', lang))}</span>
+          </button>
+        `
+        : '';
+      grid.innerHTML = pickerHtml + costumeChipHtml;
     } else {
       baseWrap.hidden = false;
       specialWrap.hidden = true;
@@ -1319,19 +1343,22 @@ export class HostUI {
         (f) =>
           `<button class="chip ${ed.form === f ? 'is-active' : ''}" data-base-form="${f}" type="button">${escapeHtml(getFormLabel(f, lang))}</button>`
       ).join('');
-      customWrap.hidden = ed.form !== 'costume';
-      this._el('#input-custom-form').value = ed.customForm;
-      const missingCostumeBar = this._el('#add-costume-missing-bar');
-      if (missingCostumeBar) {
-        const showMissingRefresh = Boolean(ed.form === 'costume' && hasRoBase && !ed.roCostume?.roCostumeId);
-        missingCostumeBar.hidden = !showMissingRefresh;
-        if (showMissingRefresh) {
-          const hintEl = this._el('#lbl-costume-missing-hint');
-          if (hintEl) hintEl.textContent = t('costumeMissingRefreshHint', lang);
-          const btnRefEmpty = this._el('#btn-add-refresh-costumes-empty');
-          if (btnRefEmpty && !this._isRefreshingCatalog) {
-            btnRefEmpty.textContent = t('btnRefreshCostumesInline', lang);
-          }
+    }
+
+    // Show manual costume input & Option-1 refresh bar whenever 'costume' is active (including multi-form species)
+    const showCustomForm = Boolean(ed.form === 'costume' && !(picker && picker.multi));
+    customWrap.hidden = !showCustomForm;
+    this._el('#input-custom-form').value = ed.customForm;
+    const missingCostumeBar = this._el('#add-costume-missing-bar');
+    if (missingCostumeBar) {
+      const showMissingRefresh = Boolean(showCustomForm && hasRoBase && !ed.roCostume?.roCostumeId);
+      missingCostumeBar.hidden = !showMissingRefresh;
+      if (showMissingRefresh) {
+        const hintEl = this._el('#lbl-costume-missing-hint');
+        if (hintEl) hintEl.textContent = t('costumeMissingRefreshHint', lang);
+        const btnRefEmpty = this._el('#btn-add-refresh-costumes-empty');
+        if (btnRefEmpty && !this._isRefreshingCatalog) {
+          btnRefEmpty.textContent = t('btnRefreshCostumesInline', lang);
         }
       }
     }
@@ -1533,8 +1560,8 @@ export class HostUI {
           this.editor.pendingCustomImage = '';
           this.editor.pendingCustomImageLabel = '';
           const picker = getSpecialPickerForDex(this.editor.selectedDex);
-          if (!picker) {
-            this.editor.form = 'normal';
+          if (!picker || !picker.multi) {
+            this.editor.form = picker ? (picker.defaultCode || picker.items[0].code) : 'normal';
             this.editor.customForm = '';
           }
           this._renderAddModal();
@@ -1542,7 +1569,7 @@ export class HostUI {
           const prevRoLabel = this.editor.roCostume?.label || '';
           this.editor.roCostume = null;
           const picker = getSpecialPickerForDex(this.editor.selectedDex);
-          if (!picker) {
+          if (!picker || picker.allowCostume !== false) {
             this.editor.form = 'costume';
             if (prevRoLabel && this.editor.customForm === String(prevRoLabel).slice(0, 24)) {
               this.editor.customForm = '';
@@ -1577,7 +1604,7 @@ export class HostUI {
         this.editor.pendingCustomImage = '';
         this.editor.pendingCustomImageLabel = '';
         const picker = getSpecialPickerForDex(this.editor.selectedDex);
-        if (!picker) {
+        if (!picker || picker.allowCostume !== false) {
           this.editor.form = 'costume';
           this.editor.customForm = String(entry.label || '').slice(0, 24);
         }
@@ -1760,8 +1787,8 @@ export class HostUI {
       const formLabel =
         formCode === 'costume'
           ? customForm
-          : picker
-            ? getSpecialFormLabel(ed.selectedDex, formCode)
+          : picker && !BASE_FORMS.includes(formCode)
+            ? getSpecialFormLabel(ed.selectedDex, formCode, lang)
             : '';
       this.store.updateItem(ed.type, ed.editId, {
         dex: ed.selectedDex,
@@ -1804,8 +1831,8 @@ export class HostUI {
       const formLabel =
         ed.form === 'costume'
           ? customForm
-          : picker
-            ? getSpecialFormLabel(ed.selectedDex, ed.form)
+          : picker && !BASE_FORMS.includes(ed.form)
+            ? getSpecialFormLabel(ed.selectedDex, ed.form, lang)
             : '';
       const { merged } = this.store.addItem(ed.type, {
         dex: ed.selectedDex,
@@ -1839,6 +1866,7 @@ export class HostUI {
   // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
+    this.bulk.aiMode = 'text';
     this.bulk.overrideTarget = defaultType;
     this.bulk.mismatchDismissed = false;
     this.bulk.aiPromptCopied = false;
@@ -3136,6 +3164,9 @@ export class HostUI {
         this.editor.unownSelected = new Set([code]);
       } else {
         this.editor.form = code;
+        if (code !== 'costume') {
+          this.editor.roCostume = null;
+        }
       }
       this._renderAddModal();
     });
@@ -3367,24 +3398,37 @@ export class HostUI {
       this.store.markBulkGuideSeen();
     });
 
+    const resetAiCopyBanner = () => {
+      this.bulk.aiPromptCopied = false;
+      this.bulk.aiReturnedFromExt = false;
+    };
     this._el('#tab-bulk-crop')?.addEventListener('click', () => {
       this.bulk.activeTab = 'crop';
+      resetAiCopyBanner();
       this._renderBulkModal();
     });
     this._el('#tab-bulk-csv').addEventListener('click', () => {
       this.bulk.activeTab = 'csv';
+      resetAiCopyBanner();
       this._renderBulkModal();
     });
     this._el('#tab-bulk-rapid').addEventListener('click', () => {
       this.bulk.activeTab = 'rapid';
+      resetAiCopyBanner();
       this._renderBulkModal();
     });
     this._el('#btn-ai-mode-text')?.addEventListener('click', () => {
-      this.bulk.aiMode = 'text';
+      if (this.bulk.aiMode !== 'text') {
+        this.bulk.aiMode = 'text';
+        resetAiCopyBanner();
+      }
       this._renderBulkModal();
     });
     this._el('#btn-ai-mode-zip')?.addEventListener('click', () => {
-      this.bulk.aiMode = 'zip';
+      if (this.bulk.aiMode !== 'zip') {
+        this.bulk.aiMode = 'zip';
+        resetAiCopyBanner();
+      }
       this._renderBulkModal();
     });
 

@@ -25,7 +25,28 @@ const FORM_TABLE = [
   // Oricorio 4 styles
   'ori_baile', 'ori_pompom', 'ori_pau', 'ori_sensu',
   // Flabébé 5 colors
-  'fla_red', 'fla_yellow', 'fla_orange', 'fla_blue', 'fla_white'
+  'fla_red', 'fla_yellow', 'fla_orange', 'fla_blue', 'fla_white',
+  // Extended multi-form codes (v1.5.0-proto.14 — appended for 100% QR backward compatibility)
+  'cas_sunny', 'cas_rainy', 'cas_snowy',
+  'bur_plant', 'bur_sandy', 'bur_trash',
+  'che_overcast', 'che_sunshine',
+  'sh_west', 'sh_east',
+  'rot_heat', 'rot_wash', 'rot_frost', 'rot_fan', 'rot_mow',
+  'bas_red', 'bas_blue', 'bas_white',
+  'sea_spring', 'sea_summer', 'sea_autumn', 'sea_winter',
+  'incarnate', 'therian',
+  'size_s', 'size_m', 'size_l', 'size_xl',
+  'lyc_midday', 'lyc_midnight', 'lyc_dusk',
+  'tox_amped', 'tox_lowkey',
+  'sin_phony', 'sin_antique',
+  'urs_single', 'urs_rapid',
+  'pal_combat', 'pal_blaze', 'pal_aqua',
+  'mau_four', 'mau_three',
+  'sq_green', 'sq_blue', 'sq_yellow', 'sq_white',
+  'tat_curly', 'tat_droopy', 'tat_stretchy',
+  'dud_two', 'dud_three',
+  'pol_counterfeit', 'pol_artisan',
+  'gender_m', 'gender_f'
 ];
 
 const FORM_TO_CODE = new Map(FORM_TABLE.map((f, i) => [f, i]));

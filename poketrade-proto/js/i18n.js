@@ -36,13 +36,166 @@ export function detectSystemLang() {
 }
 
 export const FORM_LABELS = {
+  // Base & Regional Forms
   normal:  { ja: '通常', en: 'Normal', 'zh-TW': '一般', 'zh-CN': '普通', ko: '일반', th: 'ปกติ', de: 'Normal' },
   alola:   { ja: 'アローラ', en: 'Alola', 'zh-TW': '阿羅拉', 'zh-CN': '阿罗拉', ko: '알로라', th: 'อโลลา', de: 'Alola' },
   galar:   { ja: 'ガラル', en: 'Galar', 'zh-TW': '伽勒爾', 'zh-CN': '伽勒尔', ko: '가라르', th: 'กาลาร์', de: 'Galar' },
   hisui:   { ja: 'ヒスイ', en: 'Hisui', 'zh-TW': '洗翠', 'zh-CN': '洗翠', ko: '히스이', th: 'ฮิซุย', de: 'Hisui' },
   paldea:  { ja: 'パルデア', en: 'Paldea', 'zh-TW': '帕底亞', 'zh-CN': '帕底亚', ko: '팔데아', th: 'พัลเดีย', de: 'Paldea' },
   origin:  { ja: 'オリジン', en: 'Origin', 'zh-TW': '起源', 'zh-CN': '起源', ko: '오리진', th: 'ออริจิน', de: 'Urform' },
-  costume: { ja: '衣装', en: 'Costume', 'zh-TW': '服裝', 'zh-CN': '服装', ko: '코스튬', th: 'คอสตูม', de: 'Kostüm' }
+  costume: { ja: '衣装', en: 'Costume', 'zh-TW': '服裝', 'zh-CN': '服装', ko: '코스튬', th: 'คอสตูม', de: 'Kostüm' },
+
+  // Vivillon / Scatterbug / Spewpa (18 Patterns)
+  viv_icy:         { ja: 'ひょうせつ', en: 'Icy Snow', 'zh-TW': '冰雪', 'zh-CN': '冰雪', ko: '빙설', th: 'หิมะเยือกแข็ง', de: 'Frost' },
+  viv_polar:       { ja: 'ゆきぐに', en: 'Polar', 'zh-TW': '雪國', 'zh-CN': '雪国', ko: '설국', th: 'ขั้วโลก', de: 'Polar' },
+  viv_tundra:      { ja: 'せつげん', en: 'Tundra', 'zh-TW': '雪原', 'zh-CN': '雪原', ko: '설원', th: 'ทุนดรา', de: 'Aquamarin' },
+  viv_continental: { ja: 'たいりく', en: 'Continental', 'zh-TW': '大陸', 'zh-CN': '大陆', ko: '대륙', th: 'ทวีป', de: 'Kontinental' },
+  viv_garden:      { ja: 'ていえん', en: 'Garden', 'zh-TW': '庭園', 'zh-CN': '庭园', ko: '정원', th: 'สวน', de: 'Ziergarten' },
+  viv_elegant:     { ja: 'みやび', en: 'Elegant', 'zh-TW': '高雅', 'zh-CN': '高雅', ko: '우아', th: 'หรูหรา', de: 'Prunk' },
+  viv_meadow:      { ja: 'はなぞの', en: 'Meadow', 'zh-TW': '花園', 'zh-CN': '花园', ko: '화원', th: 'ทุ่งดอกไม้', de: 'Blumenmeer' },
+  viv_modern:      { ja: 'モダン', en: 'Modern', 'zh-TW': '摩登', 'zh-CN': '摩登', ko: '모던', th: 'โมเดิร์น', de: 'Innovations' },
+  viv_marine:      { ja: 'マリン', en: 'Marine', 'zh-TW': '大海', 'zh-CN': '大海', ko: '마린', th: 'ทะเล', de: 'Aquamarin-Meer' },
+  viv_archipelago: { ja: 'ぐんとう', en: 'Archipelago', 'zh-TW': '群島', 'zh-CN': '群岛', ko: '군도', th: 'หมู่เกาะ', de: 'Archipel' },
+  viv_highplains:  { ja: 'こうや', en: 'High Plains', 'zh-TW': '荒野', 'zh-CN': '荒野', ko: '황야', th: 'ที่ราบสูง', de: 'Dürre' },
+  viv_sandstorm:   { ja: 'さじん', en: 'Sandstorm', 'zh-TW': '沙塵', 'zh-CN': '沙尘', ko: '모래바람', th: 'พายุทราย', de: 'Sand' },
+  viv_river:       { ja: 'たいが', en: 'River', 'zh-TW': '大河', 'zh-CN': '大河', ko: '대하', th: 'แม่น้ำ', de: 'Flussdelta' },
+  viv_monsoon:     { ja: 'スコール', en: 'Monsoon', 'zh-TW': '驟雨', 'zh-CN': '骤雨', ko: '스콜', th: 'มรสุม', de: 'Monsun' },
+  viv_savanna:     { ja: 'サバンナ', en: 'Savanna', 'zh-TW': '熱帶草原', 'zh-CN': '热带草原', ko: '사바나', th: 'สะวันนา', de: 'Savanne' },
+  viv_sun:         { ja: 'たいよう', en: 'Sun', 'zh-TW': '太陽', 'zh-CN': '太阳', ko: '태양', th: 'ตะวัน', de: 'Sonne' },
+  viv_ocean:       { ja: 'オーシャン', en: 'Ocean', 'zh-TW': '大洋', 'zh-CN': '大洋', ko: '오션', th: 'มหาสมุทร', de: 'Ozean' },
+  viv_jungle:      { ja: 'ジャングル', en: 'Jungle', 'zh-TW': '熱帶雨林', 'zh-CN': '热带雨林', ko: '정글', th: 'ป่าดิบชื้น', de: 'Dschungel' },
+
+  // Furfrou (10 Trims)
+  fur_natural:   { ja: 'やせい', en: 'Natural', 'zh-TW': '野生', 'zh-CN': '野生', ko: '야생', th: 'ธรรมชาติ', de: 'Zottelform' },
+  fur_heart:     { ja: 'ハート', en: 'Heart', 'zh-TW': '心形', 'zh-CN': '心形', ko: '하트', th: 'ทรงหัวใจ', de: 'Herzchen' },
+  fur_star:      { ja: 'スター', en: 'Star', 'zh-TW': '星形', 'zh-CN': '星形', ko: '스타', th: 'ทรงดาว', de: 'Sternchen' },
+  fur_diamond:   { ja: 'ダイヤ', en: 'Diamond', 'zh-TW': '菱形', 'zh-CN': '菱形', ko: '다이아', th: 'ทรงเพชร', de: 'Diamant' },
+  fur_debutante: { ja: 'レディ', en: 'Debutante', 'zh-TW': '淑女', 'zh-CN': '淑女', ko: '레이디', th: 'ทรงเลดี้', de: 'Fräulein' },
+  fur_matron:    { ja: 'マダム', en: 'Matron', 'zh-TW': '貴婦', 'zh-CN': '贵妇', ko: '마담', th: 'ทรงมาดาม', de: 'Dame' },
+  fur_dandy:     { ja: 'ジェントル', en: 'Dandy', 'zh-TW': '紳士', 'zh-CN': '绅士', ko: '젠틀', th: 'ทรงแดนดี้', de: 'Kavalier' },
+  fur_lareine:   { ja: 'クイーン', en: 'La Reine', 'zh-TW': '女王', 'zh-CN': '女王', ko: '퀸', th: 'ทรงราชินี', de: 'Königin' },
+  fur_kabuki:    { ja: 'カブキ', en: 'Kabuki', 'zh-TW': '歌舞伎', 'zh-CN': '歌舞伎', ko: '가부키', th: 'ทรงคาบูกิ', de: 'Kabuki' },
+  fur_pharaoh:   { ja: 'キングダム', en: 'Pharaoh', 'zh-TW': '國王', 'zh-CN': '国王', ko: '킹덤', th: 'ทรงฟาโรห์', de: 'Herrscher' },
+
+  // Spinda (10 Patterns)
+  spinda_1:     { ja: '#1', en: '#1', 'zh-TW': '#1', 'zh-CN': '#1', ko: '#1', th: '#1', de: '#1' },
+  spinda_2:     { ja: '#2', en: '#2', 'zh-TW': '#2', 'zh-CN': '#2', ko: '#2', th: '#2', de: '#2' },
+  spinda_3:     { ja: '#3', en: '#3', 'zh-TW': '#3', 'zh-CN': '#3', ko: '#3', th: '#3', de: '#3' },
+  spinda_4:     { ja: '#4', en: '#4', 'zh-TW': '#4', 'zh-CN': '#4', ko: '#4', th: '#4', de: '#4' },
+  spinda_5:     { ja: '#5', en: '#5', 'zh-TW': '#5', 'zh-CN': '#5', ko: '#5', th: '#5', de: '#5' },
+  spinda_6:     { ja: '#6', en: '#6', 'zh-TW': '#6', 'zh-CN': '#6', ko: '#6', th: '#6', de: '#6' },
+  spinda_7:     { ja: '#7', en: '#7', 'zh-TW': '#7', 'zh-CN': '#7', ko: '#7', th: '#7', de: '#7' },
+  spinda_8:     { ja: '#8', en: '#8', 'zh-TW': '#8', 'zh-CN': '#8', ko: '#8', th: '#8', de: '#8' },
+  spinda_9:     { ja: '#9', en: '#9', 'zh-TW': '#9', 'zh-CN': '#9', ko: '#9', th: '#9', de: '#9' },
+  spinda_heart: { ja: 'ハート ❤️', en: 'Heart ❤️', 'zh-TW': '愛心 ❤️', 'zh-CN': '爱心 ❤️', ko: '하트 ❤️', th: 'หัวใจ ❤️', de: 'Herz ❤️' },
+
+  // Oricorio (4 Styles)
+  ori_baile:  { ja: 'めらめら', en: 'Baile', 'zh-TW': '熱辣', 'zh-CN': '热辣', ko: '이글이글', th: 'เมระเมระ', de: 'Flamenco' },
+  ori_pompom: { ja: 'ぱちぱち', en: 'Pom-Pom', 'zh-TW': '啪滋啪滋', 'zh-CN': '啪滋啪滋', ko: '파칙파칙', th: 'ปาจิ๊ปาจิ๊', de: 'Cheerleading' },
+  ori_pau:    { ja: 'ふらふら', en: 'Pa’u', 'zh-TW': '呼拉', 'zh-CN': '呼拉', ko: '훌라훌라', th: 'ฟุระฟุระ', de: 'Hula' },
+  ori_sensu:  { ja: 'まいまい', en: 'Sensu', 'zh-TW': '輕盈', 'zh-CN': '轻盈', ko: '하늘하늘', th: 'ไมไม', de: 'Buyo' },
+
+  // Flabébé / Floette / Florges (5 Colors)
+  fla_red:    { ja: 'あかいはな', en: 'Red Flower', 'zh-TW': '紅花', 'zh-CN': '红花', ko: '빨간 꽃', th: 'ดอกสีแดง', de: 'Rotblütler' },
+  fla_yellow: { ja: 'きいろのはな', en: 'Yellow Flower', 'zh-TW': '黃花', 'zh-CN': '黄花', ko: '노란 꽃', th: 'ดอกสีเหลือง', de: 'Gelbblütler' },
+  fla_orange: { ja: 'オレンジのはな', en: 'Orange Flower', 'zh-TW': '橙花', 'zh-CN': '橙花', ko: '오렌지색 꽃', th: 'ดอกสีส้ม', de: 'Orangeblütler' },
+  fla_blue:   { ja: 'あおいはな', en: 'Blue Flower', 'zh-TW': '藍花', 'zh-CN': '蓝花', ko: '파란 꽃', th: 'ดอกสีฟ้า', de: 'Blaublütler' },
+  fla_white:  { ja: 'しろいはな', en: 'White Flower', 'zh-TW': '白花', 'zh-CN': '白花', ko: '하얀 꽃', th: 'ดอกสีขาว', de: 'Weißblütler' },
+
+  // Castform (Weather Forms)
+  cas_sunny: { ja: 'たいよう', en: 'Sunny', 'zh-TW': '太陽', 'zh-CN': '太阳', ko: '태양', th: 'ดวงอาทิตย์', de: 'Sonnenform' },
+  cas_rainy: { ja: 'あまみず', en: 'Rainy', 'zh-TW': '雨水', 'zh-CN': '雨水', ko: '빗방울', th: 'หยาดฝน', de: 'Regenform' },
+  cas_snowy: { ja: 'ゆきぐも', en: 'Snowy', 'zh-TW': '雪雲', 'zh-CN': '雪云', ko: '설운', th: 'เมฆหิมะ', de: 'Schneeform' },
+
+  // Burmy / Wormadam (3 Cloaks)
+  bur_plant: { ja: 'くさき', en: 'Plant Cloak', 'zh-TW': '草木蓑衣', 'zh-CN': '草木蓑衣', ko: '초목도롱', th: 'ผ้าคลุมใบไม้', de: 'Pflanzenumhang' },
+  bur_sandy: { ja: 'すなち', en: 'Sandy Cloak', 'zh-TW': '砂土蓑衣', 'zh-CN': '砂土蓑衣', ko: '모래땅도롱', th: 'ผ้าคลุมทราย', de: 'Sandumhang' },
+  bur_trash: { ja: 'ゴミ', en: 'Trash Cloak', 'zh-TW': '垃圾蓑衣', 'zh-CN': '垃圾蓑衣', ko: '슈레도롱', th: 'ผ้าคลุมขยะ', de: 'Lumpenumhang' },
+
+  // Cherrim (2 Forms)
+  che_overcast: { ja: 'ネガフォルム', en: 'Overcast', 'zh-TW': '陰天形態', 'zh-CN': '阴天形态', ko: '네거폼', th: 'ร่างหุบ', de: 'Wolkenform' },
+  che_sunshine: { ja: 'ポジフォルム', en: 'Sunshine', 'zh-TW': '晴天形態', 'zh-CN': '晴天形态', ko: '포지폼', th: 'ร่างบาน', de: 'Sonnenform' },
+
+  // Shellos / Gastrodon (2 Seas)
+  sh_west: { ja: 'にしのうみ', en: 'West Sea', 'zh-TW': '西海', 'zh-CN': '西海', ko: '서쪽바다', th: 'ทะเลตะวันตก', de: 'Westliches Meer' },
+  sh_east: { ja: 'ひがしのうみ', en: 'East Sea', 'zh-TW': '東海', 'zh-CN': '东海', ko: '동쪽바다', th: 'ทะเลตะวันออก', de: 'Östliches Meer' },
+
+  // Rotom (Appliance Forms)
+  rot_heat:  { ja: 'ヒート', en: 'Heat', 'zh-TW': '加熱', 'zh-CN': '加热', ko: '히트', th: 'ฮีท', de: 'Hitze' },
+  rot_wash:  { ja: 'ウォッシュ', en: 'Wash', 'zh-TW': '清洗', 'zh-CN': '清洗', ko: '워시', th: 'วอช', de: 'Wasch' },
+  rot_frost: { ja: 'フロスト', en: 'Frost', 'zh-TW': '結冰', 'zh-CN': '结冰', ko: '프로스트', th: 'ฟรอสต์', de: 'Frost' },
+  rot_fan:   { ja: 'スピン', en: 'Fan', 'zh-TW': '旋轉', 'zh-CN': '旋转', ko: '스핀', th: 'สปิน', de: 'Wirbel' },
+  rot_mow:   { ja: 'カット', en: 'Mow', 'zh-TW': '切割', 'zh-CN': '切割', ko: '커트', th: 'คัต', de: 'Schneid' },
+
+  // Basculin (3 Stripes)
+  bas_red:   { ja: 'あかすじ', en: 'Red-Striped', 'zh-TW': '紅條紋', 'zh-CN': '红条纹', ko: '적색근', th: 'ลายแดง', de: 'Rotlinig' },
+  bas_blue:  { ja: 'あおすじ', en: 'Blue-Striped', 'zh-TW': '藍條紋', 'zh-CN': '蓝条纹', ko: '청색근', th: 'ลายน้ำเงิน', de: 'Blaulinig' },
+  bas_white: { ja: 'しろすじ', en: 'White-Striped', 'zh-TW': '白條紋', 'zh-CN': '白条纹', ko: '백색근', th: 'ลายขาว', de: 'Weißlinig' },
+
+  // Deerling / Sawsbuck (4 Seasons)
+  sea_spring: { ja: 'はるのすがた', en: 'Spring', 'zh-TW': '春', 'zh-CN': '春', ko: '봄', th: 'ฤดูใบไม้ผลิ', de: 'Frühling' },
+  sea_summer: { ja: 'なつのすがた', en: 'Summer', 'zh-TW': '夏', 'zh-CN': '夏', ko: '여름', th: 'ฤดูร้อน', de: 'Sommer' },
+  sea_autumn: { ja: 'あきのすがた', en: 'Autumn', 'zh-TW': '秋', 'zh-CN': '秋', ko: '가을', th: 'ฤดูใบไม้ร่วง', de: 'Herbst' },
+  sea_winter: { ja: 'ふゆのすがた', en: 'Winter', 'zh-TW': '冬', 'zh-CN': '冬', ko: '겨울', th: 'ฤดูหนาว', de: 'Winter' },
+
+  // Forces of Nature (Tornadus / Thundurus / Landorus / Enamorus)
+  incarnate: { ja: 'けしん', en: 'Incarnate', 'zh-TW': '化身', 'zh-CN': '化身', ko: '화신', th: 'ร่างอวตาร', de: 'Inkarnationsform' },
+  therian:   { ja: 'れいじゅう', en: 'Therian', 'zh-TW': '靈獸', 'zh-CN': '灵兽', ko: '영물', th: 'ร่างสัตว์เทพ', de: 'Tiergeistform' },
+
+  // Pumpkaboo / Gourgeist (4 Sizes)
+  size_s:  { ja: 'ちいさい', en: 'Small', 'zh-TW': '小尺寸', 'zh-CN': '小尺寸', ko: '작은 사이즈', th: 'ขนาดเล็ก', de: 'Größe S' },
+  size_m:  { ja: 'ふつう', en: 'Average', 'zh-TW': '普通尺寸', 'zh-CN': '普通尺寸', ko: '보통 사이즈', th: 'ขนาดกลาง', de: 'Größe M' },
+  size_l:  { ja: 'おおきい', en: 'Large', 'zh-TW': '大尺寸', 'zh-CN': '大尺寸', ko: '큰 사이즈', th: 'ขนาดใหญ่', de: 'Größe L' },
+  size_xl: { ja: 'とくだい', en: 'Super', 'zh-TW': '特大尺寸', 'zh-CN': '特大尺寸', ko: '특대 사이즈', th: 'ขนาดใหญ่พิเศษ', de: 'Größe XL' },
+
+  // Lycanroc (3 Forms)
+  lyc_midday:   { ja: 'まひる', en: 'Midday', 'zh-TW': '白晝', 'zh-CN': '白昼', ko: '한낮', th: 'ร่างกลางวัน', de: 'Tagform' },
+  lyc_midnight: { ja: 'まよなか', en: 'Midnight', 'zh-TW': '黑夜', 'zh-CN': '黑夜', ko: '한밤중', th: 'ร่างกลางคืน', de: 'Nachtform' },
+  lyc_dusk:     { ja: 'たそがれ', en: 'Dusk', 'zh-TW': '黃昏', 'zh-CN': '黄昏', ko: '황혼', th: 'ร่างโพล้เพล้', de: 'Zwielichtform' },
+
+  // Toxtricity (2 Forms)
+  tox_amped:  { ja: 'ハイ', en: 'Amped', 'zh-TW': '高調', 'zh-CN': '高调', ko: '하이', th: 'ร่างไฮ', de: 'Hoch-Form' },
+  tox_lowkey: { ja: 'ロー', en: 'Low Key', 'zh-TW': '低調', 'zh-CN': '低调', ko: '로우', th: 'ร่างโลว์', de: 'Tief-Form' },
+
+  // Sinistea / Polteageist (2 Forms)
+  sin_phony:   { ja: 'がんさく', en: 'Phony', 'zh-TW': '贗品', 'zh-CN': '赝品', ko: '위작', th: 'ของปลอม', de: 'Fälschungsform' },
+  sin_antique: { ja: 'しんさく', en: 'Antique', 'zh-TW': '真品', 'zh-CN': '真品', ko: '진품', th: 'ของแท้', de: 'Originalform' },
+
+  // Urshifu (2 Styles)
+  urs_single: { ja: 'いちげき', en: 'Single Strike', 'zh-TW': '一擊流', 'zh-CN': '一击流', ko: '일격의 태세', th: 'จู่โจมครั้งเดียว', de: 'Fokussierter Stil' },
+  urs_rapid:  { ja: 'れんげき', en: 'Rapid Strike', 'zh-TW': '連擊流', 'zh-CN': '连击流', ko: '연격의 태세', th: 'จู่โจมต่อเนื่อง', de: 'Fließender Stil' },
+
+  // Paldean Tauros (3 Breeds)
+  pal_combat: { ja: 'パルデア（コンバット）', en: 'Paldea (Combat)', 'zh-TW': '帕底亞（鬥戰種）', 'zh-CN': '帕底亚（斗战种）', ko: '팔데아(컴뱃종)', th: 'พัลเดีย (คอมแบต)', de: 'Paldea (Kampf)' },
+  pal_blaze:  { ja: 'パルデア（ブレイズ）', en: 'Paldea (Blaze)', 'zh-TW': '帕底亞（火熾種）', 'zh-CN': '帕底亚（火炽种）', ko: '팔데아(블레이즈종)', th: 'พัลเดีย (เบลซ)', de: 'Paldea (Flammen)' },
+  pal_aqua:   { ja: 'パルデア（ウォーター）', en: 'Paldea (Aqua)', 'zh-TW': '帕底亞（水瀾種）', 'zh-CN': '帕底亚（水澜种）', ko: '팔데아(워터종)', th: 'พัลเดีย (วอเตอร์)', de: 'Paldea (Fluten)' },
+
+  // Maushold (2 Families)
+  mau_four:  { ja: '4ひきかぞく', en: 'Family of Four', 'zh-TW': '四隻家庭', 'zh-CN': '四只家庭', ko: '네식구', th: 'ครอบครัว 4 ตัว', de: 'Viererfamilie' },
+  mau_three: { ja: '3びきかぞく', en: 'Family of Three', 'zh-TW': '三隻家庭', 'zh-CN': '三只家庭', ko: '세식구', th: 'ครอบครัว 3 ตัว', de: 'Dreierfamilie' },
+
+  // Squawkabilly (4 Plumages)
+  sq_green:  { ja: 'グリーンフェザー', en: 'Green Plumage', 'zh-TW': '綠羽毛', 'zh-CN': '绿羽毛', ko: '그린 페더', th: 'ขนสีเขียว', de: 'Grüngefieder' },
+  sq_blue:   { ja: 'ブルーフェザー', en: 'Blue Plumage', 'zh-TW': '藍羽毛', 'zh-CN': '蓝羽毛', ko: '블루 페더', th: 'ขนสีฟ้า', de: 'Blaugefieder' },
+  sq_yellow: { ja: 'イエローフェザー', en: 'Yellow Plumage', 'zh-TW': '黃羽毛', 'zh-CN': '黄羽毛', ko: '옐로 페더', th: 'ขนสีเหลือง', de: 'Gelbgefieder' },
+  sq_white:  { ja: 'ホワイトフェザー', en: 'White Plumage', 'zh-TW': '白羽毛', 'zh-CN': '白羽毛', ko: '화이트 페더', th: 'ขนสีขาว', de: 'Weißgefieder' },
+
+  // Tatsugiri (3 Forms)
+  tat_curly:    { ja: 'そったすがた', en: 'Curly', 'zh-TW': '上弓姿勢', 'zh-CN': '上弓姿势', ko: '젖힌 모습', th: 'ร่างแอ่น', de: 'Gebogene Form' },
+  tat_droopy:   { ja: 'たれたすがた', en: 'Droopy', 'zh-TW': '下垂姿勢', 'zh-CN': '下垂姿势', ko: '늘어진 모습', th: 'ร่างห้อย', de: 'Hängende Form' },
+  tat_stretchy: { ja: 'のびたすがた', en: 'Stretchy', 'zh-TW': '平挺姿勢', 'zh-CN': '平挺姿势', ko: '뻗은 모습', th: 'ร่างยืด', de: 'Gestreckte Form' },
+
+  // Dudunsparce (2 Forms)
+  dud_two:   { ja: 'ふたふし', en: 'Two-Segment', 'zh-TW': '兩節形態', 'zh-CN': '两节形态', ko: '두마디폼', th: 'สองปล้อง', de: 'Zweisegmentform' },
+  dud_three: { ja: 'みつふし', en: 'Three-Segment', 'zh-TW': '三節形態', 'zh-CN': '三节形态', ko: '세마디폼', th: 'สามปล้อง', de: 'Dreisegmentform' },
+
+  // Poltchageist / Sinistcha (2 Forms)
+  pol_counterfeit: { ja: 'マガイモノ', en: 'Counterfeit', 'zh-TW': '贗品', 'zh-CN': '赝品', ko: '위작', th: 'ของปลอม', de: 'Imitationsform' },
+  pol_artisan:     { ja: 'タカイモノ', en: 'Artisan', 'zh-TW': '真品', 'zh-CN': '真品', ko: '진품', th: 'ของแท้', de: 'Meisterwerksform' },
+
+  // Gender-Dimorphic Forms (Meowstic, Indeedee, Basculegion, Oinkologne, Combee, Salandit)
+  gender_m: { ja: '♂ オス', en: '♂ Male', 'zh-TW': '♂ 雄性', 'zh-CN': '♂ 雄性', ko: '♂ 수컷', th: '♂ ตัวผู้', de: '♂ Männlich' },
+  gender_f: { ja: '♀ メス', en: '♀ Female', 'zh-TW': '♀ 雌性', 'zh-CN': '♀ 雌性', ko: '♀ 암컷', th: '♀ ตัวเมีย', de: '♀ Weiblich' }
 };
 
 export const UI_STRINGS = {
@@ -63,6 +216,8 @@ export const UI_STRINGS = {
     exportOrientLabel: '用紙の向き',
     exportOrientAuto: '自動',
     exportOrientPortrait: 'A4 縦',
+    exportTitleLabel: 'タイトル（任意）',
+    exportTitlePlaceholder: 'PokéTrade Board',
     exportNoteLabel: 'メッセージ（任意）',
     exportNotePlaceholder: '例：14時ごろまでいます・図鑑埋め歓迎',
     exportOrientLandscape: 'A4 横',
@@ -720,6 +875,8 @@ export const UI_STRINGS = {
     exportOrientLabel: 'Orientation',
     exportOrientAuto: 'Auto',
     exportOrientPortrait: 'A4 Portrait',
+    exportTitleLabel: 'Title (Optional)',
+    exportTitlePlaceholder: 'PokéTrade Board',
     exportNoteLabel: 'Message (Optional)',
     exportNotePlaceholder: 'e.g. Here until 2 PM · Dex fillers welcome',
     exportOrientLandscape: 'A4 Landscape',
@@ -1369,6 +1526,8 @@ btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnSc
     exportOrientLabel: '紙張方向',
     exportOrientAuto: '自動',
     exportOrientPortrait: 'A4 直式',
+    exportTitleLabel: '標題（選填）',
+    exportTitlePlaceholder: 'PokéTrade Board',
     exportNoteLabel: '自訂訊息（選填）',
     exportNotePlaceholder: '例：待到 14:00・歡迎補圖鑑',
     exportOrientLandscape: 'A4 橫式',
@@ -1948,6 +2107,8 @@ btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnSc
     exportOrientLabel: '纸张方向',
     exportOrientAuto: '自动',
     exportOrientPortrait: 'A4 竖向',
+    exportTitleLabel: '标题（选填）',
+    exportTitlePlaceholder: 'PokéTrade Board',
     exportNoteLabel: '自定义消息（选填）',
     exportNotePlaceholder: '例：待到14:00・欢迎补图鉴',
     exportOrientLandscape: 'A4 横向',
@@ -2527,6 +2688,8 @@ btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가', 
     exportOrientLabel: '용지 방향',
     exportOrientAuto: '자동',
     exportOrientPortrait: 'A4 세로',
+    exportTitleLabel: '제목 (선택)',
+    exportTitlePlaceholder: 'PokéTrade Board',
     exportNoteLabel: '메시지 (선택)',
     exportNotePlaceholder: '예: 오후 2시까지 있어요 · 도감 채우기 환영',
     exportOrientLandscape: 'A4 가로',
@@ -3106,6 +3269,8 @@ btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพ�
     exportOrientLabel: 'แนวกระดาษ',
     exportOrientAuto: 'อัตโนมัติ',
     exportOrientPortrait: 'A4 แนวตั้ง',
+    exportTitleLabel: 'หัวข้อ (ไม่บังคับ)',
+    exportTitlePlaceholder: 'PokéTrade Board',
     exportNoteLabel: 'ข้อความ (ไม่บังคับ)',
     exportNotePlaceholder: 'เช่น อยู่ถึง 14:00 · ยินดีแลกเติมสมุดภาพ',
     exportOrientLandscape: 'A4 แนวนอน',
@@ -3685,6 +3850,8 @@ btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import', 
     exportOrientLabel: 'Ausrichtung',
     exportOrientAuto: 'Auto',
     exportOrientPortrait: 'A4 Hochformat',
+    exportTitleLabel: 'Titel (Optional)',
+    exportTitlePlaceholder: 'PokéTrade Board',
     exportNoteLabel: 'Nachricht (Optional)',
     exportNotePlaceholder: 'z.B. Bis 14 Uhr da · Dex-Einträge willkommen',
     exportOrientLandscape: 'A4 Querformat',
@@ -4343,6 +4510,11 @@ export function getFormLabel(formKey, lang = 'ja') {
     return FORM_LABELS[formKey][lang] || FORM_LABELS[formKey].en;
   }
   return formKey || '';
+}
+
+export function getAllFormLabelVariants(formKey) {
+  if (!FORM_LABELS[formKey]) return formKey ? [String(formKey)] : [];
+  return Object.values(FORM_LABELS[formKey]).filter(Boolean);
 }
 
 

@@ -9723,3 +9723,121 @@ html[data-theme="dark"] .slim-bg-chip {
   border-color: rgba(248, 250, 252, 0.22);
   color: #F8FAFC;
 }
+
+/* ==========================================================================
+   v1.5.0-proto.11: Tighter Tile Grid Gap, Vertical Stepper (+/×N/−),
+   BG Label Above Stepper, & Wider BG Label / Comment / Form Pill
+   ========================================================================== */
+.slim-list.is-tile-grid {
+  gap: 6px;
+}
+.panel-scroll-body:has(.is-tile-grid),
+.catalog-scroll-body:has(.is-tile-grid),
+.guest-frame-body:has(.is-tile-grid) {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.tile-card.is-pdf-tile {
+  aspect-ratio: 3 / 3.85;
+  min-height: 214px;
+  border-radius: 12px;
+}
+
+/* Enlarge artwork slightly to utilize wider tile */
+.tile-card.is-pdf-tile .tile-art-stage {
+  left: 3px;
+  right: 3px;
+  top: 8px;
+  bottom: 18px;
+}
+.tile-card.is-pdf-tile .tile-artwork {
+  width: 88%;
+  height: 88%;
+  max-width: 168px;
+  max-height: 168px;
+}
+
+/* Tighter left icon inset so right-side BG label gets maximum width */
+.tile-card.is-pdf-tile .tile-icons-layer {
+  top: 5px;
+  left: 5px;
+  gap: 2.5px;
+}
+.tile-card.is-pdf-tile .tile-icons-layer .attr-svg-sm {
+  width: 17px;
+  height: 17px;
+}
+
+/* Wider top-right stack: Pause/Qty -> BG Label -> Vertical Stepper */
+.tile-card.is-pdf-tile .tile-tr-stack {
+  top: 5px;
+  right: 5px;
+  max-width: calc(100% - 26px);
+  gap: 3px;
+}
+.tile-card.is-pdf-tile:not(:has(.tile-icons-layer)) .tile-tr-stack {
+  max-width: calc(100% - 10px);
+}
+
+/* Wider translucent BG label (sits cleanly above vertical stepper) */
+.tile-card.is-pdf-tile .tile-bg-label {
+  max-width: 100%;
+  padding: 2px 6px;
+  font-size: 0.65rem;
+  line-height: 1.24;
+  -webkit-line-clamp: 2;
+}
+
+/* Vertical Stock Stepper (+ on top, ×N middle, − on bottom) */
+.tile-card.is-pdf-tile .slim-stock-stepper {
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+}
+.tile-card.is-pdf-tile .btn-stock-slim {
+  width: 26px;
+  min-width: 26px;
+  height: 23px;
+  min-height: 23px;
+  border-radius: 6px;
+  font-size: 0.92rem;
+  line-height: 1;
+}
+.tile-card.is-pdf-tile .slim-stock-val {
+  min-width: 26px;
+  padding: 1px 1px;
+  font-size: 0.69rem;
+  line-height: 1.15;
+}
+.tile-card.is-pdf-tile.is-zero .btn-stock-plus {
+  background: var(--confirm-teal, #0F766E);
+  color: #FFFFFF;
+  border-color: var(--confirm-teal, #0F766E);
+}
+
+/* Wider bottom area: Comment/Note & Costume Pill expand to full usable width */
+.tile-card.is-pdf-tile .tile-bottom-stack {
+  padding: 0 6px 6px;
+  gap: 3px;
+}
+.tile-card.is-pdf-tile .tile-form-meta-row {
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 4px;
+  row-gap: 3px;
+}
+.tile-card.is-pdf-tile .tile-form-pill {
+  max-width: 100%;
+  padding: 2px 8px;
+  font-size: 0.68rem;
+}
+.tile-card.is-pdf-tile .tile-meta-chip {
+  max-width: 100%;
+  padding: 2px 7px;
+  font-size: 0.66rem;
+  line-height: 1.24;
+}

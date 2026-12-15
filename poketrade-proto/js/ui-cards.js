@@ -221,8 +221,8 @@ export function renderSlimCard(
       ? `
         <div class="tile-tr-stack">
           ${uiTopHtml ? `<div class="tile-ui-row">${uiTopHtml}</div>` : ''}
-          ${uiBottomHtml ? `<div class="tile-ui-row tile-ui-stepper-row">${uiBottomHtml}</div>` : ''}
           ${bgLabelText ? `<span class="tile-bg-label" title="${escapeHtml(bgLabelText)}">${escapeHtml(bgLabelText)}</span>` : ''}
+          ${uiBottomHtml ? `<div class="tile-ui-row tile-ui-stepper-row">${uiBottomHtml}</div>` : ''}
         </div>
       `
       : '';

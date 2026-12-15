@@ -690,7 +690,15 @@ export const UI_STRINGS = {
     roNormalFallbackTag: '通常色',
     roShinyOnlyFilterLabel: '色違い画像があるものだけ表示',
     roCostumeNoneLabel: '衣装なし（通常）',
-    roCostumeOtherLabel: 'その他（衣装名を入力）'
+    roCostumeOtherLabel: 'その他（衣装名を入力）',
+    btnRefreshAssetsInline: '🔄 最新を確認',
+    btnRefreshCostumesInline: '🔄 最新の衣装を確認',
+    costumeMissingRefreshHint: '目的の衣装が見つからないとき',
+    roRefreshingInline: '確認中…',
+    toastRoCatalogAlreadyLatest: 'すでに最新です',
+    toastRoCatalogUpdatedAdded: '最新の衣装・背景に更新しました（+{diff}件）',
+    toastRoCatalogUpdated: '最新の衣装・背景に更新しました',
+    toastRoCatalogCooldown: '確認したばかりです（数秒後にお試しください）'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1336,7 +1344,15 @@ export const UI_STRINGS = {
     roNormalFallbackTag: 'Normal',
     roShinyOnlyFilterLabel: 'Shiny images only',
     roCostumeNoneLabel: 'No Costume (Normal)',
-    roCostumeOtherLabel: 'Other (Enter name)'
+    roCostumeOtherLabel: 'Other (Enter name)',
+    btnRefreshAssetsInline: '🔄 Check Latest',
+    btnRefreshCostumesInline: '🔄 Check Latest Costumes',
+    costumeMissingRefreshHint: 'Can’t find the costume?',
+    roRefreshingInline: 'Checking…',
+    toastRoCatalogAlreadyLatest: 'Already up to date',
+    toastRoCatalogUpdatedAdded: 'Updated costumes & backgrounds (+{diff})',
+    toastRoCatalogUpdated: 'Updated costumes & backgrounds',
+    toastRoCatalogCooldown: 'Just checked (try again in a few seconds)'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnBulkAdd: '批次新增',    btnScanGuest: '📷 掃描回傳QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -1904,7 +1920,15 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     roNormalFallbackTag: '一般色',
     roShinyOnlyFilterLabel: '僅顯示有異色圖的服裝',
     roCostumeNoneLabel: '無服裝（一般）',
-    roCostumeOtherLabel: '其他（輸入服裝名）'
+    roCostumeOtherLabel: '其他（輸入服裝名）',
+    btnRefreshAssetsInline: '🔄 檢查最新',
+    btnRefreshCostumesInline: '🔄 檢查最新服裝',
+    costumeMissingRefreshHint: '找不到想要的服裝？',
+    roRefreshingInline: '檢查中…',
+    toastRoCatalogAlreadyLatest: '已經是最新資料',
+    toastRoCatalogUpdatedAdded: '已更新最新服裝與背景（+{diff} 筆）',
+    toastRoCatalogUpdated: '已更新最新服裝與背景',
+    toastRoCatalogCooldown: '剛檢查過（請幾秒後再試）'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnBulkAdd: '批量添加',    btnScanGuest: '📷 扫描回传QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2472,7 +2496,15 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     roNormalFallbackTag: '普通色',
     roShinyOnlyFilterLabel: '仅显示有闪光图的服装',
     roCostumeNoneLabel: '无服装（普通）',
-    roCostumeOtherLabel: '其他（输入服装名）'
+    roCostumeOtherLabel: '其他（输入服装名）',
+    btnRefreshAssetsInline: '🔄 检查最新',
+    btnRefreshCostumesInline: '🔄 检查最新服装',
+    costumeMissingRefreshHint: '找不到想要的服装？',
+    roRefreshingInline: '检查中…',
+    toastRoCatalogAlreadyLatest: '已经是最新资料',
+    toastRoCatalogUpdatedAdded: '已更新最新服装与背景（+{diff} 项）',
+    toastRoCatalogUpdated: '已更新最新服装与背景',
+    toastRoCatalogCooldown: '刚检查过（请几秒后再试）'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnBulkAdd: '일괄 추가',    btnScanGuest: '📷 응답 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -3040,7 +3072,15 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     roNormalFallbackTag: '일반색',
     roShinyOnlyFilterLabel: '이로치 이미지가 있는 것만 표시',
     roCostumeNoneLabel: '의상 없음 (일반)',
-    roCostumeOtherLabel: '기타 (의상명 입력)'
+    roCostumeOtherLabel: '기타 (의상명 입력)',
+    btnRefreshAssetsInline: '🔄 최신 확인',
+    btnRefreshCostumesInline: '🔄 최신 의상 확인',
+    costumeMissingRefreshHint: '원하는 의상이 없나요?',
+    roRefreshingInline: '확인 중…',
+    toastRoCatalogAlreadyLatest: '이미 최신 상태입니다',
+    toastRoCatalogUpdatedAdded: '최신 의상·배경으로 업데이트했습니다 (+{diff}건)',
+    toastRoCatalogUpdated: '최신 의상·배경으로 업데이트했습니다',
+    toastRoCatalogCooldown: '방금 확인했습니다 (잠시 후 다시 시도)'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnBulkAdd: 'เพิ่มหลายตัว',    btnScanGuest: '📷 สแกน QR ตอบกลับ', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -3608,7 +3648,15 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     roNormalFallbackTag: 'สีปกติ',
     roShinyOnlyFilterLabel: 'แสดงเฉพาะชุดที่มีภาพไชนี่',
     roCostumeNoneLabel: 'ไม่ใส่ชุด (ปกติ)',
-    roCostumeOtherLabel: 'อื่นๆ (พิมพ์ชื่อชุด)'
+    roCostumeOtherLabel: 'อื่นๆ (พิมพ์ชื่อชุด)',
+    btnRefreshAssetsInline: '🔄 เช็กล่าสุด',
+    btnRefreshCostumesInline: '🔄 เช็กชุดล่าสุด',
+    costumeMissingRefreshHint: 'ไม่พบชุดที่ต้องการ?',
+    roRefreshingInline: 'กำลังตรวจ…',
+    toastRoCatalogAlreadyLatest: 'เป็นข้อมูลล่าสุดแล้ว',
+    toastRoCatalogUpdatedAdded: 'อัปเดตชุดและพื้นหลังล่าสุดแล้ว (+{diff})',
+    toastRoCatalogUpdated: 'อัปเดตชุดและพื้นหลังล่าสุดแล้ว',
+    toastRoCatalogCooldown: 'เพิ่งตรวจสอบไป (ลองใหม่ในอีกสักครู่)'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnBulkAdd: 'Stapel-Import',    btnScanGuest: '📷 Antwort-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -4176,7 +4224,15 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     roNormalFallbackTag: 'Normal',
     roShinyOnlyFilterLabel: 'Nur mit Schillernd-Bild',
     roCostumeNoneLabel: 'Kein Kostüm (Normal)',
-    roCostumeOtherLabel: 'Andere (Name eingeben)'
+    roCostumeOtherLabel: 'Andere (Name eingeben)',
+    btnRefreshAssetsInline: '🔄 Aktualisieren',
+    btnRefreshCostumesInline: '🔄 Neueste Kostüme',
+    costumeMissingRefreshHint: 'Kostüm nicht gefunden?',
+    roRefreshingInline: 'Prüfe…',
+    toastRoCatalogAlreadyLatest: 'Bereits auf dem neuesten Stand',
+    toastRoCatalogUpdatedAdded: 'Kostüme & Hintergründe aktualisiert (+{diff})',
+    toastRoCatalogUpdated: 'Kostüme & Hintergründe aktualisiert',
+    toastRoCatalogCooldown: 'Gerade erst geprüft (in wenigen Sekunden erneut)'
   }
 };
 

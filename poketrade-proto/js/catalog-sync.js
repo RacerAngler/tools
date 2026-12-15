@@ -201,37 +201,48 @@ function saveCachedManifest(manifest, baseUrl) {
   return record;
 }
 
-export async function syncCatalogManifest(baseUrlInput, { force = false } = {}) {
+export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissingOnly = false } = {}) {
   const baseUrl = normalizeWorkerBaseUrl(baseUrlInput);
   if (!baseUrl) return { ok: false, reason: 'no_url', manifest: getCachedManifest() };
 
   const cached = getCachedManifest();
-  if (
-    !force &&
-    cached &&
-    cached.baseUrl === baseUrl &&
-    cached.fetchedAt &&
-    Date.now() - cached.fetchedAt < MANIFEST_TTL_MS
-  ) {
-    return { ok: true, fromCache: true, manifest: cached };
+  const hasSameBaseCache = Boolean(cached && cached.baseUrl === baseUrl && cached.fetchedAt);
+  if (!force && hasSameBaseCache) {
+    if (ifMissingOnly || Date.now() - cached.fetchedAt < MANIFEST_TTL_MS) {
+      return { ok: true, fromCache: true, manifest: cached };
+    }
   }
+
+  const prevVersion = hasSameBaseCache ? String(cached.version || '') : '';
+  const prevCount = hasSameBaseCache && Array.isArray(cached.items) ? cached.items.length : 0;
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   try {
     const headers = { 'X-Catalog-Key': CATALOG_CLIENT_KEY };
-    if (!force && cached && cached.baseUrl === baseUrl && cached.version) {
+    if (!force && hasSameBaseCache && cached.version) {
       headers['If-None-Match'] = `"${cached.version}"`;
     }
-    const resp = await fetch(`${baseUrl}/catalog/manifest`, {
+    // Bypass 120s browser HTTP cache on manual refresh (force: true)
+    const reqUrl = force ? `${baseUrl}/catalog/manifest?_t=${Date.now()}` : `${baseUrl}/catalog/manifest`;
+    const resp = await fetch(reqUrl, {
       method: 'GET',
       headers,
+      cache: force ? 'no-store' : 'default',
       signal: ctrl.signal
     });
     if (resp.status === 304 && cached) {
       cached.fetchedAt = Date.now();
       saveCachedManifest(cached, baseUrl);
-      return { ok: true, notModified: true, manifest: cached };
+      return {
+        ok: true,
+        updated: false,
+        notModified: true,
+        prevCount,
+        newCount: cached.items.length,
+        addedCount: 0,
+        manifest: cached
+      };
     }
     if (resp.status === 403) return { ok: false, reason: 'auth', manifest: cached };
     if (resp.status === 429) return { ok: false, reason: 'rate_limit', manifest: cached };
@@ -241,7 +252,17 @@ export async function syncCatalogManifest(baseUrlInput, { force = false } = {}) 
       return { ok: false, reason: 'bad_response', manifest: cached };
     }
     const saved = saveCachedManifest(data, baseUrl);
-    return { ok: true, updated: !cached || cached.version !== saved.version, manifest: saved };
+    const sameVer = Boolean(prevVersion && prevVersion === saved.version);
+    const newCount = saved.items.length;
+    return {
+      ok: true,
+      updated: !sameVer,
+      notModified: sameVer,
+      prevCount,
+      newCount,
+      addedCount: newCount - prevCount,
+      manifest: saved
+    };
   } catch (err) {
     return {
       ok: false,
@@ -966,8 +987,12 @@ export async function hydrateStoreRoAssets(store, { retryPendingStd = false, for
   );
 
   let manifest = getCachedManifest();
-  if (baseUrl && (forceRefreshManifest || roItems.length > 0)) {
-    const syncRes = await syncCatalogManifest(baseUrl, { force: forceRefreshManifest });
+  const needsInitialSync = Boolean(baseUrl && (!manifest || manifest.baseUrl !== baseUrl));
+  if (baseUrl && (forceRefreshManifest || needsInitialSync)) {
+    const syncRes = await syncCatalogManifest(baseUrl, {
+      force: forceRefreshManifest,
+      ifMissingOnly: !forceRefreshManifest
+    });
     if (syncRes.manifest) manifest = syncRes.manifest;
   }
 
@@ -1134,8 +1159,28 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
   const parsed = decodeCatalogQrRef(catalogRef);
   if (!parsed || !payload) return { ok: false, applied: 0 };
 
-  const syncRes = await syncCatalogManifest(parsed.baseUrl);
-  const manifest = syncRes.manifest;
+  const neededIds = new Set();
+  for (const [, cId, bId] of [...parsed.w, ...parsed.o]) {
+    if (cId) neededIds.add(cId);
+    if (bId) neededIds.add(bId);
+  }
+
+  let manifest = getCachedManifest();
+  const hasSameBase = Boolean(manifest && manifest.baseUrl === parsed.baseUrl && Array.isArray(manifest.items));
+  let missingAnyId = !hasSameBase;
+  if (hasSameBase) {
+    const cachedIds = new Set(manifest.items.map((m) => m.id));
+    for (const id of neededIds) {
+      if (!cachedIds.has(id)) {
+        missingAnyId = true;
+        break;
+      }
+    }
+  }
+  if (missingAnyId) {
+    const syncRes = await syncCatalogManifest(parsed.baseUrl, { force: hasSameBase });
+    if (syncRes.manifest) manifest = syncRes.manifest;
+  }
   if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) {
     return { ok: false, applied: 0 };
   }

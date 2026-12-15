@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.0-proto.6">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.0-proto.7">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1186,10 +1186,13 @@
         <div id="add-ro-costume-picker-wrap" class="field-group ro-costume-picker-card" hidden>
           <div class="ro-costume-picker-head">
             <span class="field-label" id="lbl-ro-costume-picker" style="margin:0;"></span>
-            <label id="add-ro-shiny-only-wrap" class="ro-shiny-only-toggle" hidden>
-              <input id="chk-ro-shiny-only" type="checkbox">
-              <span id="lbl-ro-shiny-only"></span>
-            </label>
+            <div class="ro-picker-head-actions">
+              <label id="add-ro-shiny-only-wrap" class="ro-shiny-only-toggle" hidden>
+                <input id="chk-ro-shiny-only" type="checkbox">
+                <span id="lbl-ro-shiny-only"></span>
+              </label>
+              <button id="btn-add-refresh-costumes" class="btn btn-secondary btn-xs ro-inline-refresh-btn" type="button" hidden></button>
+            </div>
           </div>
           <input id="input-add-ro-costume-search" class="text-input ro-costume-mini-search" type="search" autocomplete="off" hidden>
           <div id="add-ro-costume-picker-grid" class="ro-costume-picker-grid"></div>
@@ -1197,6 +1200,10 @@
         </div>
 
         <div id="add-custom-form-wrap" class="field-group" hidden>
+          <div id="add-costume-missing-bar" class="ro-inline-help-row" hidden>
+            <span class="ro-inline-help-text" id="lbl-costume-missing-hint"></span>
+            <button id="btn-add-refresh-costumes-empty" class="btn btn-secondary btn-xs ro-inline-refresh-btn" type="button"></button>
+          </div>
           <span class="field-label" id="lbl-custom-form"></span>
           <input id="input-custom-form" class="text-input" type="text" maxlength="24" autocomplete="off">
         </div>
@@ -1204,6 +1211,7 @@
         <div class="field-group bg-priority-card">
           <div class="bg-priority-head">
             <span class="field-label" id="lbl-bg-img" style="margin:0;"></span>
+            <button id="btn-add-refresh-bgs" class="btn btn-secondary btn-xs ro-inline-refresh-btn" type="button" hidden></button>
           </div>
           <div class="chip-row" style="margin-bottom:8px;">
             <button id="bg-none" class="chip" type="button"></button>
@@ -1867,6 +1875,7 @@
       pokedex,
       showToast,
       onStateChanged: () => renderAll(),
+      onCatalogUpdated: () => renderRoCatalogStatus(),
       syncModalLock
     });
 
@@ -2453,7 +2462,12 @@
           await hydrateStoreRoAssets(store, { retryPendingStd: true, forceRefreshManifest: false });
           hostUI.renderLists();
           renderRoCatalogStatus(lang);
-          showToast(t('toastRoCatalogSynced', lang, { count: res.manifest.items.length }));
+          const msg = res.notModified
+            ? t('toastRoCatalogAlreadyLatest', lang)
+            : res.addedCount > 0
+              ? t('toastRoCatalogUpdatedAdded', lang, { diff: res.addedCount })
+              : t('toastRoCatalogSynced', lang, { count: res.manifest.items.length });
+          showToast(msg);
         } else {
           showToast(t('toastRoCatalogError', lang));
         }

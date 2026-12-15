@@ -498,12 +498,15 @@ function getAiCropCsvPrompt(lang = 'en') {
 }
 
 export class HostUI {
-  constructor({ store, pokedex, showToast, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, onStateChanged, onCatalogUpdated, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.onStateChanged = onStateChanged;
+    this.onCatalogUpdated = typeof onCatalogUpdated === 'function' ? onCatalogUpdated : (() => {});
     this.syncModalLock = syncModalLock || (() => {});
+    this._lastManualCatalogRefreshAt = 0;
+    this._isRefreshingCatalog = false;
 
     // Always-visible filter state per tab (Multi-Select AND tags)
     this.filters = {
@@ -817,15 +820,94 @@ export class HostUI {
     const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
     if (!roBase || navigator.onLine === false) return;
     const cached = getCachedManifest();
-    if (cached && cached.baseUrl === roBase && cached.items?.length) return;
-    syncCatalogManifest(roBase).then((res) => {
+    // Manual-first KV conservation: auto-fetch ONLY on initial uncached load (or after Worker URL change)
+    if (cached && cached.baseUrl === roBase && cached.fetchedAt) return;
+    syncCatalogManifest(roBase, { ifMissingOnly: true }).then((res) => {
       if (res?.ok && res.manifest?.items?.length) {
+        this.onCatalogUpdated();
         const addModal = this._el('#modal-add');
-        if (addModal && !addModal.hidden) this._renderAddModal();
+        if (addModal && !addModal.hidden) {
+          this._preserveAddInputs();
+          this._renderAddModal();
+        }
         const bulkModal = this._el('#modal-bulk');
         if (bulkModal && !bulkModal.hidden) this._renderBulkModal();
       }
     }).catch(() => {});
+  }
+
+  _preserveAddInputs() {
+    if (!this.editor) return;
+    const noteEl = this._el('#input-add-note');
+    if (noteEl) this.editor.note = noteEl.value;
+    const cfEl = this._el('#input-custom-form');
+    if (cfEl) this.editor.customForm = cfEl.value;
+  }
+
+  async _manualRefreshCatalog({ triggerBtn = null, reparseCsv = false } = {}) {
+    const lang = this.lang;
+    const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
+    if (!roBase) return;
+    if (navigator.onLine === false) {
+      this.showToast(t('toastRoCatalogError', lang));
+      return;
+    }
+    if (this._isRefreshingCatalog) return;
+    const now = Date.now();
+    if (now - this._lastManualCatalogRefreshAt < 5000) {
+      this.showToast(t('toastRoCatalogCooldown', lang));
+      return;
+    }
+
+    this._isRefreshingCatalog = true;
+    const inlineBtns = [
+      this._el('#btn-add-refresh-costumes'),
+      this._el('#btn-add-refresh-costumes-empty'),
+      this._el('#btn-add-refresh-bgs'),
+      triggerBtn
+    ].filter((b, i, arr) => b && arr.indexOf(b) === i);
+    const savedLabels = new Map();
+    for (const b of inlineBtns) {
+      savedLabels.set(b, b.textContent);
+      b.disabled = true;
+    }
+    if (triggerBtn) triggerBtn.textContent = t('roRefreshingInline', lang);
+
+    try {
+      const res = await syncCatalogManifest(roBase, { force: true });
+      if (res?.ok && res.manifest) {
+        this._lastManualCatalogRefreshAt = Date.now();
+        this.onCatalogUpdated();
+        const addModal = this._el('#modal-add');
+        if (addModal && !addModal.hidden) {
+          this._preserveAddInputs();
+          this._renderAddModal();
+        }
+        const bulkModal = this._el('#modal-bulk');
+        if (bulkModal && !bulkModal.hidden) {
+          this._renderBulkModal();
+          if (reparseCsv && (this._el('#input-bulk-csv')?.value || '').trim()) {
+            await this._parseAndPreviewCsv();
+          }
+        }
+        const msg = res.notModified
+          ? t('toastRoCatalogAlreadyLatest', lang)
+          : res.addedCount > 0
+            ? t('toastRoCatalogUpdatedAdded', lang, { diff: res.addedCount })
+            : t('toastRoCatalogUpdated', lang);
+        this.showToast(msg);
+      } else {
+        this.showToast(t('toastRoCatalogError', lang));
+      }
+    } finally {
+      this._isRefreshingCatalog = false;
+      for (const b of inlineBtns) {
+        b.disabled = false;
+        if (savedLabels.has(b) && b.textContent === t('roRefreshingInline', lang)) {
+          b.textContent = savedLabels.get(b);
+        }
+      }
+    }
   }
 
   _fetchRoThumbsAndRefresh(keyVerPairs, onLoaded) {
@@ -1095,8 +1177,14 @@ export class HostUI {
     this._renderRoCostumePickerOnly();
 
     const activeBgUrl = ed.pendingBgImage || (ed.bgImageId ? this.store.getBgImage(ed.bgImageId) : '') || this._resolveRoPreviewSrc(ed.roBg, 'bg');
+    const hasRoBase = Boolean(resolveCatalogBaseUrl(this.store.getState().prefs));
     const lblBgImg = this._el('#lbl-bg-img');
     if (lblBgImg) lblBgImg.textContent = t('labelBgSection', lang);
+    const btnRefreshBgs = this._el('#btn-add-refresh-bgs');
+    if (btnRefreshBgs) {
+      btnRefreshBgs.hidden = !hasRoBase;
+      if (!this._isRefreshingCatalog) btnRefreshBgs.textContent = t('btnRefreshAssetsInline', lang);
+    }
     const btnPickBg = this._el('#btn-pick-bg-img');
     if (btnPickBg) btnPickBg.textContent = t('btnPickBgImg', lang);
     const btnClrBg = this._el('#btn-clear-bg-img');
@@ -1284,6 +1372,19 @@ export class HostUI {
       ).join('');
       customWrap.hidden = ed.form !== 'costume';
       this._el('#input-custom-form').value = ed.customForm;
+      const missingCostumeBar = this._el('#add-costume-missing-bar');
+      if (missingCostumeBar) {
+        const showMissingRefresh = Boolean(ed.form === 'costume' && hasRoBase && !ed.roCostume?.roCostumeId);
+        missingCostumeBar.hidden = !showMissingRefresh;
+        if (showMissingRefresh) {
+          const hintEl = this._el('#lbl-costume-missing-hint');
+          if (hintEl) hintEl.textContent = t('costumeMissingRefreshHint', lang);
+          const btnRefEmpty = this._el('#btn-add-refresh-costumes-empty');
+          if (btnRefEmpty && !this._isRefreshingCatalog) {
+            btnRefEmpty.textContent = t('btnRefreshCostumesInline', lang);
+          }
+        }
+      }
     }
 
     this._el('#toggle-shiny').textContent = t('attrShiny', lang);
@@ -1391,6 +1492,14 @@ export class HostUI {
 
     wrap.hidden = false;
     if (lbl) lbl.textContent = `${t('roCostumePickerTitle', lang)} (${res.visibleTotalBeforeQuery})`;
+    const btnRefreshCos = this._el('#btn-add-refresh-costumes');
+    if (btnRefreshCos) {
+      const hasBase = Boolean(resolveCatalogBaseUrl(this.store.getState().prefs));
+      btnRefreshCos.hidden = !hasBase;
+      if (hasBase && !this._isRefreshingCatalog) {
+        btnRefreshCos.textContent = t('btnRefreshAssetsInline', lang);
+      }
+    }
 
     // Spec 4.2: Toggle "色違い画像があるものだけ表示" when Shiny is ON and normal-fallback items exist
     if (shinyOnlyWrap && shinyOnlyChk && shinyOnlyLbl) {
@@ -1715,7 +1824,7 @@ export class HostUI {
     this.bulk.roThumbMap = {};
     const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
     if (roBase && navigator.onLine !== false) {
-      syncCatalogManifest(roBase).catch(() => {});
+      syncCatalogManifest(roBase, { ifMissingOnly: true }).catch(() => {});
     }
     this.bulk.cropImg = null;
     this.bulk.cropSelected = new Set();
@@ -2291,7 +2400,7 @@ export class HostUI {
     const roBaseUrl = resolveCatalogBaseUrl(state.prefs);
     let roManifest = getCachedManifest();
     if (roBaseUrl && (!roManifest || roManifest.baseUrl !== roBaseUrl) && navigator.onLine !== false) {
-      const syncRes = await syncCatalogManifest(roBaseUrl);
+      const syncRes = await syncCatalogManifest(roBaseUrl, { ifMissingOnly: true });
       if (this.bulk.roParseSeq !== parseSeq) return;
       if (syncRes.manifest) roManifest = syncRes.manifest;
     }
@@ -2617,11 +2726,15 @@ export class HostUI {
       `;
     }
 
+    const hasRoUrlForBulk = Boolean(resolveCatalogBaseUrl(this.store.getState().prefs));
     const unmatchedBtnHtml = (meta.unmatchedAssetNeedCount || 0) > 0
       ? `
         <div class="ro-unmatched-bar">
           <span class="ro-unmatched-text">⚠️ ${escapeHtml(t('roUnmatchedHint', lang, { count: meta.unmatchedAssetNeedCount }))}</span>
-          <button class="btn btn-secondary btn-xs" type="button" data-ro-attach-unmatched="1">${escapeHtml(t('btnRoAttachUnmatched', lang))}</button>
+          <div class="ro-unmatched-actions">
+            ${hasRoUrlForBulk ? `<button class="btn btn-secondary btn-xs ro-inline-refresh-btn" type="button" data-ro-refresh-unmatched="1">${escapeHtml(t('btnRefreshAssetsInline', lang))}</button>` : ''}
+            <button class="btn btn-secondary btn-xs" type="button" data-ro-attach-unmatched="1">${escapeHtml(t('btnRoAttachUnmatched', lang))}</button>
+          </div>
         </div>
       `
       : '';
@@ -2744,6 +2857,12 @@ export class HostUI {
         if (kind === 'costume') this.bulk.roSelections[rk].costumeId = '__none__';
         else if (kind === 'bg') this.bulk.roSelections[rk].bgId = '__none__';
         this._parseAndPreviewCsv();
+      });
+    });
+
+    previewEl.querySelectorAll('[data-ro-refresh-unmatched]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._manualRefreshCatalog({ triggerBtn: btn, reparseCsv: true });
       });
     });
 
@@ -2995,6 +3114,18 @@ export class HostUI {
 
     this._el('#input-custom-form').addEventListener('input', (e) => {
       this.editor.customForm = e.target.value;
+    });
+    this._el('#input-add-note')?.addEventListener('input', (e) => {
+      this.editor.note = e.target.value;
+    });
+    this._el('#btn-add-refresh-costumes')?.addEventListener('click', (e) => {
+      this._manualRefreshCatalog({ triggerBtn: e.currentTarget });
+    });
+    this._el('#btn-add-refresh-costumes-empty')?.addEventListener('click', (e) => {
+      this._manualRefreshCatalog({ triggerBtn: e.currentTarget });
+    });
+    this._el('#btn-add-refresh-bgs')?.addEventListener('click', (e) => {
+      this._manualRefreshCatalog({ triggerBtn: e.currentTarget });
     });
 
     this._el('#toggle-shiny').addEventListener('click', () => {

@@ -9090,3 +9090,43 @@ html[data-theme="dark"] .ro-amb-label {
     height: 48px;
   }
 }
+
+/* v1.5.0-proto.7: In-Place Manual Catalog Refresh (Option 1) */
+.ro-picker-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ro-inline-refresh-btn {
+  min-height: 28px !important;
+  padding: 3px 9px !important;
+  font-size: 0.72rem !important;
+  font-weight: 800;
+  border-radius: 999px !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ro-inline-help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1.5px dashed var(--border-color);
+}
+.ro-inline-help-text {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+.ro-unmatched-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}

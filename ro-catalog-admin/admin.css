@@ -669,3 +669,318 @@ details[open] > .card-summary::after { transform: rotate(180deg); }
   opacity: 0.62;
   border-style: dashed;
 }
+
+/* ==========================================================================
+   v1.5.0-proto.9: Modal Editor, Tappable List Rows, Logs & KV Quota UI
+   ========================================================================== */
+body.is-modal-open {
+  overflow: hidden;
+}
+
+.list-top-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.list-top-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.list-add-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+/* Tappable catalog list rows (tap opens Edit modal) */
+.cat-row.is-tappable {
+  width: 100%;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.1s ease;
+}
+.cat-row.is-tappable:hover {
+  border-color: var(--teal);
+}
+.cat-row.is-tappable:active {
+  transform: scale(0.99);
+}
+.cat-chevron {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--ink-sub);
+  padding: 0 4px;
+  line-height: 1;
+}
+
+/* Editor Modal Sheet (z-index: 70, strictly below #img-zoom-modal z-index: 90) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+@media (min-width: 520px) {
+  .modal-backdrop {
+    align-items: center;
+  }
+}
+.modal-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90dvh;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.38);
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.modal-head .sec-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btn-modal-close {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  font-size: 1rem;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.modal-body {
+  padding: 12px 14px 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.editor-danger-zone {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+/* Section header with right action button */
+.sec-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Cloudflare KV Quota Cards */
+.quota-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quota-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+@media (max-width: 360px) {
+  .quota-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.quota-metric {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.quota-metric.is-warn {
+  border-color: var(--amber);
+}
+.quota-metric.is-danger {
+  border-color: var(--red);
+}
+.quota-metric-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+.quota-metric-lbl {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+.quota-metric-pct {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink-sub);
+}
+.quota-metric-rem {
+  font-size: 1.04rem;
+  font-weight: 900;
+  color: var(--ink);
+  line-height: 1.2;
+}
+.quota-metric.is-warn .quota-metric-rem { color: var(--amber); }
+.quota-metric.is-danger .quota-metric-rem { color: var(--red); }
+.quota-metric-sub {
+  font-size: 0.68rem;
+  color: var(--ink-sub);
+}
+.quota-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--subtle);
+  overflow: hidden;
+}
+.quota-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--teal);
+  transition: width 0.25s ease;
+}
+.quota-metric.is-warn .quota-bar-fill { background: var(--amber); }
+.quota-metric.is-danger .quota-bar-fill { background: var(--red); }
+
+.quota-sub-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.quota-pill {
+  flex: 1 1 130px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  color: var(--ink);
+}
+.quota-meta-note {
+  font-size: 0.69rem;
+  color: var(--ink-sub);
+  line-height: 1.45;
+  margin: 2px 0 0;
+}
+.quota-setup-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1.5px dashed var(--border);
+  font-size: 0.76rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.quota-setup-box ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.quota-setup-box li {
+  margin-bottom: 4px;
+}
+
+/* Operation History Logs (10 entries) */
+.logs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.log-card {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.log-card.is-err {
+  border-color: var(--red);
+}
+.log-card.is-partial {
+  border-color: var(--amber);
+}
+.log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.log-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.log-action-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--subtle);
+  color: var(--ink);
+  border: 1px solid var(--border);
+}
+.log-status-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.log-status-badge.is-ok {
+  background: var(--teal-soft);
+  color: var(--teal);
+  border: 1px solid var(--teal);
+}
+.log-status-badge.is-partial {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid var(--amber);
+}
+.log-status-badge.is-err {
+  background: rgba(225, 29, 72, 0.14);
+  color: var(--red);
+  border: 1px solid var(--red);
+}
+.log-time {
+  font-size: 0.68rem;
+  color: var(--ink-sub);
+}
+.log-target {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink);
+  word-break: break-word;
+}
+.log-detail {
+  font-size: 0.72rem;
+  color: var(--ink-sub);
+  line-height: 1.4;
+  word-break: break-word;
+}

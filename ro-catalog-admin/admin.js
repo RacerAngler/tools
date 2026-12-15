@@ -10,6 +10,13 @@
 const STORAGE_CONN_KEY = 'poketrade_ro_admin_conn_v1';
 const SESSION_ADMIN_KEY = 'poketrade_ro_admin_key_sess_v1';
 const STORAGE_THEME_KEY = 'poketrade_ro_admin_theme_v1';
+const STORAGE_LOGS_KEY = 'poketrade_ro_admin_logs_v1';
+const MAX_OP_LOGS = 10;
+
+const TIMEOUT_DEFAULT_MS = 15000;
+const TIMEOUT_UPSERT_SINGLE_MS = 20000;
+const TIMEOUT_UPSERT_BATCH_MS = 25000;
+const TIMEOUT_MIGRATE_MS = 45000;
 
 // Common Pokémon English name -> National Dex # for ZIP+CSV convenience
 const COMMON_DEX_MAP = {
@@ -59,7 +66,11 @@ const state = {
   },
   bulkItems: [],
   bulkChunks: [],
-  bulkCollapsedChunks: new Set()
+  bulkCollapsedChunks: new Set(),
+  bulkZipStats: {}, // batchId -> { zipName, totalInitial, okCount, errCount, kvWrites, lastErr }
+  logs: [],
+  quota: null,
+  quotaLoading: false
 };
 
 function escapeHtml(s) {
@@ -300,16 +311,42 @@ async function extractZip(file) {
 }
 
 // -------------------- Admin API Calls --------------------
-async function adminFetch(path, { method = 'GET', body = null } = {}) {
+async function adminFetch(path, { method = 'GET', body = null, timeoutMs = TIMEOUT_DEFAULT_MS } = {}) {
   const base = normalizeUrl(state.workerUrl);
   if (!base || !state.adminKey) throw new Error('Worker URL と ADMIN_KEY を設定してください');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const offErr = new Error('オフラインです（電波状況を確認してください）');
+    offErr.isNetwork = true;
+    throw offErr;
+  }
   const headers = { 'X-Admin-Key': state.adminKey };
   if (body !== null) headers['Content-Type'] = 'application/json';
-  const resp = await fetch(`${base}${path}`, {
-    method,
-    headers,
-    body: body !== null ? JSON.stringify(body) : undefined
-  });
+
+  const ctrl = new AbortController();
+  const ms = Math.max(3000, Number(timeoutMs) || TIMEOUT_DEFAULT_MS);
+  const timer = setTimeout(() => ctrl.abort(), ms);
+
+  let resp;
+  try {
+    resp = await fetch(`${base}${path}`, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal
+    });
+  } catch (rawErr) {
+    if (rawErr?.name === 'AbortError') {
+      const toErr = new Error(`タイムアウトしました（${Math.round(ms / 1000)}秒・電波状況を確認して再試行してください）`);
+      toErr.isTimeout = true;
+      throw toErr;
+    }
+    const netErr = new Error('サーバーに接続できません（電波状況やWorker URLを確認してください）');
+    netErr.isNetwork = true;
+    throw netErr;
+  } finally {
+    clearTimeout(timer);
+  }
+
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
     const err = new Error(data.error || `HTTP ${resp.status}`);
@@ -412,12 +449,248 @@ async function loadManifestFromServer({ silent = false } = {}) {
   }
 }
 
+// -------------------- Operation History Logs (localStorage, max 10) --------------------
+function loadOpLogs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_LOGS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    state.logs = Array.isArray(arr) ? arr.slice(0, MAX_OP_LOGS) : [];
+  } catch {
+    state.logs = [];
+  }
+}
+
+function saveOpLogs() {
+  try {
+    localStorage.setItem(STORAGE_LOGS_KEY, JSON.stringify(state.logs.slice(0, MAX_OP_LOGS)));
+  } catch {}
+}
+
+function formatLogTime(iso) {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}/${dd} ${hh}:${mi}`;
+  } catch {
+    return '';
+  }
+}
+
+function recordOpLog({ id = '', action = 'create', target = '', status = 'ok', detail = '' }) {
+  const entry = {
+    id: id || `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    ts: new Date().toISOString(),
+    action,
+    target: String(target || '(無題)').slice(0, 80),
+    status,
+    detail: String(detail || '').slice(0, 220)
+  };
+  const existingIdx = id ? state.logs.findIndex((x) => x.id === id) : -1;
+  if (existingIdx >= 0) {
+    state.logs.splice(existingIdx, 1);
+  }
+  state.logs.unshift(entry);
+  if (state.logs.length > MAX_OP_LOGS) {
+    state.logs = state.logs.slice(0, MAX_OP_LOGS);
+  }
+  saveOpLogs();
+  renderLogsList();
+}
+
+const LOG_ACTION_LABELS = {
+  create: '新規登録',
+  update: '編集',
+  delete: '削除',
+  bulk_zip: 'ZIP一括',
+  import: '復元・移行'
+};
+
+function renderLogsList() {
+  const wrap = $('#logs-list-wrap');
+  if (!wrap) return;
+  if (!state.logs.length) {
+    wrap.innerHTML = `<div class="empty-box">まだ操作履歴がありません（登録・編集・削除・ZIP一括を行うと最新10件が記録されます）</div>`;
+    return;
+  }
+  wrap.innerHTML = state.logs.map((lg) => {
+    const actLbl = LOG_ACTION_LABELS[lg.action] || lg.action;
+    const stCls = lg.status === 'error' ? 'is-err' : lg.status === 'partial' ? 'is-partial' : 'is-ok';
+    const stLbl = lg.status === 'error' ? '失敗' : lg.status === 'partial' ? '一部エラー' : '成功';
+    const cardCls = lg.status === 'error' ? 'is-err' : lg.status === 'partial' ? 'is-partial' : '';
+    return `
+      <div class="log-card ${cardCls}">
+        <div class="log-head">
+          <div class="log-badges">
+            <span class="log-action-badge">${escapeHtml(actLbl)}</span>
+            <span class="log-status-badge ${stCls}">${escapeHtml(stLbl)}</span>
+          </div>
+          <span class="log-time mono">${escapeHtml(formatLogTime(lg.ts))}</span>
+        </div>
+        <div class="log-target">${escapeHtml(lg.target)}</div>
+        ${lg.detail ? `<div class="log-detail">${escapeHtml(lg.detail)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+// -------------------- Cloudflare KV Quota Panel --------------------
+function fmtNum(n) {
+  return (Number(n) || 0).toLocaleString('ja-JP');
+}
+
+function formatResetCountdown(resetIso) {
+  try {
+    const diffMs = new Date(resetIso).getTime() - Date.now();
+    if (!Number.isFinite(diffMs) || diffMs <= 0) return 'まもなくリセット';
+    const totalMin = Math.ceil(diffMs / 60000);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return `あと ${h}時間${m}分（JST 09:00）`;
+  } catch {
+    return '毎日 JST 09:00';
+  }
+}
+
+function renderQuotaMetricCard(title, used, limit) {
+  const rem = Math.max(0, limit - used);
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 1000) / 10) : 0;
+  const cls = pct >= 90 ? 'is-danger' : pct >= 70 ? 'is-warn' : '';
+  return `
+    <div class="quota-metric ${cls}">
+      <div class="quota-metric-top">
+        <span class="quota-metric-lbl">${escapeHtml(title)}</span>
+        <span class="quota-metric-pct mono">${pct}%</span>
+      </div>
+      <div class="quota-metric-rem mono">残 ${fmtNum(rem)}</div>
+      <div class="quota-bar-track"><div class="quota-bar-fill" style="width:${Math.min(100, pct)}%"></div></div>
+      <div class="quota-metric-sub mono">使用 ${fmtNum(used)} / ${fmtNum(limit)}</div>
+    </div>
+  `;
+}
+
+function renderQuotaPanel() {
+  const body = $('#quota-body');
+  if (!body) return;
+  const q = state.quota;
+  if (!q) {
+    body.innerHTML = `<div class="empty-box">「📊 残量を取得」を押すと、本日（UTC 0:00〜）の KV Write / Read 使用量と無料枠の残りを問い合わせます。</div>`;
+    return;
+  }
+  if (!q.configured) {
+    body.innerHTML = `
+      <div class="quota-setup-box">
+        <strong>⚙️ Cloudflare 残量取得が未設定です</strong>
+        <p style="margin:4px 0 0;">Worker の <code>Settings &gt; Variables and Secrets</code> に以下2つを追加して Deploy すると、Write / Read 残量を確認できます（KV消費なし）。</p>
+        <ol>
+          <li>Variable: <code>CF_ACCOUNT_ID</code>（ダッシュボードのアカウントID）</li>
+          <li>Secret: <code>CF_API_TOKEN</code>（権限を <strong>Account Analytics: Read</strong> のみに絞ったトークン）</li>
+        </ol>
+      </div>
+    `;
+    return;
+  }
+
+  const limits = q.limits || { read: 100000, write: 1000, delete: 1000, list: 1000, storageBytes: 1073741824 };
+  const used = q.used || { read: 0, write: 0, delete: 0, list: 0 };
+  const stg = q.storage || { keyCount: 0, byteCount: 0 };
+  const mbUsed = ((Number(stg.byteCount) || 0) / (1024 * 1024)).toFixed(2);
+  const mbLimit = Math.round((limits.storageBytes || 1073741824) / (1024 * 1024));
+  const scopeLbl = q.scope === 'namespace' ? '指定KV単体' : 'アカウント全体合算';
+
+  body.innerHTML = `
+    <div class="quota-grid">
+      ${renderQuotaMetricCard('✍️ Write（書込）', used.write, limits.write)}
+      ${renderQuotaMetricCard('📖 Read（読込）', used.read, limits.read)}
+    </div>
+    <div class="quota-sub-row mono">
+      <div class="quota-pill">🗑️ Delete 残 <strong>${fmtNum(Math.max(0, limits.delete - used.delete))}</strong> / ${fmtNum(limits.delete)}</div>
+      <div class="quota-pill">📑 List 残 <strong>${fmtNum(Math.max(0, limits.list - used.list))}</strong> / ${fmtNum(limits.list)}</div>
+      <div class="quota-pill">💾 容量 <strong>${mbUsed} MB</strong> / ${fmtNum(mbLimit)} MB（${fmtNum(stg.keyCount)} keys）</div>
+    </div>
+    <p class="quota-meta-note mono">
+      集計範囲: ${escapeHtml(scopeLbl)} (${escapeHtml(q.dateUtc || '')} UTC) · 取得: ${escapeHtml(formatLogTime(q.fetchedAt))}<br>
+      次回リセット: ${escapeHtml(formatResetCountdown(q.resetAtUtc))}<br>
+      ※Cloudflare Analytics の集計反映には数分の遅延が生じる場合があります。
+    </p>
+  `;
+}
+
+async function fetchKvQuota({ silent = false } = {}) {
+  if (state.quotaLoading) return;
+  const btn = $('#btn-fetch-quota');
+  const st = $('#quota-status');
+  if (!state.workerUrl || !state.adminKey) {
+    if (!silent) showToast('先に Worker へ接続してください');
+    return;
+  }
+  state.quotaLoading = true;
+  if (btn) btn.disabled = true;
+  if (st) {
+    st.className = 'status-msg';
+    st.textContent = 'Cloudflare KV の当日使用量を問い合わせ中…';
+    st.hidden = false;
+  }
+  try {
+    const res = await adminFetch('/catalog/admin/quota', { timeoutMs: TIMEOUT_DEFAULT_MS });
+    state.quota = res;
+    renderQuotaPanel();
+    if (st) st.hidden = true;
+    if (!silent) showToast(res.configured ? 'KV残量を更新しました' : 'CF_ACCOUNT_ID / CF_API_TOKEN が未設定です');
+  } catch (err) {
+    if (st) {
+      st.className = 'status-msg is-err';
+      st.textContent = err?.status === 404
+        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.0-proto.9 をデプロイしてください）'
+        : `❌ 取得失敗: ${err.message}`;
+      st.hidden = false;
+    }
+    if (!silent) showToast(`残量取得エラー: ${err.message}`, 3600);
+  } finally {
+    state.quotaLoading = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
 // -------------------- Tab Navigation --------------------
 function switchTab(tab) {
   $$('.seg-tabs .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === tab));
-  ['list', 'editor', 'bulk', 'migrate'].forEach((t) => {
-    $(`#panel-${t}`).hidden = t !== tab;
+  ['list', 'bulk', 'logs', 'migrate'].forEach((t) => {
+    const el = $(`#panel-${t}`);
+    if (el) el.hidden = t !== tab;
   });
+  if (tab === 'logs') {
+    renderLogsList();
+    renderQuotaPanel();
+    if (!state.quota && state.workerUrl && state.adminKey) {
+      fetchKvQuota({ silent: true });
+    }
+  }
+}
+
+// -------------------- Modal Control --------------------
+function syncModalBodyLock() {
+  const edOpen = !$('#editor-modal')?.hidden;
+  const zmOpen = !$('#img-zoom-modal')?.hidden;
+  document.body.classList.toggle('is-modal-open', edOpen || zmOpen);
+}
+
+function openEditorModal() {
+  const m = $('#editor-modal');
+  if (!m) return;
+  m.hidden = false;
+  const body = m.querySelector('.modal-body');
+  if (body) body.scrollTop = 0;
+  syncModalBodyLock();
+}
+
+function closeEditorModal() {
+  const m = $('#editor-modal');
+  if (m) m.hidden = true;
+  syncModalBodyLock();
 }
 
 // -------------------- Tab 1: List Rendering --------------------
@@ -436,7 +709,7 @@ function renderCatalogList() {
   });
 
   if (!items.length) {
-    wrap.innerHTML = `<div class="empty-box">登録アセットがありません（「＋ 登録/編集」または「📦 ZIP一括」から追加できます）</div>`;
+    wrap.innerHTML = `<div class="empty-box">登録アセットがありません（「＋ 登録」または「📦 ZIP一括」から追加できます）</div>`;
     return;
   }
 
@@ -450,7 +723,7 @@ function renderCatalogList() {
     const previewKey = it.thumbKey || it.shinyThumbKey || '';
     const thumbSrc = previewKey ? (state.thumbCache.get(previewKey) || '') : '';
     return `
-      <div class="cat-row" data-item-id="${escapeHtml(it.id)}">
+      <button class="cat-row is-tappable" data-open-edit-id="${escapeHtml(it.id)}" type="button">
         <img class="cat-thumb ${it.kind === 'bg' ? 'is-bg' : ''}" data-thumb-key="${escapeHtml(previewKey)}" src="${thumbSrc}" alt="">
         <div class="cat-info">
           <div class="cat-title-line">
@@ -460,11 +733,8 @@ function renderCatalogList() {
           <div class="cat-aliases">${escapeHtml((it.aliases || []).join(', '))}</div>
           <div class="cat-meta mono">id:${escapeHtml(it.id)} · v${Number(it.v) || 1}</div>
         </div>
-        <div class="cat-actions">
-          <button class="btn btn-secondary btn-xs" data-edit-id="${escapeHtml(it.id)}" type="button">編集</button>
-          <button class="btn btn-danger-outline btn-xs" data-del-id="${escapeHtml(it.id)}" type="button">削除</button>
-        </div>
-      </div>
+        <span class="cat-chevron" aria-hidden="true">›</span>
+      </button>
     `;
   }).join('');
 
@@ -559,13 +829,15 @@ function openEditorImageZoom(imgEl, captionText) {
   zoomImg.src = src;
   if (cap) cap.textContent = captionText || '';
   modal.hidden = false;
+  syncModalBodyLock();
 }
 
 function renderEditorState() {
   const ed = state.editor;
   const isCostume = ed.kind === 'costume';
   $('#editor-title').textContent = ed.editId ? `アセット編集 (${ed.editId})` : '新規アセット登録';
-  $('#btn-editor-reset').hidden = !ed.editId;
+  const delZone = $('#wrap-ed-delete');
+  if (delZone) delZone.hidden = !ed.editId;
   $('#btn-kind-costume').classList.toggle('is-active', isCostume);
   $('#btn-kind-bg').classList.toggle('is-active', !isCostume);
   $('#wrap-costume-fields').hidden = !isCostume;
@@ -639,7 +911,7 @@ async function openEditorForItem(item) {
   if (item.shinyThumbKey || item.shinyStdKey) {
     $('#btn-clear-shiny-img').hidden = false;
   }
-  switchTab('editor');
+  openEditorModal();
 
   if (keysToFetch.length > 0 && state.workerUrl && state.adminKey) {
     await fetchThumbsBatchAdmin(keysToFetch);
@@ -1112,30 +1384,85 @@ function bindEvents() {
     });
   });
 
-  $('#catalog-list-wrap').addEventListener('click', async (e) => {
-    const editBtn = e.target.closest('[data-edit-id]');
-    if (editBtn) {
-      const it = state.manifest.items.find((x) => x.id === editBtn.dataset.editId);
-      if (it) openEditorForItem(it);
-      return;
-    }
-    const delBtn = e.target.closest('[data-del-id]');
-    if (delBtn) {
-      const id = delBtn.dataset.delId;
-      const it = state.manifest.items.find((x) => x.id === id);
-      if (!confirm(`「${it?.label || id}」をカタログから削除しますか？`)) return;
-      try {
-        await adminFetch(`/catalog/admin/item/${encodeURIComponent(id)}`, { method: 'DELETE' });
-        showToast('削除しました');
-        await loadManifestFromServer({ silent: true });
-      } catch (err) {
-        showToast(`削除失敗: ${err.message}`, 3600);
-      }
+  $('#btn-open-new-editor').addEventListener('click', () => {
+    resetEditor();
+    openEditorModal();
+  });
+
+  $('#catalog-list-wrap').addEventListener('click', (e) => {
+    const rowBtn = e.target.closest('[data-open-edit-id]');
+    if (!rowBtn) return;
+    const it = state.manifest.items.find((x) => x.id === rowBtn.dataset.openEditId);
+    if (it) openEditorForItem(it);
+  });
+
+  // Editor Modal close controls
+  $('#btn-editor-close').addEventListener('click', () => closeEditorModal());
+  $('#editor-modal').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeEditorModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!$('#img-zoom-modal').hidden) {
+      $('#img-zoom-modal').hidden = true;
+      syncModalBodyLock();
+    } else if (!$('#editor-modal').hidden) {
+      closeEditorModal();
     }
   });
 
-  // Single Editor
-  $('#btn-editor-reset').addEventListener('click', () => resetEditor());
+  // Logs & Quota controls
+  $('#btn-fetch-quota').addEventListener('click', () => fetchKvQuota({ silent: false }));
+  $('#btn-clear-logs').addEventListener('click', () => {
+    if (!state.logs.length) return;
+    if (!confirm('端末内の操作履歴（最大10件）をすべて消去しますか？')) return;
+    state.logs = [];
+    saveOpLogs();
+    renderLogsList();
+    showToast('操作履歴を消去しました');
+  });
+
+  // Delete inside Edit Modal
+  $('#btn-ed-delete').addEventListener('click', async () => {
+    const id = state.editor.editId;
+    if (!id) return;
+    const it = state.manifest.items.find((x) => x.id === id);
+    const targetName = it
+      ? (it.kind === 'costume' ? `#${it.dex} ${it.label}` : it.label)
+      : id;
+    if (!confirm(`「${targetName}」をカタログから削除しますか？`)) return;
+    const btn = $('#btn-ed-delete');
+    const subBtn = $('#btn-ed-submit');
+    btn.disabled = true;
+    subBtn.disabled = true;
+    try {
+      await adminFetch(`/catalog/admin/item/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        timeoutMs: TIMEOUT_DEFAULT_MS
+      });
+      recordOpLog({
+        action: 'delete',
+        target: targetName,
+        status: 'ok',
+        detail: `カタログから削除しました (id: ${id})`
+      });
+      showToast('削除しました');
+      closeEditorModal();
+      resetEditor();
+      await loadManifestFromServer({ silent: true });
+    } catch (err) {
+      recordOpLog({
+        action: 'delete',
+        target: targetName,
+        status: 'error',
+        detail: err.message
+      });
+      showToast(`削除失敗: ${err.message}`, 3600);
+    } finally {
+      btn.disabled = false;
+      subBtn.disabled = false;
+    }
+  });
   $('#btn-kind-costume').addEventListener('click', () => {
     state.editor.kind = 'costume';
     renderEditorState();
@@ -1218,10 +1545,12 @@ function bindEvents() {
   });
   $('#btn-img-zoom-close')?.addEventListener('click', () => {
     $('#img-zoom-modal').hidden = true;
+    syncModalBodyLock();
   });
   $('#img-zoom-modal')?.addEventListener('click', (e) => {
     if (e.target === e.currentTarget) {
       $('#img-zoom-modal').hidden = true;
+      syncModalBodyLock();
     }
   });
 
@@ -1244,11 +1573,16 @@ function bindEvents() {
       showToast(ed.kind === 'costume' ? '通常画像または色違い画像を選択してください' : '画像を選択してください');
       return;
     }
+    const isEdit = Boolean(ed.editId);
+    const targetName = ed.kind === 'costume' ? `#${dex} ${label || aliases}` : (label || aliases);
     const btn = $('#btn-ed-submit');
+    const delBtn = $('#btn-ed-delete');
     btn.disabled = true;
+    if (delBtn) delBtn.disabled = true;
     try {
-      await adminFetch('/catalog/admin/upsert', {
+      const res = await adminFetch('/catalog/admin/upsert', {
         method: 'POST',
+        timeoutMs: TIMEOUT_UPSERT_SINGLE_MS,
         body: {
           id: ed.editId || undefined,
           kind: ed.kind,
@@ -1263,14 +1597,36 @@ function bindEvents() {
           clearShiny: ed.clearShiny
         }
       });
-      showToast(ed.editId ? '更新しました！' : 'カタログに登録しました！');
+      const imgSummary = hasNormUpload && hasShinyUpload
+        ? '通常＋色違い画像更新'
+        : hasNormUpload
+          ? '通常画像更新'
+          : hasShinyUpload
+            ? '色違い画像更新'
+            : ed.clearShiny
+              ? '色違い画像解除'
+              : 'テキスト項目のみ更新';
+      recordOpLog({
+        action: isEdit ? 'update' : 'create',
+        target: targetName,
+        status: 'ok',
+        detail: `${isEdit ? '更新完了' : '新規登録完了'}（${imgSummary}${res?.item?.id ? ` · id:${res.item.id}` : ''}）`
+      });
+      showToast(isEdit ? '更新しました！' : 'カタログに登録しました！');
+      closeEditorModal();
       resetEditor();
       await loadManifestFromServer({ silent: true });
-      switchTab('list');
     } catch (err) {
-      showToast(`保存エラー: ${err.message}`, 3600);
+      recordOpLog({
+        action: isEdit ? 'update' : 'create',
+        target: targetName,
+        status: 'error',
+        detail: err.message
+      });
+      showToast(`保存エラー: ${err.message}`, 3800);
     } finally {
       btn.disabled = false;
+      if (delBtn) delBtn.disabled = false;
     }
   });
 
@@ -1379,13 +1735,19 @@ function bindEvents() {
     prog.textContent = 'ファイル展開・チャンク生成中…';
 
     // Support multiple ZIPs + standalone CSVs + loose images without cross-ZIP CSV collisions
-    const rawEntries = []; // { name, blob, localCsvByFile }
+    const rawEntries = []; // { name, blob, localCsvByFile, sourceZip, sourceBatchId }
     const globalCsvTexts = [];
     let csvFileCount = 0;
     let detectedFormat = '';
+    const batchTs = Date.now();
+    const looseBatchId = `img_${batchTs}`;
+    let zipSeq = 0;
+    let looseImgCount = 0;
 
     for (const f of files) {
       if (/\.zip$/i.test(f.name) || f.type.includes('zip')) {
+        zipSeq++;
+        const zipBatchId = `zip_${batchTs}_${zipSeq}`;
         const res = await extractZip(f);
         let localCsvByFile = null;
         if (res.csvTexts && res.csvTexts.length) {
@@ -1399,7 +1761,13 @@ function bindEvents() {
           }
         }
         for (const im of res.images) {
-          rawEntries.push({ name: im.name, blob: im.blob, localCsvByFile });
+          rawEntries.push({
+            name: im.name,
+            blob: im.blob,
+            localCsvByFile,
+            sourceZip: f.name,
+            sourceBatchId: zipBatchId
+          });
         }
       } else if (/\.csv$/i.test(f.name)) {
         const txt = (await f.text()).replace(/^\uFEFF/, '').trim();
@@ -1408,7 +1776,20 @@ function bindEvents() {
           globalCsvTexts.push(txt);
         }
       } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
-        rawEntries.push({ name: f.name, blob: f, localCsvByFile: null });
+        looseImgCount++;
+        rawEntries.push({
+          name: f.name,
+          blob: f,
+          localCsvByFile: null,
+          sourceZip: '',
+          sourceBatchId: looseBatchId
+        });
+      }
+    }
+    if (looseImgCount > 0) {
+      const looseLabel = `個別画像 (${looseImgCount}枚)`;
+      for (const ent of rawEntries) {
+        if (ent.sourceBatchId === looseBatchId) ent.sourceZip = looseLabel;
       }
     }
 
@@ -1465,6 +1846,8 @@ function bindEvents() {
         const entry = {
           selected: true,
           fileName: baseName,
+          sourceZip: ent.sourceZip || '一括投入',
+          sourceBatchId: ent.sourceBatchId || looseBatchId,
           kind: 'costume',
           bgKind: '',
           dex,
@@ -1481,6 +1864,8 @@ function bindEvents() {
         prepared.push({
           selected: true,
           fileName: baseName,
+          sourceZip: ent.sourceZip || '一括投入',
+          sourceBatchId: ent.sourceBatchId || looseBatchId,
           kind: 'bg',
           bgKind,
           dex: 0,
@@ -1496,6 +1881,21 @@ function bindEvents() {
 
     // Unconditionally partition into chunks immediately upon receipt
     state.bulkItems = prepared;
+    state.bulkZipStats = {};
+    for (const it of prepared) {
+      const bid = it.sourceBatchId || looseBatchId;
+      if (!state.bulkZipStats[bid]) {
+        state.bulkZipStats[bid] = {
+          zipName: it.sourceZip || '一括投入',
+          totalInitial: 0,
+          okCount: 0,
+          errCount: 0,
+          kvWrites: 0,
+          lastErr: ''
+        };
+      }
+      state.bulkZipStats[bid].totalInitial++;
+    }
     const initPlan = planBulkUploadChunks(prepared);
     state.bulkChunks = initPlan.chunks;
     state.bulkCollapsedChunks.clear();
@@ -1583,17 +1983,44 @@ function bindEvents() {
     let abortedUnsupported = false;
     let lastErrMsg = '';
 
-    async function postChunkWithRetry(body, maxRetries = 2) {
+    const touchedBatchIds = new Set();
+    const runBatchResults = new Map(); // batchId -> { ok, err, kvWrites, lastErr }
+    const ensureRunBatch = (it) => {
+      const bid = it.sourceBatchId || 'bulk_default';
+      touchedBatchIds.add(bid);
+      if (!runBatchResults.has(bid)) {
+        runBatchResults.set(bid, { ok: 0, err: 0, kvWrites: 0, lastErr: '' });
+      }
+      if (!state.bulkZipStats[bid]) {
+        state.bulkZipStats[bid] = {
+          zipName: it.sourceZip || '一括投入',
+          totalInitial: 0,
+          okCount: 0,
+          errCount: 0,
+          kvWrites: 0,
+          lastErr: ''
+        };
+      }
+      return { bid, cur: runBatchResults.get(bid) };
+    };
+
+    async function postChunkWithRetry(body) {
       let attempt = 0;
       while (true) {
         try {
-          return await adminFetch('/catalog/admin/upsert-batch', { method: 'POST', body });
+          return await adminFetch('/catalog/admin/upsert-batch', {
+            method: 'POST',
+            body,
+            timeoutMs: TIMEOUT_UPSERT_BATCH_MS
+          });
         } catch (err) {
-          const retryable = err?.status === 429 || err?.status === 502 || err?.status === 503 || !err?.status;
-          if (!retryable || attempt >= maxRetries) throw err;
+          const isTimeoutOrNet = Boolean(err?.isTimeout || err?.isNetwork);
+          const isHttpRetry = err?.status === 429 || err?.status === 502 || err?.status === 503;
+          const maxRetries = isTimeoutOrNet ? 1 : isHttpRetry ? 2 : 0;
+          if (attempt >= maxRetries) throw err;
           attempt++;
           const waitMs = attempt === 1 ? 2200 : 4000;
-          prog.textContent = `一時的な制限を検出（${err.message}）— ${(waitMs / 1000).toFixed(1)}秒後に自動リトライ (${attempt}/${maxRetries})…`;
+          prog.textContent = `通信エラー検出（${err.message}）— ${(waitMs / 1000).toFixed(1)}秒後に自動リトライ (${attempt}/${maxRetries})…`;
           await sleepMs(waitMs);
         }
       }
@@ -1607,27 +2034,53 @@ function bindEvents() {
         const res = await postChunkWithRetry({
           items: chunk.map(toBulkPayloadItem)
         });
-        totalKvWrites += Number(res?.kvWrites) || 0;
+        const chunkKv = Number(res?.kvWrites) || 0;
+        totalKvWrites += chunkKv;
         const resList = Array.isArray(res?.results) ? res.results : [];
+        const chunkBatchSet = new Set();
         for (let j = 0; j < chunk.length; j++) {
           const r = resList[j];
+          const { bid, cur } = ensureRunBatch(chunk[j]);
+          chunkBatchSet.add(bid);
           if (r && r.ok) {
             succeededSet.add(chunk[j]);
             okCount++;
+            cur.ok++;
           } else {
             errCount++;
-            if (r?.error) lastErrMsg = r.error;
+            cur.err++;
+            if (r?.error) {
+              lastErrMsg = r.error;
+              cur.lastErr = r.error;
+            }
           }
+        }
+        const perBatchKv = chunkBatchSet.size ? Math.round(chunkKv / chunkBatchSet.size) : 0;
+        for (const bid of chunkBatchSet) {
+          runBatchResults.get(bid).kvWrites += perBatchKv;
         }
       } catch (err) {
         if (err?.status === 404) {
           abortedUnsupported = true;
-          errCount = uploadPlan.selectedCount - okCount;
-          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0-proto.6 をデプロイしてください）';
+          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0-proto.9 をデプロイしてください）';
+          for (let rem = i; rem < activeChunks.length; rem++) {
+            for (const it of activeChunks[rem].items) {
+              const { cur } = ensureRunBatch(it);
+              cur.err++;
+              cur.lastErr = lastErrMsg;
+              errCount++;
+            }
+          }
           break;
         }
-        errCount += chunk.length;
-        lastErrMsg = err?.message || '通信エラー';
+        const msg = err?.message || '通信エラー';
+        lastErrMsg = msg;
+        for (const it of chunk) {
+          const { cur } = ensureRunBatch(it);
+          cur.err++;
+          cur.lastErr = msg;
+          errCount++;
+        }
       }
       if (i + 1 < activeChunks.length) {
         await sleepMs(BULK_CHUNK_PACING_MS);
@@ -1639,6 +2092,33 @@ function bindEvents() {
       state.bulkChunks = state.bulkItems.length ? planBulkUploadChunks(state.bulkItems).chunks : [];
       state.bulkCollapsedChunks.clear();
     }
+
+    // Record one aggregated log entry per ZIP file (updated in place on retries)
+    for (const bid of touchedBatchIds) {
+      const st = state.bulkZipStats[bid];
+      const cur = runBatchResults.get(bid) || { ok: 0, err: 0, kvWrites: 0, lastErr: '' };
+      st.okCount += cur.ok;
+      st.kvWrites += cur.kvWrites;
+      const remainingInQueue = state.bulkItems.filter((it) => (it.sourceBatchId || 'bulk_default') === bid).length;
+      st.errCount = cur.err > 0 ? cur.err : remainingInQueue;
+      st.lastErr = cur.err > 0 ? (cur.lastErr || lastErrMsg) : '';
+
+      const logStatus = st.errCount === 0 && st.okCount > 0
+        ? 'ok'
+        : st.okCount > 0
+          ? 'partial'
+          : 'error';
+      const totalTag = st.totalInitial > 0 ? `全${st.totalInitial}件中 ` : '';
+      const errTag = st.lastErr ? ` · ${st.lastErr}` : '';
+      recordOpLog({
+        id: bid,
+        action: 'bulk_zip',
+        target: st.zipName,
+        status: logStatus,
+        detail: `${totalTag}成功 ${st.okCount}件 / 未完了 ${st.errCount}件（KV書込 ${st.kvWrites}回）${errTag}`
+      });
+    }
+
     btn.disabled = false;
     renderBulkQueue();
 
@@ -1663,7 +2143,7 @@ function bindEvents() {
     st.textContent = 'バックアップを生成中…';
     st.hidden = false;
     try {
-      const bundle = await adminFetch('/catalog/admin/export-bundle', { method: 'POST' });
+      const bundle = await adminFetch('/catalog/admin/export-bundle', { method: 'POST', timeoutMs: TIMEOUT_MIGRATE_MS });
       const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1696,12 +2176,25 @@ function bindEvents() {
       const parsed = JSON.parse(await file.text());
       const res = await adminFetch('/catalog/admin/import-bundle', {
         method: 'POST',
+        timeoutMs: TIMEOUT_MIGRATE_MS,
         body: { ...parsed, replace }
+      });
+      recordOpLog({
+        action: 'import',
+        target: file.name,
+        status: 'ok',
+        detail: `${replace ? '置換復元' : 'マージ復元'}完了 [${res.kvMode}] ${res.importedCount}件取込 / 合計 ${res.totalItems}件`
       });
       st.className = 'status-msg is-ok';
       st.textContent = `✅ 復元完了 [${res.kvMode}] ${res.importedCount}件取込 / 合計 ${res.totalItems}件`;
       await loadManifestFromServer({ silent: true });
     } catch (err) {
+      recordOpLog({
+        action: 'import',
+        target: file.name,
+        status: 'error',
+        detail: err.message
+      });
       st.className = 'status-msg is-err';
       st.textContent = `❌ 復元失敗: ${err.message}`;
     }
@@ -1711,10 +2204,13 @@ function bindEvents() {
 // -------------------- Boot --------------------
 initTheme();
 loadConnFromStorage();
+loadOpLogs();
 $('#inp-worker-url').value = state.workerUrl;
 $('#inp-admin-key').value = state.adminKey;
 bindEvents();
 renderEditorState();
+renderLogsList();
+renderQuotaPanel();
 if (state.workerUrl && state.adminKey) {
   $('#conn-details').open = false;
   loadManifestFromServer({ silent: true });

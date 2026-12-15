@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.8">
+  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.9">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.0-p8</span>
+          <span class="pill-ver mono">v1.5.0-p9</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -52,8 +52,8 @@
       <!-- Navigation Tabs -->
       <nav class="seg-tabs" role="tablist">
         <button class="seg-btn is-active" data-tab="list" type="button">📋 一覧</button>
-        <button class="seg-btn" data-tab="editor" type="button">＋ 登録/編集</button>
         <button class="seg-btn" data-tab="bulk" type="button">📦 ZIP一括</button>
+        <button class="seg-btn" data-tab="logs" type="button">📜 ログ・残量</button>
         <button class="seg-btn" data-tab="migrate" type="button">🔄 移行/控え</button>
       </nav>
 
@@ -61,7 +61,10 @@
       <section id="panel-list" class="tab-panel is-active">
         <div class="card">
           <div class="filter-bar">
-            <input id="inp-list-search" class="input" type="search" placeholder="図鑑番号・名前・エイリアス検索..." autocomplete="off">
+            <div class="list-top-row">
+              <input id="inp-list-search" class="input" type="search" placeholder="図鑑番号・名前・エイリアス検索..." autocomplete="off">
+              <button id="btn-open-new-editor" class="btn btn-primary btn-sm list-add-btn" type="button">＋ 登録</button>
+            </div>
             <div class="chip-row">
               <button class="chip is-active" data-kind-filter="all" type="button">すべて</button>
               <button class="chip" data-kind-filter="costume" type="button">🎀 衣装</button>
@@ -73,14 +76,87 @@
         </div>
       </section>
 
-      <!-- Tab 2: Single Create / Edit -->
-      <section id="panel-editor" class="tab-panel" hidden>
+      <!-- Tab 2: Bulk ZIP + CSV Upload -->
+      <section id="panel-bulk" class="tab-panel" hidden>
         <div class="card">
-          <div class="editor-head">
-            <h2 id="editor-title" class="sec-title">新規アセット登録</h2>
-            <button id="btn-editor-reset" class="btn btn-secondary btn-xs" type="button" hidden>新規へ戻す</button>
+          <h2 class="sec-title">📦 AI出力 ZIP / 画像の一括投入</h2>
+          <p class="help-text">専用7列CSV（<code>ro_catalog.csv</code>）または従来の11列CSVを同梱したZIP（複数ZIP同時選択可）、あるいは複数画像を選ぶと、縮小版＋標準版を自動生成し、<strong>件数にかかわらず無条件でチャンク単位に分割</strong>してKVへ一括登録します。同一図鑑番号・同一ラベルの通常＆色違い衣装は1アイテムへ自動ペアリングされ、色違いのみ先行登録も可能です。</p>
+
+          <div class="prompt-box">
+            <div class="prompt-box-head">
+              <span class="prompt-box-title">🤖 ROカタログ登録用 AIプロンプト（英語固定・報告のみOS言語）</span>
+              <button id="btn-bulk-copy-prompt" class="btn btn-secondary btn-xs" type="button">📋 プロンプトをコピー</button>
+            </div>
+            <p class="help-text" style="margin:4px 0 6px;">背景のみスクショ（仙台・定禅寺通など）や衣装スクショをAIへ渡し、UI除去済み画像＋7列 <code>ro_catalog.csv</code> 同梱ZIPを生成します。</p>
+            <details class="prompt-details">
+              <summary>プロンプト全文を確認</summary>
+              <pre id="bulk-prompt-preview" class="prompt-pre"></pre>
+            </details>
           </div>
 
+          <input id="inp-bulk-files" type="file" accept=".zip,application/zip,.csv,image/*" multiple hidden>
+          <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
+          <div id="bulk-queue-wrap" class="bulk-queue"></div>
+          <div id="bulk-plan-summary" class="bulk-plan-summary mono" hidden></div>
+          <div id="bulk-progress" class="status-msg" hidden></div>
+          <button id="btn-bulk-upload" class="btn btn-primary btn-block" type="button" hidden>☁️ 選択項目をKVへ一括登録</button>
+        </div>
+      </section>
+
+      <!-- Tab 3: Logs & Cloudflare KV Quota -->
+      <section id="panel-logs" class="tab-panel" hidden>
+        <!-- Cloudflare KV Quota Card -->
+        <div class="card">
+          <div class="sec-head-row">
+            <h2 class="sec-title" style="margin:0;">☁️ Cloudflare KV 残量（当日）</h2>
+            <button id="btn-fetch-quota" class="btn btn-accent btn-xs" type="button">📊 残量を取得</button>
+          </div>
+          <p id="quota-status" class="status-msg" hidden></p>
+          <div id="quota-body" class="quota-body">
+            <div class="empty-box">「📊 残量を取得」を押すと、本日（UTC 0:00〜）の KV Write / Read 使用量と無料枠の残りを問い合わせます。</div>
+          </div>
+        </div>
+
+        <!-- Operation History Logs Card (10 entries, localStorage) -->
+        <div class="card">
+          <div class="sec-head-row">
+            <h2 class="sec-title" style="margin:0;">📜 操作履歴（直近10件・端末保存）</h2>
+            <button id="btn-clear-logs" class="btn btn-secondary btn-xs" type="button">🗑️ クリア</button>
+          </div>
+          <p class="help-text" style="margin-top:6px;">単体登録・編集・削除・ZIP一括登録（ZIPファイル単位）・復元結果を端末内に最大10件保存します（KV書込は消費しません）。</p>
+          <div id="logs-list-wrap" class="logs-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Backup & Migration -->
+      <section id="panel-migrate" class="tab-panel" hidden>
+        <div class="card">
+          <h2 class="sec-title">🔄 バックアップ＆独立 RO KV への移行</h2>
+          <p class="help-text">試験運用（<code>MEDIA_KV</code>同居）から独立した Read-Only Worker（<code>CATALOG_KV</code>）へ切り替える際は、ここで丸ごとJSON書き出し→接続先を新Workerへ変更→復元するだけで移行できます（※<code>ADMIN_KEY</code>は書き出しに含まれません）。</p>
+          <button id="btn-export-bundle" class="btn btn-secondary btn-block" type="button" style="margin-bottom:10px;">📤 フルバックアップをJSON書き出し</button>
+
+          <div class="divider"></div>
+
+          <label class="chk-row">
+            <input id="chk-import-replace" type="checkbox">
+            <span>既存のカタログを置き換えて復元する（OFF＝追加/上書きマージ）</span>
+          </label>
+          <input id="inp-import-bundle" type="file" accept="application/json,.json" hidden>
+          <button id="btn-import-bundle" class="btn btn-primary btn-block" type="button">📥 バックアップJSONから復元・移行</button>
+          <p id="migrate-status" class="status-msg" hidden></p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Single Create / Edit Modal -->
+    <div id="editor-modal" class="modal-backdrop" hidden>
+      <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+        <div class="modal-head">
+          <h2 id="editor-title" class="sec-title" style="margin:0;">新規アセット登録</h2>
+          <button id="btn-editor-close" class="btn btn-icon btn-modal-close" type="button" aria-label="閉じる">✕</button>
+        </div>
+
+        <div class="modal-body">
           <div class="seg-2" style="margin-bottom:10px;">
             <button id="btn-kind-costume" class="seg-btn is-active" type="button">🎀 衣装ポケモン</button>
             <button id="btn-kind-bg" class="seg-btn" type="button">🏞️ 背景画像</button>
@@ -165,56 +241,15 @@
           </div>
 
           <button id="btn-ed-submit" class="btn btn-primary btn-block" type="button">☁️ KVへ保存（登録／更新）</button>
-        </div>
-      </section>
 
-      <!-- Tab 3: Bulk ZIP + CSV Upload -->
-      <section id="panel-bulk" class="tab-panel" hidden>
-        <div class="card">
-          <h2 class="sec-title">📦 AI出力 ZIP / 画像の一括投入</h2>
-          <p class="help-text">専用7列CSV（<code>ro_catalog.csv</code>）または従来の11列CSVを同梱したZIP（複数ZIP同時選択可）、あるいは複数画像を選ぶと、縮小版＋標準版を自動生成し、<strong>件数にかかわらず無条件でチャンク単位に分割</strong>してKVへ一括登録します。同一図鑑番号・同一ラベルの通常＆色違い衣装は1アイテムへ自動ペアリングされ、色違いのみ先行登録も可能です。</p>
-
-          <div class="prompt-box">
-            <div class="prompt-box-head">
-              <span class="prompt-box-title">🤖 ROカタログ登録用 AIプロンプト（英語固定・報告のみOS言語）</span>
-              <button id="btn-bulk-copy-prompt" class="btn btn-secondary btn-xs" type="button">📋 プロンプトをコピー</button>
-            </div>
-            <p class="help-text" style="margin:4px 0 6px;">背景のみスクショ（仙台・定禅寺通など）や衣装スクショをAIへ渡し、UI除去済み画像＋7列 <code>ro_catalog.csv</code> 同梱ZIPを生成します。</p>
-            <details class="prompt-details">
-              <summary>プロンプト全文を確認</summary>
-              <pre id="bulk-prompt-preview" class="prompt-pre"></pre>
-            </details>
+          <div id="wrap-ed-delete" class="editor-danger-zone" hidden>
+            <button id="btn-ed-delete" class="btn btn-danger-outline btn-sm btn-block" type="button">🗑️ このアセットをカタログから削除</button>
           </div>
-
-          <input id="inp-bulk-files" type="file" accept=".zip,application/zip,.csv,image/*" multiple hidden>
-          <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
-          <div id="bulk-queue-wrap" class="bulk-queue"></div>
-          <div id="bulk-plan-summary" class="bulk-plan-summary mono" hidden></div>
-          <div id="bulk-progress" class="status-msg" hidden></div>
-          <button id="btn-bulk-upload" class="btn btn-primary btn-block" type="button" hidden>☁️ 選択項目をKVへ一括登録</button>
         </div>
-      </section>
+      </div>
+    </div>
 
-      <!-- Tab 4: Backup & Migration -->
-      <section id="panel-migrate" class="tab-panel" hidden>
-        <div class="card">
-          <h2 class="sec-title">🔄 バックアップ＆独立 RO KV への移行</h2>
-          <p class="help-text">試験運用（<code>MEDIA_KV</code>同居）から独立した Read-Only Worker（<code>CATALOG_KV</code>）へ切り替える際は、ここで丸ごとJSON書き出し→接続先を新Workerへ変更→復元するだけで移行できます（※<code>ADMIN_KEY</code>は書き出しに含まれません）。</p>
-          <button id="btn-export-bundle" class="btn btn-secondary btn-block" type="button" style="margin-bottom:10px;">📤 フルバックアップをJSON書き出し</button>
-
-          <div class="divider"></div>
-
-          <label class="chk-row">
-            <input id="chk-import-replace" type="checkbox">
-            <span>既存のカタログを置き換えて復元する（OFF＝追加/上書きマージ）</span>
-          </label>
-          <input id="inp-import-bundle" type="file" accept="application/json,.json" hidden>
-          <button id="btn-import-bundle" class="btn btn-primary btn-block" type="button">📥 バックアップJSONから復元・移行</button>
-          <p id="migrate-status" class="status-msg" hidden></p>
-        </div>
-      </section>
-    </main>
-
+    <!-- Image Zoom Modal (above editor modal) -->
     <div id="img-zoom-modal" class="img-zoom-backdrop" hidden>
       <div class="img-zoom-card">
         <div class="img-zoom-head">
@@ -229,6 +264,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.0-proto.8"></script>
+  <script type="module" src="./admin.js?v=1.5.0-proto.9"></script>
 </body>
 </html>

@@ -9841,3 +9841,110 @@ html[data-theme="dark"] .slim-bg-chip {
   font-size: 0.66rem;
   line-height: 1.24;
 }
+
+/* ==========================================================================
+   v1.5.0-proto.12: Fix iOS Safari Grid Width Shrink (Full-Column Tiles),
+   Equal Horizontal/Vertical Visual Gaps, & More Translucent Label Backdrops
+   ========================================================================== */
+.slim-list.is-tile-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 6px;
+  row-gap: 8px; /* 8px - 2px bottom shadow = 6px visual gap matching column-gap */
+  justify-items: stretch;
+  align-items: stretch;
+}
+.panel-scroll-body:has(.is-tile-grid),
+.catalog-scroll-body:has(.is-tile-grid),
+.guest-frame-body:has(.is-tile-grid) {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+/* Explicit width: 100% + min-height: 0 prevents WebKit aspect-ratio width shrink */
+.tile-card.is-pdf-tile {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  justify-self: stretch;
+  aspect-ratio: 3 / 3.7;
+  height: auto;
+  min-height: 0;
+  box-shadow: 0 2px 0 var(--ink-primary, #14171F);
+}
+.tile-card.is-pdf-tile.is-shiny-card {
+  box-shadow: 0 2px 0 #8A6D23;
+}
+.tile-card.is-pdf-tile.is-selected {
+  box-shadow: 0 2px 0 var(--confirm-teal, #0F766E), inset 0 0 0 1.5px rgba(15, 118, 110, 0.35);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile {
+  box-shadow: 0 2px 0 #020617;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card {
+  box-shadow: 0 2px 0 #854D0E;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile.is-selected {
+  box-shadow: 0 2px 0 #0F766E, inset 0 0 0 1.5px rgba(20, 184, 166, 0.35);
+}
+
+/* Pin body button inside aspect-ratio frame so Safari never distorts height or width */
+.tile-card.is-pdf-tile .tile-body-btn,
+.tile-card.is-pdf-tile .tile-body-static {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Even more translucent BG label & comment chip with crisp text-shadow */
+.tile-card.is-pdf-tile .tile-bg-label {
+  background: rgba(255, 255, 255, 0.34);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  color: #0F172A;
+  text-shadow: 0 0 3px rgba(255, 255, 255, 0.92);
+  box-shadow: none;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-bg-label {
+  background: rgba(15, 23, 42, 0.28);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  border-color: rgba(248, 250, 252, 0.16);
+  color: #FFFFFF;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
+  box-shadow: none;
+}
+.tile-card.is-pdf-tile .tile-meta-chip {
+  background: rgba(255, 255, 255, 0.44);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  border-color: rgba(15, 23, 42, 0.16);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-meta-chip,
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-meta-chip.is-move {
+  background: rgba(15, 23, 42, 0.34);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  border-color: rgba(248, 250, 252, 0.18);
+  color: #F8FAFC;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+.ezc-bg-label {
+  background: rgba(255, 255, 255, 0.38);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  border-color: rgba(15, 23, 42, 0.12);
+  text-shadow: 0 0 3px rgba(255, 255, 255, 0.88);
+}
+.slim-bg-chip {
+  background: rgba(255, 255, 255, 0.38);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+html[data-theme="dark"] .slim-bg-chip {
+  background: rgba(15, 23, 42, 0.30);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}

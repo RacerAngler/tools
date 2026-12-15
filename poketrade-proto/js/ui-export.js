@@ -1726,10 +1726,10 @@ export class ExportUI {
         if (rightRow2Y + boxH <= maxBottomY) {
           const bx = rightEdge - boxW;
           rrectPath(ctx, bx, rightRow2Y, boxW, boxH, 5);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.46)';
           ctx.fill();
           ctx.lineWidth = 0.75;
-          ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.12)';
           ctx.stroke();
           ctx.fillStyle = '#0F172A';
           ctx.textAlign = 'right';

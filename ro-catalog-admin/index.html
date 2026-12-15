@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.7">
+  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.8">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.0-p7</span>
+          <span class="pill-ver mono">v1.5.0-p8</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -128,13 +128,14 @@
               <input id="inp-ed-img" type="file" accept="image/*" hidden>
               <button id="btn-pick-main-img" class="btn btn-secondary btn-sm" type="button">📷 画像を選ぶ</button>
             </div>
+            <p id="prev-main-loading" class="prev-loading mono" hidden>登録済み画像を読み込み中…</p>
             <div id="prev-main-box" class="prev-pair" hidden>
               <div class="prev-item">
-                <img id="prev-main-thumb" alt="thumb">
+                <img id="prev-main-thumb" class="prev-img is-checker" alt="thumb" title="タップで拡大確認">
                 <span id="info-main-thumb" class="mono prev-meta"></span>
               </div>
               <div class="prev-item">
-                <img id="prev-main-std" alt="std">
+                <img id="prev-main-std" class="prev-img is-checker" alt="std" title="タップで拡大確認">
                 <span id="info-main-std" class="mono prev-meta"></span>
               </div>
             </div>
@@ -150,13 +151,14 @@
                 <button id="btn-clear-shiny-img" class="btn btn-danger-outline btn-xs" type="button" hidden>解除</button>
               </div>
             </div>
+            <p id="prev-shiny-loading" class="prev-loading mono" hidden>登録済み色違い画像を読み込み中…</p>
             <div id="prev-shiny-box" class="prev-pair" hidden>
               <div class="prev-item">
-                <img id="prev-shiny-thumb" alt="shiny thumb">
+                <img id="prev-shiny-thumb" class="prev-img is-checker" alt="shiny thumb" title="タップで拡大確認">
                 <span id="info-shiny-thumb" class="mono prev-meta"></span>
               </div>
               <div class="prev-item">
-                <img id="prev-shiny-std" alt="shiny std">
+                <img id="prev-shiny-std" class="prev-img is-checker" alt="shiny std" title="タップで拡大確認">
                 <span id="info-shiny-std" class="mono prev-meta"></span>
               </div>
             </div>
@@ -213,8 +215,20 @@
       </section>
     </main>
 
+    <div id="img-zoom-modal" class="img-zoom-backdrop" hidden>
+      <div class="img-zoom-card">
+        <div class="img-zoom-head">
+          <span id="img-zoom-caption" class="mono img-zoom-caption"></span>
+          <button id="btn-img-zoom-close" class="btn btn-secondary btn-xs" type="button">✕ 閉じる</button>
+        </div>
+        <div id="img-zoom-stage" class="img-zoom-stage is-checker">
+          <img id="img-zoom-img" alt="preview">
+        </div>
+      </div>
+    </div>
+
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.0-proto.7"></script>
+  <script type="module" src="./admin.js?v=1.5.0-proto.8"></script>
 </body>
 </html>

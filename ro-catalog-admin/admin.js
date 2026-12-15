@@ -48,6 +48,13 @@ const state = {
     stdDataUrl: '',
     shinyThumbDataUrl: '',
     shinyStdDataUrl: '',
+    existingThumbUrl: '',
+    existingStdUrl: '',
+    existingShinyThumbUrl: '',
+    existingShinyStdUrl: '',
+    loadingMain: false,
+    loadingShiny: false,
+    loadSeq: 0,
     clearShiny: false
   },
   bulkItems: [],
@@ -478,7 +485,10 @@ function renderCatalogList() {
 }
 
 // -------------------- Tab 2: Single Editor --------------------
+let editorLoadSeqCounter = 0;
+
 function resetEditor() {
+  editorLoadSeqCounter++;
   state.editor = {
     editId: '',
     kind: 'costume',
@@ -487,59 +497,169 @@ function resetEditor() {
     stdDataUrl: '',
     shinyThumbDataUrl: '',
     shinyStdDataUrl: '',
+    existingThumbUrl: '',
+    existingStdUrl: '',
+    existingShinyThumbUrl: '',
+    existingShinyStdUrl: '',
+    loadingMain: false,
+    loadingShiny: false,
+    loadSeq: editorLoadSeqCounter,
     clearShiny: false
   };
   $('#inp-ed-dex').value = '';
   $('#inp-ed-label').value = '';
   $('#inp-ed-aliases').value = '';
+  ['#prev-main-thumb', '#prev-main-std', '#prev-shiny-thumb', '#prev-shiny-std'].forEach((sel) => {
+    const img = $(sel);
+    if (img) img.removeAttribute('src');
+  });
   $('#prev-main-box').hidden = true;
   $('#prev-shiny-box').hidden = true;
+  $('#prev-main-loading').hidden = true;
+  $('#prev-shiny-loading').hidden = true;
   $('#btn-clear-shiny-img').hidden = true;
   renderEditorState();
 }
 
+function setEditorPreviewSlot(imgSel, infoSel, dataUrl, baseLabel, isCostume) {
+  const img = $(imgSel);
+  const info = $(infoSel);
+  if (!img || !info) return;
+  img.classList.toggle('is-checker', isCostume);
+  img.classList.toggle('is-bg', !isCostume);
+  if (!dataUrl) {
+    img.hidden = true;
+    img.removeAttribute('src');
+    info.textContent = `${baseLabel}（未登録）`;
+    return;
+  }
+  img.hidden = false;
+  const sizeKb = kbStr(dataUrl);
+  const applyMeta = () => {
+    const dims = img.naturalWidth && img.naturalHeight ? ` ${img.naturalWidth}×${img.naturalHeight}` : '';
+    info.textContent = `${baseLabel}${dims} · ${sizeKb}`;
+  };
+  img.onload = applyMeta;
+  if (img.getAttribute('src') !== dataUrl) {
+    img.src = dataUrl;
+  }
+  applyMeta();
+}
+
+function openEditorImageZoom(imgEl, captionText) {
+  const src = imgEl?.getAttribute('src') || '';
+  if (!src) return;
+  const modal = $('#img-zoom-modal');
+  const stage = $('#img-zoom-stage');
+  const zoomImg = $('#img-zoom-img');
+  const cap = $('#img-zoom-caption');
+  if (!modal || !stage || !zoomImg) return;
+  const isCostume = state.editor.kind === 'costume';
+  stage.classList.toggle('is-checker', isCostume);
+  zoomImg.src = src;
+  if (cap) cap.textContent = captionText || '';
+  modal.hidden = false;
+}
+
 function renderEditorState() {
   const ed = state.editor;
+  const isCostume = ed.kind === 'costume';
   $('#editor-title').textContent = ed.editId ? `アセット編集 (${ed.editId})` : '新規アセット登録';
   $('#btn-editor-reset').hidden = !ed.editId;
-  $('#btn-kind-costume').classList.toggle('is-active', ed.kind === 'costume');
-  $('#btn-kind-bg').classList.toggle('is-active', ed.kind === 'bg');
-  $('#wrap-costume-fields').hidden = ed.kind !== 'costume';
-  $('#wrap-bg-fields').hidden = ed.kind !== 'bg';
-  $('#wrap-shiny-img').hidden = ed.kind !== 'costume';
+  $('#btn-kind-costume').classList.toggle('is-active', isCostume);
+  $('#btn-kind-bg').classList.toggle('is-active', !isCostume);
+  $('#wrap-costume-fields').hidden = !isCostume;
+  $('#wrap-bg-fields').hidden = isCostume;
+  $('#wrap-shiny-img').hidden = !isCostume;
   $('#btn-bg-location').classList.toggle('is-active', ed.bgKind === 'location');
   $('#btn-bg-special').classList.toggle('is-active', ed.bgKind === 'special');
 
-  if (ed.thumbDataUrl && ed.stdDataUrl) {
+  // Main (Normal / BG) preview: newly chosen replacement takes precedence over existing KV asset
+  const mainThumb = ed.thumbDataUrl || ed.existingThumbUrl;
+  const mainStd = ed.stdDataUrl || ed.existingStdUrl;
+  const mainTag = ed.thumbDataUrl || ed.stdDataUrl ? '差替え' : '登録済';
+  $('#prev-main-loading').hidden = !ed.loadingMain;
+  if (mainThumb || mainStd) {
     $('#prev-main-box').hidden = false;
-    $('#prev-main-thumb').src = ed.thumbDataUrl;
-    $('#prev-main-std').src = ed.stdDataUrl;
-    $('#info-main-thumb').textContent = `縮小版 ${kbStr(ed.thumbDataUrl)}`;
-    $('#info-main-std').textContent = `標準版 ${kbStr(ed.stdDataUrl)}`;
+    setEditorPreviewSlot('#prev-main-thumb', '#info-main-thumb', mainThumb, `${mainTag} 縮小`, isCostume);
+    setEditorPreviewSlot('#prev-main-std', '#info-main-std', mainStd, `${mainTag} 標準`, isCostume);
+  } else {
+    $('#prev-main-box').hidden = true;
   }
-  if (ed.shinyThumbDataUrl && ed.shinyStdDataUrl) {
+
+  // Shiny preview (Costume only)
+  const shThumb = ed.clearShiny ? '' : (ed.shinyThumbDataUrl || ed.existingShinyThumbUrl);
+  const shStd = ed.clearShiny ? '' : (ed.shinyStdDataUrl || ed.existingShinyStdUrl);
+  const shTag = ed.shinyThumbDataUrl || ed.shinyStdDataUrl ? '差替え' : '登録済';
+  $('#prev-shiny-loading').hidden = !ed.loadingShiny;
+  if (isCostume && (shThumb || shStd)) {
     $('#prev-shiny-box').hidden = false;
-    $('#prev-shiny-thumb').src = ed.shinyThumbDataUrl;
-    $('#prev-shiny-std').src = ed.shinyStdDataUrl;
-    $('#info-shiny-thumb').textContent = `色違縮小 ${kbStr(ed.shinyThumbDataUrl)}`;
-    $('#info-shiny-std').textContent = `色違標準 ${kbStr(ed.shinyStdDataUrl)}`;
+    setEditorPreviewSlot('#prev-shiny-thumb', '#info-shiny-thumb', shThumb, `${shTag} 色違縮小`, true);
+    setEditorPreviewSlot('#prev-shiny-std', '#info-shiny-std', shStd, `${shTag} 色違標準`, true);
     $('#btn-clear-shiny-img').hidden = false;
+  } else {
+    $('#prev-shiny-box').hidden = true;
+    $('#btn-clear-shiny-img').hidden = true;
   }
 }
 
-function openEditorForItem(item) {
+async function openEditorForItem(item) {
   resetEditor();
+  const seq = state.editor.loadSeq;
   state.editor.editId = item.id;
   state.editor.kind = item.kind === 'bg' ? 'bg' : 'costume';
   state.editor.bgKind = item.bgKind === 'special' ? 'special' : 'location';
   $('#inp-ed-dex').value = item.dex ? String(item.dex) : '';
   $('#inp-ed-label').value = item.label || '';
   $('#inp-ed-aliases').value = (item.aliases || []).join(', ');
-  if (item.shinyThumbKey) {
+
+  // Populate already-cached assets immediately
+  if (item.thumbKey && state.thumbCache.has(item.thumbKey)) {
+    state.editor.existingThumbUrl = state.thumbCache.get(item.thumbKey);
+  }
+  if (item.stdKey && state.thumbCache.has(item.stdKey)) {
+    state.editor.existingStdUrl = state.thumbCache.get(item.stdKey);
+  }
+  if (item.shinyThumbKey && state.thumbCache.has(item.shinyThumbKey)) {
+    state.editor.existingShinyThumbUrl = state.thumbCache.get(item.shinyThumbKey);
+  }
+  if (item.shinyStdKey && state.thumbCache.has(item.shinyStdKey)) {
+    state.editor.existingShinyStdUrl = state.thumbCache.get(item.shinyStdKey);
+  }
+
+  const keysToFetch = [item.thumbKey, item.stdKey, item.shinyThumbKey, item.shinyStdKey]
+    .filter((k) => k && !state.thumbCache.has(k));
+
+  const needMainFetch = Boolean((item.thumbKey && !state.editor.existingThumbUrl) || (item.stdKey && !state.editor.existingStdUrl));
+  const needShinyFetch = Boolean((item.shinyThumbKey && !state.editor.existingShinyThumbUrl) || (item.shinyStdKey && !state.editor.existingShinyStdUrl));
+  state.editor.loadingMain = needMainFetch;
+  state.editor.loadingShiny = needShinyFetch;
+
+  renderEditorState();
+  if (item.shinyThumbKey || item.shinyStdKey) {
     $('#btn-clear-shiny-img').hidden = false;
   }
-  renderEditorState();
   switchTab('editor');
+
+  if (keysToFetch.length > 0 && state.workerUrl && state.adminKey) {
+    await fetchThumbsBatchAdmin(keysToFetch);
+    if (state.editor.loadSeq !== seq || state.editor.editId !== item.id) return;
+    if (item.thumbKey && state.thumbCache.has(item.thumbKey)) {
+      state.editor.existingThumbUrl = state.thumbCache.get(item.thumbKey);
+    }
+    if (item.stdKey && state.thumbCache.has(item.stdKey)) {
+      state.editor.existingStdUrl = state.thumbCache.get(item.stdKey);
+    }
+    if (item.shinyThumbKey && state.thumbCache.has(item.shinyThumbKey)) {
+      state.editor.existingShinyThumbUrl = state.thumbCache.get(item.shinyThumbKey);
+    }
+    if (item.shinyStdKey && state.thumbCache.has(item.shinyStdKey)) {
+      state.editor.existingShinyStdUrl = state.thumbCache.get(item.shinyStdKey);
+    }
+    state.editor.loadingMain = false;
+    state.editor.loadingShiny = false;
+    renderEditorState();
+  }
 }
 
 // -------------------- Tab 3: Bulk ZIP + CSV (7-col Dedicated + 11-col Legacy + Auto-Pairing) --------------------
@@ -1079,9 +1199,30 @@ function bindEvents() {
   $('#btn-clear-shiny-img').addEventListener('click', () => {
     state.editor.shinyThumbDataUrl = '';
     state.editor.shinyStdDataUrl = '';
+    state.editor.existingShinyThumbUrl = '';
+    state.editor.existingShinyStdUrl = '';
+    state.editor.loadingShiny = false;
     state.editor.clearShiny = true;
-    $('#prev-shiny-box').hidden = true;
-    $('#btn-clear-shiny-img').hidden = true;
+    renderEditorState();
+  });
+
+  [
+    ['#prev-main-thumb', '#info-main-thumb'],
+    ['#prev-main-std', '#info-main-std'],
+    ['#prev-shiny-thumb', '#info-shiny-thumb'],
+    ['#prev-shiny-std', '#info-shiny-std']
+  ].forEach(([imgSel, infoSel]) => {
+    $(imgSel)?.addEventListener('click', () => {
+      openEditorImageZoom($(imgSel), $(infoSel)?.textContent || '');
+    });
+  });
+  $('#btn-img-zoom-close')?.addEventListener('click', () => {
+    $('#img-zoom-modal').hidden = true;
+  });
+  $('#img-zoom-modal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) {
+      $('#img-zoom-modal').hidden = true;
+    }
   });
 
   $('#btn-ed-submit').addEventListener('click', async () => {

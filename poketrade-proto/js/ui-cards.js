@@ -6,7 +6,7 @@
 
 import { t, getFormLabel } from './i18n.js';
 import { getSpecialFormLabel, getArtworkUrl } from './pokedex.js';
-import { resolveCustomImage, resolveBgImage } from './store.js';
+import { resolveCustomImage, resolveBgImage, resolveBgLabel } from './store.js';
 
 export const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
 
@@ -142,6 +142,7 @@ export function renderSlimCard(
   const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
   const formInline = isUnown ? ` (${item.form})` : formP ? ` · ${formP}` : '';
   const noteText = String(item.note || '').trim();
+  const bgLabelText = resolveBgLabel(item);
   const hasCenterMemo = Boolean(showNoteIcon && noteText);
   const icons = renderAttrIcons(item, pokedex, { showNoteIcon: false });
   const memoChipHtml = hasCenterMemo
@@ -185,6 +186,7 @@ export function renderSlimCard(
         <img class="tile-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
         <span class="sprite-fallback mono" hidden>#${item.dex}</span>
+        ${bgLabelText ? `<span class="tile-bg-label" title="${escapeHtml(bgLabelText)}">${escapeHtml(bgLabelText)}</span>` : ''}
         ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
       </div>
       ${formPillHtml}
@@ -241,6 +243,7 @@ export function renderSlimCard(
     <div class="slim-line-bottom">
       ${showSubName && subLang && subLang !== primaryLang && sName ? `<span class="slim-sub-name">${escapeHtml(sName)}</span>` : ''}
       ${icons ? `<span class="slim-icons">${icons}</span>` : ''}
+      ${bgLabelText ? `<span class="slim-bg-chip" title="${escapeHtml(bgLabelText)}">${escapeHtml(bgLabelText)}</span>` : ''}
       ${extraBottomHtml}
       ${memoChipHtml}
     </div>
@@ -298,6 +301,14 @@ export function renderDetailSheetHtml(
       <div class="detail-meta-row">
         <span class="field-label">${escapeHtml(t('catalogDetailFormLabel', primaryLang))}</span>
         <strong>${escapeHtml(formVal)}</strong>
+      </div>`);
+  }
+  const detBgLabel = resolveBgLabel(item);
+  if (detBgLabel) {
+    metaRows.push(`
+      <div class="detail-meta-row">
+        <span class="field-label">${escapeHtml(t('catalogDetailBgLabel', primaryLang))}</span>
+        <strong>${escapeHtml(detBgLabel)}</strong>
       </div>`);
   }
   if (showQty && item.qty !== undefined) {
@@ -726,6 +737,7 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
     .join('');
 
   const noteText = String(item.note || '').trim();
+  const bgLabelText = resolveBgLabel(item);
   const moveLabel = String(t('attrMove', primaryLang) || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim() || t('attrMove', primaryLang);
   const chipText = noteText || (item.move ? moveLabel : '');
   const dexLabel = `#${String(item.dex).padStart(4, '0')}`;
@@ -734,15 +746,18 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
     <div class="export-zoom-card ${isShiny ? 'is-shiny' : ''} ${bgUrl ? 'has-bg' : ''}">
       ${bgUrl ? `<img class="ezc-bg-img" src="${bgUrl}" alt="" aria-hidden="true"><div class="ezc-bg-fade"></div>` : ''}
       <div class="ezc-inner">
-        ${showFormPill ? `<div class="ezc-row1"><span class="ezc-form-pill" style="background:${formColor};">${escapeHtml(formP)}</span></div>` : ''}
         <div class="ezc-stage">
           <div class="ezc-attrs">${attrsHtml}</div>
-          <span class="ezc-dex mono">${escapeHtml(dexLabel)}</span>
+          <div class="ezc-top-right">
+            <span class="ezc-dex mono">${escapeHtml(dexLabel)}</span>
+            ${bgLabelText ? `<span class="ezc-bg-label">${escapeHtml(bgLabelText)}</span>` : ''}
+          </div>
           <img class="ezc-art" src="${artUrl}" alt="${escapeHtml(pName)}"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
           ${isUnown ? `<span class="ezc-unown mono">${escapeHtml(item.form)}</span>` : ''}
           ${chipText ? `<span class="ezc-chip">${escapeHtml(chipText)}</span>` : ''}
         </div>
+        ${showFormPill ? `<div class="ezc-form-row"><span class="ezc-form-pill" style="background:${formColor};">${escapeHtml(formP)}</span></div>` : ''}
         <div class="ezc-foot">
           <div class="ezc-name-p">${escapeHtml(pName)}</div>
           ${showSub ? `<div class="ezc-name-s">${escapeHtml(sName)}</div>` : ''}

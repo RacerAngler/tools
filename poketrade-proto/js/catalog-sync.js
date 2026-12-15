@@ -7,7 +7,7 @@
 //   • Compact QR catalog reference (&c=...) so RO assets bypass personal MEDIA_KV
 // ==========================================================================
 
-import { IS_PROTO, setActiveRoAsset, getActiveRoAsset } from './store.js';
+import { IS_PROTO, setActiveRoAsset, getActiveRoAsset, setActiveRoBgLabels } from './store.js';
 import { normalizeWorkerBaseUrl } from './media-sync.js';
 
 export const CATALOG_CLIENT_KEY = 'v1:ptb_cat_pub_v1_9k4m2x8p1q';
@@ -172,6 +172,17 @@ function areTokensFuzzyMatch(tokA, tokB) {
   return 0;
 }
 
+function syncRoBgLabelsToStore(manifest) {
+  if (!manifest || !Array.isArray(manifest.items)) return;
+  const map = {};
+  for (const m of manifest.items) {
+    if (m && m.kind === 'bg' && m.id && m.label) {
+      map[m.id] = m.label;
+    }
+  }
+  setActiveRoBgLabels(map);
+}
+
 export function getCachedManifest() {
   if (memManifest) return memManifest;
   try {
@@ -180,6 +191,7 @@ export function getCachedManifest() {
     const parsed = JSON.parse(raw);
     if (parsed && Array.isArray(parsed.items)) {
       memManifest = parsed;
+      syncRoBgLabelsToStore(memManifest);
       return memManifest;
     }
   } catch {}
@@ -195,6 +207,7 @@ function saveCachedManifest(manifest, baseUrl) {
     items: Array.isArray(manifest.items) ? manifest.items : []
   };
   memManifest = record;
+  syncRoBgLabelsToStore(record);
   try {
     window.localStorage.setItem(MANIFEST_STORAGE_KEY, JSON.stringify(record));
   } catch {}
@@ -526,6 +539,36 @@ export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, q
     shinyRegisteredCount,
     normalFallbackCount
   };
+}
+
+export function filterCatalogBgsForPicker(manifest, { bgKind = 'none', query = '' } = {}) {
+  const allRoBgs = manifest && Array.isArray(manifest.items)
+    ? manifest.items.filter((it) => it && it.kind === 'bg')
+    : [];
+  if (!allRoBgs.length) {
+    return { items: [], totalAll: 0, totalForKind: 0 };
+  }
+
+  const byKind = (bgKind === 'location' || bgKind === 'special')
+    ? allRoBgs.filter((it) => !it.bgKind || it.bgKind === bgKind)
+    : allRoBgs;
+  const baseList = byKind.length > 0 ? byKind : allRoBgs;
+
+  const qRaw = String(query || '').trim();
+  if (!qRaw) {
+    return { items: baseList, totalAll: allRoBgs.length, totalForKind: baseList.length };
+  }
+
+  const qNorm = normalizeCatalogToken(qRaw);
+  const qTokens = new Set(splitTokens(qRaw, { stripNoise: false }));
+  const matched = baseList.filter((it) => {
+    const hay = normalizeCatalogToken([it.label, ...(Array.isArray(it.aliases) ? it.aliases : [])].join(' '));
+    if (qNorm && hay.includes(qNorm)) return true;
+    const sc = scoreAliasMatch(it, [qRaw], qTokens);
+    return sc >= 55;
+  });
+
+  return { items: matched, totalAll: allRoBgs.length, totalForKind: baseList.length };
 }
 
 export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, formLabel, shiny, bg, note, imageCol, bgImageCol }) {
@@ -1016,6 +1059,10 @@ export async function hydrateStoreRoAssets(store, { retryPendingStd = false, for
     }
     if (it.roBgId && manifestMap.has(it.roBgId)) {
       const m = manifestMap.get(it.roBgId);
+      if (m.label && it.roBgLabel !== m.label) {
+        it.roBgLabel = String(m.label).trim().slice(0, 64);
+        updatedFromManifest = true;
+      }
       if (m.stdKey && (m.stdKey !== it.roBgStdKey || Number(m.v) !== Number(it.roBgVer))) {
         it.roBgThumbKey = m.thumbKey;
         it.roBgStdKey = m.stdKey;
@@ -1185,9 +1232,11 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
     return { ok: false, applied: 0 };
   }
 
+  syncRoBgLabelsToStore(manifest);
   const map = new Map(manifest.items.map((m) => [m.id, m]));
   const keyVerMap = new Map();
   const bindings = [];
+  let labelApplied = 0;
 
   const collectSide = (items, entries) => {
     if (!Array.isArray(items) || !Array.isArray(entries)) return;
@@ -1204,6 +1253,10 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
       }
       if (bId && map.has(bId)) {
         const m = map.get(bId);
+        if (m.label) {
+          item.roBgLabel = String(m.label).trim().slice(0, 64);
+          labelApplied++;
+        }
         const thumbKey = m.thumbKey || m.stdKey;
         if (thumbKey) {
           keyVerMap.set(thumbKey, Number(m.v) || 1);
@@ -1216,10 +1269,10 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
   collectSide(payload.wants, parsed.w);
   collectSide(payload.offers, parsed.o);
 
-  if (!bindings.length) return { ok: true, applied: 0 };
+  if (!bindings.length) return { ok: true, applied: labelApplied };
 
   const fetchedMap = await fetchCatalogAssetsBatch(parsed.baseUrl, keyVerMap);
-  let applied = 0;
+  let applied = labelApplied;
   for (const b of bindings) {
     const res = fetchedMap.get(b.key);
     if (res && res.ok && res.dataUrl) {

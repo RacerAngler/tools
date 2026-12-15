@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.0-proto.7">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.0-proto.8">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1222,7 +1222,7 @@
             <img id="add-bg-img-preview" class="custom-img-thumb custom-bg-thumb is-zoomable" src="" alt="" hidden>
             <input id="input-add-bg-img" type="file" accept="image/*" hidden>
             <button id="btn-pick-bg-img" class="btn btn-secondary btn-sm" type="button"></button>
-            <button id="btn-clear-bg-img" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
+            <button id="btn-clear-bg-img" class="btn btn-secondary btn-sm" type="button" hidden></button>
           </div>
           <p id="add-bg-img-keyword" class="img-keyword-active" hidden></p>
           <p id="lbl-bg-img-hint" class="field-help" style="margin:4px 0 0;"></p>
@@ -1230,9 +1230,10 @@
             <span id="lbl-reuse-bg-img" class="custom-img-lib-label"></span>
             <div id="add-bg-img-lib-grid" class="custom-img-lib-grid"></div>
           </div>
-          <div id="add-ro-bg-library" class="custom-img-lib is-ro-lib" hidden>
+          <div id="add-ro-bg-library" class="custom-img-lib is-ro-lib ro-bg-picker-card" hidden>
             <span id="lbl-ro-bg-lib" class="custom-img-lib-label"></span>
-            <div id="add-ro-bg-lib-grid" class="custom-img-lib-grid"></div>
+            <input id="input-add-ro-bg-search" class="text-input ro-costume-mini-search" type="search" autocomplete="off" hidden>
+            <div id="add-ro-bg-lib-grid" class="ro-bg-picker-grid"></div>
           </div>
         </div>
 

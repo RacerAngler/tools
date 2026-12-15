@@ -10,7 +10,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.5.0';
-export const APP_PROTO_TAG = 'proto.7';
+export const APP_PROTO_TAG = 'proto.8';
 export const APP_BUILD_DATE = '2026-12-15';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -40,7 +40,18 @@ function normalizeTextKey(str) {
 
 let activeCustomImages = {};
 let activeBgImages = {};
+let activeBgImageLabels = {};
 const activeRoAssets = {};
+const activeRoBgLabels = {};
+
+export function setActiveRoBgLabels(labelMap) {
+  if (!labelMap || typeof labelMap !== 'object') return;
+  for (const [id, lbl] of Object.entries(labelMap)) {
+    if (typeof id === 'string' && id && typeof lbl === 'string' && lbl.trim()) {
+      activeRoBgLabels[id] = lbl.trim().slice(0, 64);
+    }
+  }
+}
 
 export function setActiveRoAsset(key, dataUrl) {
   if (typeof key === 'string' && key && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
@@ -139,6 +150,23 @@ export function resolveBgImage(item) {
   return '';
 }
 
+export function resolveBgLabel(item) {
+  if (!item) return '';
+  if (typeof item.roBgLabel === 'string' && item.roBgLabel.trim()) {
+    return item.roBgLabel.trim();
+  }
+  if (typeof item.bgLabel === 'string' && item.bgLabel.trim()) {
+    return item.bgLabel.trim();
+  }
+  if (item.roBgId && typeof activeRoBgLabels[item.roBgId] === 'string' && activeRoBgLabels[item.roBgId]) {
+    return activeRoBgLabels[item.roBgId];
+  }
+  if (item.bgImageId && typeof activeBgImageLabels[item.bgImageId] === 'string' && activeBgImageLabels[item.bgImageId]) {
+    return activeBgImageLabels[item.bgImageId];
+  }
+  return '';
+}
+
 export function makeItemDedupKey(item) {
   return [
     Number(item?.dex) || 0,
@@ -225,6 +253,7 @@ function pickRoFields(data) {
     if (data.roBgStdKey) out.roBgStdKey = String(data.roBgStdKey);
     if (data.roBgVer) out.roBgVer = Number(data.roBgVer) || 1;
     if (data.roBgPendingStd) out.roBgPendingStd = true;
+    if (data.roBgLabel) out.roBgLabel = String(data.roBgLabel).trim().slice(0, 64);
   }
   return out;
 }
@@ -396,6 +425,7 @@ export class Store {
     this.state = this._load();
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
+    activeBgImageLabels = this.state.bgImageLabels || {};
   }
 
   _buildLiteStateSnapshot(st) {
@@ -548,6 +578,7 @@ export class Store {
   _save() {
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
+    activeBgImageLabels = this.state.bgImageLabels || {};
     if (this._loadCorruptGuard) {
       console.warn('[PokéTrade] Skipped automatic overwrite while corrupt-state guard is active.');
       return;
@@ -863,6 +894,7 @@ export class Store {
       this.state.bgImageLabels[id] = cleanLabel;
     }
     activeBgImages = this.state.bgImages;
+    activeBgImageLabels = this.state.bgImageLabels;
     return id;
   }
 
@@ -930,6 +962,7 @@ export class Store {
       }
     }
     activeBgImages = map;
+    activeBgImageLabels = this.state.bgImageLabels || {};
   }
 
 
@@ -1075,12 +1108,18 @@ export class Store {
         if (patch.roBgStdKey) item.roBgStdKey = String(patch.roBgStdKey);
         item.roBgVer = Number(patch.roBgVer) || 1;
         item.roBgPendingStd = Boolean(patch.roBgPendingStd);
+        if (patch.roBgLabel !== undefined) {
+          const cleanBgLbl = String(patch.roBgLabel || '').trim().slice(0, 64);
+          if (cleanBgLbl) item.roBgLabel = cleanBgLbl;
+          else delete item.roBgLabel;
+        }
       } else {
         delete item.roBgId;
         delete item.roBgThumbKey;
         delete item.roBgStdKey;
         delete item.roBgVer;
         delete item.roBgPendingStd;
+        delete item.roBgLabel;
       }
     }
     this._pruneUnusedCustomImages();

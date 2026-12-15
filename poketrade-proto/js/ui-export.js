@@ -1555,34 +1555,6 @@ export class ExportUI {
     }
     ctx.fill();
 
-    const bgImgUrl = resolveBgImage(item);
-    const bgImg = bgImgUrl ? this.imageCache.get(bgImgUrl) || null : null;
-    if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
-      ctx.save();
-      rrectPath(ctx, x, y, w, cardH, cfg.r);
-      ctx.clip();
-      const bScale = Math.max(w / bgImg.naturalWidth, cardH / bgImg.naturalHeight);
-      const bw = bgImg.naturalWidth * bScale;
-      const bh = bgImg.naturalHeight * bScale;
-      ctx.globalAlpha = isMuted ? 0.45 : 0.85;
-      ctx.drawImage(bgImg, x + (w - bw) / 2, y + (cardH - bh) / 2, bw, bh);
-      const fadeGrad = ctx.createLinearGradient(x, y + cardH * 0.54, x, y + cardH);
-      fadeGrad.addColorStop(0, 'rgba(255,255,255,0)');
-      fadeGrad.addColorStop(0.55, isShiny ? 'rgba(255,251,235,0.78)' : 'rgba(255,255,255,0.78)');
-      fadeGrad.addColorStop(1, isShiny ? 'rgba(255,251,235,0.96)' : 'rgba(255,255,255,0.96)');
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = fadeGrad;
-      ctx.fillRect(x, y + cardH * 0.54, w, cardH * 0.46);
-      ctx.restore();
-      rrectPath(ctx, x, y, w, cardH, cfg.r);
-    }
-
-    ctx.lineWidth = cfg.bw;
-    ctx.strokeStyle = isShiny ? '#B47B00' : '#14171F';
-    if (isMuted) ctx.setLineDash([4, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
     const ix = x + cfg.pad;
     const iw = w - cfg.pad * 2;
     const topY = y + cfg.pad;
@@ -1597,7 +1569,8 @@ export class ExportUI {
 
     const formP = resolveDisplayForm(item, primaryLang);
     const showFormPill = Boolean(formP && !isUnown);
-    const formPillH = showFormPill ? Math.max(11, Math.min(cfg.ico, Math.ceil(cfg.pill + 3.5))) : 0;
+    const badgeBaseH = Math.max(11, Math.min(cfg.ico, Math.ceil(cfg.pill + 3.5)));
+    const formPillH = showFormPill ? badgeBaseH : 0;
 
     const bgLabelText = resolveBgLabel(item);
     const noteText = String(item.note || '').trim();
@@ -1612,6 +1585,39 @@ export class ExportUI {
     const nameSHeight = showSub ? Math.ceil(cfg.nameS * 1.2) : 0;
     const footH = namePHeight + nameSHeight;
     const footTop = y + cardH - cfg.pad - footH;
+
+    const bgImgUrl = resolveBgImage(item);
+    const bgImg = bgImgUrl ? this.imageCache.get(bgImgUrl) || null : null;
+    if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
+      ctx.save();
+      rrectPath(ctx, x, y, w, cardH, cfg.r);
+      ctx.clip();
+      const bScale = Math.max(w / bgImg.naturalWidth, cardH / bgImg.naturalHeight);
+      const bw = bgImg.naturalWidth * bScale;
+      const bh = bgImg.naturalHeight * bScale;
+      ctx.globalAlpha = isMuted ? 0.45 : 0.85;
+      ctx.drawImage(bgImg, x + (w - bw) / 2, y + (cardH - bh) / 2, bw, bh);
+
+      // Start bottom fade right around the Costume/Form badge above Pokémon name
+      const fadeTop = Math.max(y + cardH * 0.56, footTop - badgeBaseH - 3);
+      const fadeH = Math.max(1, y + cardH - fadeTop);
+      const nameStop = Math.min(0.68, Math.max(0.28, (footTop - fadeTop) / fadeH));
+      const fadeGrad = ctx.createLinearGradient(x, fadeTop, x, y + cardH);
+      fadeGrad.addColorStop(0, isShiny ? 'rgba(255,251,235,0)' : 'rgba(255,255,255,0)');
+      fadeGrad.addColorStop(nameStop, isShiny ? 'rgba(255,251,235,0.84)' : 'rgba(255,255,255,0.84)');
+      fadeGrad.addColorStop(1, isShiny ? 'rgba(255,251,235,0.96)' : 'rgba(255,255,255,0.96)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = fadeGrad;
+      ctx.fillRect(x, fadeTop, w, fadeH);
+      ctx.restore();
+      rrectPath(ctx, x, y, w, cardH, cfg.r);
+    }
+
+    ctx.lineWidth = cfg.bw;
+    ctx.strokeStyle = isShiny ? '#B47B00' : '#14171F';
+    if (isMuted) ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
     // 1. Draw artwork first (full upper space open since Costume/Form pill sits above Pokémon name)
     const artTop = topY + 2;

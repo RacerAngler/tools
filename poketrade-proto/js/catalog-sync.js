@@ -25,8 +25,11 @@ const LRU_MAX_ENTRIES = 200;
 const LRU_MAX_BYTES = 15 * 1024 * 1024; // ~15MB soft cap
 const FETCH_TIMEOUT_MS = 10000;
 const MANIFEST_TTL_MS = 15 * 60 * 1000; // Background check every 15 minutes
+const MANUAL_REFRESH_COOLDOWN_MS = 5000; // Shared 5s guard across Settings & Add/Bulk
 
 let memManifest = null;
+let lastManualSyncAt = 0;
+let lastManualSyncBaseUrl = '';
 const inflightAssets = new Map();
 
 export function resolveCatalogBaseUrl(prefs = {}) {
@@ -214,12 +217,25 @@ function saveCachedManifest(manifest, baseUrl) {
   return record;
 }
 
-export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissingOnly = false } = {}) {
+export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissingOnly = false, manual = false } = {}) {
   const baseUrl = normalizeWorkerBaseUrl(baseUrlInput);
   if (!baseUrl) return { ok: false, reason: 'no_url', manifest: getCachedManifest() };
 
   const cached = getCachedManifest();
   const hasSameBaseCache = Boolean(cached && cached.baseUrl === baseUrl && cached.fetchedAt);
+
+  if (manual && lastManualSyncBaseUrl === baseUrl) {
+    const elapsed = Date.now() - lastManualSyncAt;
+    if (elapsed < MANUAL_REFRESH_COOLDOWN_MS) {
+      return {
+        ok: false,
+        reason: 'cooldown',
+        cooldownRemainingMs: MANUAL_REFRESH_COOLDOWN_MS - elapsed,
+        manifest: cached
+      };
+    }
+  }
+
   if (!force && hasSameBaseCache) {
     if (ifMissingOnly || Date.now() - cached.fetchedAt < MANIFEST_TTL_MS) {
       return { ok: true, fromCache: true, manifest: cached };
@@ -227,7 +243,9 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
   }
 
   const prevVersion = hasSameBaseCache ? String(cached.version || '') : '';
-  const prevCount = hasSameBaseCache && Array.isArray(cached.items) ? cached.items.length : 0;
+  const prevItems = hasSameBaseCache && Array.isArray(cached.items) ? cached.items : [];
+  const prevCount = prevItems.length;
+  const prevIdSet = new Set(prevItems.map((it) => it && it.id).filter(Boolean));
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
@@ -247,6 +265,10 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
     if (resp.status === 304 && cached) {
       cached.fetchedAt = Date.now();
       saveCachedManifest(cached, baseUrl);
+      if (manual) {
+        lastManualSyncAt = Date.now();
+        lastManualSyncBaseUrl = baseUrl;
+      }
       return {
         ok: true,
         updated: false,
@@ -254,6 +276,7 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
         prevCount,
         newCount: cached.items.length,
         addedCount: 0,
+        removedCount: 0,
         manifest: cached
       };
     }
@@ -265,15 +288,33 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
       return { ok: false, reason: 'bad_response', manifest: cached };
     }
     const saved = saveCachedManifest(data, baseUrl);
+    if (manual) {
+      lastManualSyncAt = Date.now();
+      lastManualSyncBaseUrl = baseUrl;
+    }
     const sameVer = Boolean(prevVersion && prevVersion === saved.version);
     const newCount = saved.items.length;
+    const nextIdSet = new Set(saved.items.map((it) => it && it.id).filter(Boolean));
+    let addedCount = 0;
+    let removedCount = 0;
+    if (hasSameBaseCache) {
+      for (const id of nextIdSet) {
+        if (!prevIdSet.has(id)) addedCount++;
+      }
+      for (const id of prevIdSet) {
+        if (!nextIdSet.has(id)) removedCount++;
+      }
+    } else {
+      addedCount = newCount;
+    }
     return {
       ok: true,
       updated: !sameVer,
       notModified: sameVer,
       prevCount,
       newCount,
-      addedCount: newCount - prevCount,
+      addedCount,
+      removedCount,
       manifest: saved
     };
   } catch (err) {

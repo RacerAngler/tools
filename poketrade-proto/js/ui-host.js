@@ -506,7 +506,6 @@ export class HostUI {
     this.onStateChanged = onStateChanged;
     this.onCatalogUpdated = typeof onCatalogUpdated === 'function' ? onCatalogUpdated : (() => {});
     this.syncModalLock = syncModalLock || (() => {});
-    this._lastManualCatalogRefreshAt = 0;
     this._isRefreshingCatalog = false;
 
     // Always-visible filter state per tab (Multi-Select AND tags)
@@ -854,11 +853,6 @@ export class HostUI {
       return;
     }
     if (this._isRefreshingCatalog) return;
-    const now = Date.now();
-    if (now - this._lastManualCatalogRefreshAt < 5000) {
-      this.showToast(t('toastRoCatalogCooldown', lang));
-      return;
-    }
 
     this._isRefreshingCatalog = true;
     const inlineBtns = [
@@ -875,9 +869,10 @@ export class HostUI {
     if (triggerBtn) triggerBtn.textContent = t('roRefreshingInline', lang);
 
     try {
-      const res = await syncCatalogManifest(roBase, { force: true });
-      if (res?.ok && res.manifest) {
-        this._lastManualCatalogRefreshAt = Date.now();
+      const res = await syncCatalogManifest(roBase, { force: true, manual: true });
+      if (res?.reason === 'cooldown') {
+        this.showToast(t('toastRoCatalogCooldown', lang));
+      } else if (res?.ok && res.manifest) {
         this.onCatalogUpdated();
         const addModal = this._el('#modal-add');
         if (addModal && !addModal.hidden) {

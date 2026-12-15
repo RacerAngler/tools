@@ -150,8 +150,11 @@ export function renderSlimCard(
     : '';
 
   if (viewMode === 'tile') {
+    const tileBg = resolveBgImage(item);
     const tileClasses = [
       'tile-card',
+      'is-pdf-tile',
+      tileBg ? 'has-tile-bg' : '',
       item.shiny ? 'is-shiny-card' : '',
       isSelected ? 'is-selected' : '',
       isZero ? 'is-zero' : '',
@@ -168,49 +171,66 @@ export function renderSlimCard(
         : formP;
     const formPillHtml =
       !isUnown && formDual
-        ? `<div class="tile-form-row"><span class="tile-form-pill ${getFormPillClass(item.form)}">${escapeHtml(formDual)}</span></div>`
+        ? `<span class="tile-form-pill ${getFormPillClass(item.form)}">${escapeHtml(formDual)}</span>`
         : '';
 
-    const tileMetaChips = [];
-    if (item.move) {
-      const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
-      tileMetaChips.push(`<span class="tile-meta-chip is-move">${renderAttrSvg('move', 'attr-svg-xs')}<span>${escapeHtml(moveLabel)}</span></span>`);
-    }
-    if (noteText) {
-      tileMetaChips.push(`<span class="tile-meta-chip is-note" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="tile-meta-text">${escapeHtml(noteText)}</span></span>`);
-    }
+    const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
+    const tileChipHtml = noteText
+      ? `<span class="tile-meta-chip is-note" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="tile-meta-text">${escapeHtml(noteText)}</span></span>`
+      : item.move
+        ? `<span class="tile-meta-chip is-move">${renderAttrSvg('move', 'attr-svg-xs')}<span class="tile-meta-text">${escapeHtml(moveLabel)}</span></span>`
+        : '';
 
+    const showBadgeRow = Boolean(formPillHtml || tileChipHtml || isUnown);
+    const uiTopHtml = rightTopHtml || rightHtml;
+    const uiBottomHtml = rightBottomHtml || '';
+    const hasTopRightStack = Boolean(uiTopHtml || uiBottomHtml || bgLabelText);
+
+    // 6-layer stack (bottom -> top):
+    // z:0 Background -> z:1 Large Pokemon -> z:2 Bottom Gradient -> z:3 Text -> z:4 Badges -> z:5 Top-Right UI
     const tileBodyInner = `
-      <div class="tile-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
-        ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
+      ${tileBg ? `<img class="tile-card-bg" src="${tileBg}" alt="" loading="lazy">` : ''}
+      <div class="tile-art-stage">
         <img class="tile-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
         <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-        ${bgLabelText ? `<span class="tile-bg-label" title="${escapeHtml(bgLabelText)}">${escapeHtml(bgLabelText)}</span>` : ''}
-        ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
       </div>
-      ${formPillHtml}
-      <div class="tile-name-wrap">
-        <div class="tile-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</div>
-        ${showSubName && subLang && subLang !== primaryLang && sName ? `<div class="tile-sub-name">${escapeHtml(sName)}</div>` : ''}
+      <div class="tile-grad-overlay" aria-hidden="true"></div>
+      ${icons ? `<div class="tile-icons-layer">${icons}</div>` : ''}
+      <div class="tile-bottom-stack">
+        ${showBadgeRow ? `
+          <div class="tile-form-meta-row">
+            ${formPillHtml}
+            ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
+            ${tileChipHtml}
+          </div>
+        ` : ''}
+        <div class="tile-name-wrap">
+          <div class="tile-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</div>
+          ${showSubName && subLang && subLang !== primaryLang && sName ? `<div class="tile-sub-name">${escapeHtml(sName)}</div>` : ''}
+        </div>
+        ${extraBottomHtml ? `<div class="tile-extra-row">${extraBottomHtml}</div>` : ''}
       </div>
-      ${tileMetaChips.length ? `<div class="tile-meta-row">${tileMetaChips.join('')}</div>` : ''}
-      ${extraBottomHtml ? `<div class="tile-extra-row">${extraBottomHtml}</div>` : ''}
     `;
 
     const tileBodyEl = bodyAttrs
       ? `<button class="tile-body-btn" ${bodyAttrs} type="button">${tileBodyInner}</button>`
       : `<div class="tile-body-static">${tileBodyInner}</div>`;
 
-    const tileBg = resolveBgImage(item);
-    return `
-      <article class="${tileClasses}${tileBg ? ' has-card-bg' : ''}">
-        ${tileBg ? `<img class="card-bg-img" src="${tileBg}" alt="" loading="lazy">` : ''}
-        <div class="tile-top-bar">
-          <div class="tile-icons">${icons}</div>
-          ${rightHtml ? `<div class="tile-right">${rightHtml}</div>` : ''}
+    const topRightStackHtml = hasTopRightStack
+      ? `
+        <div class="tile-tr-stack">
+          ${uiTopHtml ? `<div class="tile-ui-row">${uiTopHtml}</div>` : ''}
+          ${uiBottomHtml ? `<div class="tile-ui-row tile-ui-stepper-row">${uiBottomHtml}</div>` : ''}
+          ${bgLabelText ? `<span class="tile-bg-label" title="${escapeHtml(bgLabelText)}">${escapeHtml(bgLabelText)}</span>` : ''}
         </div>
+      `
+      : '';
+
+    return `
+      <article class="${tileClasses}">
         ${tileBodyEl}
+        ${topRightStackHtml}
       </article>
     `;
   }

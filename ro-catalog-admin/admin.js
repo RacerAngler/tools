@@ -51,6 +51,7 @@ const state = {
   listLazyRetryTimers: new Set(),
   listLazyOnlineHandler: null,
   packRebuilding: false,
+  bulkUploading: false,
   thumbCache: new Map(),
   listFilter: 'all',
   listQuery: '',
@@ -788,7 +789,7 @@ async function fetchKvQuota({ silent = false } = {}) {
     if (st) {
       st.className = 'status-msg is-err';
       st.textContent = err?.status === 404
-        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.0-proto.13 をデプロイしてください）'
+        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.0-proto.14 をデプロイしてください）'
         : `❌ 取得失敗: ${err.message}`;
       st.hidden = false;
     }
@@ -836,20 +837,30 @@ function renderPackSummary() {
   }
 }
 
+function isAnyCatalogMutationInFlight() {
+  return Boolean(
+    state.packRebuilding ||
+    state.bulkUploading ||
+    $('#btn-ed-submit')?.disabled ||
+    $('#btn-ed-delete')?.disabled ||
+    $('#btn-import-bundle')?.disabled
+  );
+}
+
 function setPackRebuildMutationLock(locked) {
   state.packRebuilding = Boolean(locked);
-  const lockIds = ['#btn-rebuild-packs', '#btn-ed-submit', '#btn-ed-delete', '#btn-bulk-upload', '#btn-import-bundle'];
-  for (const sel of lockIds) {
+  const directBtns = ['#btn-rebuild-packs', '#btn-ed-submit', '#btn-ed-delete', '#btn-import-bundle'];
+  for (const sel of directBtns) {
     const el = $(sel);
-    if (!el) continue;
+    if (el) el.disabled = Boolean(locked);
+  }
+  const bulkBtn = $('#btn-bulk-upload');
+  if (bulkBtn) {
     if (locked) {
-      el.dataset.prevDisabled = el.disabled ? '1' : '0';
-      el.disabled = true;
-    } else if (el.dataset.prevDisabled !== undefined) {
-      el.disabled = el.dataset.prevDisabled === '1';
-      delete el.dataset.prevDisabled;
+      bulkBtn.disabled = true;
     } else {
-      el.disabled = false;
+      const selectedCount = (state.bulkItems || []).filter((x) => x.selected).length;
+      bulkBtn.disabled = selectedCount === 0 || state.bulkUploading;
     }
   }
 }
@@ -859,6 +870,7 @@ async function cleanupPackKeysLoop(keys) {
   let guard = 0;
   while (rem.length > 0 && guard < 10) {
     guard++;
+    const prevLen = rem.length;
     try {
       const res = await adminFetch('/catalog/admin/rebuild-thumb-packs', {
         method: 'POST',
@@ -866,14 +878,23 @@ async function cleanupPackKeysLoop(keys) {
         body: { step: 'cleanup', keys: rem }
       });
       rem = Array.isArray(res?.remainingKeys) ? res.remainingKeys : [];
+      if (rem.length >= prevLen) {
+        // No progress (persistent delete failure) -> stop loop and return remaining keys to caller
+        break;
+      }
     } catch {
       break;
     }
   }
+  return rem;
 }
 
 async function runThumbPackRebuild() {
   if (state.packRebuilding) return;
+  if (isAnyCatalogMutationInFlight()) {
+    showToast('他の登録・削除・復元処理が完了してから実行してください');
+    return;
+  }
   if (!state.workerUrl || !state.adminKey) {
     showToast('先に Worker へ接続してください');
     return;
@@ -943,14 +964,16 @@ async function runThumbPackRebuild() {
     });
     committed = true;
 
+    let uncleanedOldPacks = [];
     if (Array.isArray(cRes.remainingStaleKeys) && cRes.remainingStaleKeys.length > 0) {
       if (st) st.textContent = `旧パック掃除中… (${cRes.remainingStaleKeys.length}件)`;
-      await cleanupPackKeysLoop(cRes.remainingStaleKeys);
+      uncleanedOldPacks = await cleanupPackKeysLoop(cRes.remainingStaleKeys);
     }
 
     await loadManifestFromServer({ silent: true });
     const missNote = totalMissing > 0 ? ` / 欠損 ${totalMissing}件` : '';
-    const summaryMsg = `${cRes.packCount}パック構築完了（サムネ ${totalPacked}件${missNote} · KV書込 ${plannedPacks.length + 1}回）`;
+    const staleWarn = uncleanedOldPacks.length > 0 ? ` · ⚠️旧パック未削除 ${uncleanedOldPacks.length}件` : '';
+    const summaryMsg = `${cRes.packCount}パック構築完了（サムネ ${totalPacked}件${missNote} · KV書込 ${plannedPacks.length + 1}回）${staleWarn}`;
     if (st) {
       st.className = 'status-msg is-ok';
       st.textContent = `✅ ${summaryMsg}`;
@@ -969,7 +992,7 @@ async function runThumbPackRebuild() {
     const errText = err?.status === 409
       ? '構築中にカタログが変更されたため安全に中断しました（稼働中パックは無傷です）。再度実行してください。'
       : err?.status === 404
-        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.0-proto.13 をデプロイしてください）'
+        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.0-proto.14 をデプロイしてください）'
         : err.message;
     if (st) {
       st.className = 'status-msg is-err';
@@ -1642,6 +1665,7 @@ function toBulkPayloadItem(it) {
 }
 
 function renderBulkItemCard(it, idx) {
+  const lockAttr = state.bulkUploading ? ' disabled' : '';
   const hasNorm = Boolean(it.thumbDataUrl);
   const hasSh = Boolean(it.shinyThumbDataUrl);
   const thumbHtml = hasNorm && hasSh
@@ -1655,19 +1679,19 @@ function renderBulkItemCard(it, idx) {
     : `✨縮小 ${kbStr(it.shinyThumbDataUrl)} / 標準 ${kbStr(it.shinyStdDataUrl)}`;
   return `
     <div class="bulk-item ${it.selected ? '' : 'is-unchecked'}" data-bidx="${idx}">
-      <input type="checkbox" data-b-sel="${idx}" ${it.selected ? 'checked' : ''}>
+      <input type="checkbox" data-b-sel="${idx}"${lockAttr} ${it.selected ? 'checked' : ''}>
       ${thumbHtml}
       <div class="bulk-item-fields">
         <div class="bulk-row-2">
-          <select class="input" data-b-kind="${idx}">
+          <select class="input" data-b-kind="${idx}"${lockAttr}>
             <option value="costume" ${it.kind === 'costume' ? 'selected' : ''}>🎀衣装</option>
             <option value="location" ${it.kind === 'bg' && it.bgKind === 'location' ? 'selected' : ''}>🗺️ロケ</option>
             <option value="special" ${it.kind === 'bg' && it.bgKind === 'special' ? 'selected' : ''}>🎆SP</option>
           </select>
-          <input class="input" data-b-label="${idx}" type="text" value="${escapeHtml(it.label)}" placeholder="ラベル">
+          <input class="input" data-b-label="${idx}"${lockAttr} type="text" value="${escapeHtml(it.label)}" placeholder="ラベル">
         </div>
         ${shinyBadge}
-        ${it.kind === 'costume' ? `<input class="input mono" data-b-dex="${idx}" type="number" inputmode="numeric" value="${it.dex || ''}" placeholder="図鑑番号 (例: 25)">` : ''}
+        ${it.kind === 'costume' ? `<input class="input mono" data-b-dex="${idx}"${lockAttr} type="number" inputmode="numeric" value="${it.dex || ''}" placeholder="図鑑番号 (例: 25)">` : ''}
         <input class="input" data-b-aliases="${idx}" type="text" value="${escapeHtml(it.aliases)}" placeholder="エイリアス (カンマ区切り)">
         <span class="cat-meta mono">${escapeHtml(it.fileName)} · ${sizeText}</span>
       </div>
@@ -1735,7 +1759,7 @@ function renderBulkQueue() {
   upBtn.textContent = checkedCount > 0
     ? `☁️ 選択した ${checkedCount}件 を ${activeChunkCount}チャンクでKVへ一括登録`
     : '☁️ 登録対象を選択してください';
-  upBtn.disabled = checkedCount === 0 || state.packRebuilding;
+  upBtn.disabled = checkedCount === 0 || state.packRebuilding || state.bulkUploading;
 
   if (planEl) {
     if (checkedCount > 0) {
@@ -1770,7 +1794,7 @@ function renderBulkQueue() {
       <div class="bulk-chunk-card ${isCollapsed ? 'is-collapsed' : ''} ${isSkip ? 'is-skip-chunk' : ''}" data-chunk-idx="${cIdx}">
         <div class="bulk-chunk-head">
           <div class="bulk-chunk-head-left">
-            <input type="checkbox" data-b-chunk-sel="${cIdx}" ${allChecked ? 'checked' : ''} aria-label="チャンク ${cIdx + 1} 全選択">
+            <input type="checkbox" data-b-chunk-sel="${cIdx}" ${allChecked ? 'checked' : ''} ${state.bulkUploading ? 'disabled' : ''} aria-label="チャンク ${cIdx + 1} 全選択">
             <span class="bulk-chunk-title">チャンク ${cIdx + 1}/${state.bulkChunks.length}（${chunkSelectedCount}/${chunk.length}件）</span>
             <span class="bulk-chunk-meta mono">${metaText}</span>
           </div>
@@ -2417,6 +2441,7 @@ function bindEvents() {
   });
 
   $('#bulk-queue-wrap').addEventListener('change', (e) => {
+    if (state.bulkUploading) return;
     const t = e.target;
     if (t.dataset.bChunkSel !== undefined) {
       const cIdx = Number(t.dataset.bChunkSel);
@@ -2439,6 +2464,7 @@ function bindEvents() {
     }
   });
   $('#bulk-queue-wrap').addEventListener('input', (e) => {
+    if (state.bulkUploading) return;
     const t = e.target;
     if (t.dataset.bLabel !== undefined) {
       const it = state.bulkItems[Number(t.dataset.bLabel)];
@@ -2474,7 +2500,9 @@ function bindEvents() {
     }
     const btn = $('#btn-bulk-upload');
     const prog = $('#bulk-progress');
+    state.bulkUploading = true;
     btn.disabled = true;
+    renderBulkQueue();
     prog.hidden = false;
     prog.className = 'status-msg';
 
@@ -2540,8 +2568,13 @@ function bindEvents() {
       const chunk = entry.items;
       prog.textContent = `チャンク ${entry.chunkNo}/${entry.totalChunks} を登録中… (${i + 1}/${activeChunks.length}送信目 · 今回 ${chunk.length}件 / 完了 ${okCount}件)`;
       try {
+        const payloadItems = chunk.map(toBulkPayloadItem);
+        const sentRevByItem = new Map();
+        for (let j = 0; j < chunk.length; j++) {
+          sentRevByItem.set(chunk[j], payloadItems[j].opRev);
+        }
         const res = await postChunkWithRetry({
-          items: chunk.map(toBulkPayloadItem)
+          items: payloadItems
         });
         const chunkKv = Number(res?.kvWrites) || 0;
         totalKvWrites += chunkKv;
@@ -2553,7 +2586,10 @@ function bindEvents() {
           const { bid, cur } = ensureRunBatch(chunk[j]);
           chunkBatchSet.add(bid);
           if (r && r.ok) {
-            succeededSet.add(chunk[j]);
+            const currentRev = Math.max(1, Number(chunk[j].opRev) || 1);
+            if (currentRev === sentRevByItem.get(chunk[j])) {
+              succeededSet.add(chunk[j]);
+            }
             okCount++;
             cur.ok++;
             if (r.duplicateSkipped) {
@@ -2579,7 +2615,7 @@ function bindEvents() {
       } catch (err) {
         if (err?.status === 404) {
           abortedUnsupported = true;
-          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0-proto.13 をデプロイしてください）';
+          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0-proto.14 をデプロイしてください）';
           for (let rem = i; rem < activeChunks.length; rem++) {
             for (const it of activeChunks[rem].items) {
               const { cur } = ensureRunBatch(it);
@@ -2642,6 +2678,7 @@ function bindEvents() {
       });
     }
 
+    state.bulkUploading = false;
     btn.disabled = false;
     renderBulkQueue();
 
@@ -2804,6 +2841,7 @@ function bindEvents() {
         body: {
           step: 'commit',
           replace,
+          expectedCount: acceptedItems.length,
           items: acceptedItems
         }
       });

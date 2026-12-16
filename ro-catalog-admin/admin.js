@@ -50,6 +50,7 @@ const state = {
   listLazyTimer: null,
   listLazyRetryTimers: new Set(),
   listLazyOnlineHandler: null,
+  activeMutation: null,
   packRebuilding: false,
   bulkUploading: false,
   thumbCache: new Map(),
@@ -394,13 +395,19 @@ async function writeAdminThumbToCache(assetKey, dataUrl) {
 }
 
 async function pruneAdminThumbCache(items) {
-  if (typeof caches === 'undefined' || !Array.isArray(items)) return;
+  if (!Array.isArray(items)) return;
+  const validKeys = new Set();
+  for (const it of items) {
+    if (it?.thumbKey) validKeys.add(it.thumbKey);
+    if (it?.stdKey) validKeys.add(it.stdKey);
+    if (it?.shinyThumbKey) validKeys.add(it.shinyThumbKey);
+    if (it?.shinyStdKey) validKeys.add(it.shinyStdKey);
+  }
+  for (const mk of Array.from(state.thumbCache.keys())) {
+    if (!validKeys.has(mk)) state.thumbCache.delete(mk);
+  }
+  if (typeof caches === 'undefined') return;
   try {
-    const validKeys = new Set();
-    for (const it of items) {
-      if (it?.thumbKey) validKeys.add(it.thumbKey);
-      if (it?.shinyThumbKey) validKeys.add(it.shinyThumbKey);
-    }
     const cache = await caches.open(ADMIN_THUMB_CACHE_NAME);
     const reqs = await cache.keys();
     for (const req of reqs) {
@@ -789,7 +796,7 @@ async function fetchKvQuota({ silent = false } = {}) {
     if (st) {
       st.className = 'status-msg is-err';
       st.textContent = err?.status === 404
-        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.0-proto.14 をデプロイしてください）'
+        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.0-proto.15 をデプロイしてください）'
         : `❌ 取得失敗: ${err.message}`;
       st.hidden = false;
     }
@@ -837,36 +844,70 @@ function renderPackSummary() {
   }
 }
 
-function isAnyCatalogMutationInFlight() {
-  return Boolean(
-    state.packRebuilding ||
-    state.bulkUploading ||
-    $('#btn-ed-submit')?.disabled ||
-    $('#btn-ed-delete')?.disabled ||
-    $('#btn-import-bundle')?.disabled
-  );
+const MUTATION_LABELS = {
+  rebuild: 'サムネイルパック構築',
+  bulk: 'ZIP一括登録',
+  single_save: '単体保存（登録／更新）',
+  single_delete: 'アセット削除',
+  import: 'バックアップ復元・移行',
+  export: 'バックアップ書き出し'
+};
+
+let mutationLockSeq = 0;
+
+function getActiveMutationLabel() {
+  return state.activeMutation ? (MUTATION_LABELS[state.activeMutation.kind] || '他の処理') : '';
 }
 
-function setPackRebuildMutationLock(locked) {
-  state.packRebuilding = Boolean(locked);
-  const directBtns = ['#btn-rebuild-packs', '#btn-ed-submit', '#btn-ed-delete', '#btn-import-bundle'];
-  for (const sel of directBtns) {
+function isAnyCatalogMutationInFlight() {
+  return Boolean(state.activeMutation);
+}
+
+function syncMutationLockUi() {
+  const locked = Boolean(state.activeMutation);
+  const kind = state.activeMutation?.kind || '';
+  state.packRebuilding = kind === 'rebuild';
+  state.bulkUploading = kind === 'bulk';
+
+  const alwaysLockBtns = [
+    '#btn-rebuild-packs',
+    '#btn-ed-submit',
+    '#btn-ed-delete',
+    '#btn-import-bundle',
+    '#btn-export-bundle',
+    '#btn-bulk-pick',
+    '#btn-clear-admin-key'
+  ];
+  for (const sel of alwaysLockBtns) {
     const el = $(sel);
-    if (el) el.disabled = Boolean(locked);
+    if (el) el.disabled = locked;
   }
   const bulkBtn = $('#btn-bulk-upload');
   if (bulkBtn) {
-    if (locked) {
-      bulkBtn.disabled = true;
-    } else {
-      const selectedCount = (state.bulkItems || []).filter((x) => x.selected).length;
-      bulkBtn.disabled = selectedCount === 0 || state.bulkUploading;
-    }
+    const selectedCount = (state.bulkItems || []).filter((x) => x.selected).length;
+    bulkBtn.disabled = locked || selectedCount === 0;
   }
 }
 
+function acquireMutationLock(kind) {
+  if (state.activeMutation) {
+    showToast(`${getActiveMutationLabel()}の実行中は他の操作を開始できません`, 3400);
+    return 0;
+  }
+  const token = ++mutationLockSeq;
+  state.activeMutation = { kind, token };
+  syncMutationLockUi();
+  return token;
+}
+
+function releaseMutationLock(token) {
+  if (!state.activeMutation || state.activeMutation.token !== token) return;
+  state.activeMutation = null;
+  syncMutationLockUi();
+}
+
 async function cleanupPackKeysLoop(keys) {
-  let rem = Array.isArray(keys) ? [...keys] : [];
+  let rem = Array.isArray(keys) ? Array.from(new Set(keys.filter(Boolean))) : [];
   let guard = 0;
   while (rem.length > 0 && guard < 10) {
     guard++;
@@ -879,7 +920,6 @@ async function cleanupPackKeysLoop(keys) {
       });
       rem = Array.isArray(res?.remainingKeys) ? res.remainingKeys : [];
       if (rem.length >= prevLen) {
-        // No progress (persistent delete failure) -> stop loop and return remaining keys to caller
         break;
       }
     } catch {
@@ -889,21 +929,69 @@ async function cleanupPackKeysLoop(keys) {
   return rem;
 }
 
-async function runThumbPackRebuild() {
-  if (state.packRebuilding) return;
-  if (isAnyCatalogMutationInFlight()) {
-    showToast('他の登録・削除・復元処理が完了してから実行してください');
-    return;
+async function cleanupAssetKeysLoop(keys) {
+  let rem = Array.isArray(keys) ? Array.from(new Set(keys.filter(Boolean))) : [];
+  let guard = 0;
+  while (rem.length > 0 && guard < 10) {
+    guard++;
+    const prevLen = rem.length;
+    try {
+      const res = await adminFetch('/catalog/admin/cleanup-assets', {
+        method: 'POST',
+        timeoutMs: TIMEOUT_DEFAULT_MS,
+        body: { keys: rem }
+      });
+      rem = Array.isArray(res?.remainingKeys) ? res.remainingKeys : [];
+      if (rem.length >= prevLen) {
+        break;
+      }
+    } catch {
+      break;
+    }
   }
+  return rem;
+}
+
+async function handleMutationCleanupReports(payload) {
+  const notes = [];
+  if (!payload || typeof payload !== 'object') return { notes, summary: '', hasWarnings: false };
+  if (Array.isArray(payload.rollbackErrors) && payload.rollbackErrors.length > 0) {
+    notes.push(`⚠️ロールバック失敗 ${payload.rollbackErrors.length}件 (${payload.rollbackErrors[0]})`);
+  }
+  const packKeys = [
+    ...(Array.isArray(payload.remainingOrphanPackKeys) ? payload.remainingOrphanPackKeys : []),
+    ...(Array.isArray(payload.remainingOrphanKeys) ? payload.remainingOrphanKeys : [])
+  ];
+  if (packKeys.length > 0) {
+    const remPacks = await cleanupPackKeysLoop(packKeys);
+    if (remPacks.length > 0) {
+      notes.push(`⚠️孤児パック未削除 ${remPacks.length}件`);
+    }
+  }
+  if (Array.isArray(payload.remainingOrphanAssetKeys) && payload.remainingOrphanAssetKeys.length > 0) {
+    const remAssets = await cleanupAssetKeysLoop(payload.remainingOrphanAssetKeys);
+    if (remAssets.length > 0) {
+      notes.push(`⚠️孤児アセット未削除 ${remAssets.length}件`);
+    }
+  }
+  return {
+    notes,
+    summary: notes.length ? ` · ${notes.join(' / ')}` : '',
+    hasWarnings: notes.length > 0
+  };
+}
+
+async function runThumbPackRebuild() {
   if (!state.workerUrl || !state.adminKey) {
     showToast('先に Worker へ接続してください');
     return;
   }
+  const lockToken = acquireMutationLock('rebuild');
+  if (!lockToken) return;
   const st = $('#pack-rebuild-status');
-  setPackRebuildMutationLock(true);
   if (st) {
     st.className = 'status-msg';
-    st.textContent = 'パック構成を計画中…（構築中は他の一括・編集操作をロックします）';
+    st.textContent = 'パック構成を計画中…（構築中は他の編集・一括・移行操作をロックします）';
     st.hidden = false;
   }
   const builtNewKeys = [];
@@ -918,7 +1006,6 @@ async function runThumbPackRebuild() {
     const plannedPacks = Array.isArray(plan.packs) ? plan.packs : [];
     const builtThumbPacks = {};
     let totalPacked = 0;
-    let totalMissing = 0;
 
     for (let i = 0; i < plannedPacks.length; i++) {
       const p = plannedPacks[i];
@@ -945,8 +1032,11 @@ async function runThumbPackRebuild() {
           count: bRes.packedCount
         };
       }
+      if (Number(bRes.missingCount) > 0) {
+        const missList = Array.isArray(bRes.missingKeys) ? bRes.missingKeys.slice(0, 3).join(', ') : '';
+        throw new Error(`パック ${p.packId} で KV 上のアセット欠損 ${bRes.missingCount}件 を検出したため安全に中断しました${missList ? ` (${missList})` : ''}`);
+      }
       totalPacked += Number(bRes.packedCount) || 0;
-      totalMissing += Number(bRes.missingCount) || 0;
       if (i + 1 < plannedPacks.length) await sleepMs(350);
     }
 
@@ -971,29 +1061,34 @@ async function runThumbPackRebuild() {
     }
 
     await loadManifestFromServer({ silent: true });
-    const missNote = totalMissing > 0 ? ` / 欠損 ${totalMissing}件` : '';
     const staleWarn = uncleanedOldPacks.length > 0 ? ` · ⚠️旧パック未削除 ${uncleanedOldPacks.length}件` : '';
-    const summaryMsg = `${cRes.packCount}パック構築完了（サムネ ${totalPacked}件${missNote} · KV書込 ${plannedPacks.length + 1}回）${staleWarn}`;
+    const summaryMsg = `${cRes.packCount}パック構築完了（サムネ ${totalPacked}件 · KV書込 ${plannedPacks.length + 1}回）${staleWarn}`;
     if (st) {
-      st.className = 'status-msg is-ok';
-      st.textContent = `✅ ${summaryMsg}`;
+      st.className = uncleanedOldPacks.length > 0 ? 'status-msg is-err' : 'status-msg is-ok';
+      st.textContent = `${uncleanedOldPacks.length > 0 ? '⚠️' : '✅'} ${summaryMsg}`;
     }
     recordOpLog({
       action: 'pack_rebuild',
       target: `サムネパック (${cRes.packCount}パック)`,
-      status: 'ok',
+      status: uncleanedOldPacks.length > 0 ? 'partial' : 'ok',
       detail: summaryMsg
     });
     showToast('サムネイルパックを構築しました！');
   } catch (err) {
+    let orphanNote = '';
     if (!committed && builtNewKeys.length > 0) {
-      await cleanupPackKeysLoop(builtNewKeys);
+      const remOrphans = await cleanupPackKeysLoop(builtNewKeys);
+      if (remOrphans.length > 0) {
+        orphanNote = ` · ⚠️未採用パック未削除 ${remOrphans.length}件`;
+      }
     }
-    const errText = err?.status === 409
+    const cleanRep = await handleMutationCleanupReports(err?.data);
+    const errBase = err?.status === 409
       ? '構築中にカタログが変更されたため安全に中断しました（稼働中パックは無傷です）。再度実行してください。'
       : err?.status === 404
-        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.0-proto.14 をデプロイしてください）'
+        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.0-proto.15 をデプロイしてください）'
         : err.message;
+    const errText = `${errBase}${orphanNote}${cleanRep.summary}`;
     if (st) {
       st.className = 'status-msg is-err';
       st.textContent = `❌ 構築中断: ${errText}`;
@@ -1009,7 +1104,7 @@ async function runThumbPackRebuild() {
     }
     showToast(`パック構築エラー: ${errText}`, 4200);
   } finally {
-    setPackRebuildMutationLock(false);
+    releaseMutationLock(lockToken);
     renderBulkQueue();
   }
 }
@@ -1692,7 +1787,7 @@ function renderBulkItemCard(it, idx) {
         </div>
         ${shinyBadge}
         ${it.kind === 'costume' ? `<input class="input mono" data-b-dex="${idx}"${lockAttr} type="number" inputmode="numeric" value="${it.dex || ''}" placeholder="図鑑番号 (例: 25)">` : ''}
-        <input class="input" data-b-aliases="${idx}" type="text" value="${escapeHtml(it.aliases)}" placeholder="エイリアス (カンマ区切り)">
+        <input class="input" data-b-aliases="${idx}"${lockAttr} type="text" value="${escapeHtml(it.aliases)}" placeholder="エイリアス (カンマ区切り)">
         <span class="cat-meta mono">${escapeHtml(it.fileName)} · ${sizeText}</span>
       </div>
     </div>
@@ -1759,7 +1854,7 @@ function renderBulkQueue() {
   upBtn.textContent = checkedCount > 0
     ? `☁️ 選択した ${checkedCount}件 を ${activeChunkCount}チャンクでKVへ一括登録`
     : '☁️ 登録対象を選択してください';
-  upBtn.disabled = checkedCount === 0 || state.packRebuilding || state.bulkUploading;
+  upBtn.disabled = checkedCount === 0 || isAnyCatalogMutationInFlight();
 
   if (planEl) {
     if (checkedCount > 0) {
@@ -1852,6 +1947,10 @@ function bindEvents() {
   });
 
   $('#btn-clear-admin-key').addEventListener('click', () => {
+    if (isAnyCatalogMutationInFlight()) {
+      showToast(`${getActiveMutationLabel()}の実行中はログアウトできません`);
+      return;
+    }
     clearAdminSessionKey();
     state.manifest = { version: '0', updatedAt: '', items: [], thumbPacks: {} };
     state.thumbCache.clear();
@@ -1919,8 +2018,8 @@ function bindEvents() {
 
   // Delete inside Edit Modal
   $('#btn-ed-delete').addEventListener('click', async () => {
-    if (state.packRebuilding) {
-      showToast('サムネイルパック構築中は削除できません');
+    if (isAnyCatalogMutationInFlight()) {
+      showToast(`${getActiveMutationLabel()}の実行中は削除できません`);
       return;
     }
     const id = state.editor.editId;
@@ -1930,36 +2029,36 @@ function bindEvents() {
       ? (it.kind === 'costume' ? `#${it.dex} ${it.label}` : it.label)
       : id;
     if (!confirm(`「${targetName}」をカタログから削除しますか？`)) return;
-    const btn = $('#btn-ed-delete');
-    const subBtn = $('#btn-ed-submit');
-    btn.disabled = true;
-    subBtn.disabled = true;
+    const lockToken = acquireMutationLock('single_delete');
+    if (!lockToken) return;
     try {
-      await adminFetch(`/catalog/admin/item/${encodeURIComponent(id)}`, {
+      const delRes = await adminFetch(`/catalog/admin/item/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         timeoutMs: TIMEOUT_DEFAULT_MS
       });
+      const cleanRep = await handleMutationCleanupReports(delRes);
       recordOpLog({
         action: 'delete',
         target: targetName,
-        status: 'ok',
-        detail: `カタログから削除しました (id: ${id})`
+        status: cleanRep.hasWarnings ? 'partial' : 'ok',
+        detail: `カタログから削除しました (id: ${id})${cleanRep.summary}`
       });
-      showToast('削除しました');
+      showToast(cleanRep.hasWarnings ? `削除完了（${cleanRep.notes.join(' / ')}）` : '削除しました', cleanRep.hasWarnings ? 4000 : 2600);
       closeEditorModal();
       resetEditor();
       await loadManifestFromServer({ silent: true });
     } catch (err) {
+      const cleanRep = await handleMutationCleanupReports(err?.data);
+      const errDetail = `${err.message}${cleanRep.summary}`;
       recordOpLog({
         action: 'delete',
         target: targetName,
         status: 'error',
-        detail: err.message
+        detail: errDetail
       });
-      showToast(`削除失敗: ${err.message}`, 3600);
+      showToast(`削除失敗: ${errDetail}`, 4000);
     } finally {
-      btn.disabled = false;
-      subBtn.disabled = false;
+      releaseMutationLock(lockToken);
     }
   });
   $('#btn-kind-costume').addEventListener('click', () => {
@@ -2054,8 +2153,8 @@ function bindEvents() {
   });
 
   $('#btn-ed-submit').addEventListener('click', async () => {
-    if (state.packRebuilding) {
-      showToast('サムネイルパック構築中は登録・編集できません');
+    if (isAnyCatalogMutationInFlight()) {
+      showToast(`${getActiveMutationLabel()}の実行中は登録・編集できません`);
       return;
     }
     const ed = state.editor;
@@ -2078,10 +2177,8 @@ function bindEvents() {
     }
     const isEdit = Boolean(ed.editId);
     const targetName = ed.kind === 'costume' ? `#${dex} ${label || aliases}` : (label || aliases);
-    const btn = $('#btn-ed-submit');
-    const delBtn = $('#btn-ed-delete');
-    btn.disabled = true;
-    if (delBtn) delBtn.disabled = true;
+    const lockToken = acquireMutationLock('single_save');
+    if (!lockToken) return;
     try {
       const res = await adminFetch('/catalog/admin/upsert', {
         method: 'POST',
@@ -2100,6 +2197,7 @@ function bindEvents() {
           clearShiny: ed.clearShiny
         }
       });
+      const cleanRep = await handleMutationCleanupReports(res);
       const imgSummary = hasNormUpload && hasShinyUpload
         ? '通常＋色違い画像更新'
         : hasNormUpload
@@ -2112,32 +2210,36 @@ function bindEvents() {
       const packWarn = res?.packSyncOk === false
         ? ` · ⚠️パック未同期（${(res.packWarnings || []).join(', ') || '再構築推奨'}）`
         : '';
+      const hasAnyWarn = res?.packSyncOk === false || cleanRep.hasWarnings;
       recordOpLog({
         action: isEdit ? 'update' : 'create',
         target: targetName,
-        status: res?.packSyncOk === false ? 'partial' : 'ok',
-        detail: `${isEdit ? '更新完了' : '新規登録完了'}（${imgSummary}${res?.item?.id ? ` · id:${res.item.id}` : ''}）${packWarn}`
+        status: hasAnyWarn ? 'partial' : 'ok',
+        detail: `${isEdit ? '更新完了' : '新規登録完了'}（${imgSummary}${res?.item?.id ? ` · id:${res.item.id}` : ''}）${packWarn}${cleanRep.summary}`
       });
       showToast(
         res?.packSyncOk === false
           ? '登録は完了しましたが、サムネパックの更新に失敗しました（パック再構築を推奨）'
-          : (isEdit ? '更新しました！' : 'カタログに登録しました！'),
-        res?.packSyncOk === false ? 4200 : 2400
+          : cleanRep.hasWarnings
+            ? `保存完了（${cleanRep.notes.join(' / ')}）`
+            : (isEdit ? '更新しました！' : 'カタログに登録しました！'),
+        hasAnyWarn ? 4200 : 2400
       );
       closeEditorModal();
       resetEditor();
       await loadManifestFromServer({ silent: true });
     } catch (err) {
+      const cleanRep = await handleMutationCleanupReports(err?.data);
+      const errDetail = `${err.message}${cleanRep.summary}`;
       recordOpLog({
         action: isEdit ? 'update' : 'create',
         target: targetName,
         status: 'error',
-        detail: err.message
+        detail: errDetail
       });
-      showToast(`保存エラー: ${err.message}`, 3800);
+      showToast(`保存エラー: ${errDetail}`, 4200);
     } finally {
-      btn.disabled = false;
-      if (delBtn) delBtn.disabled = false;
+      releaseMutationLock(lockToken);
     }
   });
 
@@ -2162,6 +2264,10 @@ function bindEvents() {
   });
 
   $('#btn-bulk-pick').addEventListener('click', () => {
+    if (isAnyCatalogMutationInFlight()) {
+      showToast(`${getActiveMutationLabel()}の実行中はファイルを追加できません`);
+      return;
+    }
     $('#inp-bulk-files').value = '';
     $('#inp-bulk-files').click();
   });
@@ -2240,6 +2346,10 @@ function bindEvents() {
   $('#inp-bulk-files').addEventListener('change', async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
+    if (isAnyCatalogMutationInFlight()) {
+      showToast(`${getActiveMutationLabel()}の実行中はキューを変更できません`);
+      return;
+    }
     const prog = $('#bulk-progress');
     prog.hidden = false;
     prog.className = 'status-msg';
@@ -2484,8 +2594,8 @@ function bindEvents() {
   });
 
   $('#btn-bulk-upload').addEventListener('click', async () => {
-    if (state.packRebuilding) {
-      showToast('サムネイルパック構築中は一括登録できません');
+    if (isAnyCatalogMutationInFlight()) {
+      showToast(`${getActiveMutationLabel()}の実行中は一括登録できません`);
       return;
     }
     const uploadPlan = summarizeSelectedBulkChunks(state.bulkChunks);
@@ -2498,10 +2608,9 @@ function bindEvents() {
         }
       }
     }
-    const btn = $('#btn-bulk-upload');
+    const lockToken = acquireMutationLock('bulk');
+    if (!lockToken) return;
     const prog = $('#bulk-progress');
-    state.bulkUploading = true;
-    btn.disabled = true;
     renderBulkQueue();
     prog.hidden = false;
     prog.className = 'status-msg';
@@ -2579,6 +2688,11 @@ function bindEvents() {
         const chunkKv = Number(res?.kvWrites) || 0;
         totalKvWrites += chunkKv;
         if (res?.packSyncOk === false) packSyncWarnCount++;
+        const resClean = await handleMutationCleanupReports(res);
+        if (resClean.hasWarnings) {
+          packSyncWarnCount++;
+          lastErrMsg = resClean.notes.join(' / ');
+        }
         const resList = Array.isArray(res?.results) ? res.results : [];
         const chunkBatchSet = new Set();
         for (let j = 0; j < chunk.length; j++) {
@@ -2615,7 +2729,7 @@ function bindEvents() {
       } catch (err) {
         if (err?.status === 404) {
           abortedUnsupported = true;
-          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0-proto.14 をデプロイしてください）';
+          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0-proto.15 をデプロイしてください）';
           for (let rem = i; rem < activeChunks.length; rem++) {
             for (const it of activeChunks[rem].items) {
               const { cur } = ensureRunBatch(it);
@@ -2626,10 +2740,12 @@ function bindEvents() {
           }
           break;
         }
+        const errClean = await handleMutationCleanupReports(err?.data);
         const isAmbiguous = Boolean(err?.isTimeout || err?.isNetwork || err?.status === 502);
-        const msg = isAmbiguous
+        const baseMsg = isAmbiguous
           ? `${err?.message || '通信エラー'}（サーバー側で登録済みの可能性があります。一覧更新で確認してください／再送時は同一操作IDで重複登録を防止します）`
           : (err?.message || '通信エラー');
+        const msg = `${baseMsg}${errClean.summary}`;
         lastErrMsg = msg;
         for (const it of chunk) {
           const { cur } = ensureRunBatch(it);
@@ -2643,66 +2759,66 @@ function bindEvents() {
       }
     }
 
-    if (succeededSet.size > 0) {
-      state.bulkItems = state.bulkItems.filter((it) => !succeededSet.has(it));
-      state.bulkChunks = state.bulkItems.length ? planBulkUploadChunks(state.bulkItems).chunks : [];
-      state.bulkCollapsedChunks.clear();
-    }
+    try {
+      if (succeededSet.size > 0) {
+        state.bulkItems = state.bulkItems.filter((it) => !succeededSet.has(it));
+        state.bulkChunks = state.bulkItems.length ? planBulkUploadChunks(state.bulkItems).chunks : [];
+        state.bulkCollapsedChunks.clear();
+      }
 
-    // Record one aggregated log entry per ZIP file (updated in place on retries)
-    for (const bid of touchedBatchIds) {
-      const st = state.bulkZipStats[bid];
-      const cur = runBatchResults.get(bid) || { ok: 0, mutated: 0, dupSkipped: 0, err: 0, kvWrites: 0, lastErr: '' };
-      st.okCount += cur.ok;
-      st.dupSkippedCount = (st.dupSkippedCount || 0) + (cur.dupSkipped || 0);
-      st.kvWrites += cur.kvWrites;
-      const remainingInQueue = state.bulkItems.filter((it) => (it.sourceBatchId || 'bulk_default') === bid).length;
-      st.errCount = cur.err > 0 ? cur.err : remainingInQueue;
-      st.lastErr = cur.err > 0 ? (cur.lastErr || lastErrMsg) : '';
+      for (const bid of touchedBatchIds) {
+        const st = state.bulkZipStats[bid];
+        const cur = runBatchResults.get(bid) || { ok: 0, mutated: 0, dupSkipped: 0, err: 0, kvWrites: 0, lastErr: '' };
+        st.okCount += cur.ok;
+        st.dupSkippedCount = (st.dupSkippedCount || 0) + (cur.dupSkipped || 0);
+        st.kvWrites += cur.kvWrites;
+        const remainingInQueue = state.bulkItems.filter((it) => (it.sourceBatchId || 'bulk_default') === bid).length;
+        st.errCount = cur.err > 0 ? cur.err : remainingInQueue;
+        st.lastErr = cur.err > 0 ? (cur.lastErr || lastErrMsg) : '';
 
-      const logStatus = st.errCount === 0 && st.okCount > 0 && packSyncWarnCount === 0
-        ? 'ok'
-        : st.okCount > 0
-          ? 'partial'
-          : 'error';
-      const totalTag = st.totalInitial > 0 ? `全${st.totalInitial}件中 ` : '';
-      const dupTag = st.dupSkippedCount > 0 ? `（重複スキップ ${st.dupSkippedCount}件含む）` : '';
-      const packWarnTag = packSyncWarnCount > 0 ? ' · ⚠️パック未同期（再構築推奨）' : '';
-      const errTag = st.lastErr ? ` · ${st.lastErr}` : '';
-      recordOpLog({
-        id: bid,
-        action: 'bulk_zip',
-        target: st.zipName,
-        status: logStatus,
-        detail: `${totalTag}成功 ${st.okCount}件${dupTag} / 未完了 ${st.errCount}件（KV書込 ${st.kvWrites}回）${packWarnTag}${errTag}`
-      });
-    }
+        const logStatus = st.errCount === 0 && st.okCount > 0 && packSyncWarnCount === 0
+          ? 'ok'
+          : st.okCount > 0
+            ? 'partial'
+            : 'error';
+        const totalTag = st.totalInitial > 0 ? `全${st.totalInitial}件中 ` : '';
+        const dupTag = st.dupSkippedCount > 0 ? `（重複スキップ ${st.dupSkippedCount}件含む）` : '';
+        const packWarnTag = packSyncWarnCount > 0 ? ' · ⚠️パック未同期/掃除警告あり' : '';
+        const errTag = st.lastErr ? ` · ${st.lastErr}` : '';
+        recordOpLog({
+          id: bid,
+          action: 'bulk_zip',
+          target: st.zipName,
+          status: logStatus,
+          detail: `${totalTag}成功 ${st.okCount}件${dupTag} / 未完了 ${st.errCount}件（KV書込 ${st.kvWrites}回）${packWarnTag}${errTag}`
+        });
+      }
 
-    state.bulkUploading = false;
-    btn.disabled = false;
-    renderBulkQueue();
+      if (abortedUnsupported) {
+        prog.className = 'status-msg is-err';
+        prog.textContent = `❌ ${lastErrMsg}`;
+      } else {
+        const dupNote = dupSkippedTotal > 0 ? `（新規/更新 ${mutatedTotal}件 · 重複スキップ ${dupSkippedTotal}件）` : '';
+        const packNote = packSyncWarnCount > 0 ? ' · ⚠️一部サムネパック未同期または掃除警告（再構築を推奨）' : '';
+        const errNote = errCount > 0 ? ` — 失敗分 ${errCount}件は下に残っています${lastErrMsg ? ` [${lastErrMsg}]` : ''}` : '';
+        prog.className = (errCount || packSyncWarnCount) ? 'status-msg is-err' : 'status-msg is-ok';
+        prog.textContent = `完了: 成功 ${okCount}件${dupNote} / 失敗 ${errCount}件（${activeChunks.length}チャンク送信 · KV書込 ${totalKvWrites}回）${packNote}${errNote}`;
+      }
 
-    if (abortedUnsupported) {
-      prog.className = 'status-msg is-err';
-      prog.textContent = `❌ ${lastErrMsg}`;
-    } else {
-      const dupNote = dupSkippedTotal > 0 ? `（新規/更新 ${mutatedTotal}件 · 重複スキップ ${dupSkippedTotal}件）` : '';
-      const packNote = packSyncWarnCount > 0 ? ' · ⚠️一部サムネパック未同期（パック再構築を推奨）' : '';
-      const errNote = errCount > 0 ? ` — 失敗分 ${errCount}件は下に残っています${lastErrMsg ? ` [${lastErrMsg}]` : ''}` : '';
-      prog.className = (errCount || packSyncWarnCount) ? 'status-msg is-err' : 'status-msg is-ok';
-      prog.textContent = `完了: 成功 ${okCount}件${dupNote} / 失敗 ${errCount}件（${activeChunks.length}チャンク送信 · KV書込 ${totalKvWrites}回）${packNote}${errNote}`;
-    }
-
-    if (okCount > 0) {
-      await loadManifestFromServer({ silent: true });
+      if (okCount > 0) {
+        await loadManifestFromServer({ silent: true });
+      }
+    } finally {
+      releaseMutationLock(lockToken);
+      renderBulkQueue();
     }
   });
 
   // Tab 4: Chunk-safe Export / Import Migration Bundle (never exceeds Workers 50-subrequest limit)
   $('#btn-export-bundle').addEventListener('click', async () => {
-    const btn = $('#btn-export-bundle');
+    const lockToken = acquireMutationLock('export');
+    if (!lockToken) return;
     const st = $('#migrate-status');
-    btn.disabled = true;
     st.className = 'status-msg';
     st.textContent = 'マニフェスト情報を取得中…';
     st.hidden = false;
@@ -2750,13 +2866,13 @@ function bindEvents() {
       st.className = 'status-msg is-err';
       st.textContent = `❌ 書き出し失敗: ${err.message}`;
     } finally {
-      btn.disabled = false;
+      releaseMutationLock(lockToken);
     }
   });
 
   $('#btn-import-bundle').addEventListener('click', () => {
-    if (state.packRebuilding) {
-      showToast('サムネイルパック構築中は復元・移行できません');
+    if (isAnyCatalogMutationInFlight()) {
+      showToast(`${getActiveMutationLabel()}の実行中は復元・移行できません`);
       return;
     }
     $('#inp-import-bundle').value = '';
@@ -2765,23 +2881,40 @@ function bindEvents() {
   $('#inp-import-bundle').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (state.packRebuilding) {
-      showToast('サムネイルパック構築中は復元・移行できません');
+    if (isAnyCatalogMutationInFlight()) {
+      showToast(`${getActiveMutationLabel()}の実行中は復元・移行できません`);
       return;
     }
     const replace = Boolean($('#chk-import-replace').checked);
     if (replace && !confirm('接続先KVの既存カタログを置き換えますか？')) return;
-    const impBtn = $('#btn-import-bundle');
+    const lockToken = acquireMutationLock('import');
+    if (!lockToken) return;
     const st = $('#migrate-status');
-    impBtn.disabled = true;
     st.className = 'status-msg';
-    st.textContent = 'バックアップJSONを解析中…';
+    st.textContent = 'バックアップJSONを解析・事前検証中…';
     st.hidden = false;
     try {
       const parsed = JSON.parse(await file.text());
       const allItems = Array.isArray(parsed?.manifest?.items) ? parsed.manifest.items : [];
       const allAssets = parsed?.assets && typeof parsed.assets === 'object' ? parsed.assets : {};
       if (!allItems.length) throw new Error('バックアップ内にアイテムがありません');
+
+      const seenIds = new Set();
+      for (let i = 0; i < allItems.length; i++) {
+        const it = allItems[i];
+        const id = typeof it?.id === 'string' ? it.id.trim() : '';
+        if (!id) throw new Error(`バックアップ内 ${i + 1}件目のアイテムIDが不正です`);
+        if (seenIds.has(id)) throw new Error(`バックアップ内に重複ID '${id}' が含まれています`);
+        seenIds.add(id);
+        const refKeys = [it.thumbKey, it.stdKey, it.shinyThumbKey, it.shinyStdKey].filter(Boolean);
+        if (!refKeys.length) throw new Error(`アイテム '${id}' にアセットキーがありません`);
+        for (const rk of refKeys) {
+          const val = allAssets[rk];
+          if (typeof val !== 'string' || !val.startsWith('data:image/')) {
+            throw new Error(`アイテム '${id}' のアセット '${rk}' がバックアップ内に不足または破損しています`);
+          }
+        }
+      }
 
       const chunks = [];
       let curItems = [];
@@ -2797,7 +2930,6 @@ function bindEvents() {
         curBytes = 0;
       };
       for (const it of allItems) {
-        if (!it || !it.id) continue;
         const keys = [it.thumbKey, it.stdKey, it.shinyThumbKey, it.shinyStdKey].filter((k) => k && allAssets[k]);
         const addBytes = keys.reduce((s, k) => s + String(allAssets[k]).length, 400);
         if (curItems.length > 0 && (curItems.length >= 10 || curAssetCnt + keys.length > 24 || curBytes + addBytes > 5_000_000)) {
@@ -2815,6 +2947,7 @@ function bindEvents() {
       flushChunk();
 
       const acceptedItems = [];
+      const chunkReceipts = [];
       let totalAssetWrites = 0;
       for (let i = 0; i < chunks.length; i++) {
         st.textContent = `分割復元中… チャンク ${i + 1}/${chunks.length}（${chunks[i].items.length}件転送中）`;
@@ -2831,10 +2964,13 @@ function bindEvents() {
         if (Array.isArray(cRes?.acceptedItems)) {
           acceptedItems.push(...cRes.acceptedItems);
         }
+        if (typeof cRes?.chunkReceipt === 'string' && cRes.chunkReceipt) {
+          chunkReceipts.push(cRes.chunkReceipt);
+        }
         if (i + 1 < chunks.length) await sleepMs(300);
       }
 
-      st.textContent = 'マニフェスト確定＆旧パック掃除中…';
+      st.textContent = 'マニフェスト検証・確定＆旧パック掃除中…';
       const commitRes = await adminFetch('/catalog/admin/import-bundle', {
         method: 'POST',
         timeoutMs: TIMEOUT_MIGRATE_MS,
@@ -2842,33 +2978,38 @@ function bindEvents() {
           step: 'commit',
           replace,
           expectedCount: acceptedItems.length,
-          items: acceptedItems
+          items: acceptedItems,
+          receipts: chunkReceipts
         }
       });
+      let uncleanedOldPacks = [];
       if (Array.isArray(commitRes?.remainingStalePacks) && commitRes.remainingStalePacks.length > 0) {
-        await cleanupPackKeysLoop(commitRes.remainingStalePacks);
+        uncleanedOldPacks = await cleanupPackKeysLoop(commitRes.remainingStalePacks);
       }
+      const staleWarn = uncleanedOldPacks.length > 0 ? ` · ⚠️旧パック未削除 ${uncleanedOldPacks.length}件` : '';
 
       recordOpLog({
         action: 'import',
         target: file.name,
-        status: 'ok',
-        detail: `${replace ? '置換復元' : 'マージ復元'}完了 [${commitRes.kvMode}] ${commitRes.importedCount}件取込 / 合計 ${commitRes.totalItems}件（${chunks.length}チャンク · アセット書込 ${totalAssetWrites}回）`
+        status: uncleanedOldPacks.length > 0 ? 'partial' : 'ok',
+        detail: `${replace ? '置換復元' : 'マージ復元'}完了 [${commitRes.kvMode}] ${commitRes.importedCount}件取込 / 合計 ${commitRes.totalItems}件（${chunks.length}チャンク · アセット書込 ${totalAssetWrites}回）${staleWarn}`
       });
-      st.className = 'status-msg is-ok';
-      st.textContent = `✅ 復元完了 [${commitRes.kvMode}] ${commitRes.importedCount}件取込 / 合計 ${commitRes.totalItems}件（※「📜 ログ・残量」からサムネパック構築を実行するとRead削減が有効になります）`;
+      st.className = uncleanedOldPacks.length > 0 ? 'status-msg is-err' : 'status-msg is-ok';
+      st.textContent = `${uncleanedOldPacks.length > 0 ? '⚠️' : '✅'} 復元完了 [${commitRes.kvMode}] ${commitRes.importedCount}件取込 / 合計 ${commitRes.totalItems}件${staleWarn}（※「📜 ログ・残量」からサムネパック構築を実行するとRead削減が有効になります）`;
       await loadManifestFromServer({ silent: true });
     } catch (err) {
+      const cleanRep = await handleMutationCleanupReports(err?.data);
+      const errDetail = `${err.message}${cleanRep.summary}`;
       recordOpLog({
         action: 'import',
         target: file.name,
         status: 'error',
-        detail: err.message
+        detail: errDetail
       });
       st.className = 'status-msg is-err';
-      st.textContent = `❌ 復元失敗: ${err.message}`;
+      st.textContent = `❌ 復元失敗: ${errDetail}`;
     } finally {
-      impBtn.disabled = false;
+      releaseMutationLock(lockToken);
     }
   });
 }

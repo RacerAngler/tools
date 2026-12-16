@@ -78,3 +78,10 @@ PokéTrade Board — RO Catalog Admin（スマホ専用カタログ管理ツー�
 - ZIP一括送信中（state.bulkUploading）はキュー内の各フォーム欄をロックして送信中の意図しない編集破棄を防止し、万一送信スナップショット後に opRev が進んだアイテムは完了後もキューへ残すよう改善。
 - サムネパック再構築の開始時に他の登録・削除・復元処理との同時実行を排他チェックし、完了・中断時のロック解除後にボタンが無効化されたまま残る不具合を修正。
 - バックアップ復元・移行の commit 時に expectedCount を送信し、サーバー側で件数不一致や全件無効入力を検出した場合は即座に安全中断。
+
+【v1.5.0-proto.14 変更点（全変更操作の双方向排他・署名付き復元・孤児自動掃除・メモリキャッシュ整理）】
+- 同時実行排他を単一の集中ロック（state.activeMutation + acquireMutationLock / releaseMutationLock / syncMutationLockUi）へ統一し、パック再構築・ZIP一括登録・単体保存・削除・バックアップ書き出し・復元/移行・ファイル選択・ログアウトのすべてを双方向で相互排他。ZIP一括送信中のエイリアス欄ロック漏れも修正。
+- バックアップ復元・移行（import-bundle）で事前整合性検証（重複ID・アセット欠損チェック）を実施し、Worker v1.5.0-proto.15 が各チャンクで発行する HMAC 署名済みレシート（chunkReceipt）を commit 時に引き渡す方式へ対応。
+- サーバー応答・エラーに含まれる rollbackErrors / remainingOrphanPackKeys / remainingOrphanAssetKeys を自動追掃除（POST /catalog/admin/cleanup-assets および rebuild cleanup）＋操作ログ・ステータス表示へ明示報告するよう強化。
+- パック再構築時に KV 上の欠損アセットを検出した場合は commit 前に安全中断して未採用パックを掃除するよう強化。
+- マニフェスト同期時のサムネキャッシュ掃除（pruneAdminThumbCache）で、Cache Storage だけでなくメモリ側 thumbCache からも削除済みキーを即時除去。

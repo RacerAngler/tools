@@ -11,6 +11,7 @@ import { IS_PROTO, setActiveRoAsset, getActiveRoAsset, deleteActiveRoAsset, setA
 import { normalizeWorkerBaseUrl } from './media-sync.js';
 
 export const CATALOG_CLIENT_KEY = 'v1:ptb_cat_pub_v1_9k4m2x8p1q';
+export const DEFAULT_CATALOG_BASE_URL = 'https://poketrade-media.racerangler.workers.dev';
 export const RO_ASSET_CACHE_NAME = 'poketrade-ro-assets-v1';
 
 const MANIFEST_STORAGE_KEY = IS_PROTO
@@ -37,7 +38,7 @@ const inflightPacks = new Map();
 export function resolveCatalogBaseUrl(prefs = {}) {
   const custom = normalizeWorkerBaseUrl(prefs.catalogWorkerUrl || '');
   if (custom) return custom;
-  return normalizeWorkerBaseUrl(prefs.mediaWorkerUrl || '');
+  return normalizeWorkerBaseUrl(DEFAULT_CATALOG_BASE_URL);
 }
 
 // -------------------- Normalization, Synonyms & Fuzzy Matching --------------------

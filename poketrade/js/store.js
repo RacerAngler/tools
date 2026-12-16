@@ -9,7 +9,7 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 export const APP_PROTO_TAG = '';
 export const APP_BUILD_DATE = '2026-12-16';
 export const STATE_SCHEMA_VERSION = 1;

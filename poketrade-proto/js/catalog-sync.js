@@ -21,10 +21,10 @@ const LRU_STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_ro_lru_v1'
   : 'poketrade_ro_lru_v1';
 
-const LRU_MAX_ENTRIES = 200;
-const LRU_MAX_BYTES = 15 * 1024 * 1024; // ~15MB soft cap
+const LRU_MAX_ENTRIES = 500;
+const LRU_MAX_BYTES = 40 * 1024 * 1024; // ~40MB soft cap
 const FETCH_TIMEOUT_MS = 10000;
-const MANIFEST_TTL_MS = 15 * 60 * 1000; // Background check every 15 minutes
+const MANIFEST_TTL_MS = 6 * 60 * 60 * 1000; // Background check every 6 hours (manual refresh bypasses)
 const MANUAL_REFRESH_COOLDOWN_MS = 5000; // Shared 5s guard across Settings & Add/Bulk
 
 let memManifest = null;

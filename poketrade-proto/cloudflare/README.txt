@@ -94,3 +94,22 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 【v1.5.0-proto.6 変更点】
 - チャンク一括登録API（POST /catalog/admin/upsert-batch、最大12件・KV書込36回/チャンクまで）を追加。
 - 1チャンクごとに cat_manifest_v1 の更新を1回へ集約し、100件以上の大量投入時のKV書込回数を大幅に削減しつつ、Workers 無料枠サブリクエスト上限（50回）内に安全に収まるよう制御。
+
+【v1.5.0-proto.9 変更点（Cloudflare KV 残量問い合わせ API）】
+- 管理APIに GET /catalog/admin/quota（X-Admin-Key 必須）を追加。
+- Cloudflare GraphQL Analytics API（kvOperationsAdaptiveGroups / kvStorageAdaptiveGroups）から当日（UTC 0:00〜現在）の KV Read / Write / Delete / List 回数およびストレージ容量を取得し、無料枠残量を返します（この問い合わせ自体は KV を消費しません）。
+- 有効化するには Worker の Settings > Variables and Secrets に以下を追加して Deploy してください：
+  1. Variable: CF_ACCOUNT_ID
+     Value: Cloudflare ダッシュボードのアカウントID（32文字の英数字）
+  2. Secret:   CF_API_TOKEN
+     Value: Cloudflare マイプロフィール > API Tokens > Create Custom Token で
+            権限を「Account → Account Analytics → Read」のみに絞って発行したトークン
+  3. (任意) Variable: CF_KV_NAMESPACE_ID
+     Value: 特定KVのみの集計に絞りたい場合のみ設定（未設定＝無料枠上限と一致するアカウント全体合算）
+- 未設定のままでもエラーにはならず、管理UI側に設定ガイドが表示されます。
+
+【v1.5.0-proto.10 変更点（Worker インスタンス内メモリキャッシュによる KV Read 削減）】
+- Worker Isolate 内のメモリキャッシュを追加し、同一インスタンスへの連続アクセス時の KV Read 消費を削減します。
+  ・manifest キャッシュ：5分間保持（ETag 304 応答も KV Read 0 で返却。手動更新の ?_t= 付きリクエスト時はキャッシュをバイパスして最新を取得）。
+  ・サムネイル（_t / _t_sh）キャッシュ：最大160件・30分間保持（120KB以下の軽量サムネのみ対象。標準画像 _s は対象外として Workers 128MB メモリ上限を安全に維持）。
+- 管理API（upsert / upsert-batch / DELETE / import-bundle）での書込時は、該当インスタンスのキャッシュを即時更新・無効化します。

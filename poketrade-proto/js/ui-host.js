@@ -488,7 +488,7 @@ function getAiCropCsvPrompt(lang = 'en') {
     'Rules:',
     '- Type: OFFER (For Trade; default) or WANT (Looking For). FT / LF are also accepted.',
     '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
-    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio form, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume".',
+    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio/Flabébé/Rotom/Incarnate/Therian/Paldean Tauros (Combat/Blaze/Aqua)/Lycanroc/Toxtricity/Pumpkaboo size/Urshifu/Male/Female or other multi-form name, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume".',
     '- Shiny: set to yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise no.',
     '- Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
@@ -575,6 +575,7 @@ export class HostUI {
     };
 
     this.roThumbCache = {};
+    this._roLazyObservers = new Map();
     this._bindEvents();
   }
 
@@ -929,6 +930,115 @@ export class HostUI {
       }
       if (updated && typeof onLoaded === 'function') onLoaded();
     }).catch(() => {});
+  }
+
+  _disconnectLazyRoThumbs(slotKey) {
+    const rec = this._roLazyObservers?.get(slotKey);
+    if (!rec) return;
+    rec.active = false;
+    if (rec.timer) clearTimeout(rec.timer);
+    if (rec.observer) rec.observer.disconnect();
+    this._roLazyObservers.delete(slotKey);
+  }
+
+  _applyLoadedLazyThumb(containerEl, assetKey, dataUrl, { cover = false } = {}) {
+    if (!containerEl || !assetKey || !dataUrl) return;
+    const tiles = containerEl.querySelectorAll('[data-lazy-thumb-key]');
+    for (const tile of tiles) {
+      if (tile.dataset.lazyThumbKey !== assetKey) continue;
+      const ph = tile.querySelector('.ro-thumb-placeholder');
+      if (ph) {
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        img.alt = '';
+        if (cover) img.style.objectFit = 'cover';
+        ph.replaceWith(img);
+      }
+      delete tile.dataset.lazyThumbKey;
+      delete tile.dataset.lazyThumbVer;
+    }
+  }
+
+  _observeLazyRoThumbs(containerEl, { slotKey = '', cover = false } = {}) {
+    if (!containerEl) return;
+    const key = slotKey || containerEl.id || 'default';
+    this._disconnectLazyRoThumbs(key);
+
+    const targets = Array.from(containerEl.querySelectorAll('[data-lazy-thumb-key]'));
+    if (!targets.length) return;
+
+    const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
+    if (!roBase) return;
+
+    const pendingMap = new Map(); // assetKey -> v
+    const rec = { observer: null, timer: null, active: true };
+    this._roLazyObservers.set(key, rec);
+
+    const flushPending = () => {
+      rec.timer = null;
+      if (!rec.active || !pendingMap.size) return;
+      const pairs = [];
+      for (const [k, v] of pendingMap.entries()) {
+        const cached = this.roThumbCache[k];
+        if (cached) {
+          this._applyLoadedLazyThumb(containerEl, k, cached, { cover });
+        } else {
+          pairs.push([k, v]);
+        }
+      }
+      pendingMap.clear();
+      if (!pairs.length) return;
+
+      fetchCatalogAssetsBatch(roBase, pairs)
+        .then((resMap) => {
+          if (!rec.active) return;
+          for (const [k, r] of resMap.entries()) {
+            if (r && r.ok && r.dataUrl) {
+              this.roThumbCache[k] = r.dataUrl;
+              this._applyLoadedLazyThumb(containerEl, k, r.dataUrl, { cover });
+            }
+          }
+        })
+        .catch(() => {});
+    };
+
+    const scheduleKey = (assetKey, ver) => {
+      if (!assetKey) return;
+      if (this.roThumbCache[assetKey]) {
+        this._applyLoadedLazyThumb(containerEl, assetKey, this.roThumbCache[assetKey], { cover });
+        return;
+      }
+      pendingMap.set(assetKey, Number(ver) || 1);
+      if (!rec.timer) {
+        rec.timer = setTimeout(flushPending, 50);
+      }
+    };
+
+    if (typeof IntersectionObserver !== 'function') {
+      targets.slice(0, 24).forEach((el) => scheduleKey(el.dataset.lazyThumbKey, el.dataset.lazyThumbVer));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!rec.active) return;
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const el = entry.target;
+          observer.unobserve(el);
+          scheduleKey(el.dataset.lazyThumbKey, el.dataset.lazyThumbVer);
+        }
+      },
+      {
+        root: null,
+        rootMargin: '80px 40px',
+        threshold: 0.01
+      }
+    );
+    rec.observer = observer;
+    for (const el of targets) {
+      observer.observe(el);
+    }
   }
 
   _resolveRoPreviewSrc(roObj, kind) {
@@ -1459,6 +1569,7 @@ export class HostUI {
 
     // Spec 4.3: Hide section when no costumes exist for this Dex (or none valid in Normal mode)
     if (res.totalForDex === 0 || (!ed.shiny && !ed.roCostumeQuery && res.visibleTotalBeforeQuery === 0)) {
+      this._disconnectLazyRoThumbs('add-ro-costume');
       wrap.hidden = true;
       grid.innerHTML = '';
       if (shinyOnlyWrap) shinyOnlyWrap.hidden = true;
@@ -1501,7 +1612,6 @@ export class HostUI {
     const isNoneSelected = !hasRoSelected && !ed.pendingCustomImage && !ed.customImageId && ed.form === 'normal';
     const isOtherSelected = !hasRoSelected && ed.form === 'costume';
 
-    const thumbJobs = [];
     const htmlParts = [];
 
     // Spec 5.1: Leading chip — 「衣装なし（通常）」
@@ -1514,12 +1624,14 @@ export class HostUI {
       );
     }
 
-    // Spec 5.1: Costume candidate chips (52x52 transparent PNG + clear wrapping label)
+    // Spec 5.1: Costume candidate chips (52x52 transparent PNG + clear wrapping label; lazy-loaded on intersect)
     for (const entry of res.items) {
       const it = entry.item;
       const k = entry.keys;
-      if (k.thumbKey) thumbJobs.push([k.thumbKey, k.v]);
       const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveCustomImage({ roCostumeThumbKey: k.thumbKey }))) || '';
+      const lazyAttr = (!src && k.thumbKey)
+        ? ` data-lazy-thumb-key="${escapeHtml(k.thumbKey)}" data-lazy-thumb-ver="${Number(k.v) || 1}"`
+        : '';
       const isSel = hasRoSelected && (ed.roCostume?.roCostumeId === it.id || (ed.roCostume?.label && ed.roCostume.label === entry.label));
       const badgeHtml = ed.shiny
         ? (k.isShinyAsset
@@ -1527,7 +1639,7 @@ export class HostUI {
           : `<span class="ro-tile-shiny-tag is-fallback">${escapeHtml(t('roNormalFallbackTag', lang))}</span>`)
         : '';
       htmlParts.push(
-        `<button class="ro-costume-tile${isSel ? ' is-selected' : ''}${entry.usedNormalFallback ? ' is-fallback-tile' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}" title="${escapeHtml(entry.label || '')}">` +
+        `<button class="ro-costume-tile${isSel ? ' is-selected' : ''}${entry.usedNormalFallback ? ' is-fallback-tile' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(entry.label || '')}">` +
           `<span class="ro-tile-thumb-wrap">${src ? `<img src="${src}" alt="">` : '<span class="ro-thumb-placeholder">🎀</span>'}</span>` +
           `${badgeHtml}` +
           `<span class="ro-tile-caption">${escapeHtml(entry.label || '')}</span>` +
@@ -1620,9 +1732,7 @@ export class HostUI {
       }
     }
 
-    this._fetchRoThumbsAndRefresh(thumbJobs, () => {
-      if (!this._el('#modal-add').hidden) this._renderRoCostumePickerOnly();
-    });
+    this._observeLazyRoThumbs(grid, { slotKey: 'add-ro-costume', cover: false });
   }
 
   _renderRoBgPickerOnly() {
@@ -1641,6 +1751,7 @@ export class HostUI {
     });
 
     if (res.totalAll === 0) {
+      this._disconnectLazyRoThumbs('add-ro-bg');
       roBgWrap.hidden = true;
       roBgGrid.innerHTML = '';
       if (searchInput) searchInput.hidden = true;
@@ -1658,21 +1769,23 @@ export class HostUI {
       }
     }
 
-    const thumbJobs = [];
     if (res.items.length === 0) {
+      this._disconnectLazyRoThumbs('add-ro-bg');
       roBgGrid.innerHTML = `<div class="ro-costume-empty">${escapeHtml(t('emptyList', lang))}</div>`;
       return;
     }
 
     roBgGrid.innerHTML = res.items.map((it) => {
       const k = resolveItemAssetKeys(it, false);
-      if (k.thumbKey) thumbJobs.push([k.thumbKey, k.v]);
       const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveBgImage({ roBgThumbKey: k.thumbKey }))) || '';
+      const lazyAttr = (!src && k.thumbKey)
+        ? ` data-lazy-thumb-key="${escapeHtml(k.thumbKey)}" data-lazy-thumb-ver="${Number(k.v) || 1}"`
+        : '';
       const isSel = !ed.pendingBgImage && !ed.bgImageId && ed.roBg?.roBgId === it.id;
       const kindBadge = it.bgKind === 'special'
         ? '<span class="ro-bg-kind-badge" aria-hidden="true">🎆</span>'
         : '<span class="ro-bg-kind-badge" aria-hidden="true">🗺️</span>';
-      return `<button class="ro-bg-tile${isSel ? ' is-selected' : ''}" type="button" data-ro-bgimg-id="${escapeHtml(it.id)}" title="${escapeHtml(it.label || '')}">` +
+      return `<button class="ro-bg-tile${isSel ? ' is-selected' : ''}" type="button" data-ro-bgimg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(it.label || '')}">` +
         `<span class="ro-bg-thumb-wrap">${src ? `<img src="${src}" alt="">` : '<span class="ro-thumb-placeholder">☁️</span>'}${kindBadge}</span>` +
         `<span class="ro-bg-caption">${escapeHtml(it.label || '')}</span>` +
         `</button>`;
@@ -1698,9 +1811,7 @@ export class HostUI {
       });
     });
 
-    this._fetchRoThumbsAndRefresh(thumbJobs, () => {
-      if (!this._el('#modal-add').hidden) this._renderRoBgPickerOnly();
-    });
+    this._observeLazyRoThumbs(roBgGrid, { slotKey: 'add-ro-bg', cover: false });
   }
 
   async _saveAddModal() {
@@ -1925,7 +2036,6 @@ export class HostUI {
           bgClr.textContent = t('btnClearBgImg', lang);
           bgClr.hidden = !(this.bulk.selectedBgImageId || this.bulk.selectedRoBgItem);
         }
-        const thumbJobs = [];
         const localHtml = savedBgs
           .map(({ id, dataUrl, label }) => {
             const isSel = !this.bulk.selectedRoBgItem && this.bulk.selectedBgImageId === id;
@@ -1935,11 +2045,13 @@ export class HostUI {
         const roHtml = roBgs
           .map((it) => {
             const k = resolveItemAssetKeys(it, false);
-            if (k.thumbKey) thumbJobs.push([k.thumbKey, k.v]);
             const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveBgImage({ roBgThumbKey: k.thumbKey }))) || '';
+            const lazyAttr = (!src && k.thumbKey)
+              ? ` data-lazy-thumb-key="${escapeHtml(k.thumbKey)}" data-lazy-thumb-ver="${Number(k.v) || 1}"`
+              : '';
             const isSel = this.bulk.selectedRoBgItem?.id === it.id;
             const kindBadge = it.bgKind === 'special' ? '☁️🎆' : '☁️🗺️';
-            return `<button class="custom-img-lib-btn has-caption${isSel ? ' is-selected' : ''}" type="button" data-bulk-ro-bg-id="${escapeHtml(it.id)}" title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="" style="object-fit:cover;">` : `<span class="ro-thumb-placeholder">☁️</span>`}<span class="bg-kind-badge" aria-hidden="true">${kindBadge}</span><span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
+            return `<button class="custom-img-lib-btn has-caption${isSel ? ' is-selected' : ''}" type="button" data-bulk-ro-bg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="" style="object-fit:cover;">` : `<span class="ro-thumb-placeholder">☁️</span>`}<span class="bg-kind-badge" aria-hidden="true">${kindBadge}</span><span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
           })
           .join('');
         bgGrid.innerHTML = localHtml + roHtml;
@@ -1959,10 +2071,9 @@ export class HostUI {
             this._renderBulkModal();
           });
         });
-        this._fetchRoThumbsAndRefresh(thumbJobs, () => {
-          if (!this._el('#modal-bulk').hidden) this._renderBulkModal();
-        });
+        this._observeLazyRoThumbs(bgGrid, { slotKey: 'bulk-ro-bg', cover: true });
       } else {
+        this._disconnectLazyRoThumbs('bulk-ro-bg');
         bgBar.hidden = true;
         bgGrid.innerHTML = '';
         this.bulk.selectedBgImageId = '';

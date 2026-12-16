@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.0-proto.6
+// PokéTrade Board — Cloudflare Worker v1.5.0-proto.10
 // Modules:
 //   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -15,6 +15,9 @@
 //   - Secret: ADMIN_KEY    (Catalog admin write passphrase for ro-catalog-admin WebUI)
 //   - Var/Secret (optional): CATALOG_KEYS (comma-separated allowed X-Catalog-Key values,
 //     e.g. "v1:ptb_cat_pub_v1_9k4m2x8p1q,v2:..." — defaults to v1 trial key if unset)
+//   - Var (optional):    CF_ACCOUNT_ID       (Cloudflare Account ID for GET /catalog/admin/quota)
+//   - Secret (optional): CF_API_TOKEN        (Read-only token with "Account Analytics: Read" for quota)
+//   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
 const CORS_HEADERS = {
@@ -228,25 +231,103 @@ function buildManifestVersion() {
   return `${y}${m}${day}.${randomAlnum(6)}`;
 }
 
-async function loadManifest(kv) {
-  const raw = await kv.get(CATALOG_MANIFEST_KEY);
-  if (!raw) {
-    return { schema: 1, version: '0', updatedAt: '', items: [] };
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    return {
-      schema: 1,
-      version: String(parsed.version || '1'),
-      updatedAt: String(parsed.updatedAt || ''),
-      items: Array.isArray(parsed.items) ? parsed.items : []
-    };
-  } catch {
-    return { schema: 1, version: '0', updatedAt: '', items: [] };
+// Per-isolate in-memory read cache to reduce Cloudflare KV Read consumption
+// (warm isolate cache hit = 0 KV Reads; admin writes immediately refresh/invalidate this isolate)
+const MEM_MANIFEST_TTL_MS = 5 * 60 * 1000;   // 5 minutes for public manifest reads
+const MEM_THUMB_TTL_MS = 30 * 60 * 1000;     // 30 minutes for lightweight thumbnail assets (_t / _t_sh)
+const MEM_THUMB_MAX_ENTRIES = 160;           // Keep memory well within Workers 128MB limit (~1-2MB max)
+const MEM_THUMB_MAX_BYTES = 120_000;         // Never hold large std assets in isolate RAM
+
+const memManifestCache = new Map(); // kvMode -> { manifest, expiresAt }
+const memThumbCache = new Map();    // `${kvMode}:${assetKey}` -> { raw, expiresAt }
+
+function isThumbAssetKey(assetKey) {
+  return /_t(?:_sh)?$/.test(String(assetKey || ''));
+}
+
+function invalidateMemAssetKeys(keys, kvMode = '') {
+  if (!Array.isArray(keys) || !keys.length) return;
+  for (const k of keys) {
+    if (!k) continue;
+    if (kvMode) {
+      memThumbCache.delete(`${kvMode}:${k}`);
+    } else {
+      for (const mk of Array.from(memThumbCache.keys())) {
+        if (mk.endsWith(`:${k}`)) memThumbCache.delete(mk);
+      }
+    }
   }
 }
 
-async function saveManifest(kv, items) {
+function clearMemCatalogCache(kvMode = '') {
+  if (kvMode) {
+    memManifestCache.delete(kvMode);
+    const prefix = `${kvMode}:`;
+    for (const mk of Array.from(memThumbCache.keys())) {
+      if (mk.startsWith(prefix)) memThumbCache.delete(mk);
+    }
+  } else {
+    memManifestCache.clear();
+    memThumbCache.clear();
+  }
+}
+
+async function getAssetRawCached(kv, assetKey, { kvMode = 'DEFAULT', useCache = true } = {}) {
+  const cacheable = Boolean(useCache && isThumbAssetKey(assetKey));
+  const cacheKey = `${kvMode}:${assetKey}`;
+  const now = Date.now();
+  if (cacheable) {
+    const hit = memThumbCache.get(cacheKey);
+    if (hit && hit.expiresAt > now) {
+      // Refresh LRU insertion order
+      memThumbCache.delete(cacheKey);
+      memThumbCache.set(cacheKey, hit);
+      return hit.raw;
+    }
+    if (hit) memThumbCache.delete(cacheKey);
+  }
+  const raw = await kv.get(assetKey);
+  if (raw && cacheable && raw.length <= MEM_THUMB_MAX_BYTES) {
+    if (memThumbCache.size >= MEM_THUMB_MAX_ENTRIES) {
+      const oldestKey = memThumbCache.keys().next().value;
+      if (oldestKey !== undefined) memThumbCache.delete(oldestKey);
+    }
+    memThumbCache.set(cacheKey, { raw, expiresAt: now + MEM_THUMB_TTL_MS });
+  }
+  return raw;
+}
+
+async function loadManifest(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
+  const now = Date.now();
+  if (useCache) {
+    const hit = memManifestCache.get(kvMode);
+    if (hit && hit.expiresAt > now) {
+      return hit.manifest;
+    }
+    if (hit) memManifestCache.delete(kvMode);
+  }
+  const raw = await kv.get(CATALOG_MANIFEST_KEY);
+  let manifest;
+  if (!raw) {
+    manifest = { schema: 1, version: '0', updatedAt: '', items: [] };
+  } else {
+    try {
+      const parsed = JSON.parse(raw);
+      manifest = {
+        schema: 1,
+        version: String(parsed.version || '1'),
+        updatedAt: String(parsed.updatedAt || ''),
+        items: Array.isArray(parsed.items) ? parsed.items : []
+      };
+    } catch {
+      manifest = { schema: 1, version: '0', updatedAt: '', items: [] };
+    }
+  }
+  memManifestCache.set(kvMode, { manifest, expiresAt: now + MEM_MANIFEST_TTL_MS });
+  return manifest;
+}
+
+async function saveManifest(kv, items, { kvMode = 'DEFAULT' } = {}) {
   const manifest = {
     schema: 1,
     version: buildManifestVersion(),
@@ -254,6 +335,7 @@ async function saveManifest(kv, items) {
     items
   };
   await kv.put(CATALOG_MANIFEST_KEY, JSON.stringify(manifest));
+  memManifestCache.set(kvMode, { manifest, expiresAt: Date.now() + MEM_MANIFEST_TTL_MS });
   return manifest;
 }
 
@@ -279,6 +361,172 @@ function sanitizeAliases(raw) {
 
 function isValidDataUrl(s) {
   return typeof s === 'string' && s.startsWith('data:image/') && s.length <= 1_800_000;
+}
+
+
+// Cloudflare Workers KV Free-Tier Daily Limits (resets daily at 00:00 UTC / 09:00 JST)
+const CF_KV_FREE_LIMITS = {
+  read: 100000,
+  write: 1000,
+  delete: 1000,
+  list: 1000,
+  storageBytes: 1073741824 // 1 GiB
+};
+
+async function queryCloudflareKvQuota(env, kvMode) {
+  const accountId = String(env.CF_ACCOUNT_ID || '').trim();
+  const apiToken = String(env.CF_API_TOKEN || '').trim();
+  const namespaceId = String(env.CF_KV_NAMESPACE_ID || '').trim();
+
+  const now = new Date();
+  const todayUtc = now.toISOString().slice(0, 10);
+  const nextUtcMidnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
+
+  if (!accountId || !apiToken) {
+    return {
+      status: 200,
+      payload: {
+        ok: true,
+        configured: false,
+        kvMode,
+        dateUtc: todayUtc,
+        resetAtUtc: nextUtcMidnight.toISOString(),
+        limits: CF_KV_FREE_LIMITS
+      }
+    };
+  }
+
+  const runGraphQl = async (storageDimField) => {
+    const filterExpr = namespaceId
+      ? '{ date_geq: $today, date_leq: $today, namespaceId: $nsId }'
+      : '{ date_geq: $today, date_leq: $today }';
+    const varDecl = namespaceId
+      ? '$accountTag: string!, $today: Date!, $nsId: string!'
+      : '$accountTag: string!, $today: Date!';
+    const query = `query KvDailyQuota(${varDecl}) {
+      viewer {
+        accounts(filter: { accountTag: $accountTag }) {
+          ops: kvOperationsAdaptiveGroups(filter: ${filterExpr}, limit: 1000) {
+            sum { requests }
+            dimensions { actionType }
+          }
+          storage: kvStorageAdaptiveGroups(filter: ${filterExpr}, limit: 1000) {
+            max { keyCount byteCount }
+            dimensions { ${storageDimField} }
+          }
+        }
+      }
+    }`;
+    const variables = namespaceId
+      ? { accountTag: accountId, today: todayUtc, nsId: namespaceId }
+      : { accountTag: accountId, today: todayUtc };
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const resp = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ query, variables }),
+        signal: ctrl.signal
+      });
+      const json = await resp.json().catch(() => null);
+      return { httpOk: resp.ok, status: resp.status, json };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let gqlRes;
+  try {
+    // Group storage by namespaceId first so account-wide sum adds all namespaces accurately
+    gqlRes = await runGraphQl('namespaceId');
+    if (gqlRes.httpOk && Array.isArray(gqlRes.json?.errors) && gqlRes.json.errors.length > 0) {
+      // Fallback to date dimension if namespaceId is not exposed on kvStorageAdaptiveGroups
+      const fallbackRes = await runGraphQl('date');
+      if (fallbackRes.httpOk && (!Array.isArray(fallbackRes.json?.errors) || fallbackRes.json.errors.length === 0)) {
+        gqlRes = fallbackRes;
+      }
+    }
+  } catch (err) {
+    const isTimeout = err?.name === 'AbortError';
+    return {
+      status: 504,
+      payload: {
+        error: isTimeout
+          ? 'Cloudflare Analytics API がタイムアウトしました'
+          : `Cloudflare Analytics API への接続に失敗しました (${err?.message || 'network'})`
+      }
+    };
+  }
+
+  if (!gqlRes.httpOk || !gqlRes.json) {
+    return {
+      status: 502,
+      payload: {
+        error: `Cloudflare API エラー (HTTP ${gqlRes.status}) — CF_API_TOKEN / CF_ACCOUNT_ID を確認してください`
+      }
+    };
+  }
+
+  if (Array.isArray(gqlRes.json.errors) && gqlRes.json.errors.length > 0) {
+    const firstMsg = gqlRes.json.errors[0]?.message || 'GraphQL error';
+    return {
+      status: 502,
+      payload: {
+        error: `Cloudflare Analytics クエリエラー: ${firstMsg}`
+      }
+    };
+  }
+
+  const acct = gqlRes.json?.data?.viewer?.accounts?.[0] || {};
+  const opsRows = Array.isArray(acct.ops) ? acct.ops : [];
+  const storageRows = Array.isArray(acct.storage) ? acct.storage : [];
+
+  const used = { read: 0, write: 0, delete: 0, list: 0 };
+  for (const row of opsRows) {
+    const act = String(row?.dimensions?.actionType || '').toLowerCase();
+    const reqs = Number(row?.sum?.requests) || 0;
+    if (act === 'read') used.read += reqs;
+    else if (act === 'write') used.write += reqs;
+    else if (act === 'delete') used.delete += reqs;
+    else if (act === 'list') used.list += reqs;
+  }
+
+  let keyCount = 0;
+  let byteCount = 0;
+  for (const row of storageRows) {
+    keyCount += Number(row?.max?.keyCount) || 0;
+    byteCount += Number(row?.max?.byteCount) || 0;
+  }
+
+  const remaining = {
+    read: Math.max(0, CF_KV_FREE_LIMITS.read - used.read),
+    write: Math.max(0, CF_KV_FREE_LIMITS.write - used.write),
+    delete: Math.max(0, CF_KV_FREE_LIMITS.delete - used.delete),
+    list: Math.max(0, CF_KV_FREE_LIMITS.list - used.list)
+  };
+
+  return {
+    status: 200,
+    payload: {
+      ok: true,
+      configured: true,
+      kvMode,
+      scope: namespaceId ? 'namespace' : 'account',
+      namespaceId: namespaceId || undefined,
+      dateUtc: todayUtc,
+      resetAtUtc: nextUtcMidnight.toISOString(),
+      fetchedAt: now.toISOString(),
+      used,
+      remaining,
+      limits: CF_KV_FREE_LIMITS,
+      storage: { keyCount, byteCount }
+    }
+  };
 }
 
 export default {
@@ -319,10 +567,12 @@ export default {
       if (!kv) {
         return jsonResp({ error: 'Catalog KV not bound' }, 500);
       }
+      const kvMode = env.CATALOG_KV ? 'CATALOG_KV' : 'MEDIA_KV_TRIAL';
 
       // 1. GET /catalog/manifest (minimal matching metadata only; no image payloads)
       if (request.method === 'GET' && parts[1] === 'manifest' && !parts[2]) {
-        const manifest = await loadManifest(kv);
+        const bypassMemCache = url.searchParams.has('_t');
+        const manifest = await loadManifest(kv, { kvMode, useCache: !bypassMemCache });
         const etag = `"${manifest.version}"`;
         if (request.headers.get('If-None-Match') === etag) {
           return new Response(null, {
@@ -343,7 +593,7 @@ export default {
           checkRateLimit(ip, { recordMiss: true });
           return jsonResp({ error: 'Not found' }, 404);
         }
-        const raw = await kv.get(assetKey);
+        const raw = await getAssetRawCached(kv, assetKey, { kvMode, useCache: true });
         if (!raw) {
           checkRateLimit(ip, { recordMiss: true });
           return jsonResp({ error: 'Not found' }, 404);
@@ -389,7 +639,7 @@ export default {
         const assets = {};
         let missCount = 0;
         const rows = await Promise.all(
-          validKeys.map(async (k) => [k, await kv.get(k)])
+          validKeys.map(async (k) => [k, await getAssetRawCached(kv, k, { kvMode, useCache: true })])
         );
         for (const [k, raw] of rows) {
           if (!raw) {
@@ -439,7 +689,7 @@ export default {
 
       // GET /catalog/admin/ping
       if (request.method === 'GET' && parts[2] === 'ping') {
-        const manifest = await loadManifest(kv);
+        const manifest = await loadManifest(kv, { kvMode, useCache: false });
         return jsonResp({
           ok: true,
           kvMode,
@@ -449,9 +699,15 @@ export default {
         });
       }
 
+      // GET /catalog/admin/quota : Query Cloudflare GraphQL Analytics API for daily KV usage/remaining
+      if (request.method === 'GET' && parts[2] === 'quota' && !parts[3]) {
+        const q = await queryCloudflareKvQuota(env, kvMode);
+        return jsonResp(q.payload, q.status, { 'Cache-Control': 'no-store' });
+      }
+
       // GET /catalog/admin/manifest (always fresh, no-store)
       if (request.method === 'GET' && parts[2] === 'manifest') {
-        const manifest = await loadManifest(kv);
+        const manifest = await loadManifest(kv, { kvMode, useCache: false });
         return jsonResp({ ...manifest, kvMode }, 200, { 'Cache-Control': 'no-store' });
       }
 
@@ -474,7 +730,7 @@ export default {
 
         const assets = {};
         const rows = await Promise.all(
-          uniqueKeys.map(async (k) => [k, await kv.get(k)])
+          uniqueKeys.map(async (k) => [k, await getAssetRawCached(kv, k, { kvMode, useCache: true })])
         );
         for (const [k, raw] of rows) {
           if (!raw) continue;
@@ -517,7 +773,7 @@ export default {
           return jsonResp({ error: 'At least one alias/keyword is required' }, 400);
         }
 
-        const manifest = await loadManifest(kv);
+        const manifest = await loadManifest(kv, { kvMode, useCache: false });
         const existingId = typeof body.id === 'string' && ITEM_ID_RE.test(body.id.trim()) ? body.id.trim() : '';
         const existingIdx = existingId ? manifest.items.findIndex((x) => x.id === existingId) : -1;
         const prev = existingIdx >= 0 ? manifest.items[existingIdx] : null;
@@ -603,8 +859,9 @@ export default {
           manifest.items.unshift(entry);
         }
 
-        const savedManifest = await saveManifest(kv, manifest.items);
+        const savedManifest = await saveManifest(kv, manifest.items, { kvMode });
 
+        invalidateMemAssetKeys(keysToDelete, kvMode);
         for (const oldKey of keysToDelete) {
           if (oldKey && oldKey !== thumbKey && oldKey !== stdKey && oldKey !== shinyThumbKey && oldKey !== shinyStdKey) {
             try { await kv.delete(oldKey); } catch {}
@@ -632,7 +889,7 @@ export default {
           return jsonResp({ error: `items must contain 1..${MAX_ADMIN_BATCH_ITEMS} entries` }, 400);
         }
 
-        const manifest = await loadManifest(kv);
+        const manifest = await loadManifest(kv, { kvMode, useCache: false });
         const results = [];
         const keysToDelete = [];
         let succeededCount = 0;
@@ -785,7 +1042,7 @@ export default {
         let manifestVersion = manifest.version;
         let kvWrites = assetKvOps;
         if (succeededCount > 0) {
-          const savedManifest = await saveManifest(kv, manifest.items);
+          const savedManifest = await saveManifest(kv, manifest.items, { kvMode });
           manifestVersion = savedManifest.version;
           kvWrites += 1;
 
@@ -797,6 +1054,7 @@ export default {
               if (x.shinyThumbKey) activeKeys.add(x.shinyThumbKey);
               if (x.shinyStdKey) activeKeys.add(x.shinyStdKey);
             }
+            invalidateMemAssetKeys(keysToDelete, kvMode);
             for (const oldKey of keysToDelete) {
               if (oldKey && !activeKeys.has(oldKey) && assetKvOps < MAX_ADMIN_BATCH_KV_OPS + 6) {
                 try { await kv.delete(oldKey); assetKvOps++; } catch {}
@@ -819,15 +1077,17 @@ export default {
       // DELETE /catalog/admin/item/:id
       if (request.method === 'DELETE' && parts[2] === 'item' && parts[3]) {
         const targetId = parts[3].trim();
-        const manifest = await loadManifest(kv);
+        const manifest = await loadManifest(kv, { kvMode, useCache: false });
         const idx = manifest.items.findIndex((x) => x.id === targetId);
         if (idx === -1) {
           return jsonResp({ error: 'Item not found' }, 404);
         }
         const [removed] = manifest.items.splice(idx, 1);
-        const savedManifest = await saveManifest(kv, manifest.items);
+        const savedManifest = await saveManifest(kv, manifest.items, { kvMode });
 
-        for (const k of [removed.thumbKey, removed.stdKey, removed.shinyThumbKey, removed.shinyStdKey]) {
+        const removedKeys = [removed.thumbKey, removed.stdKey, removed.shinyThumbKey, removed.shinyStdKey];
+        invalidateMemAssetKeys(removedKeys, kvMode);
+        for (const k of removedKeys) {
           if (k && ASSET_KEY_RE.test(k)) {
             try { await kv.delete(k); } catch {}
           }
@@ -837,7 +1097,7 @@ export default {
 
       // POST /catalog/admin/export-bundle : Export manifest + all assets for migration to new RO KV
       if (request.method === 'POST' && parts[2] === 'export-bundle') {
-        const manifest = await loadManifest(kv);
+        const manifest = await loadManifest(kv, { kvMode, useCache: false });
         const assets = {};
         for (const it of manifest.items) {
           for (const k of [it.thumbKey, it.stdKey, it.shinyThumbKey, it.shinyStdKey]) {
@@ -879,7 +1139,7 @@ export default {
         }
 
         const replace = Boolean(bundle.replace);
-        const manifest = replace ? { items: [] } : await loadManifest(kv);
+        const manifest = replace ? { items: [] } : await loadManifest(kv, { kvMode, useCache: false });
         const existingMap = new Map(manifest.items.map((x) => [x.id, x]));
         let importedCount = 0;
 
@@ -897,7 +1157,8 @@ export default {
           importedCount++;
         }
 
-        const savedManifest = await saveManifest(kv, Array.from(existingMap.values()));
+        clearMemCatalogCache(kvMode);
+        const savedManifest = await saveManifest(kv, Array.from(existingMap.values()), { kvMode });
         return jsonResp({
           ok: true,
           importedCount,

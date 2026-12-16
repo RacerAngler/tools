@@ -1774,6 +1774,18 @@ function normalizePairKeyLabel(str) {
     .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, '');
 }
 
+function findDuplicateBgInManifest(label, excludeId = '') {
+  const norm = normalizePairKeyLabel(label);
+  if (!norm) return null;
+  const items = state.manifest?.items || [];
+  for (const it of items) {
+    if (!it || it.kind !== 'bg') continue;
+    if (excludeId && it.id === excludeId) continue;
+    if (normalizePairKeyLabel(it.label) === norm) return it;
+  }
+  return null;
+}
+
 function mergeAliasStrings(a, b) {
   const seen = new Set();
   const list = [];
@@ -1870,6 +1882,7 @@ function toBulkPayloadItem(it) {
   const opRev = Math.max(1, Number(it.opRev) || 1);
   it.opRev = opRev;
   return {
+    ...(it.overwriteId ? { id: it.overwriteId } : {}),
     opId: it.opId,
     opRev,
     kind: it.kind,
@@ -1894,6 +1907,20 @@ function renderBulkItemCard(it, idx) {
   const shinyBadge = hasNorm && hasSh
     ? '<span class="bulk-shiny-tag is-paired">✨通常+色違いペア</span>'
     : (!hasNorm && hasSh ? '<span class="bulk-shiny-tag is-only">✨色違いのみ</span>' : '');
+  const dupBg = it.kind === 'bg' ? findDuplicateBgInManifest(it.label) : null;
+  const dupMode = dupBg
+    ? (it.dupBgMode || (!it.selected ? 'skip' : (it.overwriteId === dupBg.id ? 'overwrite' : 'new')))
+    : '';
+  const dupBgHtml = dupBg
+    ? `<div class="bulk-dup-bg-box">
+        <span class="bulk-dup-bg-tag">⚠️ 既存背景と重複: ${escapeHtml(dupBg.label)} (id:${escapeHtml(dupBg.id)})</span>
+        <select class="input bulk-dup-bg-select" data-b-dup-mode="${idx}" data-dup-bg-id="${escapeHtml(dupBg.id)}"${lockAttr}>
+          <option value="skip" ${dupMode === 'skip' ? 'selected' : ''}>スキップ（登録しない・既定）</option>
+          <option value="overwrite" ${dupMode === 'overwrite' ? 'selected' : ''}>既存を上書き更新 (id:${escapeHtml(dupBg.id)})</option>
+          <option value="new" ${dupMode === 'new' ? 'selected' : ''}>別背景として新規登録</option>
+        </select>
+      </div>`
+    : '';
   const sizeText = hasNorm
     ? `縮小 ${kbStr(it.thumbDataUrl)} / 標準 ${kbStr(it.stdDataUrl)}${hasSh ? ` · ✨${kbStr(it.shinyStdDataUrl)}` : ''}`
     : `✨縮小 ${kbStr(it.shinyThumbDataUrl)} / 標準 ${kbStr(it.shinyStdDataUrl)}`;
@@ -1911,6 +1938,7 @@ function renderBulkItemCard(it, idx) {
           <input class="input" data-b-label="${idx}"${lockAttr} type="text" value="${escapeHtml(it.label)}" placeholder="ラベル">
         </div>
         ${shinyBadge}
+        ${dupBgHtml}
         ${it.kind === 'costume' ? `<input class="input mono" data-b-dex="${idx}"${lockAttr} type="number" inputmode="numeric" value="${it.dex || ''}" placeholder="図鑑番号 (例: 25)">` : ''}
         <input class="input" data-b-aliases="${idx}"${lockAttr} type="text" value="${escapeHtml(it.aliases)}" placeholder="エイリアス (カンマ区切り)">
         <span class="cat-meta mono">${escapeHtml(it.fileName)} · ${sizeText}</span>
@@ -2304,7 +2332,19 @@ function bindEvents() {
       showToast(ed.kind === 'costume' ? '通常画像または色違い画像を選択してください' : '画像を選択してください');
       return;
     }
-    const isEdit = Boolean(ed.editId);
+    let effectiveEditId = ed.editId || '';
+    if (!effectiveEditId && ed.kind === 'bg') {
+      const firstAlias = aliases.split(/[,、\n]+/).map((s) => s.trim()).find(Boolean) || '';
+      const dupBg = findDuplicateBgInManifest(label || firstAlias);
+      if (dupBg) {
+        const okOverwrite = confirm(
+          `「${dupBg.label}」(id: ${dupBg.id}) と同名の背景がすでにカタログに登録されています。\n\n・OK：既存アイテム（${dupBg.id}）を上書き更新する\n・キャンセル：登録を中止して戻る`
+        );
+        if (!okOverwrite) return;
+        effectiveEditId = dupBg.id;
+      }
+    }
+    const isEdit = Boolean(effectiveEditId);
     const targetName = ed.kind === 'costume' ? `#${dex} ${label || aliases}` : (label || aliases);
     const lockToken = acquireMutationLock('single_save');
     if (!lockToken) return;
@@ -2313,7 +2353,7 @@ function bindEvents() {
         method: 'POST',
         timeoutMs: TIMEOUT_UPSERT_SINGLE_MS,
         body: {
-          id: ed.editId || undefined,
+          id: effectiveEditId || undefined,
           kind: ed.kind,
           dex: ed.kind === 'costume' ? dex : 0,
           bgKind: ed.kind === 'bg' ? ed.bgKind : '',
@@ -2548,10 +2588,13 @@ function bindEvents() {
       detectedFormat = globalParsed.detectedFormat;
     }
 
-    // Generate two-stage images and auto-pair Normal + Shiny costumes sharing (dex + normalized label)
+    // Generate two-stage images, auto-pair Normal+Shiny costumes, and deduplicate/guard backgrounds
     const prepared = [];
     const costumePairMap = new Map();
+    const bgBatchMap = new Map();
     let pairedCount = 0;
+    let bgBatchDedupCount = 0;
+    let bgExistingDupCount = 0;
 
     for (let i = 0; i < rawEntries.length; i++) {
       if (i === 0 || (i + 1) % 6 === 0 || i + 1 === rawEntries.length) {
@@ -2611,8 +2654,20 @@ function bindEvents() {
         if (pairKey !== '0:') costumePairMap.set(pairKey, entry);
         prepared.push(entry);
       } else {
-        prepared.push({
-          selected: true,
+        const bgKey = normalizePairKeyLabel(label);
+        const batchExisting = bgKey ? bgBatchMap.get(bgKey) : null;
+        if (batchExisting) {
+          batchExisting.aliases = mergeAliasStrings(batchExisting.aliases, aliases);
+          batchExisting.fileName = `${batchExisting.fileName} + ${baseName}`;
+          bgBatchDedupCount++;
+          continue;
+        }
+        const existingManifestBg = findDuplicateBgInManifest(label);
+        if (existingManifestBg) bgExistingDupCount++;
+        const bgEntry = {
+          selected: !existingManifestBg,
+          overwriteId: '',
+          dupBgMode: existingManifestBg ? 'skip' : '',
           fileName: baseName,
           sourceZip: ent.sourceZip || '一括投入',
           sourceBatchId: ent.sourceBatchId || looseBatchId,
@@ -2625,7 +2680,9 @@ function bindEvents() {
           stdDataUrl: pair.stdDataUrl,
           shinyThumbDataUrl: '',
           shinyStdDataUrl: ''
-        });
+        };
+        if (bgKey) bgBatchMap.set(bgKey, bgEntry);
+        prepared.push(bgEntry);
       }
     }
 
@@ -2668,7 +2725,9 @@ function bindEvents() {
         ? ` (11列CSV${csvCntSuffix}読込)`
         : '';
     const pairTag = pairedCount > 0 ? ` · 通常/色違い ${pairedCount}組を自動統合` : '';
-    showToast(`${prepared.length}件を ${initPlan.chunks.length}チャンクへ分割しました${fmtTag}${pairTag}`, 3600);
+    const bgBatchTag = bgBatchDedupCount > 0 ? ` · 同名背景 ${bgBatchDedupCount}件を統合` : '';
+    const bgDupTag = bgExistingDupCount > 0 ? ` · ⚠️既存重複背景 ${bgExistingDupCount}件をスキップ設定` : '';
+    showToast(`${prepared.length}件を ${initPlan.chunks.length}チャンクへ分割しました${fmtTag}${pairTag}${bgBatchTag}${bgDupTag}`, 4400);
   });
 
   $('#bulk-queue-wrap').addEventListener('click', (e) => {
@@ -2689,7 +2748,37 @@ function bindEvents() {
       for (const it of chunk) it.selected = t.checked;
       renderBulkQueue();
     } else if (t.dataset.bSel !== undefined) {
-      state.bulkItems[Number(t.dataset.bSel)].selected = t.checked;
+      const it = state.bulkItems[Number(t.dataset.bSel)];
+      it.selected = t.checked;
+      if (it.kind === 'bg') {
+        const dupBg = findDuplicateBgInManifest(it.label);
+        if (dupBg) {
+          if (!t.checked) {
+            it.dupBgMode = 'skip';
+            it.overwriteId = '';
+          } else if (it.dupBgMode === 'skip' || !it.dupBgMode) {
+            it.dupBgMode = 'overwrite';
+            it.overwriteId = dupBg.id;
+          }
+        }
+      }
+      renderBulkQueue();
+    } else if (t.dataset.bDupMode !== undefined) {
+      const it = state.bulkItems[Number(t.dataset.bDupMode)];
+      const mode = t.value;
+      const dupId = t.dataset.dupBgId || '';
+      it.dupBgMode = mode;
+      if (mode === 'skip') {
+        it.selected = false;
+        it.overwriteId = '';
+      } else if (mode === 'overwrite') {
+        it.selected = true;
+        it.overwriteId = dupId;
+      } else {
+        it.selected = true;
+        it.overwriteId = '';
+      }
+      it.opRev = (Number(it.opRev) || 1) + 1;
       renderBulkQueue();
     } else if (t.dataset.bKind !== undefined) {
       const it = state.bulkItems[Number(t.dataset.bKind)];

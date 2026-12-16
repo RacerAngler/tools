@@ -1031,3 +1031,25 @@ body.is-modal-open {
   flex-direction: column;
   gap: 3px;
 }
+
+/* v1.5.1: Duplicate Background Guard UI in Bulk Queue */
+.bulk-dup-bg-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--amber-soft);
+  border: 1px solid var(--amber);
+}
+.bulk-dup-bg-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--amber);
+  line-height: 1.3;
+}
+.bulk-dup-bg-select {
+  min-height: 32px !important;
+  font-size: 0.76rem !important;
+  padding: 4px 7px !important;
+}

@@ -127,3 +127,10 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 - 競合再キャッシュ防止：kvMode ごとの世代カウンタ（memCacheEpoch）を導入し、kv.get() 実行中に管理系の書込・削除が割り込んだ場合は古い manifest や削除済みサムネをメモリへ再キャッシュしないようガード。
 - ZIP一括投入の冪等ガード：POST /catalog/admin/upsert-batch でクライアント生成の opId を受け付け、既存アイテムと一致する場合は重複登録・KV再書込を行わず duplicateSkipped として安全に成功返却（公開 manifest からは内部用 lastOpId を除外）。
 - ルート応答文字列を WORKER_VERSION 定数（PokéTrade Worker v1.5.0-proto.12 OK）へ統一。
+
+【v1.5.0-proto.13 変更点（パック更新の整合性・非破壊再構築・チャンク移行）】
+- パック差分パッチ（applyThumbPackPatches）の既存パック読込を useCache:false へ修正し、別 Isolate の更新消失や削除済みサムネ復活を防止。
+- 単体登録・編集・ZIP一括・削除でのパック書込失敗を握り潰さないよう修正（削除・差し替えを伴う失敗時は 500 応答や該当パック切り離しで削除済みサムネの公開残存を防止、応答に packSyncOk / packWarnings を明示）。4パック超の追加スキップでも未編集兄弟の tpId 剥離や v=0 ゴーストパック残存を解消。
+- rebuild-thumb-packs を非破壊化：plan で毎回新規キー＋baseManifestVersion を発行し、build・commit 双方で版一致を検証（競合時は 409 Conflict＋未採用キー掃除で稼働中パックを無傷維持）。旧パック掃除用の cleanup ステップを追加。
+- upsert-batch で opId に加えて opRev に対応（未編集再送は duplicateSkipped、キュー修正後再送は既存アイテムの上書き更新）。公開 manifest から lastOpId / lastOpRev を除外。
+- export-bundle / import-bundle にチャンク分割モードを追加して 50 サブリクエスト制限を回避し、import-bundle（replace 含む）時に旧 thumbPacks を確実に削除して孤児化を防止。

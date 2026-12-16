@@ -19,6 +19,7 @@ import {
   resolveCatalogBaseUrl,
   getCachedManifest,
   syncCatalogManifest,
+  needsThumbPackMigrationSync,
   matchCatalogForCsvRow,
   filterCatalogCostumesForPicker,
   filterCatalogBgsForPicker,
@@ -829,8 +830,8 @@ export class HostUI {
     const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
     if (!roBase || navigator.onLine === false) return;
     const cached = getCachedManifest();
-    // Manual-first KV conservation: auto-fetch ONLY on initial uncached load (or after Worker URL change)
-    if (cached && cached.baseUrl === roBase && cached.fetchedAt) return;
+    // Manual-first KV conservation: auto-fetch on initial uncached load, URL change, or one-time legacy pre-pack migration
+    if (cached && cached.baseUrl === roBase && cached.fetchedAt && !needsThumbPackMigrationSync(cached, roBase)) return;
     syncCatalogManifest(roBase, { ifMissingOnly: true }).then((res) => {
       if (res?.ok && res.manifest?.items?.length) {
         this.onCatalogUpdated();
@@ -977,15 +978,30 @@ export class HostUI {
 
     const MAX_LAZY_RETRIES = 3;
     const LAZY_RETRY_COOLDOWN_MS = 4000;
-    const pendingMap = new Map(); // assetKey -> v
-    const retryCounts = new Map(); // assetKey -> count
-    const rec = { observer: null, timer: null, retryTimers: new Set(), onOnline: null, active: true };
+    const isRetryableReason = (reason) => {
+      const r = String(reason || '');
+      return r === 'network' || r === 'timeout' || /^http_5\d\d$/.test(r);
+    };
+    const pendingMap = new Map();       // assetKey -> v
+    const retryCounts = new Map();      // assetKey -> count
+    const permanentFailed = new Set();  // not_found / auth / bad_response -> never retry
+    const rec = { observer: null, timer: null, retryTimers: new Set(), onOnline: null, active: true, rateLimited: false };
     this._roLazyObservers.set(key, rec);
 
+    const stopOnRateLimit = () => {
+      rec.rateLimited = true;
+      pendingMap.clear();
+      if (rec.timer) { clearTimeout(rec.timer); rec.timer = null; }
+      for (const tid of rec.retryTimers) clearTimeout(tid);
+      rec.retryTimers.clear();
+      if (rec.observer) rec.observer.disconnect();
+    };
+
     const requeueFailedKeys = (failedKeys) => {
-      if (!rec.active || !failedKeys.length || !rec.observer) return;
+      if (!rec.active || rec.rateLimited || !failedKeys.length || !rec.observer) return;
       const eligible = [];
       for (const fk of failedKeys) {
+        if (permanentFailed.has(fk)) continue;
         const tries = retryCounts.get(fk) || 0;
         if (tries >= MAX_LAZY_RETRIES) continue;
         retryCounts.set(fk, tries + 1);
@@ -994,10 +1010,11 @@ export class HostUI {
       if (!eligible.length) return;
       const tid = setTimeout(() => {
         rec.retryTimers.delete(tid);
-        if (!rec.active || !rec.observer) return;
+        if (!rec.active || rec.rateLimited || !rec.observer) return;
         const failSet = new Set(eligible);
         containerEl.querySelectorAll('[data-lazy-thumb-key]').forEach((tile) => {
-          if (failSet.has(tile.dataset.lazyThumbKey)) {
+          const tk = tile.dataset.lazyThumbKey;
+          if (tk && failSet.has(tk) && !permanentFailed.has(tk)) {
             rec.observer.observe(tile);
           }
         });
@@ -1007,9 +1024,10 @@ export class HostUI {
 
     const flushPending = () => {
       rec.timer = null;
-      if (!rec.active || !pendingMap.size) return;
+      if (!rec.active || rec.rateLimited || !pendingMap.size) return;
       const pairs = [];
       for (const [k, v] of pendingMap.entries()) {
+        if (permanentFailed.has(k)) continue;
         const cached = this.roThumbCache[k];
         if (cached) {
           this._applyLoadedLazyThumb(containerEl, k, cached, { cover });
@@ -1022,28 +1040,34 @@ export class HostUI {
 
       fetchCatalogAssetsBatch(roBase, pairs)
         .then((resMap) => {
-          if (!rec.active) return;
-          const failedKeys = [];
+          if (!rec.active || rec.rateLimited) return;
+          const retryableKeys = [];
           for (const [k] of pairs) {
             const r = resMap.get(k);
             if (r && r.ok && r.dataUrl) {
               this.roThumbCache[k] = r.dataUrl;
               retryCounts.delete(k);
               this._applyLoadedLazyThumb(containerEl, k, r.dataUrl, { cover });
+            } else if (r?.reason === 'rate_limit') {
+              stopOnRateLimit();
+              return;
+            } else if (isRetryableReason(r?.reason)) {
+              retryableKeys.push(k);
             } else {
-              failedKeys.push(k);
+              // not_found / auth / bad_response -> do NOT retry (prevents IP miss-limit 429)
+              permanentFailed.add(k);
             }
           }
-          if (failedKeys.length) requeueFailedKeys(failedKeys);
+          if (retryableKeys.length) requeueFailedKeys(retryableKeys);
         })
         .catch(() => {
-          if (!rec.active) return;
+          if (!rec.active || rec.rateLimited) return;
           requeueFailedKeys(pairs.map(([k]) => k));
         });
     };
 
     const scheduleKey = (assetKey, ver) => {
-      if (!assetKey) return;
+      if (!assetKey || rec.rateLimited || permanentFailed.has(assetKey)) return;
       if (this.roThumbCache[assetKey]) {
         this._applyLoadedLazyThumb(containerEl, assetKey, this.roThumbCache[assetKey], { cover });
         return;
@@ -1061,7 +1085,7 @@ export class HostUI {
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!rec.active) return;
+        if (!rec.active || rec.rateLimited) return;
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           const el = entry.target;
@@ -1080,12 +1104,15 @@ export class HostUI {
       observer.observe(el);
     }
 
-    // Auto-recover any remaining placeholders when connectivity returns
+    // Auto-recover transient-failed placeholders when connectivity returns (skip not_found/auth/rate_limit)
     rec.onOnline = () => {
-      if (!rec.active || !rec.observer) return;
+      if (!rec.active || rec.rateLimited || !rec.observer) return;
       retryCounts.clear();
       containerEl.querySelectorAll('[data-lazy-thumb-key]').forEach((tile) => {
-        rec.observer.observe(tile);
+        const tk = tile.dataset.lazyThumbKey;
+        if (tk && !permanentFailed.has(tk)) {
+          rec.observer.observe(tile);
+        }
       });
     };
     window.addEventListener('online', rec.onOnline);
@@ -2616,7 +2643,7 @@ export class HostUI {
     const state = this.store.getState();
     const roBaseUrl = resolveCatalogBaseUrl(state.prefs);
     let roManifest = getCachedManifest();
-    if (roBaseUrl && (!roManifest || roManifest.baseUrl !== roBaseUrl) && navigator.onLine !== false) {
+    if (roBaseUrl && (!roManifest || roManifest.baseUrl !== roBaseUrl || needsThumbPackMigrationSync(roManifest, roBaseUrl)) && navigator.onLine !== false) {
       const syncRes = await syncCatalogManifest(roBaseUrl, { ifMissingOnly: true });
       if (this.bulk.roParseSeq !== parseSeq) return;
       if (syncRes.manifest) roManifest = syncRes.manifest;

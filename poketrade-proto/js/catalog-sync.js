@@ -203,9 +203,17 @@ export function getCachedManifest() {
   return null;
 }
 
+export function needsThumbPackMigrationSync(manifest, baseUrlInput) {
+  const baseUrl = normalizeWorkerBaseUrl(baseUrlInput);
+  if (!baseUrl || !manifest || manifest.baseUrl !== baseUrl || !manifest.fetchedAt) return false;
+  // Legacy caches saved prior to thumb-pack support lack packSchema / thumbPacks -> run one-time migration sync
+  return Number(manifest.packSchema) !== 1 || !Object.prototype.hasOwnProperty.call(manifest, 'thumbPacks');
+}
+
 function saveCachedManifest(manifest, baseUrl) {
   const record = {
     baseUrl,
+    packSchema: 1,
     version: String(manifest.version || '0'),
     updatedAt: String(manifest.updatedAt || ''),
     fetchedAt: Date.now(),
@@ -226,6 +234,7 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
 
   const cached = getCachedManifest();
   const hasSameBaseCache = Boolean(cached && cached.baseUrl === baseUrl && cached.fetchedAt);
+  const needsPackMigration = hasSameBaseCache && needsThumbPackMigrationSync(cached, baseUrl);
 
   if (manual && lastManualSyncBaseUrl === baseUrl) {
     const elapsed = Date.now() - lastManualSyncAt;
@@ -239,8 +248,9 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
     }
   }
 
-  // Manual-first KV conservation: reuse local cached manifest unless force: true (manual refresh / unknown Guest QR ID)
-  if (!force && hasSameBaseCache) {
+  // Manual-first KV conservation (Plan A): reuse local cached manifest unless force: true
+  // OR legacy pre-pack cache requires a one-time migration sync to receive thumbPacks metadata.
+  if (!force && hasSameBaseCache && !needsPackMigration) {
     return { ok: true, fromCache: true, manifest: cached };
   }
 
@@ -253,7 +263,8 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
   const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   try {
     const headers = { 'X-Catalog-Key': CATALOG_CLIENT_KEY };
-    if (!force && hasSameBaseCache && cached.version) {
+    // Omit If-None-Match during one-time pack migration so we receive full JSON including thumbPacks
+    if (!force && !needsPackMigration && hasSameBaseCache && cached.version) {
       headers['If-None-Match'] = `"${cached.version}"`;
     }
     // Bypass 120s browser HTTP cache on manual refresh (force: true)
@@ -939,7 +950,14 @@ export async function fetchCatalogAsset(baseUrlInput, assetKey, v = 1) {
         signal: ctrl.signal
       });
       if (!resp.ok) {
-        return { ok: false, status: resp.status, reason: resp.status === 404 ? 'not_found' : `http_${resp.status}`, dataUrl: '' };
+        const reason = resp.status === 404
+          ? 'not_found'
+          : resp.status === 429
+            ? 'rate_limit'
+            : (resp.status === 401 || resp.status === 403)
+              ? 'auth'
+              : `http_${resp.status}`;
+        return { ok: false, status: resp.status, reason, dataUrl: '' };
       }
       const data = await resp.json();
       const dataUrl = typeof data?.dataUrl === 'string' ? data.dataUrl : '';
@@ -981,7 +999,7 @@ function buildThumbKeyToPackMap(manifest, baseUrl) {
 async function fetchCatalogThumbPack(baseUrl, packMeta) {
   const packKey = String(packMeta?.key || '').trim();
   const packV = Math.max(1, Number(packMeta?.v) || 1);
-  if (!baseUrl || !packKey) return null;
+  if (!baseUrl || !packKey) return { ok: false, reason: 'no_key', unpacked: null };
   const inflightKey = `${baseUrl}::${packKey}@${packV}`;
   if (inflightPacks.has(inflightKey)) {
     return inflightPacks.get(inflightKey);
@@ -996,10 +1014,19 @@ async function fetchCatalogThumbPack(baseUrl, packMeta) {
         cache: 'default',
         signal: ctrl.signal
       });
-      if (!resp.ok) return null;
+      if (!resp.ok) {
+        const reason = resp.status === 429
+          ? 'rate_limit'
+          : (resp.status === 401 || resp.status === 403)
+            ? 'auth'
+            : resp.status === 404
+              ? 'not_found'
+              : `http_${resp.status}`;
+        return { ok: false, status: resp.status, reason, unpacked: null };
+      }
       const data = await resp.json().catch(() => null);
       const assetsObj = data?.assets && typeof data.assets === 'object' ? data.assets : null;
-      if (!assetsObj) return null;
+      if (!assetsObj) return { ok: false, reason: 'bad_response', unpacked: null };
       const unpacked = new Map();
       const entries = Object.entries(assetsObj);
       for (const [ak, val] of entries) {
@@ -1007,12 +1034,11 @@ async function fetchCatalogThumbPack(baseUrl, packMeta) {
         if (!dataUrl.startsWith('data:image/')) continue;
         const effVer = Number(val?.v) || 1;
         unpacked.set(ak, { v: effVer, dataUrl });
-        // Persist all thumbs from this pack into Cache Storage so future scrolls hit 0 network
         await writeAssetToCache(ak, effVer, dataUrl);
       }
-      return unpacked;
-    } catch {
-      return null;
+      return { ok: true, unpacked };
+    } catch (err) {
+      return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network', unpacked: null };
     } finally {
       clearTimeout(timer);
       inflightPacks.delete(inflightKey);
@@ -1074,8 +1100,16 @@ export async function fetchCatalogAssetsBatch(baseUrlInput, keyVerEntries, { pac
       const packResults = await Promise.all(
         eligiblePacks.map((g) => fetchCatalogThumbPack(baseUrl, g.packMeta))
       );
+      let hitRateOrAuthStop = '';
       for (let pi = 0; pi < eligiblePacks.length; pi++) {
-        const unpacked = packResults[pi];
+        const pr = packResults[pi];
+        if (!pr?.ok) {
+          if (pr?.reason === 'rate_limit' || pr?.reason === 'auth') {
+            hitRateOrAuthStop = pr.reason;
+          }
+          continue;
+        }
+        const unpacked = pr.unpacked;
         if (!unpacked) continue;
         for (const k of eligiblePacks[pi].keys) {
           const hit = unpacked.get(k);
@@ -1084,6 +1118,12 @@ export async function fetchCatalogAssetsBatch(baseUrlInput, keyVerEntries, { pac
             uncached.delete(k);
           }
         }
+      }
+      if (hitRateOrAuthStop) {
+        for (const k of uncached.keys()) {
+          resultMap.set(k, { ok: false, reason: hitRateOrAuthStop, dataUrl: '' });
+        }
+        return resultMap;
       }
     }
   }
@@ -1127,9 +1167,19 @@ export async function fetchCatalogAssetsBatch(baseUrlInput, keyVerEntries, { pac
           }
           continue;
         } else {
-          const reason = resp.status === 429 ? 'rate_limit' : `http_${resp.status}`;
+          const reason = resp.status === 429
+            ? 'rate_limit'
+            : (resp.status === 401 || resp.status === 403)
+              ? 'auth'
+              : `http_${resp.status}`;
           for (const k of chunk) {
             resultMap.set(k, { ok: false, status: resp.status, reason, dataUrl: '' });
+          }
+          if (reason === 'rate_limit' || reason === 'auth') {
+            for (const remKey of keysArr.slice(i + CHUNK_SIZE)) {
+              resultMap.set(remKey, { ok: false, status: resp.status, reason, dataUrl: '' });
+            }
+            return resultMap;
           }
           continue;
         }
@@ -1170,8 +1220,12 @@ export async function hydrateStoreRoAssets(store, { retryPendingStd = false, for
   );
 
   let manifest = getCachedManifest();
-  // On-demand KV Read conservation: only sync manifest on boot if board actually uses RO assets
-  const needsInitialSync = Boolean(baseUrl && roItems.length > 0 && (!manifest || manifest.baseUrl !== baseUrl));
+  // On-demand KV Read conservation: sync on boot only if board uses RO assets and manifest is missing or legacy (pre-pack)
+  const needsInitialSync = Boolean(
+    baseUrl &&
+    roItems.length > 0 &&
+    (!manifest || manifest.baseUrl !== baseUrl || needsThumbPackMigrationSync(manifest, baseUrl))
+  );
   if (baseUrl && (forceRefreshManifest || needsInitialSync)) {
     const syncRes = await syncCatalogManifest(baseUrl, {
       force: forceRefreshManifest,

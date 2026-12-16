@@ -841,10 +841,52 @@ function renderPackSummary() {
   const csCnt = packIds.filter((k) => k.startsWith('cs_')).length;
   if (packIds.length === 0) {
     el.textContent = `現在未構築（サムネ ${totalThumbs}件が個別配信）。初回のみ「📦 パック構築 / 再構築」を実行するとパック配信が有効になります。`;
+    renderPackUnpackedGuide(0, false);
   } else {
     const warn = unpacked > 0 ? ` · ⚠️未パック ${unpacked}件（再構築推奨）` : ' · ✅ 全件カバー済み';
     el.textContent = `稼働中: ${packIds.length}パック（背景 ${bgCnt} / 衣装通常 ${cnCnt} / 衣装色違い ${csCnt}）· サムネ ${packedThumbs}/${totalThumbs}件${warn}`;
+    renderPackUnpackedGuide(unpacked, false);
   }
+}
+
+function renderPackUnpackedGuide(unpackedCount, forceShow = false) {
+  const box = $('#pack-unpacked-guide');
+  if (!box) return;
+  if (!forceShow && (!Number.isFinite(Number(unpackedCount)) || Number(unpackedCount) <= 0)) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const countLabel = Number(unpackedCount) > 0 ? `⚠️未パック ${Number(unpackedCount)}件（再構築推奨）` : '⚠️一部パック未同期（再構築推奨）';
+  box.innerHTML = `
+    <div class="trouble-guide-title">${escapeHtml(countLabel)} の対処案内</div>
+    <ul class="trouble-guide-list">
+      <li>一括登録で一度に4パック超へまたがる更新が起きた場合や、一時的なエラーで一部のパック更新だけがスキップされた場合は、個別キー配信へ自動フォールバックしつつ警告が表示されます。</li>
+      <li>アプリ側の表示には支障ありませんが、都合のよいタイミングで <strong>📦 パック構築 / 再構築</strong> を押すと全件パック化へ戻せます。</li>
+    </ul>
+  `;
+  box.hidden = false;
+}
+
+function renderBulkRetryGuide({ hasError = false, hasAmbiguous = false } = {}) {
+  const box = $('#bulk-retry-guide');
+  if (!box) return;
+  if (!hasError && !hasAmbiguous) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const headTitle = hasAmbiguous
+    ? '⚠️ タイムアウト・通信エラー時の対処案内（ZIPからやり直さないでください）'
+    : '⚠️ 一括登録エラー時の対処案内（ZIPからやり直さないでください）';
+  box.innerHTML = `
+    <div class="trouble-guide-title">${escapeHtml(headTitle)}</div>
+    <ul class="trouble-guide-list">
+      <li><strong>ZIPからやり直さない</strong>：サーバー側で書込完了後に応答だけが途切れた場合、ZIPファイルを読み込み直すと新しい操作ID（<code>opId</code>）が発行され重複登録になります。</li>
+      <li>エラー時はまず <strong>📋 一覧</strong> の再読み込み（<strong>🔄 更新</strong>）で登録状況を確認するか、<strong>同じ画面のキューからそのまま再送</strong>してください（未編集の再送は重複スキップされ、キュー上で修正して再送した場合は既存アイテムが上書き更新されます）。</li>
+    </ul>
+  `;
+  box.hidden = false;
 }
 
 function loadPackDesyncState() {
@@ -2617,6 +2659,7 @@ function bindEvents() {
     }
 
     prog.hidden = true;
+    renderBulkRetryGuide({ hasError: false, hasAmbiguous: false });
     renderBulkQueue();
     const csvCntSuffix = csvFileCount > 1 ? ` ${csvFileCount}件` : '';
     const fmtTag = detectedFormat === '7col'
@@ -2711,6 +2754,7 @@ function bindEvents() {
     let errCount = 0;
     let totalKvWrites = 0;
     let packSyncWarnCount = 0;
+    let hadAmbiguousError = false;
     let abortedUnsupported = false;
     let lastErrMsg = '';
 
@@ -2829,6 +2873,7 @@ function bindEvents() {
         }
         const errClean = await handleMutationCleanupReports(err?.data);
         const isAmbiguous = Boolean(err?.isTimeout || err?.isNetwork || err?.status === 502);
+        if (isAmbiguous) hadAmbiguousError = true;
         const baseMsg = isAmbiguous
           ? `${err?.message || '通信エラー'}（サーバー側で登録済みの可能性があります。一覧更新で確認してください／再送時は同一操作IDで重複登録を防止します）`
           : (err?.message || '通信エラー');
@@ -2884,12 +2929,17 @@ function bindEvents() {
       if (abortedUnsupported) {
         prog.className = 'status-msg is-err';
         prog.textContent = `❌ ${lastErrMsg}`;
+        renderBulkRetryGuide({ hasError: true, hasAmbiguous: hadAmbiguousError });
       } else {
         const dupNote = dupSkippedTotal > 0 ? `（新規/更新 ${mutatedTotal}件 · 重複スキップ ${dupSkippedTotal}件）` : '';
         const packNote = packSyncWarnCount > 0 ? ' · ⚠️一部サムネパック未同期または掃除警告（再構築を推奨）' : '';
         const errNote = errCount > 0 ? ` — 失敗分 ${errCount}件は下に残っています${lastErrMsg ? ` [${lastErrMsg}]` : ''}` : '';
         prog.className = (errCount || packSyncWarnCount) ? 'status-msg is-err' : 'status-msg is-ok';
         prog.textContent = `完了: 成功 ${okCount}件${dupNote} / 失敗 ${errCount}件（${activeChunks.length}チャンク送信 · KV書込 ${totalKvWrites}回）${packNote}${errNote}`;
+        renderBulkRetryGuide({ hasError: errCount > 0, hasAmbiguous: hadAmbiguousError });
+        if (packSyncWarnCount > 0) {
+          renderPackUnpackedGuide(0, true);
+        }
       }
 
       if (okCount > 0) {

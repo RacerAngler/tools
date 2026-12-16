@@ -1002,3 +1002,32 @@ body.is-modal-open {
   line-height: 1.45;
   word-break: break-word;
 }
+
+/* v1.5.0-proto.16: Contextual Troubleshooting & Recovery Guidance Boxes */
+.trouble-guide-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--amber-soft);
+  border: 1.5px solid var(--amber);
+  color: var(--ink);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+.trouble-guide-box.is-soft {
+  background: var(--bg);
+  border-style: dashed;
+}
+.trouble-guide-title {
+  font-weight: 900;
+  font-size: 0.8rem;
+  margin-bottom: 4px;
+  color: var(--ink);
+}
+.trouble-guide-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}

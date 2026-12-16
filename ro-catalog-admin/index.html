@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.9">
+  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.11">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.0-p9</span>
+          <span class="pill-ver mono">v1.5.0-p11</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -115,6 +115,16 @@
           <div id="quota-body" class="quota-body">
             <div class="empty-box">「📊 残量を取得」を押すと、本日（UTC 0:00〜）の KV Write / Read 使用量と無料枠の残りを問い合わせます。</div>
           </div>
+        </div>
+
+        <!-- Thumbnail Pack Maintenance Card (KV Read Reduction) -->
+        <div class="card">
+          <div class="sec-head-row">
+            <h2 class="sec-title" style="margin:0;">📦 サムネイルパック（KV Read 削減）</h2>
+            <button id="btn-rebuild-packs" class="btn btn-secondary btn-xs" type="button">📦 パック構築 / 再構築</button>
+          </div>
+          <p id="pack-summary-text" class="help-text" style="margin-top:6px;">背景・衣装（通常／色違い分離）を36件ごとの固定パックにまとめ、初回ピッカー表示やゲストQRの KV Read を大幅に削減します。</p>
+          <p id="pack-rebuild-status" class="status-msg" hidden></p>
         </div>
 
         <!-- Operation History Logs Card (10 entries, localStorage) -->
@@ -264,6 +274,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.0-proto.9"></script>
+  <script type="module" src="./admin.js?v=1.5.0-proto.11"></script>
 </body>
 </html>

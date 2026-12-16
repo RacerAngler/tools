@@ -11,6 +11,8 @@ const STORAGE_CONN_KEY = 'poketrade_ro_admin_conn_v1';
 const SESSION_ADMIN_KEY = 'poketrade_ro_admin_key_sess_v1';
 const STORAGE_THEME_KEY = 'poketrade_ro_admin_theme_v1';
 const STORAGE_LOGS_KEY = 'poketrade_ro_admin_logs_v1';
+const ADMIN_THUMB_CACHE_NAME = 'poketrade-ro-admin-thumbs-v1';
+const ADMIN_PACK_THRESHOLD = 4;
 const MAX_OP_LOGS = 10;
 
 const TIMEOUT_DEFAULT_MS = 15000;
@@ -43,7 +45,12 @@ const state = {
   workerUrl: '',
   adminKey: '',
   kvMode: '',
-  manifest: { version: '0', updatedAt: '', items: [] },
+  manifest: { version: '0', updatedAt: '', items: [], thumbPacks: {} },
+  listLazyObserver: null,
+  listLazyTimer: null,
+  listLazyRetryTimers: new Set(),
+  listLazyOnlineHandler: null,
+  packRebuilding: false,
   thumbCache: new Map(),
   listFilter: 'all',
   listQuery: '',
@@ -357,12 +364,128 @@ async function adminFetch(path, { method = 'GET', body = null, timeoutMs = TIMEO
   return data;
 }
 
+function adminThumbCacheUrl(assetKey) {
+  return `https://ro-admin-cache.local/asset/${encodeURIComponent(assetKey)}`;
+}
+
+async function readAdminThumbFromCache(assetKey) {
+  if (!assetKey || typeof caches === 'undefined') return '';
+  try {
+    const cache = await caches.open(ADMIN_THUMB_CACHE_NAME);
+    const hit = await cache.match(adminThumbCacheUrl(assetKey));
+    if (!hit) return '';
+    const txt = await hit.text();
+    return txt.startsWith('data:image/') ? txt : '';
+  } catch {
+    return '';
+  }
+}
+
+async function writeAdminThumbToCache(assetKey, dataUrl) {
+  if (!assetKey || !dataUrl || !dataUrl.startsWith('data:image/') || typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open(ADMIN_THUMB_CACHE_NAME);
+    await cache.put(
+      adminThumbCacheUrl(assetKey),
+      new Response(dataUrl, { headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+    );
+  } catch {}
+}
+
+async function pruneAdminThumbCache(items) {
+  if (typeof caches === 'undefined' || !Array.isArray(items)) return;
+  try {
+    const validKeys = new Set();
+    for (const it of items) {
+      if (it?.thumbKey) validKeys.add(it.thumbKey);
+      if (it?.shinyThumbKey) validKeys.add(it.shinyThumbKey);
+    }
+    const cache = await caches.open(ADMIN_THUMB_CACHE_NAME);
+    const reqs = await cache.keys();
+    for (const req of reqs) {
+      const idx = req.url.indexOf('/asset/');
+      if (idx === -1) continue;
+      const k = decodeURIComponent(req.url.slice(idx + 7));
+      if (k && !validKeys.has(k)) {
+        await cache.delete(req);
+      }
+    }
+  } catch {}
+}
+
+function buildAdminKeyToPackMap() {
+  const map = new Map();
+  const packs = state.manifest?.thumbPacks && typeof state.manifest.thumbPacks === 'object'
+    ? state.manifest.thumbPacks
+    : null;
+  if (!packs) return map;
+  for (const it of state.manifest.items || []) {
+    if (!it) continue;
+    if (it.thumbKey && it.tpId && packs[it.tpId]?.key) {
+      map.set(it.thumbKey, { packId: it.tpId, packMeta: packs[it.tpId] });
+    }
+    if (it.shinyThumbKey && it.stpId && packs[it.stpId]?.key) {
+      map.set(it.shinyThumbKey, { packId: it.stpId, packMeta: packs[it.stpId] });
+    }
+  }
+  return map;
+}
+
 async function fetchThumbsBatchAdmin(keys) {
-  const missing = Array.from(new Set(keys.filter((k) => k && !state.thumbCache.has(k))));
-  if (!missing.length) return;
+  const unique = Array.from(new Set(keys.filter((k) => k && !state.thumbCache.has(k))));
+  if (!unique.length) return;
+
+  // Step 1: Hydrate from persistent browser Cache Storage first (0 KV Reads)
+  const stillMissing = [];
+  await Promise.all(
+    unique.map(async (k) => {
+      const cached = await readAdminThumbFromCache(k);
+      if (cached) {
+        state.thumbCache.set(k, cached);
+      } else {
+        stillMissing.push(k);
+      }
+    })
+  );
+  if (!stillMissing.length || !state.workerUrl || !state.adminKey) return;
+
+  // Step 2: Hybrid Thumb Pack fetch when >= ADMIN_PACK_THRESHOLD missing thumbs share a pack
+  const remainingSet = new Set(stillMissing);
+  const keyToPack = buildAdminKeyToPackMap();
+  if (keyToPack.size > 0 && remainingSet.size >= ADMIN_PACK_THRESHOLD) {
+    const grouped = new Map();
+    for (const k of remainingSet) {
+      const info = keyToPack.get(k);
+      if (!info) continue;
+      if (!grouped.has(info.packId)) grouped.set(info.packId, { packMeta: info.packMeta, keys: [] });
+      grouped.get(info.packId).keys.push(k);
+    }
+    for (const grp of grouped.values()) {
+      if (grp.keys.length < ADMIN_PACK_THRESHOLD) continue;
+      try {
+        const res = await adminFetch(
+          `/catalog/admin/tpack/${encodeURIComponent(grp.packMeta.key)}?v=${Number(grp.packMeta.v) || 1}`,
+          { timeoutMs: TIMEOUT_DEFAULT_MS }
+        );
+        const assets = res?.assets && typeof res.assets === 'object' ? res.assets : {};
+        for (const [ak, val] of Object.entries(assets)) {
+          const dataUrl = typeof val?.dataUrl === 'string' ? val.dataUrl : '';
+          if (!dataUrl.startsWith('data:image/')) continue;
+          state.thumbCache.set(ak, dataUrl);
+          remainingSet.delete(ak);
+          await writeAdminThumbToCache(ak, dataUrl);
+        }
+      } catch {
+        // Fallback smoothly to /catalog/admin/assets below
+      }
+    }
+  }
+
+  // Step 3: Fetch any remaining keys via /catalog/admin/assets (30 keys/req) and cache locally
+  const finalMissing = Array.from(remainingSet);
   const CHUNK = 30;
-  for (let i = 0; i < missing.length; i += CHUNK) {
-    const chunk = missing.slice(i, i + CHUNK);
+  for (let i = 0; i < finalMissing.length; i += CHUNK) {
+    const chunk = finalMissing.slice(i, i + CHUNK);
     try {
       const res = await adminFetch('/catalog/admin/assets', {
         method: 'POST',
@@ -372,10 +495,10 @@ async function fetchThumbsBatchAdmin(keys) {
       for (const [k, dataUrl] of Object.entries(assets)) {
         if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
           state.thumbCache.set(k, dataUrl);
+          await writeAdminThumbToCache(k, dataUrl);
         }
       }
     } catch {
-      // Stop further chunks on auth/rate errors
       break;
     }
   }
@@ -438,11 +561,14 @@ async function loadManifestFromServer({ silent = false } = {}) {
     state.manifest = {
       version: data.version || '0',
       updatedAt: data.updatedAt || '',
-      items: Array.isArray(data.items) ? data.items : []
+      items: Array.isArray(data.items) ? data.items : [],
+      thumbPacks: data.thumbPacks && typeof data.thumbPacks === 'object' ? data.thumbPacks : {}
     };
     state.kvMode = data.kvMode || '';
     updateConnSummary();
     renderCatalogList();
+    renderPackSummary();
+    pruneAdminThumbCache(state.manifest.items);
     if (!silent) showToast(`カタログを読み込みました（${state.manifest.items.length}件）`);
   } catch (err) {
     if (!silent) showToast(`読込エラー: ${err.message}`, 3600);
@@ -506,7 +632,8 @@ const LOG_ACTION_LABELS = {
   update: '編集',
   delete: '削除',
   bulk_zip: 'ZIP一括',
-  import: '復元・移行'
+  import: '復元・移行',
+  pack_rebuild: 'パック構築'
 };
 
 function renderLogsList() {
@@ -644,13 +771,151 @@ async function fetchKvQuota({ silent = false } = {}) {
     if (st) {
       st.className = 'status-msg is-err';
       st.textContent = err?.status === 404
-        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.0-proto.9 をデプロイしてください）'
+        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.0-proto.12 をデプロイしてください）'
         : `❌ 取得失敗: ${err.message}`;
       st.hidden = false;
     }
     if (!silent) showToast(`残量取得エラー: ${err.message}`, 3600);
   } finally {
     state.quotaLoading = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+// -------------------- Thumbnail Pack Maintenance --------------------
+function renderPackSummary() {
+  const el = $('#pack-summary-text');
+  if (!el) return;
+  const items = state.manifest?.items || [];
+  const packs = state.manifest?.thumbPacks && typeof state.manifest.thumbPacks === 'object'
+    ? state.manifest.thumbPacks
+    : {};
+  const packIds = Object.keys(packs);
+  let totalThumbs = 0;
+  let packedThumbs = 0;
+  for (const it of items) {
+    if (it?.thumbKey) {
+      totalThumbs++;
+      if (it.tpId && packs[it.tpId]) packedThumbs++;
+    }
+    if (it?.shinyThumbKey) {
+      totalThumbs++;
+      if (it.stpId && packs[it.stpId]) packedThumbs++;
+    }
+  }
+  if (!items.length) {
+    el.textContent = '背景・衣装（通常／色違い分離）を36件ごとの固定パックにまとめ、初回ピッカー表示やゲストQRの KV Read を大幅に削減します。';
+    return;
+  }
+  const unpacked = Math.max(0, totalThumbs - packedThumbs);
+  const bgCnt = packIds.filter((k) => k.startsWith('bg_')).length;
+  const cnCnt = packIds.filter((k) => k.startsWith('cn_')).length;
+  const csCnt = packIds.filter((k) => k.startsWith('cs_')).length;
+  if (packIds.length === 0) {
+    el.textContent = `現在未構築（サムネ ${totalThumbs}件が個別配信）。初回のみ「📦 パック構築 / 再構築」を実行するとパック配信が有効になります。`;
+  } else {
+    const warn = unpacked > 0 ? ` · ⚠️未パック ${unpacked}件（再構築推奨）` : ' · ✅ 全件カバー済み';
+    el.textContent = `稼働中: ${packIds.length}パック（背景 ${bgCnt} / 衣装通常 ${cnCnt} / 衣装色違い ${csCnt}）· サムネ ${packedThumbs}/${totalThumbs}件${warn}`;
+  }
+}
+
+async function runThumbPackRebuild() {
+  if (state.packRebuilding) return;
+  if (!state.workerUrl || !state.adminKey) {
+    showToast('先に Worker へ接続してください');
+    return;
+  }
+  const btn = $('#btn-rebuild-packs');
+  const st = $('#pack-rebuild-status');
+  state.packRebuilding = true;
+  if (btn) btn.disabled = true;
+  if (st) {
+    st.className = 'status-msg';
+    st.textContent = 'パック構成を計画中…';
+    st.hidden = false;
+  }
+  try {
+    const plan = await adminFetch('/catalog/admin/rebuild-thumb-packs', {
+      method: 'POST',
+      timeoutMs: TIMEOUT_DEFAULT_MS,
+      body: { step: 'plan' }
+    });
+    const plannedPacks = Array.isArray(plan.packs) ? plan.packs : [];
+    const builtThumbPacks = {};
+    let totalPacked = 0;
+    let totalMissing = 0;
+
+    for (let i = 0; i < plannedPacks.length; i++) {
+      const p = plannedPacks[i];
+      if (st) {
+        st.textContent = `パック構築中… (${i + 1}/${plannedPacks.length}: ${p.packId} · ${p.keys.length}件)`;
+      }
+      const bRes = await adminFetch('/catalog/admin/rebuild-thumb-packs', {
+        method: 'POST',
+        timeoutMs: TIMEOUT_UPSERT_BATCH_MS,
+        body: {
+          step: 'build',
+          packId: p.packId,
+          key: p.key,
+          nextVer: p.nextVer,
+          keys: p.keys
+        }
+      });
+      if (bRes.packedCount > 0) {
+        builtThumbPacks[p.packId] = {
+          key: bRes.key,
+          v: bRes.v,
+          count: bRes.packedCount
+        };
+      }
+      totalPacked += Number(bRes.packedCount) || 0;
+      totalMissing += Number(bRes.missingCount) || 0;
+      if (i + 1 < plannedPacks.length) await sleepMs(350);
+    }
+
+    if (st) st.textContent = 'マニフェストへ反映中…';
+    const cRes = await adminFetch('/catalog/admin/rebuild-thumb-packs', {
+      method: 'POST',
+      timeoutMs: TIMEOUT_DEFAULT_MS,
+      body: {
+        step: 'commit',
+        assignments: plan.assignments || {},
+        thumbPacks: builtThumbPacks,
+        staleKeys: plan.staleKeys || []
+      }
+    });
+
+    const missNote = totalMissing > 0 ? ` / 欠損 ${totalMissing}件` : '';
+    const summaryMsg = `${cRes.packCount}パック構築完了（サムネ ${totalPacked}件${missNote} · KV書込 ${plannedPacks.length + 1}回）`;
+    if (st) {
+      st.className = 'status-msg is-ok';
+      st.textContent = `✅ ${summaryMsg}`;
+    }
+    recordOpLog({
+      action: 'pack_rebuild',
+      target: `サムネパック (${cRes.packCount}パック)`,
+      status: 'ok',
+      detail: summaryMsg
+    });
+    await loadManifestFromServer({ silent: true });
+    showToast('サムネイルパックを構築しました！');
+  } catch (err) {
+    const errText = err?.status === 404
+      ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.0-proto.12 をデプロイしてください）'
+      : err.message;
+    if (st) {
+      st.className = 'status-msg is-err';
+      st.textContent = `❌ 構築失敗: ${errText}`;
+    }
+    recordOpLog({
+      action: 'pack_rebuild',
+      target: 'サムネパック構築',
+      status: 'error',
+      detail: errText
+    });
+    showToast(`パック構築エラー: ${errText}`, 3800);
+  } finally {
+    state.packRebuilding = false;
     if (btn) btn.disabled = false;
   }
 }
@@ -665,6 +930,7 @@ function switchTab(tab) {
   if (tab === 'logs') {
     renderLogsList();
     renderQuotaPanel();
+    renderPackSummary();
     if (!state.quota && state.workerUrl && state.adminKey) {
       fetchKvQuota({ silent: true });
     }
@@ -738,20 +1004,125 @@ function renderCatalogList() {
     `;
   }).join('');
 
-  // Batch-fetch missing thumbnails via Admin API (30 keys/req, never hits public rate pool)
-  const imgEls = Array.from(wrap.querySelectorAll('img[data-thumb-key]'));
-  const missingKeys = imgEls
-    .map((el) => el.dataset.thumbKey)
-    .filter((k) => k && !state.thumbCache.has(k));
-  if (missingKeys.length > 0 && state.workerUrl && state.adminKey) {
-    fetchThumbsBatchAdmin(missingKeys).then(() => {
-      for (const el of imgEls) {
-        const k = el.dataset.thumbKey;
-        const url = k ? state.thumbCache.get(k) : '';
-        if (url) el.src = url;
-      }
-    });
+  // Lazy-load visible thumbnails only (Cache Storage -> Hybrid Thumb Pack -> Batch fallback)
+  if (state.listLazyTimer) {
+    clearTimeout(state.listLazyTimer);
+    state.listLazyTimer = null;
   }
+  if (state.listLazyRetryTimers?.size) {
+    for (const tid of state.listLazyRetryTimers) clearTimeout(tid);
+    state.listLazyRetryTimers.clear();
+  }
+  if (state.listLazyOnlineHandler) {
+    window.removeEventListener('online', state.listLazyOnlineHandler);
+    state.listLazyOnlineHandler = null;
+  }
+  if (state.listLazyObserver) {
+    state.listLazyObserver.disconnect();
+    state.listLazyObserver = null;
+  }
+
+  const imgEls = Array.from(wrap.querySelectorAll('img[data-thumb-key]'));
+  const missingEls = imgEls.filter((el) => el.dataset.thumbKey && !state.thumbCache.has(el.dataset.thumbKey));
+  if (!missingEls.length) return;
+
+  const MAX_LAZY_RETRIES = 3;
+  const LAZY_RETRY_COOLDOWN_MS = 4000;
+  const pendingKeys = new Set();
+  const retryCounts = new Map();
+  let observer = null;
+
+  const applyReadyImages = () => {
+    for (const el of missingEls) {
+      const k = el.dataset.thumbKey;
+      const url = k ? state.thumbCache.get(k) : '';
+      if (url && el.getAttribute('src') !== url) {
+        el.src = url;
+      }
+    }
+  };
+  const requeueFailedKeys = (failedKeys) => {
+    if (!observer || state.listLazyObserver !== observer || !failedKeys.length) return;
+    const eligible = [];
+    for (const fk of failedKeys) {
+      const tries = retryCounts.get(fk) || 0;
+      if (tries >= MAX_LAZY_RETRIES) continue;
+      retryCounts.set(fk, tries + 1);
+      eligible.push(fk);
+    }
+    if (!eligible.length) return;
+    const tid = setTimeout(() => {
+      state.listLazyRetryTimers.delete(tid);
+      if (!observer || state.listLazyObserver !== observer) return;
+      const failSet = new Set(eligible);
+      for (const el of missingEls) {
+        const k = el.dataset.thumbKey;
+        if (k && failSet.has(k) && !state.thumbCache.has(k)) {
+          observer.observe(el);
+        }
+      }
+    }, LAZY_RETRY_COOLDOWN_MS);
+    state.listLazyRetryTimers.add(tid);
+  };
+  const flushVisibleThumbs = () => {
+    state.listLazyTimer = null;
+    if (!pendingKeys.size) return;
+    const keys = Array.from(pendingKeys);
+    pendingKeys.clear();
+    fetchThumbsBatchAdmin(keys)
+      .then(() => {
+        applyReadyImages();
+        const failed = keys.filter((k) => !state.thumbCache.has(k));
+        if (failed.length) requeueFailedKeys(failed);
+      })
+      .catch(() => {
+        requeueFailedKeys(keys);
+      });
+  };
+  const scheduleKey = (k) => {
+    if (!k) return;
+    if (state.thumbCache.has(k)) {
+      applyReadyImages();
+      return;
+    }
+    pendingKeys.add(k);
+    if (!state.listLazyTimer) {
+      state.listLazyTimer = setTimeout(flushVisibleThumbs, 50);
+    }
+  };
+
+  if (typeof IntersectionObserver !== 'function') {
+    missingEls.slice(0, 30).forEach((el) => scheduleKey(el.dataset.thumbKey));
+    return;
+  }
+
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (state.listLazyObserver !== observer) return;
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const el = entry.target;
+        observer.unobserve(el);
+        scheduleKey(el.dataset.thumbKey);
+      }
+    },
+    { root: null, rootMargin: '120px 0px', threshold: 0.01 }
+  );
+  state.listLazyObserver = observer;
+  for (const el of missingEls) {
+    observer.observe(el);
+  }
+
+  state.listLazyOnlineHandler = () => {
+    if (state.listLazyObserver !== observer) return;
+    retryCounts.clear();
+    for (const el of missingEls) {
+      if (el.dataset.thumbKey && !state.thumbCache.has(el.dataset.thumbKey)) {
+        observer.observe(el);
+      }
+    }
+  };
+  window.addEventListener('online', state.listLazyOnlineHandler);
 }
 
 // -------------------- Tab 2: Single Editor --------------------
@@ -1087,7 +1458,7 @@ function mergeAliasStrings(a, b) {
 
 // -------------------- Bulk Chunk Planner (100+ items safe for Cloudflare KV) --------------------
 const BULK_CHUNK_MAX_ITEMS = 10;       // Worker allows up to 12 items/chunk
-const BULK_CHUNK_MAX_ASSET_PUTS = 32;  // Keep total Worker subrequests safely under 50 (32 puts + 1 get + 1 manifest put = 34)
+const BULK_CHUNK_MAX_ASSET_PUTS = 28;  // Leave headroom for manifest + inline thumb-pack updates (<50 subrequests)
 const BULK_CHUNK_MAX_BYTES = 5_000_000;// Keep chunk payload safely under Worker 8MB cap
 const BULK_CHUNK_PACING_MS = 1200;     // Respect KV 1-write/sec per shared manifest key
 
@@ -1158,7 +1529,11 @@ function planBulkUploadChunks(items) {
 }
 
 function toBulkPayloadItem(it) {
+  if (!it.opId) {
+    it.opId = `op_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  }
   return {
+    opId: it.opId,
     kind: it.kind,
     dex: it.kind === 'costume' ? it.dex : 0,
     bgKind: it.kind === 'bg' ? it.bgKind : '',
@@ -1359,7 +1734,7 @@ function bindEvents() {
 
   $('#btn-clear-admin-key').addEventListener('click', () => {
     clearAdminSessionKey();
-    state.manifest = { version: '0', updatedAt: '', items: [] };
+    state.manifest = { version: '0', updatedAt: '', items: [], thumbPacks: {} };
     state.thumbCache.clear();
     renderCatalogList();
     showToast('管理者キーを消去しました');
@@ -1413,6 +1788,7 @@ function bindEvents() {
 
   // Logs & Quota controls
   $('#btn-fetch-quota').addEventListener('click', () => fetchKvQuota({ silent: false }));
+  $('#btn-rebuild-packs').addEventListener('click', () => runThumbPackRebuild());
   $('#btn-clear-logs').addEventListener('click', () => {
     if (!state.logs.length) return;
     if (!confirm('端末内の操作履歴（最大10件）をすべて消去しますか？')) return;
@@ -2014,13 +2390,14 @@ function bindEvents() {
             timeoutMs: TIMEOUT_UPSERT_BATCH_MS
           });
         } catch (err) {
-          const isTimeoutOrNet = Boolean(err?.isTimeout || err?.isNetwork);
-          const isHttpRetry = err?.status === 429 || err?.status === 502 || err?.status === 503;
-          const maxRetries = isTimeoutOrNet ? 1 : isHttpRetry ? 2 : 0;
+          // Never blindly auto-retry on timeout/network/502 because the server may have already written KV.
+          // Only retry clear pre-commit throttling/unavailability (429 / 503).
+          const isPreCommitRetry = err?.status === 429 || err?.status === 503;
+          const maxRetries = isPreCommitRetry ? 2 : 0;
           if (attempt >= maxRetries) throw err;
           attempt++;
           const waitMs = attempt === 1 ? 2200 : 4000;
-          prog.textContent = `通信エラー検出（${err.message}）— ${(waitMs / 1000).toFixed(1)}秒後に自動リトライ (${attempt}/${maxRetries})…`;
+          prog.textContent = `混雑エラー (${err.status}) — ${(waitMs / 1000).toFixed(1)}秒後に自動リトライ (${attempt}/${maxRetries})…`;
           await sleepMs(waitMs);
         }
       }
@@ -2062,7 +2439,7 @@ function bindEvents() {
       } catch (err) {
         if (err?.status === 404) {
           abortedUnsupported = true;
-          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0-proto.9 をデプロイしてください）';
+          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0-proto.12 をデプロイしてください）';
           for (let rem = i; rem < activeChunks.length; rem++) {
             for (const it of activeChunks[rem].items) {
               const { cur } = ensureRunBatch(it);
@@ -2073,7 +2450,10 @@ function bindEvents() {
           }
           break;
         }
-        const msg = err?.message || '通信エラー';
+        const isAmbiguous = Boolean(err?.isTimeout || err?.isNetwork || err?.status === 502);
+        const msg = isAmbiguous
+          ? `${err?.message || '通信エラー'}（サーバー側で登録済みの可能性があります。一覧更新で確認してください／再送時は同一操作IDで重複登録を防止します）`
+          : (err?.message || '通信エラー');
         lastErrMsg = msg;
         for (const it of chunk) {
           const { cur } = ensureRunBatch(it);
@@ -2186,7 +2566,7 @@ function bindEvents() {
         detail: `${replace ? '置換復元' : 'マージ復元'}完了 [${res.kvMode}] ${res.importedCount}件取込 / 合計 ${res.totalItems}件`
       });
       st.className = 'status-msg is-ok';
-      st.textContent = `✅ 復元完了 [${res.kvMode}] ${res.importedCount}件取込 / 合計 ${res.totalItems}件`;
+      st.textContent = `✅ 復元完了 [${res.kvMode}] ${res.importedCount}件取込 / 合計 ${res.totalItems}件（※「📜 ログ・残量」からサムネパック構築を実行するとRead削減が有効になります）`;
       await loadManifestFromServer({ silent: true });
     } catch (err) {
       recordOpLog({
@@ -2211,6 +2591,7 @@ bindEvents();
 renderEditorState();
 renderLogsList();
 renderQuotaPanel();
+renderPackSummary();
 if (state.workerUrl && state.adminKey) {
   $('#conn-details').open = false;
   loadManifestFromServer({ silent: true });

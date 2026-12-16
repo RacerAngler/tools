@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.14">
+  <link rel="stylesheet" href="./admin.css?v=1.5.0-proto.15">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.0-p14</span>
+          <span class="pill-ver mono">v1.5.0-p15</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -26,6 +26,12 @@
     </header>
 
     <main class="admin-main">
+      <!-- Persistent Pack Desync Recovery Alert Banner -->
+      <div id="pack-desync-banner" class="desync-banner" role="alert" hidden>
+        <div id="pack-desync-text" class="desync-text"></div>
+        <button id="btn-desync-repair" class="btn btn-primary btn-sm btn-block" type="button">🔧 パック再構築で今すぐ修復</button>
+      </div>
+
       <!-- Collapsible Connection Card -->
       <details id="conn-details" class="card" open>
         <summary class="card-summary">
@@ -274,6 +280,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.0-proto.14"></script>
+  <script type="module" src="./admin.js?v=1.5.0-proto.15"></script>
 </body>
 </html>

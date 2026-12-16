@@ -984,3 +984,21 @@ body.is-modal-open {
   line-height: 1.4;
   word-break: break-word;
 }
+
+/* v1.5.0-proto.15: Persistent Pack Desync Recovery Alert Banner */
+.desync-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: rgba(225, 29, 72, 0.14);
+  border: 2px solid var(--red);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.desync-text {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--red);
+  line-height: 1.45;
+  word-break: break-word;
+}

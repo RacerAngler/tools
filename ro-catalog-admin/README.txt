@@ -85,3 +85,11 @@ PokéTrade Board — RO Catalog Admin（スマホ専用カタログ管理ツー�
 - サーバー応答・エラーに含まれる rollbackErrors / remainingOrphanPackKeys / remainingOrphanAssetKeys を自動追掃除（POST /catalog/admin/cleanup-assets および rebuild cleanup）＋操作ログ・ステータス表示へ明示報告するよう強化。
 - パック再構築時に KV 上の欠損アセットを検出した場合は commit 前に安全中断して未採用パックを掃除するよう強化。
 - マニフェスト同期時のサムネキャッシュ掃除（pruneAdminThumbCache）で、Cache Storage だけでなくメモリ側 thumbCache からも削除済みキーを即時除去。
+
+【v1.5.0-proto.15 変更点（非破壊インポート・直前verify・再構築署名連携・パック不整合永続バナー）】
+- バックアップ復元・移行（import-bundle）を非破壊フレッシュキー方式＋Worker v1.5.0-proto.16 厳格検証へ完全対応：
+  ・事前検証でバックアップ内の重複アセットキー共有も検出・停止。
+  ・中断時は稼働中カタログを無傷のまま、chunk で発行された未確定新規アセットキー（writtenNewKeys）を自動掃除。
+  ・参照アセットが31件以上の場合は commit 直前に step='verify' を自動実行して短命 verifyReceipt を取得し、commit 後は不要になった旧ライブアセットキー（remainingOldAssetKeys）も自動追掃除。
+- パック再構築（rebuild-thumb-packs）で各 build から返る SHA-256 署名済み buildReceipt を commit へ引き渡すよう対応。
+- ロールバック失敗による公開パック不整合（packDesyncDetected）を検知した場合、localStorage 永続の警告バナーとワンタップ修復ボタン（「🔧 パック再構築で今すぐ修復」）を全タブ上部に表示し、パック再構築完了で自動解除。自動デタッチ（packDesyncAutoDetached）時はマニフェストを再読込して履歴へ明示記録。

@@ -134,3 +134,10 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 - rebuild-thumb-packs を非破壊化：plan で毎回新規キー＋baseManifestVersion を発行し、build・commit 双方で版一致を検証（競合時は 409 Conflict＋未採用キー掃除で稼働中パックを無傷維持）。旧パック掃除用の cleanup ステップを追加。
 - upsert-batch で opId に加えて opRev に対応（未編集再送は duplicateSkipped、キュー修正後再送は既存アイテムの上書き更新）。公開 manifest から lastOpId / lastOpRev を除外。
 - export-bundle / import-bundle にチャンク分割モードを追加して 50 サブリクエスト制限を回避し、import-bundle（replace 含む）時に旧 thumbPacks を確実に削除して孤児化を防止。
+
+【v1.5.0-proto.14 変更点（部分成功ロールバック・書込例外ガード・再構築/移行検証強化）】
+- パック差分更新の部分成功ロールバック（rollbackThumbPackPatches）を実装：複数パック更新（通常＋色違い等）で片方成功・片方失敗した場合、成功側のパックも更新前の内容へ自動復元してから 500 を返却し、公開パックと manifest の食い違いを防止。
+- 全書込ルート（単体 upsert / upsert-batch / DELETE / rebuild commit / import-bundle commit）で saveManifest() を try/catch で保護し、失敗時は構造化 JSON 500（code: 'manifest_save_failed'）を返すと同時にパックや新規アセットをロールバック。
+- rebuild-thumb-packs をさらに厳格化：build 時に現行ライブパックキーおよび既存 KV キーとの衝突（409）を拒否し、commit 時に全パックの KV 実在・アセット件数一致を検証。commit / cleanup での削除失敗も残件リストへ戻して再試行可能に改善。
+- import-bundle commit で有効件数0件または不正アイテム混入時は manifest 保存・旧パック削除前に 400 で安全中断。
+- 読取側 Isolate メモリキャッシュのサムネ・パック TTL を 30分 → 3分（HTTP Cache-Control 120秒）へ短縮し、別 Isolate での削除済みサムネ残存時間を最小化。

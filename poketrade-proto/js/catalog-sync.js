@@ -21,16 +21,18 @@ const LRU_STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_ro_lru_v1'
   : 'poketrade_ro_lru_v1';
 
-const LRU_MAX_ENTRIES = 500;
-const LRU_MAX_BYTES = 40 * 1024 * 1024; // ~40MB soft cap
+const LRU_MAX_ENTRIES = 1000;
+const LRU_MAX_BYTES = 60 * 1024 * 1024; // ~60MB soft cap (fits 100+ Pikachu costumes + BGs + std)
 const FETCH_TIMEOUT_MS = 10000;
-const MANIFEST_TTL_MS = 6 * 60 * 60 * 1000; // Background check every 6 hours (manual refresh bypasses)
+// Manual-first manifest policy (Plan A): auto-fetch only when uncached; subsequent updates via manual button or Guest QR unknown ID
 const MANUAL_REFRESH_COOLDOWN_MS = 5000; // Shared 5s guard across Settings & Add/Bulk
+const HYBRID_PACK_THRESHOLD = 4; // >=4 uncached thumbs in same pack -> 1 pack Read; <=3 -> lightweight batch
 
 let memManifest = null;
 let lastManualSyncAt = 0;
 let lastManualSyncBaseUrl = '';
 const inflightAssets = new Map();
+const inflightPacks = new Map();
 
 export function resolveCatalogBaseUrl(prefs = {}) {
   const custom = normalizeWorkerBaseUrl(prefs.catalogWorkerUrl || '');
@@ -207,7 +209,8 @@ function saveCachedManifest(manifest, baseUrl) {
     version: String(manifest.version || '0'),
     updatedAt: String(manifest.updatedAt || ''),
     fetchedAt: Date.now(),
-    items: Array.isArray(manifest.items) ? manifest.items : []
+    items: Array.isArray(manifest.items) ? manifest.items : [],
+    thumbPacks: manifest?.thumbPacks && typeof manifest.thumbPacks === 'object' ? manifest.thumbPacks : {}
   };
   memManifest = record;
   syncRoBgLabelsToStore(record);
@@ -236,10 +239,9 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
     }
   }
 
+  // Manual-first KV conservation: reuse local cached manifest unless force: true (manual refresh / unknown Guest QR ID)
   if (!force && hasSameBaseCache) {
-    if (ifMissingOnly || Date.now() - cached.fetchedAt < MANIFEST_TTL_MS) {
-      return { ok: true, fromCache: true, manifest: cached };
-    }
+    return { ok: true, fromCache: true, manifest: cached };
   }
 
   const prevVersion = hasSameBaseCache ? String(cached.version || '') : '';
@@ -959,7 +961,68 @@ export async function fetchCatalogAsset(baseUrlInput, assetKey, v = 1) {
   return job;
 }
 
-export async function fetchCatalogAssetsBatch(baseUrlInput, keyVerEntries) {
+function buildThumbKeyToPackMap(manifest, baseUrl) {
+  const map = new Map();
+  if (!manifest || manifest.baseUrl !== baseUrl) return map;
+  const packs = manifest.thumbPacks && typeof manifest.thumbPacks === 'object' ? manifest.thumbPacks : null;
+  if (!packs || !Object.keys(packs).length) return map;
+  for (const it of manifest.items || []) {
+    if (!it) continue;
+    if (it.thumbKey && it.tpId && packs[it.tpId]?.key) {
+      map.set(it.thumbKey, { packId: it.tpId, packMeta: packs[it.tpId] });
+    }
+    if (it.shinyThumbKey && it.stpId && packs[it.stpId]?.key) {
+      map.set(it.shinyThumbKey, { packId: it.stpId, packMeta: packs[it.stpId] });
+    }
+  }
+  return map;
+}
+
+async function fetchCatalogThumbPack(baseUrl, packMeta) {
+  const packKey = String(packMeta?.key || '').trim();
+  const packV = Math.max(1, Number(packMeta?.v) || 1);
+  if (!baseUrl || !packKey) return null;
+  const inflightKey = `${baseUrl}::${packKey}@${packV}`;
+  if (inflightPacks.has(inflightKey)) {
+    return inflightPacks.get(inflightKey);
+  }
+  const job = (async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS + 6000);
+    try {
+      const resp = await fetch(`${baseUrl}/catalog/tpack/${encodeURIComponent(packKey)}?v=${packV}`, {
+        method: 'GET',
+        headers: { 'X-Catalog-Key': CATALOG_CLIENT_KEY },
+        cache: 'default',
+        signal: ctrl.signal
+      });
+      if (!resp.ok) return null;
+      const data = await resp.json().catch(() => null);
+      const assetsObj = data?.assets && typeof data.assets === 'object' ? data.assets : null;
+      if (!assetsObj) return null;
+      const unpacked = new Map();
+      const entries = Object.entries(assetsObj);
+      for (const [ak, val] of entries) {
+        const dataUrl = typeof val?.dataUrl === 'string' ? val.dataUrl : '';
+        if (!dataUrl.startsWith('data:image/')) continue;
+        const effVer = Number(val?.v) || 1;
+        unpacked.set(ak, { v: effVer, dataUrl });
+        // Persist all thumbs from this pack into Cache Storage so future scrolls hit 0 network
+        await writeAssetToCache(ak, effVer, dataUrl);
+      }
+      return unpacked;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      inflightPacks.delete(inflightKey);
+    }
+  })();
+  inflightPacks.set(inflightKey, job);
+  return job;
+}
+
+export async function fetchCatalogAssetsBatch(baseUrlInput, keyVerEntries, { packThreshold = HYBRID_PACK_THRESHOLD } = {}) {
   const resultMap = new Map();
   const pairs = keyVerEntries instanceof Map
     ? Array.from(keyVerEntries.entries())
@@ -990,6 +1053,42 @@ export async function fetchCatalogAssetsBatch(baseUrlInput, keyVerEntries) {
     }
     return resultMap;
   }
+
+  // Hybrid Thumbnail Pack fetch: if >= packThreshold uncached thumbs belong to the same pack,
+  // fetch that pack in 1 KV Read and unpack all ~36 thumbs into Cache Storage.
+  // (Small 1-3 item requests e.g. search hits or light Guest QR skip packs for instant low-bandwidth load.)
+  const threshold = Math.max(1, Number(packThreshold) || HYBRID_PACK_THRESHOLD);
+  const keyToPack = buildThumbKeyToPackMap(getCachedManifest(), baseUrl);
+  if (keyToPack.size > 0 && uncached.size >= threshold) {
+    const groupedByPack = new Map(); // packId -> { packMeta, keys: [] }
+    for (const k of uncached.keys()) {
+      const info = keyToPack.get(k);
+      if (!info) continue;
+      if (!groupedByPack.has(info.packId)) {
+        groupedByPack.set(info.packId, { packMeta: info.packMeta, keys: [] });
+      }
+      groupedByPack.get(info.packId).keys.push(k);
+    }
+    const eligiblePacks = Array.from(groupedByPack.values()).filter((g) => g.keys.length >= threshold);
+    if (eligiblePacks.length > 0) {
+      const packResults = await Promise.all(
+        eligiblePacks.map((g) => fetchCatalogThumbPack(baseUrl, g.packMeta))
+      );
+      for (let pi = 0; pi < eligiblePacks.length; pi++) {
+        const unpacked = packResults[pi];
+        if (!unpacked) continue;
+        for (const k of eligiblePacks[pi].keys) {
+          const hit = unpacked.get(k);
+          if (hit && hit.dataUrl) {
+            resultMap.set(k, { ok: true, fromCache: false, fromPack: true, dataUrl: hit.dataUrl });
+            uncached.delete(k);
+          }
+        }
+      }
+    }
+  }
+
+  if (uncached.size === 0) return resultMap;
 
   const keysArr = Array.from(uncached.keys());
   const CHUNK_SIZE = 30;
@@ -1071,7 +1170,8 @@ export async function hydrateStoreRoAssets(store, { retryPendingStd = false, for
   );
 
   let manifest = getCachedManifest();
-  const needsInitialSync = Boolean(baseUrl && (!manifest || manifest.baseUrl !== baseUrl));
+  // On-demand KV Read conservation: only sync manifest on boot if board actually uses RO assets
+  const needsInitialSync = Boolean(baseUrl && roItems.length > 0 && (!manifest || manifest.baseUrl !== baseUrl));
   if (baseUrl && (forceRefreshManifest || needsInitialSync)) {
     const syncRes = await syncCatalogManifest(baseUrl, {
       force: forceRefreshManifest,

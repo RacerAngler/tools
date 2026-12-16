@@ -113,3 +113,17 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
   ・manifest キャッシュ：5分間保持（ETag 304 応答も KV Read 0 で返却。手動更新の ?_t= 付きリクエスト時はキャッシュをバイパスして最新を取得）。
   ・サムネイル（_t / _t_sh）キャッシュ：最大160件・30分間保持（120KB以下の軽量サムネのみ対象。標準画像 _s は対象外として Workers 128MB メモリ上限を安全に維持）。
 - 管理API（upsert / upsert-batch / DELETE / import-bundle）での書込時は、該当インスタンスのキャッシュを即時更新・無効化します。
+
+【v1.5.0-proto.11 変更点（サムネイルパック配信＋メモリキャッシュ枠拡大）】
+- Isolate メモリキャッシュのサムネ保持上限を 160件 → 400件 へ拡大し、さらにサムネパック用メモリキャッシュ（最大20パック・30分）を追加。
+- 固定バケット型サムネイルパック（1パック最大36件・背景 bg / 衣装通常 cn / 衣装色違い cs を分離）を導入：
+  ・公開API：GET /catalog/tpack/:packKey（X-Catalog-Key 認証＋レート制限保護、最大36枚のサムネを1 KV Readで一括返却）
+  ・管理API：GET /catalog/admin/tpack/:packKey および POST /catalog/admin/rebuild-thumb-packs（plan → build → commit の3段階分割で50サブリクエスト制限を回避）
+- 新規登録・編集・ZIP一括・削除時は該当バケットのみを差分更新（古い順の固定バケットのため、新着追加で既存バケットがズレず最新パック1つのみの更新で完結）。
+- 従来の個別キー（/catalog/asset/:key・/catalog/assets）も維持しているため、既存QR・旧バージョンとも後方互換です。
+
+【v1.5.0-proto.12 変更点（キャッシュ整合性強化・冪等opId重複防止・版表記同期）】
+- 未保存 manifest 漏洩防止：管理系ロード（useCache: false）ではメモリキャッシュへ書き込まないよう完全分離し、公開ロード・保存時はディープクローンをキャッシュ格納するよう修正。
+- 競合再キャッシュ防止：kvMode ごとの世代カウンタ（memCacheEpoch）を導入し、kv.get() 実行中に管理系の書込・削除が割り込んだ場合は古い manifest や削除済みサムネをメモリへ再キャッシュしないようガード。
+- ZIP一括投入の冪等ガード：POST /catalog/admin/upsert-batch でクライアント生成の opId を受け付け、既存アイテムと一致する場合は重複登録・KV再書込を行わず duplicateSkipped として安全に成功返却（公開 manifest からは内部用 lastOpId を除外）。
+- ルート応答文字列を WORKER_VERSION 定数（PokéTrade Worker v1.5.0-proto.12 OK）へ統一。

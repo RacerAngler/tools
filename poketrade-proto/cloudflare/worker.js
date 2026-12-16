@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.0-proto.10
+// PokéTrade Board — Cloudflare Worker v1.5.0-proto.12
 // Modules:
 //   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,6 +20,8 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
+const WORKER_VERSION = 'v1.5.0-proto.12';
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
@@ -30,7 +32,7 @@ const MAX_JSON_BYTES = 5_000_000; // ~5MB limit for personal media bundles
 const MAX_ADMIN_UPSERT_BYTES = 3_000_000; // ~3MB per single admin item upsert
 const MAX_ADMIN_BATCH_BYTES = 8_000_000; // ~8MB per chunked admin upsert-batch request
 const MAX_ADMIN_BATCH_ITEMS = 12;        // Max items per upsert-batch chunk
-const MAX_ADMIN_BATCH_KV_OPS = 36;       // Stay safely below Cloudflare Workers 50-subrequest free limit
+const MAX_ADMIN_BATCH_KV_OPS = 30;       // Leave subrequest headroom for manifest + inline thumb-pack updates (<50)
 const MAX_ADMIN_IMPORT_BYTES = 20_000_000; // ~20MB for migration bundle
 const MAX_BATCH_REQ_BYTES = 8_192; // 8KB limit for batch asset key requests
 const MAX_BATCH_ASSET_KEYS = 30;
@@ -45,7 +47,11 @@ const DEFAULT_CATALOG_KEY_V1 = 'v1:ptb_cat_pub_v1_9k4m2x8p1q';
 
 // Asset key format: cat_{c|b}_{slug}_{8-12 char random alnum}_{t|s}[_sh]
 const ASSET_KEY_RE = /^cat_[cb]_[a-z0-9_]{1,42}_[a-z0-9]{8,12}_[ts](?:_sh)?$/;
+const TPACK_KEY_RE = /^cat_tp_(?:bg|cn|cs)_[0-9]{2,3}_[a-z0-9]{8,12}$/;
+const TPACK_ID_RE = /^(?:bg|cn|cs)_[0-9]{2,3}$/;
+const TPACK_BUCKET_SIZE = 36; // Fixed bucket size (<=36 kv.get + 1 kv.put stays safely below Workers 50-subrequest cap)
 const ITEM_ID_RE = /^[a-z0-9_-]{2,48}$/;
+const OP_ID_RE = /^[a-zA-Z0-9_-]{8,48}$/;
 
 // Per-isolate IP sliding-window rate limiters
 const RATE_WINDOW_MS = 60_000;
@@ -235,18 +241,91 @@ function buildManifestVersion() {
 // (warm isolate cache hit = 0 KV Reads; admin writes immediately refresh/invalidate this isolate)
 const MEM_MANIFEST_TTL_MS = 5 * 60 * 1000;   // 5 minutes for public manifest reads
 const MEM_THUMB_TTL_MS = 30 * 60 * 1000;     // 30 minutes for lightweight thumbnail assets (_t / _t_sh)
-const MEM_THUMB_MAX_ENTRIES = 160;           // Keep memory well within Workers 128MB limit (~1-2MB max)
+const MEM_THUMB_MAX_ENTRIES = 400;           // Expanded to 400 lightweight thumbs (~3-5MB max within 128MB limit)
 const MEM_THUMB_MAX_BYTES = 120_000;         // Never hold large std assets in isolate RAM
+const MEM_PACK_TTL_MS = 30 * 60 * 1000;      // 30 minutes for bundled thumbnail packs
+const MEM_PACK_MAX_ENTRIES = 20;             // Up to 20 packs (~5-8MB max)
+const MEM_PACK_MAX_BYTES = 3_000_000;        // 3MB safety cap per pack in isolate RAM
 
 const memManifestCache = new Map(); // kvMode -> { manifest, expiresAt }
 const memThumbCache = new Map();    // `${kvMode}:${assetKey}` -> { raw, expiresAt }
+const memPackCache = new Map();     // `${kvMode}:${packKey}` -> { raw, expiresAt }
+const memCacheEpoch = new Map();    // kvMode -> integer generation counter (prevents stale concurrent re-caching)
+
+function getMemEpoch(kvMode = 'DEFAULT') {
+  return memCacheEpoch.get(kvMode) || 0;
+}
+
+function bumpMemEpoch(kvMode = '') {
+  if (kvMode) {
+    memCacheEpoch.set(kvMode, (memCacheEpoch.get(kvMode) || 0) + 1);
+  } else {
+    for (const k of Array.from(memCacheEpoch.keys())) {
+      memCacheEpoch.set(k, (memCacheEpoch.get(k) || 0) + 1);
+    }
+    if (!memCacheEpoch.size) {
+      memCacheEpoch.set('DEFAULT', 1);
+      memCacheEpoch.set('CATALOG_KV', 1);
+      memCacheEpoch.set('MEDIA_KV_TRIAL', 1);
+    }
+  }
+}
+
+function cloneManifestForCache(manifest) {
+  const cleanPacks = {};
+  if (manifest?.thumbPacks && typeof manifest.thumbPacks === 'object') {
+    for (const [pid, meta] of Object.entries(manifest.thumbPacks)) {
+      if (meta && typeof meta === 'object') {
+        cleanPacks[pid] = { key: meta.key, v: meta.v, count: meta.count };
+      }
+    }
+  }
+  const clonedItems = Array.isArray(manifest?.items)
+    ? manifest.items.map((it) => (it && typeof it === 'object'
+        ? { ...it, aliases: Array.isArray(it.aliases) ? [...it.aliases] : [] }
+        : it))
+    : [];
+  return {
+    schema: 1,
+    version: String(manifest?.version || '0'),
+    updatedAt: String(manifest?.updatedAt || ''),
+    items: clonedItems,
+    ...(Object.keys(cleanPacks).length > 0 ? { thumbPacks: cleanPacks } : {})
+  };
+}
+
+function toPublicManifest(manifest) {
+  const clean = cloneManifestForCache(manifest);
+  clean.items = clean.items.map((it) => {
+    if (!it || typeof it !== 'object') return it;
+    if (!Object.prototype.hasOwnProperty.call(it, 'lastOpId')) return it;
+    const { lastOpId, ...rest } = it;
+    return rest;
+  });
+  return clean;
+}
 
 function isThumbAssetKey(assetKey) {
   return /_t(?:_sh)?$/.test(String(assetKey || ''));
 }
 
+function sanitizeThumbPacksMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [packId, meta] of Object.entries(raw)) {
+    if (!TPACK_ID_RE.test(packId)) continue;
+    const key = String(meta?.key || '').trim();
+    const count = Math.max(0, parseInt(meta?.count, 10) || 0);
+    const v = Math.max(1, parseInt(meta?.v, 10) || 1);
+    if (!TPACK_KEY_RE.test(key) || count <= 0) continue;
+    out[packId] = { key, v, count };
+  }
+  return out;
+}
+
 function invalidateMemAssetKeys(keys, kvMode = '') {
   if (!Array.isArray(keys) || !keys.length) return;
+  bumpMemEpoch(kvMode);
   for (const k of keys) {
     if (!k) continue;
     if (kvMode) {
@@ -259,16 +338,48 @@ function invalidateMemAssetKeys(keys, kvMode = '') {
   }
 }
 
+function invalidateMemPackKeys(keys, kvMode = '') {
+  if (!Array.isArray(keys) || !keys.length) return;
+  bumpMemEpoch(kvMode);
+  for (const k of keys) {
+    if (!k) continue;
+    if (kvMode) {
+      memPackCache.delete(`${kvMode}:${k}`);
+    } else {
+      for (const mk of Array.from(memPackCache.keys())) {
+        if (mk.endsWith(`:${k}`)) memPackCache.delete(mk);
+      }
+    }
+  }
+}
+
+function setMemPackRaw(packKey, raw, kvMode = 'DEFAULT') {
+  if (!packKey || typeof raw !== 'string' || raw.length > MEM_PACK_MAX_BYTES) return;
+  const cacheKey = `${kvMode}:${packKey}`;
+  if (memPackCache.has(cacheKey)) memPackCache.delete(cacheKey);
+  while (memPackCache.size >= MEM_PACK_MAX_ENTRIES) {
+    const oldestKey = memPackCache.keys().next().value;
+    if (oldestKey !== undefined) memPackCache.delete(oldestKey);
+    else break;
+  }
+  memPackCache.set(cacheKey, { raw, expiresAt: Date.now() + MEM_PACK_TTL_MS });
+}
+
 function clearMemCatalogCache(kvMode = '') {
+  bumpMemEpoch(kvMode);
   if (kvMode) {
     memManifestCache.delete(kvMode);
     const prefix = `${kvMode}:`;
     for (const mk of Array.from(memThumbCache.keys())) {
       if (mk.startsWith(prefix)) memThumbCache.delete(mk);
     }
+    for (const mk of Array.from(memPackCache.keys())) {
+      if (mk.startsWith(prefix)) memPackCache.delete(mk);
+    }
   } else {
     memManifestCache.clear();
     memThumbCache.clear();
+    memPackCache.clear();
   }
 }
 
@@ -279,22 +390,149 @@ async function getAssetRawCached(kv, assetKey, { kvMode = 'DEFAULT', useCache = 
   if (cacheable) {
     const hit = memThumbCache.get(cacheKey);
     if (hit && hit.expiresAt > now) {
-      // Refresh LRU insertion order
       memThumbCache.delete(cacheKey);
       memThumbCache.set(cacheKey, hit);
       return hit.raw;
     }
     if (hit) memThumbCache.delete(cacheKey);
   }
+  const epochBefore = getMemEpoch(kvMode);
   const raw = await kv.get(assetKey);
-  if (raw && cacheable && raw.length <= MEM_THUMB_MAX_BYTES) {
+  if (raw && cacheable && raw.length <= MEM_THUMB_MAX_BYTES && getMemEpoch(kvMode) === epochBefore) {
     if (memThumbCache.size >= MEM_THUMB_MAX_ENTRIES) {
       const oldestKey = memThumbCache.keys().next().value;
       if (oldestKey !== undefined) memThumbCache.delete(oldestKey);
     }
-    memThumbCache.set(cacheKey, { raw, expiresAt: now + MEM_THUMB_TTL_MS });
+    memThumbCache.set(cacheKey, { raw, expiresAt: Date.now() + MEM_THUMB_TTL_MS });
   }
   return raw;
+}
+
+async function getThumbPackRawCached(kv, packKey, { kvMode = 'DEFAULT', useCache = true } = {}) {
+  const cacheKey = `${kvMode}:${packKey}`;
+  const now = Date.now();
+  if (useCache) {
+    const hit = memPackCache.get(cacheKey);
+    if (hit && hit.expiresAt > now) {
+      memPackCache.delete(cacheKey);
+      memPackCache.set(cacheKey, hit);
+      return hit.raw;
+    }
+    if (hit) memPackCache.delete(cacheKey);
+  }
+  const epochBefore = getMemEpoch(kvMode);
+  const raw = await kv.get(packKey);
+  if (raw && useCache && getMemEpoch(kvMode) === epochBefore) {
+    setMemPackRaw(packKey, raw, kvMode);
+  }
+  return raw;
+}
+
+// Allocate or reuse the latest fixed bucket for a category ('bg' | 'cn' | 'cs')
+// New items always go into the latest bucket so older buckets never shift!
+function allocateThumbPackId(thumbPacks, category, virtualCounts) {
+  let maxIdx = -1;
+  let latestId = '';
+  for (const packId of Object.keys(thumbPacks)) {
+    if (!packId.startsWith(`${category}_`)) continue;
+    const num = parseInt(packId.slice(category.length + 1), 10);
+    if (Number.isFinite(num) && num > maxIdx) {
+      maxIdx = num;
+      latestId = packId;
+    }
+  }
+  if (latestId) {
+    const curCount = virtualCounts.has(latestId)
+      ? virtualCounts.get(latestId)
+      : (Number(thumbPacks[latestId]?.count) || 0);
+    if (curCount < TPACK_BUCKET_SIZE) {
+      virtualCounts.set(latestId, curCount + 1);
+      return latestId;
+    }
+  }
+  const nextIdx = maxIdx + 1;
+  const nn = String(nextIdx).padStart(2, '0');
+  const newPackId = `${category}_${nn}`;
+  thumbPacks[newPackId] = {
+    key: `cat_tp_${category}_${nn}_${randomAlnum(10)}`,
+    v: 0,
+    count: 0
+  };
+  virtualCounts.set(newPackId, 1);
+  return newPackId;
+}
+
+function ensurePackPatchBucket(patchesMap, packId) {
+  if (!patchesMap.has(packId)) {
+    patchesMap.set(packId, { adds: new Map(), removes: new Set() });
+  }
+  return patchesMap.get(packId);
+}
+
+// Incrementally patch only the touched thumb packs in KV (never shifts other buckets)
+async function applyThumbPackPatches(kv, thumbPacks, patchesMap, { kvMode = 'DEFAULT', maxPacks = 4 } = {}) {
+  let writes = 0;
+  let ops = 0;
+  const skippedPackIds = [];
+  if (!patchesMap || !patchesMap.size) return { writes, ops, skippedPackIds };
+
+  const entries = Array.from(patchesMap.entries());
+  for (let i = 0; i < entries.length; i++) {
+    const [packId, patch] = entries[i];
+    if (i >= maxPacks) {
+      skippedPackIds.push(packId);
+      continue;
+    }
+    const meta = thumbPacks[packId];
+    if (!meta || !TPACK_KEY_RE.test(meta.key)) continue;
+
+    let assetsObj = {};
+    if (Number(meta.v) > 0) {
+      const existingRaw = await getThumbPackRawCached(kv, meta.key, { kvMode, useCache: true });
+      ops++;
+      if (existingRaw) {
+        try {
+          const parsed = JSON.parse(existingRaw);
+          if (parsed?.assets && typeof parsed.assets === 'object') {
+            assetsObj = parsed.assets;
+          }
+        } catch {}
+      }
+    }
+
+    for (const rk of patch.removes) {
+      delete assetsObj[rk];
+    }
+    for (const [ak, val] of patch.adds.entries()) {
+      assetsObj[ak] = val;
+    }
+
+    const nextCount = Object.keys(assetsObj).length;
+    if (nextCount === 0) {
+      invalidateMemPackKeys([meta.key], kvMode);
+      try {
+        await kv.delete(meta.key);
+        ops++;
+      } catch {}
+      delete thumbPacks[packId];
+    } else {
+      const nextV = (Number(meta.v) || 0) + 1;
+      const packRaw = JSON.stringify({
+        schema: 1,
+        packId,
+        v: nextV,
+        updatedAt: new Date().toISOString(),
+        assets: assetsObj
+      });
+      await kv.put(meta.key, packRaw);
+      bumpMemEpoch(kvMode);
+      setMemPackRaw(meta.key, packRaw, kvMode);
+      thumbPacks[packId] = { key: meta.key, v: nextV, count: nextCount };
+      writes++;
+      ops++;
+    }
+  }
+  return { writes, ops, skippedPackIds };
 }
 
 async function loadManifest(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
@@ -302,14 +540,15 @@ async function loadManifest(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
   if (useCache) {
     const hit = memManifestCache.get(kvMode);
     if (hit && hit.expiresAt > now) {
-      return hit.manifest;
+      return cloneManifestForCache(hit.manifest);
     }
     if (hit) memManifestCache.delete(kvMode);
   }
+  const epochBefore = getMemEpoch(kvMode);
   const raw = await kv.get(CATALOG_MANIFEST_KEY);
   let manifest;
   if (!raw) {
-    manifest = { schema: 1, version: '0', updatedAt: '', items: [] };
+    manifest = { schema: 1, version: '0', updatedAt: '', items: [], thumbPacks: {} };
   } else {
     try {
       const parsed = JSON.parse(raw);
@@ -317,25 +556,39 @@ async function loadManifest(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
         schema: 1,
         version: String(parsed.version || '1'),
         updatedAt: String(parsed.updatedAt || ''),
-        items: Array.isArray(parsed.items) ? parsed.items : []
+        items: Array.isArray(parsed.items) ? parsed.items : [],
+        thumbPacks: sanitizeThumbPacksMap(parsed.thumbPacks)
       };
     } catch {
-      manifest = { schema: 1, version: '0', updatedAt: '', items: [] };
+      manifest = { schema: 1, version: '0', updatedAt: '', items: [], thumbPacks: {} };
     }
   }
-  memManifestCache.set(kvMode, { manifest, expiresAt: now + MEM_MANIFEST_TTL_MS });
+  // Only public cache-enabled loads may populate memManifestCache, using a deep clone
+  // and only if no admin mutation bumped the epoch while kv.get() was in flight.
+  if (useCache && getMemEpoch(kvMode) === epochBefore) {
+    memManifestCache.set(kvMode, {
+      manifest: cloneManifestForCache(manifest),
+      expiresAt: Date.now() + MEM_MANIFEST_TTL_MS
+    });
+  }
   return manifest;
 }
 
-async function saveManifest(kv, items, { kvMode = 'DEFAULT' } = {}) {
+async function saveManifest(kv, items, { kvMode = 'DEFAULT', thumbPacks = null } = {}) {
+  const cleanPacks = sanitizeThumbPacksMap(thumbPacks);
   const manifest = {
     schema: 1,
     version: buildManifestVersion(),
     updatedAt: new Date().toISOString(),
-    items
+    items,
+    ...(Object.keys(cleanPacks).length > 0 ? { thumbPacks: cleanPacks } : {})
   };
   await kv.put(CATALOG_MANIFEST_KEY, JSON.stringify(manifest));
-  memManifestCache.set(kvMode, { manifest, expiresAt: Date.now() + MEM_MANIFEST_TTL_MS });
+  bumpMemEpoch(kvMode);
+  memManifestCache.set(kvMode, {
+    manifest: cloneManifestForCache({ ...manifest, thumbPacks: cleanPacks }),
+    expiresAt: Date.now() + MEM_MANIFEST_TTL_MS
+  });
   return manifest;
 }
 
@@ -580,7 +833,7 @@ export default {
             headers: { ...CORS_HEADERS, ETag: etag, 'Cache-Control': 'public, max-age=120' }
           });
         }
-        return jsonResp(manifest, 200, {
+        return jsonResp(toPublicManifest(manifest), 200, {
           ETag: etag,
           'Cache-Control': 'public, max-age=120'
         });
@@ -664,6 +917,28 @@ export default {
         return jsonResp({ assets }, 200, { 'Cache-Control': 'no-store' });
       }
 
+      // 4. GET /catalog/tpack/:packKey (bundled thumbnail pack; up to 36 thumbs in 1 KV Read)
+      if (request.method === 'GET' && parts[1] === 'tpack' && parts[2] && !parts[3]) {
+        const packKey = parts[2];
+        if (!TPACK_KEY_RE.test(packKey)) {
+          checkRateLimit(ip, { recordMiss: true });
+          return jsonResp({ error: 'Not found' }, 404);
+        }
+        const raw = await getThumbPackRawCached(kv, packKey, { kvMode, useCache: true });
+        if (!raw) {
+          checkRateLimit(ip, { recordMiss: true });
+          return jsonResp({ error: 'Not found' }, 404);
+        }
+        return new Response(raw, {
+          status: 200,
+          headers: {
+            ...CORS_HEADERS,
+            'Content-Type': 'application/json',
+            'Cache-Control': 'public, max-age=300'
+          }
+        });
+      }
+
       // Any other /catalog/* path -> 404
       checkRateLimit(ip, { recordMiss: true });
       return jsonResp({ error: 'Not found' }, 404);
@@ -742,6 +1017,213 @@ export default {
           } catch {}
         }
         return jsonResp({ assets }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      // GET /catalog/admin/tpack/:packKey : Fetch bundled thumbnail pack for Admin UI
+      if (request.method === 'GET' && parts[2] === 'tpack' && parts[3] && !parts[4]) {
+        const packKey = parts[3];
+        if (!TPACK_KEY_RE.test(packKey)) {
+          return jsonResp({ error: 'Invalid pack key' }, 400);
+        }
+        const raw = await getThumbPackRawCached(kv, packKey, { kvMode, useCache: true });
+        if (!raw) {
+          return jsonResp({ error: 'Pack not found' }, 404);
+        }
+        return new Response(raw, {
+          status: 200,
+          headers: {
+            ...CORS_HEADERS,
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store'
+          }
+        });
+      }
+
+      // POST /catalog/admin/rebuild-thumb-packs : 3-step subrequest-safe pack builder (plan -> build -> commit)
+      if (request.method === 'POST' && parts[2] === 'rebuild-thumb-packs' && !parts[3]) {
+        const rawText = await request.text();
+        if (new TextEncoder().encode(rawText).length > MAX_ADMIN_UPSERT_BYTES) {
+          return jsonResp({ error: 'Payload too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          return jsonResp({ error: 'Invalid JSON' }, 400);
+        }
+        const step = String(body?.step || 'plan');
+
+        if (step === 'plan') {
+          const manifest = await loadManifest(kv, { kvMode, useCache: false });
+          const existingPacks = sanitizeThumbPacksMap(manifest.thumbPacks);
+          const buckets = { bg: [], cn: [], cs: [] };
+          const assignments = {};
+
+          // Assign oldest-first so adding future items never shifts earlier buckets
+          const oldestFirst = [...manifest.items].reverse();
+          const addToCat = (cat, itemId, assetKey, ver) => {
+            const arr = buckets[cat];
+            if (!arr.length || arr[arr.length - 1].keys.length >= TPACK_BUCKET_SIZE) {
+              const idx = arr.length;
+              const nn = String(idx).padStart(2, '0');
+              const packId = `${cat}_${nn}`;
+              const prevMeta = existingPacks[packId];
+              const key = prevMeta && TPACK_KEY_RE.test(prevMeta.key)
+                ? prevMeta.key
+                : `cat_tp_${cat}_${nn}_${randomAlnum(10)}`;
+              const nextVer = (Number(prevMeta?.v) || 0) + 1;
+              arr.push({ packId, category: cat, key, nextVer, keys: [] });
+            }
+            const cur = arr[arr.length - 1];
+            cur.keys.push([assetKey, Number(ver) || 1]);
+            return cur.packId;
+          };
+
+          for (const it of oldestFirst) {
+            if (!it || !it.id) continue;
+            const asg = {};
+            if (it.kind === 'bg') {
+              if (it.thumbKey && ASSET_KEY_RE.test(it.thumbKey)) {
+                asg.tpId = addToCat('bg', it.id, it.thumbKey, it.v);
+              }
+            } else {
+              if (it.thumbKey && ASSET_KEY_RE.test(it.thumbKey)) {
+                asg.tpId = addToCat('cn', it.id, it.thumbKey, it.v);
+              }
+              if (it.shinyThumbKey && ASSET_KEY_RE.test(it.shinyThumbKey)) {
+                asg.stpId = addToCat('cs', it.id, it.shinyThumbKey, it.v);
+              }
+            }
+            if (asg.tpId || asg.stpId) assignments[it.id] = asg;
+          }
+
+          const plannedPacks = [...buckets.bg, ...buckets.cn, ...buckets.cs];
+          const plannedKeySet = new Set(plannedPacks.map((p) => p.key));
+          const staleKeys = Object.values(existingPacks)
+            .map((m) => m.key)
+            .filter((k) => k && !plannedKeySet.has(k));
+
+          return jsonResp({
+            ok: true,
+            step: 'plan',
+            bucketSize: TPACK_BUCKET_SIZE,
+            totalItems: manifest.items.length,
+            packs: plannedPacks,
+            assignments,
+            staleKeys,
+            kvMode
+          }, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        if (step === 'build') {
+          const packId = String(body?.packId || '').trim();
+          const packKey = String(body?.key || '').trim();
+          const nextVer = Math.max(1, parseInt(body?.nextVer, 10) || 1);
+          const rawKeys = Array.isArray(body?.keys) ? body.keys : [];
+          if (!TPACK_ID_RE.test(packId) || !TPACK_KEY_RE.test(packKey)) {
+            return jsonResp({ error: 'Invalid packId or key' }, 400);
+          }
+          if (!rawKeys.length || rawKeys.length > TPACK_BUCKET_SIZE) {
+            return jsonResp({ error: `keys must contain 1..${TPACK_BUCKET_SIZE} entries` }, 400);
+          }
+
+          const validEntries = [];
+          const seen = new Set();
+          for (const ent of rawKeys) {
+            const k = Array.isArray(ent) ? String(ent[0] || '').trim() : String(ent || '').trim();
+            const v = Array.isArray(ent) ? (Number(ent[1]) || 1) : 1;
+            if (ASSET_KEY_RE.test(k) && !seen.has(k)) {
+              seen.add(k);
+              validEntries.push([k, v]);
+            }
+          }
+
+          const rows = await Promise.all(
+            validEntries.map(async ([k, v]) => [k, v, await getAssetRawCached(kv, k, { kvMode, useCache: true })])
+          );
+          const assets = {};
+          let packedCount = 0;
+          let missingCount = 0;
+          for (const [k, fallbackV, raw] of rows) {
+            if (!raw) {
+              missingCount++;
+              continue;
+            }
+            try {
+              const parsed = JSON.parse(raw);
+              if (parsed && typeof parsed.dataUrl === 'string' && parsed.dataUrl.startsWith('data:image/')) {
+                assets[k] = { v: Number(parsed.v) || fallbackV || 1, dataUrl: parsed.dataUrl };
+                packedCount++;
+              } else {
+                missingCount++;
+              }
+            } catch {
+              missingCount++;
+            }
+          }
+
+          const packRaw = JSON.stringify({
+            schema: 1,
+            packId,
+            v: nextVer,
+            updatedAt: new Date().toISOString(),
+            assets
+          });
+          if (packedCount > 0) {
+            await kv.put(packKey, packRaw);
+            bumpMemEpoch(kvMode);
+            setMemPackRaw(packKey, packRaw, kvMode);
+          }
+          return jsonResp({
+            ok: true,
+            step: 'build',
+            packId,
+            key: packKey,
+            v: nextVer,
+            packedCount,
+            missingCount,
+            byteLength: packRaw.length
+          }, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        if (step === 'commit') {
+          const manifest = await loadManifest(kv, { kvMode, useCache: false });
+          const assignments = body?.assignments && typeof body.assignments === 'object' ? body.assignments : {};
+          const incomingPacks = sanitizeThumbPacksMap(body?.thumbPacks);
+          const staleKeys = Array.isArray(body?.staleKeys) ? body.staleKeys : [];
+
+          for (const it of manifest.items) {
+            if (!it || !it.id) continue;
+            const asg = assignments[it.id];
+            if (asg?.tpId && incomingPacks[asg.tpId]) it.tpId = asg.tpId;
+            else delete it.tpId;
+            if (asg?.stpId && incomingPacks[asg.stpId]) it.stpId = asg.stpId;
+            else delete it.stpId;
+          }
+
+          const savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks: incomingPacks });
+
+          const activePackKeys = new Set(Object.values(incomingPacks).map((p) => p.key));
+          const toDelete = staleKeys
+            .filter((k) => TPACK_KEY_RE.test(k) && !activePackKeys.has(k))
+            .slice(0, 10);
+          invalidateMemPackKeys(toDelete, kvMode);
+          for (const dk of toDelete) {
+            try { await kv.delete(dk); } catch {}
+          }
+
+          return jsonResp({
+            ok: true,
+            step: 'commit',
+            manifestVersion: savedManifest.version,
+            packCount: Object.keys(incomingPacks).length,
+            totalItems: savedManifest.items.length,
+            deletedStalePacks: toDelete.length,
+            kvMode
+          }, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        return jsonResp({ error: 'Unknown rebuild step' }, 400);
       }
 
       // POST /catalog/admin/upsert : Create or update one catalog item (thumb + std)
@@ -839,6 +1321,41 @@ export default {
           }
         }
 
+        const thumbPacks = { ...sanitizeThumbPacksMap(manifest.thumbPacks) };
+        const packPatches = new Map();
+        const virtualCounts = new Map();
+        const normCat = kind === 'bg' ? 'bg' : 'cn';
+        let tpId = prev?.tpId && thumbPacks[prev.tpId] ? prev.tpId : '';
+        let stpId = prev?.stpId && thumbPacks[prev.stpId] ? prev.stpId : '';
+
+        if (hasNewThumb && thumbKey) {
+          if (!tpId) tpId = allocateThumbPackId(thumbPacks, normCat, virtualCounts);
+          const p = ensurePackPatchBucket(packPatches, tpId);
+          if (prev?.thumbKey && prev.thumbKey !== thumbKey) p.removes.add(prev.thumbKey);
+          p.adds.set(thumbKey, { v: nextVer, dataUrl: body.thumbDataUrl });
+        }
+        if (body.clearShiny) {
+          if (stpId && prev?.shinyThumbKey) {
+            ensurePackPatchBucket(packPatches, stpId).removes.add(prev.shinyThumbKey);
+          }
+          stpId = '';
+        } else if (hasNewShinyThumb && shinyThumbKey) {
+          if (!stpId) stpId = allocateThumbPackId(thumbPacks, 'cs', virtualCounts);
+          const p = ensurePackPatchBucket(packPatches, stpId);
+          if (prev?.shinyThumbKey && prev.shinyThumbKey !== shinyThumbKey) p.removes.add(prev.shinyThumbKey);
+          p.adds.set(shinyThumbKey, { v: nextVer, dataUrl: body.shinyThumbDataUrl });
+        }
+
+        if (packPatches.size > 0) {
+          try {
+            await applyThumbPackPatches(kv, thumbPacks, packPatches, { kvMode, maxPacks: 4 });
+          } catch {
+            // Non-fatal: individual keys remain valid; rebuild button can reconcile
+          }
+        }
+        if (tpId && !thumbPacks[tpId]) tpId = '';
+        if (stpId && !thumbPacks[stpId]) stpId = '';
+
         const entry = {
           id: itemId,
           kind,
@@ -850,6 +1367,8 @@ export default {
           ...(stdKey ? { stdKey } : {}),
           ...(shinyThumbKey ? { shinyThumbKey } : {}),
           ...(shinyStdKey ? { shinyStdKey } : {}),
+          ...(tpId ? { tpId } : {}),
+          ...(stpId ? { stpId } : {}),
           updatedAt: new Date().toISOString()
         };
 
@@ -859,7 +1378,7 @@ export default {
           manifest.items.unshift(entry);
         }
 
-        const savedManifest = await saveManifest(kv, manifest.items, { kvMode });
+        const savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks });
 
         invalidateMemAssetKeys(keysToDelete, kvMode);
         for (const oldKey of keysToDelete) {
@@ -890,9 +1409,14 @@ export default {
         }
 
         const manifest = await loadManifest(kv, { kvMode, useCache: false });
+        const thumbPacks = { ...sanitizeThumbPacksMap(manifest.thumbPacks) };
+        const packPatches = new Map();
+        const virtualCounts = new Map();
         const results = [];
         const keysToDelete = [];
         let succeededCount = 0;
+        let mutatedCount = 0;
+        let duplicateSkippedCount = 0;
         let failedCount = 0;
         let assetKvOps = 0;
 
@@ -922,6 +1446,17 @@ export default {
             results.push({ index: idx, ok: false, error: 'At least one alias/keyword is required' });
             failedCount++;
             continue;
+          }
+
+          const opId = typeof it.opId === 'string' && OP_ID_RE.test(it.opId.trim()) ? it.opId.trim() : '';
+          if (opId) {
+            const dupExisting = manifest.items.find((x) => x && x.lastOpId === opId);
+            if (dupExisting) {
+              results.push({ index: idx, ok: true, id: dupExisting.id, item: dupExisting, duplicateSkipped: true });
+              succeededCount++;
+              duplicateSkippedCount++;
+              continue;
+            }
           }
 
           const existingId = typeof it.id === 'string' && ITEM_ID_RE.test(it.id.trim()) ? it.id.trim() : '';
@@ -1015,6 +1550,28 @@ export default {
             continue;
           }
 
+          const normCat = kind === 'bg' ? 'bg' : 'cn';
+          let tpId = prev?.tpId && thumbPacks[prev.tpId] ? prev.tpId : '';
+          let stpId = prev?.stpId && thumbPacks[prev.stpId] ? prev.stpId : '';
+
+          if (hasNewThumb && thumbKey) {
+            if (!tpId) tpId = allocateThumbPackId(thumbPacks, normCat, virtualCounts);
+            const p = ensurePackPatchBucket(packPatches, tpId);
+            if (prev?.thumbKey && prev.thumbKey !== thumbKey) p.removes.add(prev.thumbKey);
+            p.adds.set(thumbKey, { v: nextVer, dataUrl: it.thumbDataUrl });
+          }
+          if (it.clearShiny) {
+            if (stpId && prev?.shinyThumbKey) {
+              ensurePackPatchBucket(packPatches, stpId).removes.add(prev.shinyThumbKey);
+            }
+            stpId = '';
+          } else if (hasNewShinyThumb && shinyThumbKey) {
+            if (!stpId) stpId = allocateThumbPackId(thumbPacks, 'cs', virtualCounts);
+            const p = ensurePackPatchBucket(packPatches, stpId);
+            if (prev?.shinyThumbKey && prev.shinyThumbKey !== shinyThumbKey) p.removes.add(prev.shinyThumbKey);
+            p.adds.set(shinyThumbKey, { v: nextVer, dataUrl: it.shinyThumbDataUrl });
+          }
+
           const entry = {
             id: itemId,
             kind,
@@ -1026,6 +1583,9 @@ export default {
             ...(stdKey ? { stdKey } : {}),
             ...(shinyThumbKey ? { shinyThumbKey } : {}),
             ...(shinyStdKey ? { shinyStdKey } : {}),
+            ...(tpId ? { tpId } : {}),
+            ...(stpId ? { stpId } : {}),
+            ...(opId ? { lastOpId: opId } : {}),
             updatedAt: new Date().toISOString()
           };
 
@@ -1037,12 +1597,31 @@ export default {
 
           results.push({ index: idx, ok: true, id: itemId, item: entry });
           succeededCount++;
+          mutatedCount++;
         }
 
         let manifestVersion = manifest.version;
         let kvWrites = assetKvOps;
-        if (succeededCount > 0) {
-          const savedManifest = await saveManifest(kv, manifest.items, { kvMode });
+        if (mutatedCount > 0) {
+          if (packPatches.size > 0) {
+            try {
+              const packRes = await applyThumbPackPatches(kv, thumbPacks, packPatches, { kvMode, maxPacks: 4 });
+              kvWrites += packRes.writes;
+              assetKvOps += packRes.ops;
+              if (packRes.skippedPackIds.length > 0) {
+                const skipSet = new Set(packRes.skippedPackIds);
+                for (const mItem of manifest.items) {
+                  if (mItem.tpId && skipSet.has(mItem.tpId)) delete mItem.tpId;
+                  if (mItem.stpId && skipSet.has(mItem.stpId)) delete mItem.stpId;
+                }
+              }
+            } catch {}
+          }
+          for (const mItem of manifest.items) {
+            if (mItem.tpId && !thumbPacks[mItem.tpId]) delete mItem.tpId;
+            if (mItem.stpId && !thumbPacks[mItem.stpId]) delete mItem.stpId;
+          }
+          const savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks });
           manifestVersion = savedManifest.version;
           kvWrites += 1;
 
@@ -1066,6 +1645,8 @@ export default {
         return jsonResp({
           ok: true,
           succeededCount,
+          mutatedCount,
+          duplicateSkippedCount,
           failedCount,
           kvWrites,
           results,
@@ -1083,7 +1664,20 @@ export default {
           return jsonResp({ error: 'Item not found' }, 404);
         }
         const [removed] = manifest.items.splice(idx, 1);
-        const savedManifest = await saveManifest(kv, manifest.items, { kvMode });
+        const thumbPacks = { ...sanitizeThumbPacksMap(manifest.thumbPacks) };
+        const delPatches = new Map();
+        if (removed.tpId && thumbPacks[removed.tpId] && removed.thumbKey) {
+          ensurePackPatchBucket(delPatches, removed.tpId).removes.add(removed.thumbKey);
+        }
+        if (removed.stpId && thumbPacks[removed.stpId] && removed.shinyThumbKey) {
+          ensurePackPatchBucket(delPatches, removed.stpId).removes.add(removed.shinyThumbKey);
+        }
+        if (delPatches.size > 0) {
+          try {
+            await applyThumbPackPatches(kv, thumbPacks, delPatches, { kvMode, maxPacks: 4 });
+          } catch {}
+        }
+        const savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks });
 
         const removedKeys = [removed.thumbKey, removed.stdKey, removed.shinyThumbKey, removed.shinyStdKey];
         invalidateMemAssetKeys(removedKeys, kvMode);
@@ -1153,12 +1747,15 @@ export default {
               await kv.put(k, JSON.stringify({ v: Number(it.v) || 1, dataUrl: incomingAssets[k] }));
             }
           }
-          existingMap.set(it.id, it);
+          const cleanIt = { ...it };
+          delete cleanIt.tpId;
+          delete cleanIt.stpId;
+          existingMap.set(it.id, cleanIt);
           importedCount++;
         }
 
         clearMemCatalogCache(kvMode);
-        const savedManifest = await saveManifest(kv, Array.from(existingMap.values()), { kvMode });
+        const savedManifest = await saveManifest(kv, Array.from(existingMap.values()), { kvMode, thumbPacks: {} });
         return jsonResp({
           ok: true,
           importedCount,
@@ -1332,7 +1929,7 @@ export default {
       );
     }
 
-    return new Response('PokéTrade Worker v1.5.0-proto.6 OK', {
+    return new Response(`PokéTrade Worker ${WORKER_VERSION} OK`, {
       status: 200,
       headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' }
     });

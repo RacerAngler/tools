@@ -7,13 +7,14 @@
 
 import { SUPPORTED_LANGS, t } from './i18n.js';
 import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl, sortPokemonItems } from './pokedex.js';
-import { resolveCustomImage, resolveBgImage } from './store.js';
+import { resolveCustomImage, resolveBgImage, resolveBgLabel } from './store.js';
 import {
   DEFAULT_QR_ECC,
   buildHostShareUrl,
   renderQrToCanvas
 } from './qr.js';
 import { uploadMediaBundle } from './media-sync.js';
+import { resolveCatalogBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
 import { IS_PROTO } from './store.js';
 import {
   resolveDisplayForm,
@@ -35,7 +36,10 @@ const FORM_COLORS = {
 
 function getFormPillColor(form) {
   const key = String(form || '').toLowerCase();
-  return FORM_COLORS[key] || FORM_COLORS.special;
+  if (FORM_COLORS[key]) return FORM_COLORS[key];
+  if (key.startsWith('pal_')) return FORM_COLORS.paldea;
+  if (key === 'therian' || key === 'incarnate') return FORM_COLORS.origin;
+  return FORM_COLORS.special;
 }
 
 function rrectPath(ctx, x, y, w, h, r) {
@@ -51,6 +55,71 @@ function rrectPath(ctx, x, y, w, h, r) {
   ctx.lineTo(x, y + rad);
   ctx.quadraticCurveTo(x, y, x + rad, y);
   ctx.closePath();
+}
+
+function wrapCanvasTextLines(ctx, text, maxWidth, maxLines = 2) {
+  const raw = String(text || '').trim();
+  if (!raw || maxWidth <= 8 || maxLines <= 0) return [];
+  if (ctx.measureText(raw).width <= maxWidth) return [raw];
+
+  const lines = [];
+  const words = raw.split(/\s+/).filter(Boolean);
+  let cur = '';
+
+  const pushWrappedLongToken = (token) => {
+    let chunk = '';
+    for (const ch of Array.from(token)) {
+      if (chunk && ctx.measureText(chunk + ch).width > maxWidth) {
+        lines.push(chunk);
+        chunk = ch;
+        if (lines.length >= maxLines) return '';
+      } else {
+        chunk += ch;
+      }
+    }
+    return chunk;
+  };
+
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    const candidate = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      cur = candidate;
+    } else if (!cur) {
+      cur = pushWrappedLongToken(w);
+      if (lines.length >= maxLines) {
+        cur = '';
+        break;
+      }
+    } else {
+      lines.push(cur);
+      if (lines.length >= maxLines) {
+        // Put remaining words into last line with ellipsis
+        const rem = words.slice(i).join(' ');
+        lines[maxLines - 1] = truncateText(ctx, `${lines[maxLines - 1]} ${rem}`, maxWidth);
+        cur = '';
+        break;
+      }
+      if (ctx.measureText(w).width <= maxWidth) {
+        cur = w;
+      } else {
+        cur = pushWrappedLongToken(w);
+        if (lines.length >= maxLines) {
+          cur = '';
+          break;
+        }
+      }
+    }
+  }
+  if (cur && lines.length < maxLines) {
+    lines.push(cur);
+  } else if (cur && lines.length === maxLines) {
+    lines[maxLines - 1] = truncateText(ctx, `${lines[maxLines - 1]} ${cur}`, maxWidth);
+  }
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+  }
+  return lines.map((l) => truncateText(ctx, l, maxWidth)).filter(Boolean);
 }
 
 function truncateText(ctx, text, maxWidth) {
@@ -414,6 +483,7 @@ export class ExportUI {
       subLang: null,
       qrLangChoice: 'primary',
       includeQr: true,
+      customTitle: savedNote.title,
       freeText: savedNote.text
     };
     this._syncedHostLang = null;
@@ -436,14 +506,15 @@ export class ExportUI {
   _loadSavedNote() {
     try {
       const raw = window.localStorage.getItem(this.noteStorageKey);
-      if (!raw) return { text: '', pos: 'header' };
+      if (!raw) return { title: '', text: '', pos: 'header' };
       const parsed = JSON.parse(raw);
       return {
+        title: typeof parsed?.title === 'string' ? parsed.title.slice(0, 40) : '',
         text: typeof parsed?.text === 'string' ? parsed.text.slice(0, 80) : '',
         pos: parsed?.pos === 'footer' ? 'footer' : 'header'
       };
     } catch {
-      return { text: '', pos: 'header' };
+      return { title: '', text: '', pos: 'header' };
     }
   }
 
@@ -452,6 +523,7 @@ export class ExportUI {
       window.localStorage.setItem(
         this.noteStorageKey,
         JSON.stringify({
+          title: String(this.opts.customTitle || '').slice(0, 40),
           text: String(this.opts.freeText || '').slice(0, 80)
         })
       );
@@ -917,6 +989,15 @@ export class ExportUI {
         if (btnSub && subMeta) btnSub.textContent = `${subMeta.flag} ${subMeta.nativeName}`;
       }
     }
+    const titleLbl = this._el('#lbl-export-title');
+    if (titleLbl) titleLbl.textContent = t('exportTitleLabel', hLang);
+    const titleInput = this._el('#input-export-title');
+    if (titleInput) {
+      titleInput.placeholder = t('exportTitlePlaceholder', hLang);
+      if (titleInput.value !== (this.opts.customTitle || '')) {
+        titleInput.value = this.opts.customTitle || '';
+      }
+    }
     const noteLbl = this._el('#lbl-export-note');
     if (noteLbl) noteLbl.textContent = t('exportNoteLabel', hLang);
     const noteInput = this._el('#input-export-freeword');
@@ -1121,7 +1202,7 @@ export class ExportUI {
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
     let mediaRef = '';
-    if (state.prefs.mediaWorkerUrl) {
+    if (state.prefs.cloudSyncEnabled && state.prefs.mediaWorkerUrl) {
       const cachedBoard = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('board') : null;
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,
@@ -1160,6 +1241,10 @@ export class ExportUI {
         this.showToast(t(msgKey, state.prefs.hostLang));
       }
     }
+    const catalogBaseUrl = resolveCatalogBaseUrl(state.prefs);
+    const catalogRef = catalogBaseUrl
+      ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
+      : '';
     const res = await buildHostShareUrl({
       baseUrl,
       hostUid,
@@ -1169,7 +1254,8 @@ export class ExportUI {
       partnerLang: qrLang,
       wants: activeWants,
       offers: activeOffers,
-      mediaRef
+      mediaRef,
+      catalogRef
     });
     const qrCanvas = document.createElement('canvas');
     renderQrToCanvas(qrCanvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 420, quietModules: 4 });
@@ -1271,12 +1357,13 @@ export class ExportUI {
     ctx.textAlign = 'left';
   }
 
-  _drawPageHeader(ctx, { x, y, w, h, isFirst, pageNum, totalPages, wantsCount, offersCount, isLand, primaryLang, freeText }) {
+  _drawPageHeader(ctx, { x, y, w, h, isFirst, pageNum, totalPages, wantsCount, offersCount, isLand, primaryLang, freeText, customTitle }) {
     const state = this.store.getState();
     const nick = String(state.profile.nickname || '').trim();
     const dateStr = new Date().toISOString().slice(0, 10);
     const wantLabel = t('tabWant', primaryLang);
     const offerLabel = t('tabOffer', primaryLang);
+    const titleText = String(customTitle || '').trim() || 'PokéTrade Board';
 
     if (!isFirst) {
       rrectPath(ctx, x, y, w, h, 8);
@@ -1286,26 +1373,33 @@ export class ExportUI {
       ctx.strokeStyle = '#14171F';
       ctx.stroke();
 
+      const pageReserve = totalPages > 1 ? 52 : 12;
+      const nickReserve = nick ? 136 : 0;
       drawPokeballIcon(ctx, x + 16, y + h / 2, 7.5);
       ctx.font = `900 13px ${FONT_UI}`;
       ctx.fillStyle = '#14171F';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillText('PokéTrade Board', x + 28, y + h / 2);
+      const maxTitleW = Math.max(120, w - 34 - pageReserve - nickReserve);
+      const drawnTitle = truncateText(ctx, titleText, maxTitleW);
+      ctx.fillText(drawnTitle, x + 28, y + h / 2);
 
       if (nick) {
-        const titleW = ctx.measureText('PokéTrade Board').width;
+        const titleW = ctx.measureText(drawnTitle).width;
         const px = x + 36 + titleW;
-        ctx.font = `800 10px ${FONT_UI}`;
-        const nw = Math.min(180, ctx.measureText(nick).width + 16);
-        rrectPath(ctx, px, y + h / 2 - 9, nw, 18, 9);
-        ctx.fillStyle = '#E0F7F4';
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = '#0F766E';
-        ctx.stroke();
-        ctx.fillStyle = '#064E3B';
-        ctx.fillText(truncateText(ctx, nick, nw - 12), px + 8, y + h / 2);
+        const availNickW = Math.max(0, (x + w - pageReserve) - px - 6);
+        if (availNickW >= 44) {
+          ctx.font = `800 10px ${FONT_UI}`;
+          const nw = Math.min(180, availNickW, ctx.measureText(nick).width + 16);
+          rrectPath(ctx, px, y + h / 2 - 9, nw, 18, 9);
+          ctx.fillStyle = '#E0F7F4';
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = '#0F766E';
+          ctx.stroke();
+          ctx.fillStyle = '#064E3B';
+          ctx.fillText(truncateText(ctx, nick, nw - 12), px + 8, y + h / 2);
+        }
       }
 
       if (totalPages > 1) {
@@ -1334,24 +1428,32 @@ export class ExportUI {
     const rx = x + w - 14;
 
     if (isLand) {
+      const countLine = `${wantLabel} ${wantsCount} / ${offerLabel} ${offersCount}`;
+      ctx.font = `800 11.5px ${FONT_MONO}`;
+      const countW = Math.max(130, ctx.measureText(countLine).width + 18);
+
       const titleY = y + 20;
       drawPokeballIcon(ctx, lx + 9, titleY, 9);
       ctx.font = `900 18px ${FONT_UI}`;
       ctx.fillStyle = '#14171F';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillText('PokéTrade Board', lx + 24, titleY);
+      const maxLandTitleW = msg
+        ? Math.max(150, Math.min(270, (rx - countW) - (lx + 24) - 180))
+        : Math.max(180, (rx - countW) - (lx + 24) - 12);
+      const drawnLandTitle = truncateText(ctx, titleText, maxLandTitleW);
+      ctx.fillText(drawnLandTitle, lx + 24, titleY);
+      const landTitleEnd = lx + 24 + ctx.measureText(drawnLandTitle).width + 14;
 
       const subY = y + h - 15;
       ctx.font = `700 11px ${FONT_MONO}`;
       ctx.fillStyle = '#0F766E';
       const hostInfo = nick ? `${nick} · ${dateStr}` : dateStr;
-      ctx.fillText(truncateText(ctx, hostInfo, 240), lx, subY);
+      ctx.fillText(truncateText(ctx, hostInfo, Math.max(200, landTitleEnd - lx)), lx, subY);
 
       ctx.font = `800 11.5px ${FONT_MONO}`;
       ctx.fillStyle = '#334155';
       ctx.textAlign = 'right';
-      const countLine = `${wantLabel} ${wantsCount} / ${offerLabel} ${offersCount}`;
       ctx.fillText(countLine, rx, totalPages > 1 ? y + h - 15 : y + h / 2);
       if (totalPages > 1) {
         ctx.font = `700 10px ${FONT_MONO}`;
@@ -1361,9 +1463,8 @@ export class ExportUI {
       ctx.textAlign = 'left';
 
       if (msg) {
-        const countW = Math.max(130, ctx.measureText(countLine).width + 18);
-        const leftEnd = lx + 220;
-        const msgW = Math.max(160, (rx - countW) - leftEnd - 12);
+        const leftEnd = Math.max(lx + 220, landTitleEnd);
+        const msgW = (rx - countW) - leftEnd - 12;
         if (msgW >= 140) {
           this._drawCenteredMessageBox(ctx, {
             x: leftEnd,
@@ -1378,16 +1479,17 @@ export class ExportUI {
     }
 
     const titleY = y + 21;
+    const pageBadgeW = totalPages > 1 ? 38 : 0;
+    const rightLimit = rx - pageBadgeW;
+
     drawPokeballIcon(ctx, lx + 9, titleY, 9.5);
     ctx.font = `900 19px ${FONT_UI}`;
     ctx.fillStyle = '#14171F';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    const brandText = 'PokéTrade Board';
+    const maxPortraitTitleW = Math.max(140, rightLimit - (lx + 25) - (nick ? 96 : 4));
+    const brandText = truncateText(ctx, titleText, maxPortraitTitleW);
     ctx.fillText(brandText, lx + 25, titleY);
-
-    const pageBadgeW = totalPages > 1 ? 38 : 0;
-    const rightLimit = rx - pageBadgeW;
 
     if (nick) {
       const bw = ctx.measureText(brandText).width;
@@ -1458,12 +1560,12 @@ export class ExportUI {
 
     const cfg =
       tier === 'tier-lg'
-        ? { r: 10, pad: 6, bw: 1.5, sh: 2.5, ico: 16, nameP: 12, nameS: 9.5, pill: 9, chip: 8.5, qty: 11 }
+        ? { r: 10, pad: 6, bw: 1.5, sh: 2.5, ico: 16, nameP: 12, nameS: 9.5, pill: 9, chip: 8.5, qty: 11, bgFont: 8.2, bgMaxLines: 3 }
         : tier === 'tier-md'
-          ? { r: 8, pad: 5, bw: 1.5, sh: 2, ico: 14, nameP: 10.5, nameS: 8.5, pill: 8, chip: 7.5, qty: 10 }
+          ? { r: 8, pad: 5, bw: 1.5, sh: 2, ico: 14, nameP: 10.5, nameS: 8.5, pill: 8, chip: 7.5, qty: 10, bgFont: 7.4, bgMaxLines: 3 }
           : tier === 'tier-sm'
-            ? { r: 7, pad: 4, bw: 1.25, sh: 1.5, ico: 12, nameP: 9.5, nameS: 7.5, pill: 7.5, chip: 7, qty: 9 }
-            : { r: 6, pad: 3, bw: 1.0, sh: 1, ico: 10.5, nameP: 8.5, nameS: 0, pill: 7, chip: 6.5, qty: 8.5 };
+            ? { r: 7, pad: 4, bw: 1.25, sh: 1.5, ico: 12, nameP: 9.5, nameS: 7.5, pill: 7.5, chip: 7, qty: 9, bgFont: 6.7, bgMaxLines: 2 }
+            : { r: 6, pad: 3, bw: 1.0, sh: 1, ico: 10.5, nameP: 8.5, nameS: 0, pill: 7, chip: 6.5, qty: 8.5, bgFont: 6.0, bgMaxLines: 2 };
 
     ctx.save();
     if (isMuted) ctx.globalAlpha = 0.65;
@@ -1484,37 +1586,10 @@ export class ExportUI {
     }
     ctx.fill();
 
-    const bgImgUrl = resolveBgImage(item);
-    const bgImg = bgImgUrl ? this.imageCache.get(bgImgUrl) || null : null;
-    if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
-      ctx.save();
-      rrectPath(ctx, x, y, w, cardH, cfg.r);
-      ctx.clip();
-      const bScale = Math.max(w / bgImg.naturalWidth, cardH / bgImg.naturalHeight);
-      const bw = bgImg.naturalWidth * bScale;
-      const bh = bgImg.naturalHeight * bScale;
-      ctx.globalAlpha = isMuted ? 0.45 : 0.85;
-      ctx.drawImage(bgImg, x + (w - bw) / 2, y + (cardH - bh) / 2, bw, bh);
-      const fadeGrad = ctx.createLinearGradient(x, y + cardH * 0.58, x, y + cardH);
-      fadeGrad.addColorStop(0, 'rgba(255,255,255,0)');
-      fadeGrad.addColorStop(0.55, isShiny ? 'rgba(255,251,235,0.78)' : 'rgba(255,255,255,0.78)');
-      fadeGrad.addColorStop(1, isShiny ? 'rgba(255,251,235,0.96)' : 'rgba(255,255,255,0.96)');
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = fadeGrad;
-      ctx.fillRect(x, y + cardH * 0.58, w, cardH * 0.42);
-      ctx.restore();
-      rrectPath(ctx, x, y, w, cardH, cfg.r);
-    }
-
-    ctx.lineWidth = cfg.bw;
-    ctx.strokeStyle = isShiny ? '#B47B00' : '#14171F';
-    if (isMuted) ctx.setLineDash([4, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
     const ix = x + cfg.pad;
     const iw = w - cfg.pad * 2;
     const topY = y + cfg.pad;
+    const rightEdge = x + w - cfg.pad;
 
     const names = item.name || (this.pokedex ? this.pokedex.getNames(item.dex) : null) || {};
     const pNameBase = names[primaryLang] || names.en || `#${item.dex}`;
@@ -1525,8 +1600,10 @@ export class ExportUI {
 
     const formP = resolveDisplayForm(item, primaryLang);
     const showFormPill = Boolean(formP && !isUnown);
-    const topPillH = showFormPill ? Math.max(11, Math.min(cfg.ico, Math.ceil(cfg.pill + 3.5))) : 0;
+    const badgeBaseH = Math.max(11, Math.min(cfg.ico, Math.ceil(cfg.pill + 3.5)));
+    const formPillH = showFormPill ? badgeBaseH : 0;
 
+    const bgLabelText = resolveBgLabel(item);
     const noteText = String(item.note || '').trim();
     const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
     let chipText = '';
@@ -1540,9 +1617,41 @@ export class ExportUI {
     const footH = namePHeight + nameSHeight;
     const footTop = y + cardH - cfg.pad - footH;
 
-    // 1. Draw artwork first (large, full-height; row 2 counter, vertical icons, and note may overlay cleanly)
-    const artTop = showFormPill ? topY + Math.round(topPillH * 0.72) : topY + 2;
-    const artBottom = footTop - 1;
+    const bgImgUrl = resolveBgImage(item);
+    const bgImg = bgImgUrl ? this.imageCache.get(bgImgUrl) || null : null;
+    if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
+      ctx.save();
+      rrectPath(ctx, x, y, w, cardH, cfg.r);
+      ctx.clip();
+      const bScale = Math.max(w / bgImg.naturalWidth, cardH / bgImg.naturalHeight);
+      const bw = bgImg.naturalWidth * bScale;
+      const bh = bgImg.naturalHeight * bScale;
+      ctx.globalAlpha = isMuted ? 0.45 : 0.85;
+      ctx.drawImage(bgImg, x + (w - bw) / 2, y + (cardH - bh) / 2, bw, bh);
+
+      // Start bottom fade right at the top edge of the Pokémon name (below Costume/Form badge)
+      const fadeTop = Math.max(y + cardH * 0.66, footTop - 4);
+      const fadeH = Math.max(1, y + cardH - fadeTop);
+      const fadeGrad = ctx.createLinearGradient(x, fadeTop, x, y + cardH);
+      fadeGrad.addColorStop(0, isShiny ? 'rgba(255,251,235,0)' : 'rgba(255,255,255,0)');
+      fadeGrad.addColorStop(0.30, isShiny ? 'rgba(255,251,235,0.82)' : 'rgba(255,255,255,0.82)');
+      fadeGrad.addColorStop(1, isShiny ? 'rgba(255,251,235,0.96)' : 'rgba(255,255,255,0.96)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = fadeGrad;
+      ctx.fillRect(x, fadeTop, w, fadeH);
+      ctx.restore();
+      rrectPath(ctx, x, y, w, cardH, cfg.r);
+    }
+
+    ctx.lineWidth = cfg.bw;
+    ctx.strokeStyle = isShiny ? '#B47B00' : '#14171F';
+    if (isMuted) ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 1. Draw artwork first (full upper space open since Costume/Form pill sits above Pokémon name)
+    const artTop = topY + 2;
+    const artBottom = footTop - (showFormPill ? Math.round(formPillH * 0.55) : 1);
     const artH = artBottom - artTop;
     const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
     const img = this.imageCache.get(artUrl) || null;
@@ -1577,45 +1686,27 @@ export class ExportUI {
       if (isUnown) {
         ctx.font = `900 8.5px ${FONT_MONO}`;
         const uw = Math.max(14, ctx.measureText(item.form).width + 6);
-        rrectPath(ctx, x + w - cfg.pad - uw, artBottom - 13, uw, 13, 3.5);
+        rrectPath(ctx, rightEdge - uw, artBottom - 13, uw, 13, 3.5);
         ctx.fillStyle = '#14171F';
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(item.form, x + w - cfg.pad - uw / 2, artBottom - 6.5);
+        ctx.fillText(item.form, rightEdge - uw / 2, artBottom - 6.5);
         ctx.textAlign = 'left';
       }
     }
 
-    // 2. Row 1 (top): Form / Costume pill spans full card width (iw)
-    if (showFormPill) {
-      ctx.font = `800 ${Math.max(6.5, cfg.pill - 0.5)}px ${FONT_UI}`;
-      const pillLabel = truncateText(ctx, formP, iw - 8);
-      if (pillLabel) {
-        const pw = Math.min(iw, ctx.measureText(pillLabel).width + 8);
-        rrectPath(ctx, ix, topY, pw, topPillH, topPillH / 2);
-        ctx.fillStyle = getFormPillColor(item.form);
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textBaseline = 'middle';
-        ctx.textAlign = 'left';
-        ctx.fillText(pillLabel, ix + 4, topY + topPillH / 2 + 0.3);
-      }
-    }
-
-    // 3. Row 2: Left vertical attribute icons + Right-aligned counter (may overlay sprite)
-    const row2Y = showFormPill ? topY + topPillH + 2 : topY;
-
+    // 2. Top-left vertical attribute icons + Top-right Row 1 counter / paused badge
     const attrs = getItemAttrList(item, this.pokedex);
-    let ay = row2Y;
+    let ay = topY;
     for (const attr of attrs) {
-      if (ay + cfg.ico > footTop - 2) break;
+      if (ay + cfg.ico > footTop - (showFormPill ? formPillH + 4 : 2)) break;
       drawAttrBadgeCanvas(ctx, attr, ix, ay, cfg.ico);
       ay += cfg.ico + 2;
     }
 
-    const rightEdge = x + w - cfg.pad;
+    let rightRow2Y = topY;
     if (kind === 'offer') {
       const qty = Number(item.qty) || 0;
       const qtyTxt = `×${qty}`;
@@ -1624,30 +1715,81 @@ export class ExportUI {
       const qh = Math.ceil(cfg.qty + 4);
       const qbw = qw + 6;
       const qx = rightEdge - qbw;
-      rrectPath(ctx, qx, row2Y, qbw, qh, 4);
+      rrectPath(ctx, qx, topY, qbw, qh, 4);
       ctx.fillStyle = isShiny ? 'rgba(255, 251, 235, 0.88)' : 'rgba(255, 255, 255, 0.88)';
       ctx.fill();
       ctx.fillStyle = qty <= 0 ? '#C81E2B' : '#14171F';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(qtyTxt, qx + qbw / 2, row2Y + qh / 2 + 0.3);
+      ctx.fillText(qtyTxt, qx + qbw / 2, topY + qh / 2 + 0.3);
       ctx.textAlign = 'left';
+      rightRow2Y = topY + qh + 2;
     } else if (item.paused) {
       const pTxt = t('badgePaused', primaryLang);
       ctx.font = `800 8px ${FONT_UI}`;
       const pw = Math.min(44, ctx.measureText(pTxt).width + 8);
-      rrectPath(ctx, rightEdge - pw, row2Y + 1, pw, 12, 4);
+      rrectPath(ctx, rightEdge - pw, topY + 1, pw, 12, 4);
       ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
       ctx.fill();
       ctx.fillStyle = '#475569';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(truncateText(ctx, pTxt, pw - 4), rightEdge - pw / 2, row2Y + 7);
+      ctx.fillText(truncateText(ctx, pTxt, pw - 4), rightEdge - pw / 2, topY + 7);
       ctx.textAlign = 'left';
+      rightRow2Y = topY + 15;
     }
 
-    // 4. Note / supplement chip ABOVE Pokémon name, right-aligned (may overlay lower sprite cleanly)
-    let curY = footTop;
+    // 3. Top-right Row 2+: Background label (right-aligned, semi-transparent white backdrop)
+    if (bgLabelText) {
+      ctx.font = `800 ${cfg.bgFont}px ${FONT_UI}`;
+      const leftReserve = attrs.length > 0 ? cfg.ico + 4 : 0;
+      const maxBgBoxW = Math.max(36, iw - leftReserve);
+      const padX = 4;
+      const padY = 2.5;
+      const bgLines = wrapCanvasTextLines(ctx, bgLabelText, maxBgBoxW - padX * 2, cfg.bgMaxLines);
+      if (bgLines.length > 0) {
+        const lineH = Math.ceil(cfg.bgFont * 1.24);
+        const textMaxW = Math.max(...bgLines.map((l) => ctx.measureText(l).width));
+        const boxW = Math.min(maxBgBoxW, textMaxW + padX * 2);
+        const boxH = bgLines.length * lineH + padY * 2;
+        const maxBottomY = footTop - (showFormPill ? formPillH + 4 : 4);
+        if (rightRow2Y + boxH <= maxBottomY) {
+          const bx = rightEdge - boxW;
+          rrectPath(ctx, bx, rightRow2Y, boxW, boxH, 5);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.46)';
+          ctx.fill();
+          ctx.lineWidth = 0.75;
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.12)';
+          ctx.stroke();
+          ctx.fillStyle = '#0F172A';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'top';
+          for (let li = 0; li < bgLines.length; li++) {
+            ctx.fillText(bgLines[li], rightEdge - padX, rightRow2Y + padY + li * lineH);
+          }
+          ctx.textAlign = 'left';
+        }
+      }
+    }
+
+    // 4. Directly ABOVE Pokémon name: Costume / Form pill (left) + optional Note/Move chip (right)
+    const formPillY = showFormPill ? footTop - formPillH - 2 : footTop;
+    let formPillW = 0;
+    if (showFormPill) {
+      ctx.font = `800 ${Math.max(6.5, cfg.pill - 0.5)}px ${FONT_UI}`;
+      const pillLabel = truncateText(ctx, formP, iw - 8);
+      if (pillLabel) {
+        formPillW = Math.min(iw, ctx.measureText(pillLabel).width + 8);
+        rrectPath(ctx, ix, formPillY, formPillW, formPillH, formPillH / 2);
+        ctx.fillStyle = getFormPillColor(item.form);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillText(pillLabel, ix + 4, formPillY + formPillH / 2 + 0.3);
+      }
+    }
+
     if (chipText && cfg.chip > 0) {
       ctx.font = `700 ${cfg.chip}px ${FONT_UI}`;
       const maxChipW = Math.max(36, iw);
@@ -1656,7 +1798,12 @@ export class ExportUI {
         const chipW = Math.min(maxChipW, ctx.measureText(chipLabel).width + 8);
         const chH = Math.ceil(cfg.chip + 4.5);
         const cx = rightEdge - chipW;
-        const cy = Math.max(row2Y + cfg.ico + 1, footTop - chH - 2);
+        const fitsBesideForm = showFormPill && formPillW > 0 && formPillW + 3 + chipW <= iw;
+        const cy = fitsBesideForm
+          ? Math.round(formPillY + (formPillH - chH) / 2)
+          : showFormPill
+            ? Math.max(topY + cfg.ico + 1, formPillY - chH - 2)
+            : Math.max(topY + cfg.ico + 1, footTop - chH - 2);
         rrectPath(ctx, cx, cy, chipW, chH, chH / 2);
         ctx.fillStyle = isShiny ? 'rgba(255, 251, 235, 0.92)' : 'rgba(241, 245, 249, 0.92)';
         ctx.fill();
@@ -1672,6 +1819,7 @@ export class ExportUI {
     }
 
     // 5. Primary & secondary Pokémon names (full card width)
+    const curY = footTop;
     ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
     ctx.fillStyle = '#14171F';
     ctx.textBaseline = 'top';
@@ -1720,6 +1868,7 @@ export class ExportUI {
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
     const scale = 2;
     const freeText = this.opts.freeText || '';
+    const customTitle = this.opts.customTitle || '';
 
     if (effectiveFit === 'multipage') {
       const plan = this._computeMultiPagePlan(wants, offers, this.opts);
@@ -1742,7 +1891,8 @@ export class ExportUI {
           offersCount: offers.length,
           isLand: plan.isLand,
           primaryLang,
-          freeText
+          freeText,
+          customTitle
         });
 
         if (pg.isFirst && plan.includeQr && qrCanvas) {
@@ -1813,7 +1963,8 @@ export class ExportUI {
       offersCount: offers.length,
       isLand: layout.isLand,
       primaryLang,
-      freeText
+      freeText,
+      customTitle
     });
 
     if (layout.includeQr && qrCanvas) {
@@ -2026,6 +2177,7 @@ export class ExportUI {
 
     try {
       this._setStatus(t('exportStatusImgs', hLang, { done: 0, total: allItems.length }), true);
+      await hydrateStoreRoAssets(this.store, { retryPendingStd: navigator.onLine !== false }).catch(() => {});
       await this._preloadImages(allItems, (done, total) => {
         this._setStatus(t('exportStatusImgs', hLang, { done, total }), true);
       });
@@ -2138,6 +2290,12 @@ export class ExportUI {
       this.opts.qrLangChoice = 'primary';
       this._clearLastResult();
       this._renderModal();
+    });
+
+    this._el('#input-export-title')?.addEventListener('input', (e) => {
+      this.opts.customTitle = String(e.target.value || '').slice(0, 40);
+      this._saveNote();
+      this._clearLastResult();
     });
 
     this._el('#input-export-freeword')?.addEventListener('input', (e) => {

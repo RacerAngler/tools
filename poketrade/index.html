@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.3.8">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.0">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -160,6 +160,8 @@
             <div id="req-list-controls">
               <div class="action-toolbar action-toolbar-tight req-toolbar-balanced">
                 <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
+                <button id="btn-check-inbox" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnCheckInbox" hidden></button>
+                <button id="btn-scan-guest-fallback" class="btn btn-ghost btn-sm req-btn-qr-fallback" type="button" hidden>📷</button>
                 <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
               </div>
               <div class="req-guest-switch-row">
@@ -272,6 +274,8 @@
                       <li data-i18n="settingsMediaStep3"></li>
                       <li data-i18n="settingsMediaStep4"></li>
                       <li data-i18n="settingsMediaStep5"></li>
+                      <li data-i18n="settingsMediaStep6"></li>
+                      <li data-i18n="settingsMediaStep7"></li>
                     </ol>
                     <p class="field-help" data-i18n="settingsMediaPrivacyNote" style="margin:6px 0 8px;"></p>
                     <button id="btn-copy-worker-js" class="btn btn-secondary btn-sm" type="button" data-i18n="btnCopyWorkerJs"></button>
@@ -284,9 +288,26 @@
                     <span class="field-label" data-i18n="fieldMediaApiKey"></span>
                     <input id="input-media-api-key" class="text-input mono" type="password" placeholder="••••••••" autocomplete="off">
                   </label>
+                  <label class="field-group">
+                    <span class="field-label" data-i18n="fieldCatalogWorkerUrl"></span>
+                    <input id="input-catalog-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-catalog.example.workers.dev" autocomplete="off">
+                  </label>
+                  <label class="cloud-sync-toggle-row">
+                    <input id="toggle-cloud-sync" type="checkbox">
+                    <span data-i18n="toggleCloudSyncLabel"></span>
+                  </label>
                   <div class="btn-row" style="margin-bottom:0;">
+                    <button id="btn-test-cloud-sync" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestCloudSync"></button>
                     <button id="btn-save-media-settings" class="btn btn-primary btn-sm" type="button" data-i18n="btnSaveMediaSettings"></button>
                     <button id="btn-clear-media-settings" class="btn btn-secondary btn-sm" type="button" data-i18n="btnClearMediaSettings"></button>
+                  </div>
+                  <p id="cloud-sync-test-status" class="cloud-sync-test-status" role="status" hidden></p>
+                  <div class="ro-catalog-settings-box">
+                    <div id="ro-catalog-status" class="ro-catalog-status mono"></div>
+                    <div class="btn-row" style="margin-bottom:0;">
+                      <button id="btn-sync-ro-catalog" class="btn btn-secondary btn-sm" type="button" data-i18n="btnSyncRoCatalog"></button>
+                      <button id="btn-prune-ro-cache" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPruneRoCache"></button>
+                    </div>
                   </div>
                 </div>
               </details>
@@ -479,12 +500,13 @@
 
           <div class="catalog-chips-row">
             <div id="guest-filter-chips" class="filter-chips-scroll"></div>
+            <button id="btn-guest-quick-match" class="guest-quick-match-pill" type="button" hidden></button>
             <span id="guest-filter-count" class="filter-count-pill mono"></span>
           </div>
 
           <div class="guest-frame-tabs guest-frame-tabs-pinned" role="tablist">
-            <button class="guest-frame-tab is-active" data-guest-tab="host-offers" id="tab-guest-host-offers" type="button"></button>
-            <button class="guest-frame-tab" data-guest-tab="guest-offers" id="tab-guest-you-offer" type="button"></button>
+            <button class="guest-frame-tab is-active" role="tab" aria-selected="true" data-guest-tab="host-offers" id="tab-guest-host-offers" type="button"></button>
+            <button class="guest-frame-tab" role="tab" aria-selected="false" data-guest-tab="guest-offers" id="tab-guest-you-offer" type="button"></button>
           </div>
         </div>
 
@@ -525,6 +547,9 @@
       </main>
 
       <footer class="guest-footer">
+        <div id="guest-footer-nick-row" class="guest-footer-nick-row" hidden>
+          <input id="input-guest-footer-nick" class="text-input guest-footer-nick-input" type="text" maxlength="20" autocomplete="off">
+        </div>
         <button id="btn-generate-return-qr" class="btn btn-primary btn-block req-board-cta" type="button"></button>
       </footer>
     </div>
@@ -1139,6 +1164,15 @@
         </div>
 
         <div class="field-group">
+          <span class="field-label" id="lbl-attrs"></span>
+          <div class="chip-row">
+            <button id="toggle-shiny" class="chip is-shiny" type="button"></button>
+            <button id="toggle-gmax" class="chip" type="button"></button>
+            <button id="toggle-move" class="chip" type="button"></button>
+          </div>
+        </div>
+
+        <div class="field-group">
           <span class="field-label" id="lbl-form"></span>
           <div id="add-base-forms" class="chip-row"></div>
         </div>
@@ -1149,23 +1183,35 @@
           <div id="add-special-picker-grid"></div>
         </div>
 
-        <div id="add-custom-form-wrap" class="field-group" hidden>
-          <span class="field-label" id="lbl-custom-form"></span>
-          <input id="input-custom-form" class="text-input" type="text" maxlength="24" autocomplete="off">
+        <div id="add-ro-costume-picker-wrap" class="field-group ro-costume-picker-card" hidden>
+          <div class="ro-costume-picker-head">
+            <span class="field-label" id="lbl-ro-costume-picker" style="margin:0;"></span>
+            <div class="ro-picker-head-actions">
+              <label id="add-ro-shiny-only-wrap" class="ro-shiny-only-toggle" hidden>
+                <input id="chk-ro-shiny-only" type="checkbox">
+                <span id="lbl-ro-shiny-only"></span>
+              </label>
+              <button id="btn-add-refresh-costumes" class="btn btn-secondary btn-xs ro-inline-refresh-btn" type="button" hidden></button>
+            </div>
+          </div>
+          <input id="input-add-ro-costume-search" class="text-input ro-costume-mini-search" type="search" autocomplete="off" hidden>
+          <div id="add-ro-costume-picker-grid" class="ro-costume-picker-grid"></div>
+          <p id="add-ro-costume-shiny-warn" class="ro-shiny-warn-inline" hidden></p>
         </div>
 
-        <div class="field-group">
-          <span class="field-label" id="lbl-attrs"></span>
-          <div class="chip-row">
-            <button id="toggle-shiny" class="chip is-shiny" type="button"></button>
-            <button id="toggle-gmax" class="chip" type="button"></button>
-            <button id="toggle-move" class="chip" type="button"></button>
+        <div id="add-custom-form-wrap" class="field-group" hidden>
+          <div id="add-costume-missing-bar" class="ro-inline-help-row" hidden>
+            <span class="ro-inline-help-text" id="lbl-costume-missing-hint"></span>
+            <button id="btn-add-refresh-costumes-empty" class="btn btn-secondary btn-xs ro-inline-refresh-btn" type="button"></button>
           </div>
+          <span class="field-label" id="lbl-custom-form"></span>
+          <input id="input-custom-form" class="text-input" type="text" maxlength="24" autocomplete="off">
         </div>
 
         <div class="field-group bg-priority-card">
           <div class="bg-priority-head">
             <span class="field-label" id="lbl-bg-img" style="margin:0;"></span>
+            <button id="btn-add-refresh-bgs" class="btn btn-secondary btn-xs ro-inline-refresh-btn" type="button" hidden></button>
           </div>
           <div class="chip-row" style="margin-bottom:8px;">
             <button id="bg-none" class="chip" type="button"></button>
@@ -1176,13 +1222,18 @@
             <img id="add-bg-img-preview" class="custom-img-thumb custom-bg-thumb is-zoomable" src="" alt="" hidden>
             <input id="input-add-bg-img" type="file" accept="image/*" hidden>
             <button id="btn-pick-bg-img" class="btn btn-secondary btn-sm" type="button"></button>
-            <button id="btn-clear-bg-img" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
+            <button id="btn-clear-bg-img" class="btn btn-secondary btn-sm" type="button" hidden></button>
           </div>
           <p id="add-bg-img-keyword" class="img-keyword-active" hidden></p>
           <p id="lbl-bg-img-hint" class="field-help" style="margin:4px 0 0;"></p>
           <div id="add-bg-img-library" class="custom-img-lib" hidden>
             <span id="lbl-reuse-bg-img" class="custom-img-lib-label"></span>
             <div id="add-bg-img-lib-grid" class="custom-img-lib-grid"></div>
+          </div>
+          <div id="add-ro-bg-library" class="custom-img-lib is-ro-lib ro-bg-picker-card" hidden>
+            <span id="lbl-ro-bg-lib" class="custom-img-lib-label"></span>
+            <input id="input-add-ro-bg-search" class="text-input ro-costume-mini-search" type="search" autocomplete="off" hidden>
+            <div id="add-ro-bg-lib-grid" class="ro-bg-picker-grid"></div>
           </div>
         </div>
 
@@ -1214,6 +1265,7 @@
             <span id="lbl-reuse-custom-img" class="custom-img-lib-label"></span>
             <div id="add-custom-img-lib-grid" class="custom-img-lib-grid"></div>
           </div>
+
         </div>
 
 
@@ -1354,8 +1406,8 @@
           </div>
 
           <div class="segmented-tabs" style="margin-bottom:8px;">
-            <button id="btn-ai-mode-zip" class="seg-tab is-active" type="button"></button>
-            <button id="btn-ai-mode-text" class="seg-tab" type="button"></button>
+            <button id="btn-ai-mode-text" class="seg-tab is-active" type="button"></button>
+            <button id="btn-ai-mode-zip" class="seg-tab" type="button"></button>
           </div>
 
           <div class="steps-box">
@@ -1380,6 +1432,9 @@
             <button id="btn-bulk-clear-images" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
             <span id="bulk-images-status" class="bulk-img-status"></span>
           </div>
+
+          <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
+          <button id="btn-preview-csv" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:10px;"></button>
 
           <div class="field-group">
             <span class="field-label" id="lbl-bulk-override"></span>
@@ -1407,8 +1462,6 @@
             </label>
           </details>
 
-          <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
-          <button id="btn-preview-csv" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:10px;"></button>
           <div id="bulk-csv-preview"></div>
           <button id="btn-import-csv" class="btn btn-primary btn-block" type="button" hidden></button>
         </div>
@@ -1531,6 +1584,11 @@
           </div>
 
           <div class="export-opt-row export-note-row">
+            <span class="export-opt-label" id="lbl-export-title"></span>
+            <input id="input-export-title" class="text-input export-note-input" type="text" maxlength="40" autocomplete="off">
+          </div>
+
+          <div class="export-opt-row export-note-row">
             <span class="export-opt-label" id="lbl-export-note"></span>
             <input id="input-export-freeword" class="text-input export-note-input" type="text" maxlength="80" autocomplete="off">
           </div>
@@ -1638,6 +1696,16 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
+    import { testWorkerConnection } from './js/media-sync.js';
+    import {
+      resolveCatalogBaseUrl,
+      getCachedManifest,
+      syncCatalogManifest,
+      getRoCacheStats,
+      clearUnusedRoCache,
+      collectProtectedRoKeys,
+      hydrateStoreRoAssets
+    } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
     import { renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
@@ -1814,6 +1882,7 @@
       pokedex,
       showToast,
       onStateChanged: () => renderAll(),
+      onCatalogUpdated: () => renderRoCatalogStatus(),
       syncModalLock
     });
 
@@ -1915,14 +1984,14 @@
           exportUI.open();
         });
       },
-      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '') => {
+      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '', catalogRef = '') => {
         isGuestMode = true;
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = false;
-        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef });
+        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
         syncModalLock();
       },
-      onLaunchGuestFromHost: async ({ token, mediaRef = '' }) => {
+      onLaunchGuestFromHost: async ({ token, mediaRef = '', catalogRef = '', inboxRef = '' }) => {
         isGuestMode = true;
         $('#guest-shell').hidden = false;
         $('#guest-shell').classList.add('is-sheet-mode');
@@ -1931,7 +2000,9 @@
           isPreview: false,
           canReturnToHost: true,
           showMatchPopup: true,
-          mediaRef
+          mediaRef,
+          catalogRef,
+          inboxRef
         });
         syncModalLock();
       },
@@ -2008,13 +2079,15 @@
         requestsUI.openScanModal({
           mode: 'host-qr',
           lang: guestLang,
-          onHostQrScanned: async ({ token, mediaRef }) => {
+          onHostQrScanned: async ({ token, mediaRef, catalogRef = '', inboxRef = '' }) => {
             await guestUI.loadFromToken(token, {
               lang: guestUI.lang || guestLang,
               isPreview: guestUI.isPreview,
               canReturnToHost: guestUI.canReturnToHost,
               showMatchPopup: !guestUI.isPreview,
-              mediaRef: mediaRef || ''
+              mediaRef: mediaRef || '',
+              catalogRef: catalogRef || '',
+              inboxRef: inboxRef || ''
             });
           }
         });
@@ -2109,6 +2182,9 @@
       $('#input-friend-code').value = state.profile.friendCode;
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = state.prefs.mediaWorkerUrl || '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
+      if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
+      if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
+      renderRoCatalogStatus(lang);
       const hasFriendCode = Boolean(String(state.profile.friendCode || '').replace(/\D/g, ''));
       if ($('#btn-open-friend-from-settings')) {
         $('#btn-open-friend-from-settings').hidden = !hasFriendCode;
@@ -2285,18 +2361,135 @@
       }
     });
 
+    let lastCloudTestAt = 0;
+
+    $('#toggle-cloud-sync')?.addEventListener('change', (e) => {
+      const checked = Boolean(e.target.checked);
+      const prefs = store.getState().prefs || {};
+      if (checked && (!prefs.mediaWorkerUrl || !prefs.mediaApiKey)) {
+        e.target.checked = false;
+        showToast(t('toastCloudSyncNeedSave', prefs.hostLang));
+        return;
+      }
+      store.setCloudSyncEnabled(checked);
+      requestsUI.render();
+    });
+
+    $('#btn-test-cloud-sync')?.addEventListener('click', async () => {
+      const now = Date.now();
+      if (now - lastCloudTestAt < 3000) return;
+      lastCloudTestAt = now;
+      const lang = store.getState().prefs.hostLang;
+      const urlVal = ($('#input-media-worker-url')?.value || '').trim();
+      const keyVal = ($('#input-media-api-key')?.value || '').trim();
+      const stEl = $('#cloud-sync-test-status');
+      const btn = $('#btn-test-cloud-sync');
+      if (stEl) {
+        stEl.className = 'cloud-sync-test-status';
+        stEl.textContent = t('cloudSyncTestTesting', lang);
+        stEl.hidden = false;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        const res = await testWorkerConnection({ workerUrl: urlVal, apiKey: keyVal });
+        if (stEl) {
+          if (res.ok) {
+            stEl.className = 'cloud-sync-test-status is-ok';
+            stEl.textContent = t('cloudSyncTestOk', lang);
+          } else {
+            stEl.className = 'cloud-sync-test-status is-err';
+            const k =
+              res.reason === 'missing' ? 'cloudSyncTestMissing' :
+              res.reason === 'auth' ? 'cloudSyncTestAuthErr' :
+              res.reason === 'unsupported' ? 'cloudSyncTestUnsupported' :
+              'cloudSyncTestNetErr';
+            stEl.textContent = t(k, lang);
+          }
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    function renderRoCatalogStatus(lang = store.getState().prefs.hostLang) {
+      const el = $('#ro-catalog-status');
+      if (!el) return;
+      const manifest = getCachedManifest();
+      const cacheSt = getRoCacheStats();
+      if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0) {
+        const mb = (cacheSt.totalBytes / (1024 * 1024)).toFixed(1);
+        el.textContent = t('roCatalogStatusLoaded', lang, {
+          items: manifest.items.length,
+          ver: manifest.version || '1',
+          cache: cacheSt.count,
+          mb
+        });
+      } else {
+        el.textContent = t('roCatalogStatusEmpty', lang);
+      }
+    }
+
     $('#btn-save-media-settings')?.addEventListener('click', () => {
       const urlVal = ($('#input-media-worker-url')?.value || '').trim();
       const keyVal = ($('#input-media-api-key')?.value || '').trim();
-      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal });
+      const catUrlVal = ($('#input-catalog-worker-url')?.value || '').trim();
+      const enabledVal = Boolean($('#toggle-cloud-sync')?.checked);
+      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, catalogWorkerUrl: catUrlVal, enabled: enabledVal });
+      requestsUI.render();
+      renderRoCatalogStatus();
       showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
     });
 
     $('#btn-clear-media-settings')?.addEventListener('click', () => {
-      store.updateMediaSettings({ workerUrl: '', apiKey: '' });
+      store.updateMediaSettings({ workerUrl: '', apiKey: '', catalogWorkerUrl: '', enabled: false });
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
+      if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = '';
+      if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
+      if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
+      requestsUI.render();
+      renderRoCatalogStatus();
       showToast(t('toastMediaSettingsCleared', store.getState().prefs.hostLang));
+    });
+
+    $('#btn-sync-ro-catalog')?.addEventListener('click', async () => {
+      const lang = store.getState().prefs.hostLang;
+      const btn = $('#btn-sync-ro-catalog');
+      const customUrl = ($('#input-catalog-worker-url')?.value || '').trim();
+      const fallbackUrl = ($('#input-media-worker-url')?.value || '').trim();
+      const baseUrl = resolveCatalogBaseUrl({ catalogWorkerUrl: customUrl, mediaWorkerUrl: fallbackUrl });
+      if (!baseUrl) {
+        showToast(t('toastRoCatalogError', lang));
+        return;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        const res = await syncCatalogManifest(baseUrl, { force: true, manual: true });
+        if (res.reason === 'cooldown') {
+          showToast(t('toastRoCatalogCooldown', lang));
+        } else if (res.ok && res.manifest) {
+          await hydrateStoreRoAssets(store, { retryPendingStd: true, forceRefreshManifest: false });
+          hostUI.renderLists();
+          renderRoCatalogStatus(lang);
+          const msg = res.notModified
+            ? t('toastRoCatalogAlreadyLatest', lang)
+            : res.addedCount > 0
+              ? t('toastRoCatalogUpdatedAdded', lang, { diff: res.addedCount })
+              : t('toastRoCatalogSynced', lang, { count: res.manifest.items.length });
+          showToast(msg);
+        } else {
+          showToast(t('toastRoCatalogError', lang));
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    $('#btn-prune-ro-cache')?.addEventListener('click', async () => {
+      const lang = store.getState().prefs.hostLang;
+      const res = await clearUnusedRoCache(collectProtectedRoKeys(store.getState()));
+      renderRoCatalogStatus(lang);
+      showToast(t('toastRoCachePruned', lang, { count: res.evicted }));
     });
 
     $('#btn-copy-worker-js')?.addEventListener('click', async () => {
@@ -3068,7 +3261,7 @@
       isGuestMode = true;
       $('#host-shell').hidden = true;
       $('#guest-shell').hidden = false;
-      guestUI.loadFromToken(params.get('d'), { lang: validLang, isPreview: false, mediaRef: params.get('m') || '' });
+      guestUI.loadFromToken(params.get('d'), { lang: validLang, isPreview: false, mediaRef: params.get('m') || '', catalogRef: params.get('c') || '', inboxRef: params.get('ib') || '' });
     } else {
       renderAll();
       if (!store.getState().meta.tutorialSeen) {
@@ -3091,6 +3284,14 @@
       }
       if (pokedex.getStatus().count < 500 && navigator.onLine !== false) {
         refreshPokedex(true);
+      }
+      if (!isGuestMode) {
+        const roRes = await hydrateStoreRoAssets(store, { retryPendingStd: navigator.onLine !== false }).catch(() => null);
+        if (roRes && (roRes.loaded > 0 || roRes.upgradedStd > 0)) {
+          hostUI.renderLists();
+          requestsUI.render();
+          renderRoCatalogStatus();
+        }
       }
     })();
   </script>

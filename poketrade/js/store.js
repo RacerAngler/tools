@@ -9,17 +9,19 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.3.8';
+export const APP_VERSION = '1.5.0';
 export const APP_PROTO_TAG = '';
-export const APP_BUILD_DATE = '2026-12-13';
+export const APP_BUILD_DATE = '2026-12-16';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
-  ? `v${APP_VERSION}-${APP_PROTO_TAG}`
+  ? `v${APP_VERSION}${APP_PROTO_TAG ? `-${APP_PROTO_TAG}` : ''}`
   : `v${APP_VERSION}`;
 
 export const STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_v1_state'
   : 'poketrade_board_v1_state';
+
+export const BACKUP_LITE_KEY = `${STORAGE_KEY}_lite_bak`;
 
 export const THEME_STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_theme_mode'
@@ -38,6 +40,35 @@ function normalizeTextKey(str) {
 
 let activeCustomImages = {};
 let activeBgImages = {};
+let activeBgImageLabels = {};
+const activeRoAssets = {};
+const activeRoBgLabels = {};
+
+export function setActiveRoBgLabels(labelMap) {
+  if (!labelMap || typeof labelMap !== 'object') return;
+  for (const [id, lbl] of Object.entries(labelMap)) {
+    if (typeof id === 'string' && id && typeof lbl === 'string' && lbl.trim()) {
+      activeRoBgLabels[id] = lbl.trim().slice(0, 64);
+    }
+  }
+}
+
+export function setActiveRoAsset(key, dataUrl) {
+  if (typeof key === 'string' && key && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+    activeRoAssets[key] = dataUrl;
+  }
+}
+
+export function getActiveRoAsset(key) {
+  if (!key) return '';
+  return typeof activeRoAssets[key] === 'string' ? activeRoAssets[key] : '';
+}
+
+export function deleteActiveRoAsset(key) {
+  if (typeof key === 'string' && key && Object.prototype.hasOwnProperty.call(activeRoAssets, key)) {
+    delete activeRoAssets[key];
+  }
+}
 
 export function extractImageKeyword(filename) {
   let raw = String(filename || '').trim();
@@ -93,6 +124,15 @@ export function resolveCustomImage(item) {
   if (item.customImageId && typeof activeCustomImages[item.customImageId] === 'string') {
     return activeCustomImages[item.customImageId];
   }
+  if (!item.roCostumePendingStd && item.roCostumeStdKey && typeof activeRoAssets[item.roCostumeStdKey] === 'string') {
+    return activeRoAssets[item.roCostumeStdKey];
+  }
+  if (item.roCostumeThumbKey && typeof activeRoAssets[item.roCostumeThumbKey] === 'string') {
+    return activeRoAssets[item.roCostumeThumbKey];
+  }
+  if (item.roCostumeStdKey && typeof activeRoAssets[item.roCostumeStdKey] === 'string') {
+    return activeRoAssets[item.roCostumeStdKey];
+  }
   return '';
 }
 
@@ -103,6 +143,32 @@ export function resolveBgImage(item) {
   }
   if (item.bgImageId && typeof activeBgImages[item.bgImageId] === 'string') {
     return activeBgImages[item.bgImageId];
+  }
+  if (!item.roBgPendingStd && item.roBgStdKey && typeof activeRoAssets[item.roBgStdKey] === 'string') {
+    return activeRoAssets[item.roBgStdKey];
+  }
+  if (item.roBgThumbKey && typeof activeRoAssets[item.roBgThumbKey] === 'string') {
+    return activeRoAssets[item.roBgThumbKey];
+  }
+  if (item.roBgStdKey && typeof activeRoAssets[item.roBgStdKey] === 'string') {
+    return activeRoAssets[item.roBgStdKey];
+  }
+  return '';
+}
+
+export function resolveBgLabel(item) {
+  if (!item) return '';
+  if (typeof item.roBgLabel === 'string' && item.roBgLabel.trim()) {
+    return item.roBgLabel.trim();
+  }
+  if (typeof item.bgLabel === 'string' && item.bgLabel.trim()) {
+    return item.bgLabel.trim();
+  }
+  if (item.roBgId && typeof activeRoBgLabels[item.roBgId] === 'string' && activeRoBgLabels[item.roBgId]) {
+    return activeRoBgLabels[item.roBgId];
+  }
+  if (item.bgImageId && typeof activeBgImageLabels[item.bgImageId] === 'string' && activeBgImageLabels[item.bgImageId]) {
+    return activeBgImageLabels[item.bgImageId];
   }
   return '';
 }
@@ -118,7 +184,9 @@ export function makeItemDedupKey(item) {
     item?.move ? '1' : '0',
     normalizeTextKey(item?.note || ''),
     String(item?.customImageId || ''),
-    String(item?.bgImageId || '')
+    String(item?.bgImageId || ''),
+    String(item?.roCostumeId || ''),
+    String(item?.roBgId || '')
   ].join('|');
 }
 
@@ -175,6 +243,27 @@ function makeLightItemSnap(item) {
   };
 }
 
+function pickRoFields(data) {
+  if (!data || typeof data !== 'object') return {};
+  const out = {};
+  if (data.roCostumeId) {
+    out.roCostumeId = String(data.roCostumeId);
+    if (data.roCostumeThumbKey) out.roCostumeThumbKey = String(data.roCostumeThumbKey);
+    if (data.roCostumeStdKey) out.roCostumeStdKey = String(data.roCostumeStdKey);
+    if (data.roCostumeVer) out.roCostumeVer = Number(data.roCostumeVer) || 1;
+    if (data.roCostumePendingStd) out.roCostumePendingStd = true;
+  }
+  if (data.roBgId) {
+    out.roBgId = String(data.roBgId);
+    if (data.roBgThumbKey) out.roBgThumbKey = String(data.roBgThumbKey);
+    if (data.roBgStdKey) out.roBgStdKey = String(data.roBgStdKey);
+    if (data.roBgVer) out.roBgVer = Number(data.roBgVer) || 1;
+    if (data.roBgPendingStd) out.roBgPendingStd = true;
+    if (data.roBgLabel) out.roBgLabel = String(data.roBgLabel).trim().slice(0, 64);
+  }
+  return out;
+}
+
 function uid(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -192,8 +281,10 @@ function createEmptyState() {
       catalogViewMode: 'tile',
       themeMode: 'system',
       showTestButtons: IS_PROTO,
+      cloudSyncEnabled: false,
       mediaWorkerUrl: '',
-      mediaApiKey: ''
+      mediaApiKey: '',
+      catalogWorkerUrl: ''
     },
     profile: {
       nickname: '',
@@ -336,85 +427,177 @@ function createSampleData(existing = null) {
 
 export class Store {
   constructor() {
+    this._loadCorruptGuard = false;
     this.state = this._load();
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
+    activeBgImageLabels = this.state.bgImageLabels || {};
+  }
+
+  _buildLiteStateSnapshot(st) {
+    return {
+      version: st.version || STATE_SCHEMA_VERSION,
+      prefs: { ...(st.prefs || {}) },
+      profile: { ...(st.profile || {}) },
+      meta: { ...(st.meta || {}) },
+      customImages: {},
+      bgImages: {},
+      bgImageKinds: { ...(st.bgImageKinds || {}) },
+      bgImageLabels: { ...(st.bgImageLabels || {}) },
+      customImageLabels: { ...(st.customImageLabels || {}) },
+      wants: Array.isArray(st.wants) ? st.wants : [],
+      offers: Array.isArray(st.offers) ? st.offers : [],
+      guests: Array.isArray(st.guests) ? st.guests : [],
+      completedTrades: Array.isArray(st.completedTrades) ? st.completedTrades : [],
+      translationHistory: Array.isArray(st.translationHistory) ? st.translationHistory : [],
+      guestSession: { ...(st.guestSession || {}) }
+    };
+  }
+
+  _normalizeLoadedState(parsed) {
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Invalid state root');
+    }
+    const base = createEmptyState();
+    const existingHostUid = Number(parsed.meta?.hostUid) >>> 0;
+    const hostUid = existingHostUid || base.meta.hostUid;
+    const qrSnapshots = Array.isArray(parsed.meta?.qrSnapshots)
+      ? parsed.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
+      : [];
+    const nextSnapId = Math.max(1, Number(parsed.meta?.nextSnapId) || (qrSnapshots.length + 1));
+
+    const merged = {
+      ...base,
+      ...parsed,
+      prefs: (() => {
+        const mergedPrefs = { ...base.prefs, ...(parsed.prefs || {}) };
+        if (parsed.prefs?.cloudSyncEnabled === undefined && mergedPrefs.mediaWorkerUrl && mergedPrefs.mediaApiKey) {
+          mergedPrefs.cloudSyncEnabled = true;
+        }
+        return mergedPrefs;
+      })(),
+      profile: { ...base.profile, ...(parsed.profile || {}) },
+      meta: {
+        ...base.meta,
+        ...(parsed.meta || {}),
+        hostUid,
+        nextSnapId,
+        qrSnapshots,
+        lastQrSnapshot: {
+          ...base.meta.lastQrSnapshot,
+          ...(parsed.meta?.lastQrSnapshot || {})
+        }
+      },
+      customImages: sanitizeCustomImagesMap(parsed.customImages),
+      bgImages: sanitizeCustomImagesMap(parsed.bgImages),
+      bgImageKinds: parsed.bgImageKinds && typeof parsed.bgImageKinds === 'object'
+        ? Object.fromEntries(Object.entries(parsed.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special'))
+        : {},
+      bgImageLabels: sanitizeImageLabelsMap(parsed.bgImageLabels),
+      customImageLabels: sanitizeImageLabelsMap(parsed.customImageLabels),
+      wants: Array.isArray(parsed.wants) ? parsed.wants : [],
+      offers: Array.isArray(parsed.offers) ? parsed.offers : [],
+      guests: Array.isArray(parsed.guests) ? parsed.guests : [],
+      completedTrades: Array.isArray(parsed.completedTrades) ? parsed.completedTrades : [],
+      translationHistory: Array.isArray(parsed.translationHistory) ? parsed.translationHistory : [],
+      guestSession: {
+        id: parsed.guestSession?.id || generateGuestId(),
+        nickname: parsed.guestSession?.nickname || ''
+      }
+    };
+    return { merged, existingHostUid };
+  }
+
+  _archiveCorruptRaw(raw) {
+    if (!raw) return;
+    try {
+      const prefix = `${STORAGE_KEY}_corrupt_`;
+      const existingKeys = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(prefix)) existingKeys.push(k);
+      }
+      existingKeys.sort();
+      while (existingKeys.length >= 2) {
+        const oldest = existingKeys.shift();
+        if (oldest) window.localStorage.removeItem(oldest);
+      }
+      window.localStorage.setItem(`${prefix}${Date.now()}`, raw);
+    } catch {
+      // Ignore quota errors while archiving corrupt payload
+    }
+  }
+
+  _tryLoadLiteBackup() {
+    try {
+      const liteRaw = window.localStorage.getItem(BACKUP_LITE_KEY);
+      if (!liteRaw) return null;
+      const parsed = JSON.parse(liteRaw);
+      if (!parsed || (!Array.isArray(parsed.wants) && !Array.isArray(parsed.offers))) return null;
+      return this._normalizeLoadedState(parsed).merged;
+    } catch {
+      return null;
+    }
   }
 
   _load() {
+    let raw = null;
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        const fresh = createEmptyState();
-        try {
-          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-        } catch {}
-        return fresh;
+      raw = window.localStorage.getItem(STORAGE_KEY);
+    } catch (err) {
+      console.error('Failed to read localStorage:', err);
+      this._loadCorruptGuard = true;
+      return createEmptyState();
+    }
+
+    if (!raw) {
+      const recovered = this._tryLoadLiteBackup();
+      if (recovered && (recovered.wants.length > 0 || recovered.offers.length > 0)) {
+        console.warn('[PokéTrade] Recovered lists from lightweight backup snapshot.');
+        return recovered;
       }
+      return createEmptyState();
+    }
+
+    try {
       const parsed = JSON.parse(raw);
-      const base = createEmptyState();
-      const existingHostUid = Number(parsed.meta?.hostUid) >>> 0;
-      const hostUid = existingHostUid || base.meta.hostUid;
-      const qrSnapshots = Array.isArray(parsed.meta?.qrSnapshots)
-        ? parsed.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
-        : [];
-      const nextSnapId = Math.max(1, Number(parsed.meta?.nextSnapId) || (qrSnapshots.length + 1));
-
-      const merged = {
-        ...base,
-        ...parsed,
-        prefs: { ...base.prefs, ...(parsed.prefs || {}) },
-        profile: { ...base.profile, ...(parsed.profile || {}) },
-        meta: {
-          ...base.meta,
-          ...(parsed.meta || {}),
-          hostUid,
-          nextSnapId,
-          qrSnapshots,
-          lastQrSnapshot: {
-            ...base.meta.lastQrSnapshot,
-            ...(parsed.meta?.lastQrSnapshot || {})
-          }
-        },
-        customImages: sanitizeCustomImagesMap(parsed.customImages),
-        bgImages: sanitizeCustomImagesMap(parsed.bgImages),
-        bgImageKinds: parsed.bgImageKinds && typeof parsed.bgImageKinds === 'object' ? Object.fromEntries(Object.entries(parsed.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')) : {},
-        bgImageLabels: sanitizeImageLabelsMap(parsed.bgImageLabels),
-        customImageLabels: sanitizeImageLabelsMap(parsed.customImageLabels),
-        wants: Array.isArray(parsed.wants) ? parsed.wants : [],
-        offers: Array.isArray(parsed.offers) ? parsed.offers : [],
-        guests: Array.isArray(parsed.guests) ? parsed.guests : [],
-        completedTrades: Array.isArray(parsed.completedTrades) ? parsed.completedTrades : [],
-        translationHistory: Array.isArray(parsed.translationHistory) ? parsed.translationHistory : [],
-        guestSession: {
-          id: parsed.guestSession?.id || generateGuestId(),
-          nickname: parsed.guestSession?.nickname || ''
-        }
-      };
-
-      // Persist newly generated hostUid for migrated states
+      const { merged, existingHostUid } = this._normalizeLoadedState(parsed);
       if (!existingHostUid) {
         try {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         } catch {}
       }
       return merged;
-    } catch {
-      const fresh = createEmptyState();
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-      } catch {}
-      return fresh;
+    } catch (err) {
+      console.error('[PokéTrade] State parse failed; preserving original storage and archiving raw payload:', err);
+      this._archiveCorruptRaw(raw);
+      this._loadCorruptGuard = true;
+      const recovered = this._tryLoadLiteBackup();
+      if (recovered) {
+        console.warn('[PokéTrade] Loaded fallback lists from lightweight backup while keeping original storage intact.');
+        return recovered;
+      }
+      return createEmptyState();
     }
   }
 
   _save() {
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
+    activeBgImageLabels = this.state.bgImageLabels || {};
+    if (this._loadCorruptGuard) {
+      console.warn('[PokéTrade] Skipped automatic overwrite while corrupt-state guard is active.');
+      return;
+    }
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
     } catch (err) {
       console.error('Failed to persist state to localStorage:', err);
+    }
+    try {
+      window.localStorage.setItem(BACKUP_LITE_KEY, JSON.stringify(this._buildLiteStateSnapshot(this.state)));
+    } catch {
+      // Ignore quota errors on secondary backup
     }
   }
 
@@ -467,9 +650,22 @@ export class Store {
     this._save();
   }
 
-  updateMediaSettings({ workerUrl = '', apiKey = '' } = {}) {
+  updateMediaSettings({ workerUrl = '', apiKey = '', catalogWorkerUrl, enabled } = {}) {
     this.state.prefs.mediaWorkerUrl = String(workerUrl || '').trim().replace(/\/+$/, '');
     this.state.prefs.mediaApiKey = String(apiKey || '').trim();
+    if (catalogWorkerUrl !== undefined) {
+      this.state.prefs.catalogWorkerUrl = String(catalogWorkerUrl || '').trim().replace(/\/+$/, '');
+    }
+    if (typeof enabled === 'boolean') {
+      this.state.prefs.cloudSyncEnabled = enabled;
+    } else if (!this.state.prefs.mediaWorkerUrl || !this.state.prefs.mediaApiKey) {
+      this.state.prefs.cloudSyncEnabled = false;
+    }
+    this._save();
+  }
+
+  setCloudSyncEnabled(enabled) {
+    this.state.prefs.cloudSyncEnabled = Boolean(enabled);
     this._save();
   }
 
@@ -704,6 +900,7 @@ export class Store {
       this.state.bgImageLabels[id] = cleanLabel;
     }
     activeBgImages = this.state.bgImages;
+    activeBgImageLabels = this.state.bgImageLabels;
     return id;
   }
 
@@ -771,10 +968,12 @@ export class Store {
       }
     }
     activeBgImages = map;
+    activeBgImageLabels = this.state.bgImageLabels || {};
   }
 
 
   addItem(type, data) {
+    this._loadCorruptGuard = false;
     const list = type === 'want' ? this.state.wants : this.state.offers;
     const normalized = {
       dex: Number(data.dex),
@@ -788,6 +987,7 @@ export class Store {
       note: String(data.note || '').trim().slice(0, 24),
       ...(data.customImageId ? { customImageId: String(data.customImageId) } : {}),
       ...(data.bgImageId ? { bgImageId: String(data.bgImageId) } : {}),
+      ...pickRoFields(data),
       ...(type === 'offer' ? { qty: Math.max(0, Number(data.qty) || 1) } : {})
     };
     const key = makeItemDedupKey(normalized);
@@ -812,6 +1012,7 @@ export class Store {
   }
 
   addItemsBatch(entries, { mode = 'append', replaceTargets = [] } = {}) {
+    this._loadCorruptGuard = false;
     if (mode === 'replace') {
       const targetSet = new Set(replaceTargets);
       if (targetSet.has('want')) this.state.wants = [];
@@ -841,6 +1042,7 @@ export class Store {
         note: String(data.note || '').trim().slice(0, 24),
         ...(data.customImageId ? { customImageId: String(data.customImageId) } : {}),
         ...(data.bgImageId ? { bgImageId: String(data.bgImageId) } : {}),
+        ...pickRoFields(data),
         ...(type === 'offer' ? { qty: Math.max(1, Number(data.qty) || 1) } : {})
       };
       const key = makeItemDedupKey(normalized);
@@ -889,6 +1091,42 @@ export class Store {
     if (patch.bgImageId !== undefined) {
       if (patch.bgImageId) item.bgImageId = String(patch.bgImageId);
       else delete item.bgImageId;
+    }
+    if (patch.roCostumeId !== undefined) {
+      if (patch.roCostumeId) {
+        item.roCostumeId = String(patch.roCostumeId);
+        if (patch.roCostumeThumbKey) item.roCostumeThumbKey = String(patch.roCostumeThumbKey);
+        if (patch.roCostumeStdKey) item.roCostumeStdKey = String(patch.roCostumeStdKey);
+        item.roCostumeVer = Number(patch.roCostumeVer) || 1;
+        item.roCostumePendingStd = Boolean(patch.roCostumePendingStd);
+      } else {
+        delete item.roCostumeId;
+        delete item.roCostumeThumbKey;
+        delete item.roCostumeStdKey;
+        delete item.roCostumeVer;
+        delete item.roCostumePendingStd;
+      }
+    }
+    if (patch.roBgId !== undefined) {
+      if (patch.roBgId) {
+        item.roBgId = String(patch.roBgId);
+        if (patch.roBgThumbKey) item.roBgThumbKey = String(patch.roBgThumbKey);
+        if (patch.roBgStdKey) item.roBgStdKey = String(patch.roBgStdKey);
+        item.roBgVer = Number(patch.roBgVer) || 1;
+        item.roBgPendingStd = Boolean(patch.roBgPendingStd);
+        if (patch.roBgLabel !== undefined) {
+          const cleanBgLbl = String(patch.roBgLabel || '').trim().slice(0, 64);
+          if (cleanBgLbl) item.roBgLabel = cleanBgLbl;
+          else delete item.roBgLabel;
+        }
+      } else {
+        delete item.roBgId;
+        delete item.roBgThumbKey;
+        delete item.roBgStdKey;
+        delete item.roBgVer;
+        delete item.roBgPendingStd;
+        delete item.roBgLabel;
+      }
     }
     this._pruneUnusedCustomImages();
     this._pruneUnusedBgImages();
@@ -1438,6 +1676,7 @@ export class Store {
   }
 
   importBackupJson(jsonText) {
+    this._loadCorruptGuard = false;
     const parsed = JSON.parse(jsonText);
     const payload = parsed?.app === 'PokeTradeBoard' && parsed?.data ? parsed.data : parsed;
     if (!payload || !Array.isArray(payload.wants) || !Array.isArray(payload.offers)) {
@@ -1459,11 +1698,17 @@ export class Store {
       bgImageKinds: payload.bgImageKinds && typeof payload.bgImageKinds === 'object' ? Object.fromEntries(Object.entries(payload.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')) : {},
       bgImageLabels: sanitizeImageLabelsMap(payload.bgImageLabels),
       customImageLabels: sanitizeImageLabelsMap(payload.customImageLabels),
-      prefs: {
-        ...base.prefs,
-        ...(payload.prefs || {}),
-        mediaApiKey: (payload.prefs && payload.prefs.mediaApiKey) ? String(payload.prefs.mediaApiKey) : String(this.state?.prefs?.mediaApiKey || '')
-      },
+      prefs: (() => {
+        const merged = {
+          ...base.prefs,
+          ...(payload.prefs || {}),
+          mediaApiKey: (payload.prefs && payload.prefs.mediaApiKey) ? String(payload.prefs.mediaApiKey) : String(this.state?.prefs?.mediaApiKey || '')
+        };
+        if (payload.prefs?.cloudSyncEnabled === undefined && merged.mediaWorkerUrl && merged.mediaApiKey) {
+          merged.cloudSyncEnabled = true;
+        }
+        return merged;
+      })(),
       profile: { ...base.profile, ...(payload.profile || {}) },
       meta: {
         ...base.meta,
@@ -1481,6 +1726,7 @@ export class Store {
   }
 
   clearLists(target = 'both') {
+    this._loadCorruptGuard = false;
     const wantCleared = target === 'want' || target === 'both' ? this.state.wants.length : 0;
     const offerCleared = target === 'offer' || target === 'both' ? this.state.offers.length : 0;
     if (target === 'want' || target === 'both') this.state.wants = [];
@@ -1494,6 +1740,7 @@ export class Store {
   }
 
   resetToSampleData() {
+    this._loadCorruptGuard = false;
     this.state = createSampleData(this.state);
     this._save();
   }

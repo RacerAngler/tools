@@ -3,7 +3,7 @@
 // Opt-in only: Zero external requests unless Host configures a Worker URL.
 // ==========================================================================
 
-const UPLOAD_TIMEOUT_MS = 7000;
+const UPLOAD_TIMEOUT_MS = 20000;
 const FETCH_TIMEOUT_MS = 6000;
 
 export function normalizeWorkerBaseUrl(raw) {
@@ -25,7 +25,7 @@ export function encodeMediaRef(workerUrl, id) {
   if (!base || !cleanId) return '';
   try {
     const u = new URL(base);
-    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && !u.pathname) {
+    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && (!u.pathname || u.pathname === '/')) {
       const sub = u.hostname.slice(0, -'.workers.dev'.length);
       return `w:${sub}/${cleanId}`;
     }
@@ -63,14 +63,25 @@ export function buildMediaBundle({ wants = [], offers = [], customImages = {}, b
   const imgs = {};
   const w = [];
   const o = [];
+  let inlineSeq = 0;
 
   const collect = (list, target) => {
     list.forEach((it, idx) => {
-      const cId = it?.customImageId && typeof customImages[it.customImageId] === 'string' ? it.customImageId : '';
-      const bId = it?.bgImageId && typeof bgImages[it.bgImageId] === 'string' ? it.bgImageId : '';
+      let cId = it?.customImageId && typeof customImages[it.customImageId] === 'string' ? it.customImageId : '';
+      let bId = it?.bgImageId && typeof bgImages[it.bgImageId] === 'string' ? it.bgImageId : '';
+      if (cId) {
+        imgs[cId] = customImages[cId];
+      } else if (!it?.roCostumeId && typeof it?.customImage === 'string' && it.customImage.startsWith('data:image/')) {
+        cId = `_ic${inlineSeq++}`;
+        imgs[cId] = it.customImage;
+      }
+      if (bId) {
+        imgs[bId] = bgImages[bId];
+      } else if (!it?.roBgId && typeof it?.bgImage === 'string' && it.bgImage.startsWith('data:image/')) {
+        bId = `_ib${inlineSeq++}`;
+        imgs[bId] = it.bgImage;
+      }
       if (!cId && !bId) return;
-      if (cId) imgs[cId] = customImages[cId];
-      if (bId) imgs[bId] = bgImages[bId];
       target.push([idx, cId, bId]);
     });
   };
@@ -80,6 +91,91 @@ export function buildMediaBundle({ wants = [], offers = [], customImages = {}, b
 
   if (Object.keys(imgs).length === 0) return null;
   return { v: 1, imgs, w, o };
+}
+
+function canvasHasTransparency(ctx, w, h) {
+  try {
+    const data = ctx.getImageData(0, 0, w, h).data;
+    for (let i = 3; i < data.length; i += 16) {
+      if (data[i] < 250) return true;
+    }
+  } catch {
+    // Ignore readback errors
+  }
+  return false;
+}
+
+function compressImageForRelay(dataUrl, { maxDim = 240, quality = 0.72, preserveAlpha = false } = {}) {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(dataUrl);
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return Promise.resolve(dataUrl);
+  if (dataUrl.length <= 28000) return Promise.resolve(dataUrl);
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width || 0;
+        const h = img.naturalHeight || img.height || 0;
+        if (!w || !h) return resolve(dataUrl);
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        const tw = Math.max(1, Math.round(w * scale));
+        const th = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = tw;
+        canvas.height = th;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return resolve(dataUrl);
+        ctx.clearRect(0, 0, tw, th);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, tw, th);
+
+        const keepAlpha = preserveAlpha || canvasHasTransparency(ctx, tw, th);
+
+        let out = '';
+        try {
+          out = canvas.toDataURL('image/webp', keepAlpha ? Math.max(quality, 0.8) : quality);
+        } catch {
+          out = '';
+        }
+        if (!out || !out.startsWith('data:image/webp')) {
+          try {
+            out = keepAlpha
+              ? canvas.toDataURL('image/png')
+              : canvas.toDataURL('image/jpeg', quality);
+          } catch {
+            out = '';
+          }
+        }
+        resolve(out && out.length < dataUrl.length ? out : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+async function compressBundleForUpload(bundle) {
+  if (!bundle || !bundle.imgs) return bundle;
+  const costumeIds = new Set();
+  for (const list of [bundle.w, bundle.o]) {
+    if (!Array.isArray(list)) continue;
+    for (const row of list) {
+      if (Array.isArray(row) && row[1]) costumeIds.add(row[1]);
+    }
+  }
+  const outImgs = {};
+  const entries = Object.entries(bundle.imgs);
+  for (const [k, v] of entries) {
+    const isCostume = costumeIds.has(k);
+    outImgs[k] = await compressImageForRelay(v, isCostume
+      ? { maxDim: 192, quality: 0.8, preserveAlpha: true }
+      : { maxDim: 240, quality: 0.72, preserveAlpha: false }
+    );
+  }
+  return { ...bundle, imgs: outImgs };
 }
 
 export function computeMediaBundleSignature(baseUrl, bundle) {
@@ -149,11 +245,12 @@ export async function uploadMediaBundle({
     if (String(apiKey || '').trim()) {
       headers['X-API-Key'] = String(apiKey).trim();
     }
+    const relayBundle = await compressBundleForUpload(bundle);
     const resp = await fetch(`${baseUrl}/upload`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        ...bundle,
+        ...relayBundle,
         _ttl: reqTtl,
         ...(previousId ? { _prevId: String(previousId).trim() } : {})
       }),
@@ -230,4 +327,170 @@ export function applyMediaBundleToPayload(payload, bundle) {
   applyList(payload.wants, bundle.w);
   applyList(payload.offers, bundle.o);
   return applied;
+}
+
+
+// ==========================================================================
+// One-Way QR + Host Inbox Relay (v1.4.0)
+// ==========================================================================
+export function encodeInboxRef(workerUrl, inboxId, writeToken) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const id = String(inboxId || '').trim();
+  const wt = String(writeToken || '').trim();
+  if (!base || !id || !wt) return '';
+  try {
+    const u = new URL(base);
+    if (u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') && (!u.pathname || u.pathname === '/')) {
+      const sub = u.hostname.slice(0, -'.workers.dev'.length);
+      return `w:${sub}/${id}:${wt}`;
+    }
+  } catch {
+    // fallback
+  }
+  return `u:${base}|${id}:${wt}`;
+}
+
+export function decodeInboxRef(ref) {
+  const s = String(ref || '').trim();
+  if (!s) return null;
+  let baseUrl = '';
+  let pair = '';
+  if (s.startsWith('w:')) {
+    const body = s.slice(2);
+    const slash = body.lastIndexOf('/');
+    if (slash <= 0) return null;
+    const sub = body.slice(0, slash);
+    pair = body.slice(slash + 1);
+    if (!/^[a-zA-Z0-9.-]+$/.test(sub)) return null;
+    baseUrl = `https://${sub}.workers.dev`;
+  } else if (s.startsWith('u:')) {
+    const body = s.slice(2);
+    const pipe = body.lastIndexOf('|');
+    if (pipe <= 0) return null;
+    baseUrl = normalizeWorkerBaseUrl(body.slice(0, pipe));
+    pair = body.slice(pipe + 1);
+  } else {
+    return null;
+  }
+  const colon = pair.indexOf(':');
+  if (colon <= 0) return null;
+  const inboxId = pair.slice(0, colon);
+  const writeToken = pair.slice(colon + 1);
+  if (!baseUrl || !/^[a-zA-Z0-9_-]{4,32}$/.test(inboxId) || !/^[a-zA-Z0-9_-]{4,32}$/.test(writeToken)) {
+    return null;
+  }
+  return { baseUrl, inboxId, writeToken };
+}
+
+export async function createHostInbox({ workerUrl, apiKey, ttlSeconds = 86400 }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/inbox/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: JSON.stringify({ ttlSeconds }),
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    if (!data?.inboxId || !data?.writeToken) return { ok: false, reason: 'bad_response' };
+    return {
+      ok: true,
+      baseUrl: base,
+      inboxId: String(data.inboxId),
+      writeToken: String(data.writeToken),
+      expiresAt: Number(data.expiresAt) || (Date.now() + ttlSeconds * 1000),
+      inboxRef: encodeInboxRef(base, data.inboxId, data.writeToken)
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function submitToHostInbox({ inboxRef, returnPayload }) {
+  const parsed = decodeInboxRef(inboxRef);
+  if (!parsed || !returnPayload) return { ok: false, reason: 'invalid_ref' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${parsed.baseUrl}/inbox/${encodeURIComponent(parsed.inboxId)}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ writeToken: parsed.writeToken, raw: String(returnPayload) }),
+      signal: ctrl.signal
+    });
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    return { ok: Boolean(data?.ok), count: Number(data?.count || 0) };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchHostInbox({ workerUrl, apiKey, inboxId }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  const id = String(inboxId || '').trim();
+  if (!base || !key || !id) return { ok: false, reason: 'not_configured', items: [] };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/inbox/${encodeURIComponent(id)}`, {
+      method: 'GET',
+      headers: { 'X-API-Key': key },
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth', items: [] };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}`, items: [] };
+    const data = await resp.json();
+    return {
+      ok: true,
+      expired: Boolean(data?.expired),
+      items: Array.isArray(data?.items) ? data.items : []
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network', items: [] };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+
+export async function testWorkerConnection({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'missing' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/inbox/__ping__`, {
+      method: 'GET',
+      headers: { 'X-API-Key': key },
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (!resp.ok) return { ok: false, reason: 'unsupported' };
+    const data = await resp.json().catch(() => null);
+    if (data && Array.isArray(data.items)) {
+      return { ok: true };
+    }
+    return { ok: false, reason: 'unsupported' };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
 }

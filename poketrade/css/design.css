@@ -8041,13 +8041,16 @@ html[data-theme="dark"] .guest-nick-chip {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 44%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.8) 55%, rgba(255, 255, 255, 0.97) 100%);
+  height: 68px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.82) 32%, rgba(255, 255, 255, 0.97) 100%);
   z-index: 1;
   pointer-events: none;
 }
+.export-zoom-card:not(:has(.ezc-name-s)) .ezc-bg-fade {
+  height: 48px;
+}
 .export-zoom-card.is-shiny .ezc-bg-fade {
-  background: linear-gradient(180deg, rgba(255, 251, 235, 0) 0%, rgba(255, 251, 235, 0.8) 55%, rgba(255, 251, 235, 0.97) 100%);
+  background: linear-gradient(180deg, rgba(255, 251, 235, 0) 0%, rgba(255, 251, 235, 0.82) 32%, rgba(255, 251, 235, 0.97) 100%);
 }
 .ezc-inner {
   position: relative;
@@ -8666,4 +8669,1320 @@ html[data-theme="dark"] .profile-save-status {
   border-top: none;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
+}
+
+
+/* ==========================================================================
+   v1.4.0-proto.1: Optional 1-Line Guest Nickname Input Above KV Send CTA
+   ========================================================================== */
+.guest-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.guest-footer-nick-row {
+  width: 100%;
+}
+.guest-footer-nick-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 16px; /* Prevent iOS Safari auto-zoom */
+  border-radius: 10px;
+}
+
+
+/* ==========================================================================
+   v1.4.0-proto.2: Compact Quick-Match Pill in Guest Filter Row
+   ========================================================================== */
+.guest-quick-match-pill {
+  flex-shrink: 0;
+  appearance: none;
+  border: 1.5px solid var(--confirm-teal);
+  background: var(--confirm-teal-soft);
+  color: #065F46;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.guest-quick-match-pill:active {
+  transform: scale(0.97);
+}
+html[data-theme="dark"] .guest-quick-match-pill {
+  color: #6EE7B7;
+}
+
+
+/* ==========================================================================
+   v1.4.0-proto.4: Manual Cloud Sync Toggle & Connection Test Status
+   ========================================================================== */
+.cloud-sync-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-canvas);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+.cloud-sync-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--confirm-teal);
+  flex-shrink: 0;
+}
+.cloud-sync-test-status {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+}
+.cloud-sync-test-status.is-ok {
+  border-color: var(--confirm-teal);
+  background: var(--confirm-teal-soft);
+  color: #064E3B;
+}
+.cloud-sync-test-status.is-err {
+  border-color: var(--accent-red);
+  background: rgba(239, 68, 68, 0.1);
+  color: #991B1B;
+}
+html[data-theme="dark"] .cloud-sync-test-status.is-ok {
+  color: #6EE7B7;
+}
+html[data-theme="dark"] .cloud-sync-test-status.is-err {
+  color: #FCA5A5;
+}
+
+
+/* ==========================================================================
+   v1.4.0-proto.5: Subtle Return-QR Fallback Button in KV Inbox Mode
+   ========================================================================== */
+.req-btn-qr-fallback {
+  flex: 0 0 auto;
+  min-width: 38px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+/* ==========================================================================
+   v1.5.0-proto.1: Read-Only Shared Asset Catalog UI
+   ========================================================================== */
+.ro-catalog-settings-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ro-catalog-status {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+.ro-unmatched-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--warn-amber-soft);
+  border: 1.5px solid var(--warn-amber);
+}
+.ro-unmatched-text {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #78350F;
+}
+html[data-theme="dark"] .ro-unmatched-text {
+  color: #FDE68A;
+}
+.csv-row.has-ro-amb {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.csv-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.csv-row-thumb.is-bg-thumb {
+  object-fit: cover;
+}
+.ro-match-pill {
+  appearance: none;
+  border: 1px solid var(--confirm-teal);
+  background: var(--confirm-teal-soft);
+  color: #064E3B;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+html[data-theme="dark"] .ro-match-pill {
+  color: #6EE7B7;
+}
+.ro-unmatched-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--warn-amber-soft);
+  border: 1px solid var(--warn-amber);
+  color: #78350F;
+}
+html[data-theme="dark"] .ro-unmatched-pill {
+  color: #FDE68A;
+}
+.ro-amb-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px dashed var(--warn-amber);
+}
+.ro-amb-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #78350F;
+}
+html[data-theme="dark"] .ro-amb-label {
+  color: #FDE68A;
+}
+.ro-cand-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ro-cand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ro-cand-chip img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+
+/* v1.5.0-proto.3: RO Catalog Gallery Picker inside +Add/Edit & Bulk */
+.custom-img-lib.is-ro-lib {
+  border-style: dashed;
+  border-color: var(--confirm-teal);
+}
+.ro-thumb-placeholder {
+  width: 52px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  font-size: 1.1rem;
+}
+
+/* v1.5.0-proto.5: Costume Selector UI (Spec-Compliant, Wrapping Labels, Shiny-Only Toggle) */
+.ro-costume-picker-card {
+  padding: 10px;
+  border: 1.5px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+.ro-costume-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ro-shiny-only-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  cursor: pointer;
+  user-select: none;
+}
+.ro-shiny-only-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--shiny-gold);
+}
+.ro-costume-mini-search {
+  margin-bottom: 8px;
+  min-height: 40px;
+  font-size: 16px;
+}
+.ro-costume-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+}
+.ro-costume-tile {
+  position: relative;
+  width: 100%;
+  min-height: 92px;
+  padding: 6px 5px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+.ro-costume-tile.is-selected {
+  border: 2px solid var(--confirm-teal);
+  background: var(--confirm-teal-soft);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.22);
+}
+.ro-costume-tile.is-fallback-tile {
+  border-style: dashed;
+}
+.ro-costume-action-tile {
+  justify-content: center;
+  border-style: dashed;
+  background: var(--bg-canvas);
+}
+.ro-costume-action-tile.is-selected {
+  border-style: solid;
+  background: var(--confirm-teal-soft);
+}
+.ro-action-icon {
+  width: 52px;
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+}
+.ro-tile-thumb-wrap {
+  width: 52px;
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ro-tile-thumb-wrap img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  display: block;
+}
+.ro-tile-caption {
+  width: 100%;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.22;
+  color: var(--ink-primary);
+  text-align: center;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ro-tile-shiny-tag {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.ro-tile-shiny-tag.is-shiny {
+  background: rgba(245, 158, 11, 0.92);
+  color: #111827;
+}
+.ro-tile-shiny-tag.is-fallback {
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+}
+.ro-shiny-warn-inline {
+  margin: 7px 0 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #b45309;
+  line-height: 1.35;
+}
+[data-theme="dark"] .ro-shiny-warn-inline {
+  color: #fcd34d;
+}
+.ro-costume-empty {
+  grid-column: 1 / -1;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+  text-align: center;
+  padding: 10px 4px;
+}
+.ro-unmatched-pill.is-shiny-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+[data-theme="dark"] .ro-unmatched-pill.is-shiny-warn {
+  color: #fcd34d;
+}
+@media (max-width: 390px) {
+  .ro-costume-picker-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ro-costume-tile {
+    min-height: 88px;
+    padding: 5px 3px 4px;
+  }
+  .ro-tile-thumb-wrap,
+  .ro-tile-thumb-wrap img,
+  .ro-action-icon {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* v1.5.0-proto.7: In-Place Manual Catalog Refresh (Option 1) */
+.ro-picker-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ro-inline-refresh-btn {
+  min-height: 28px !important;
+  padding: 3px 9px !important;
+  font-size: 0.72rem !important;
+  font-weight: 800;
+  border-radius: 999px !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ro-inline-help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1.5px dashed var(--border-color);
+}
+.ro-inline-help-text {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+.ro-unmatched-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* v1.5.0-proto.8: Larger Background Picker, Search, & Semi-Transparent White BG Labels */
+.ro-bg-picker-card {
+  padding: 10px;
+}
+.ro-bg-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.ro-bg-tile {
+  position: relative;
+  width: 100%;
+  padding: 5px 5px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+.ro-bg-tile.is-selected {
+  border: 2px solid var(--confirm-teal);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.22);
+}
+.ro-bg-thumb-wrap {
+  position: relative;
+  width: 100%;
+  height: 68px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ro-bg-thumb-wrap > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ro-bg-kind-badge {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.72);
+  font-size: 0.7rem;
+  line-height: 1.15;
+}
+.ro-bg-caption {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  width: 100%;
+  font-size: 0.72rem;
+  line-height: 1.24;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink-primary);
+  word-break: break-word;
+}
+
+/* Slightly larger tiles for local reusable BG library too */
+#add-bg-img-lib-grid {
+  max-height: 220px;
+  gap: 8px;
+}
+#add-bg-img-lib-grid .custom-img-lib-btn.has-caption {
+  width: 82px;
+  padding: 4px;
+  gap: 4px;
+}
+#add-bg-img-lib-grid .custom-img-lib-btn.has-caption > img {
+  width: 72px;
+  height: 54px;
+}
+#add-bg-img-lib-grid .custom-img-lib-btn.has-caption > .bg-kind-badge {
+  bottom: 24px;
+}
+#add-bg-img-lib-grid .img-lib-caption {
+  font-size: 0.68rem;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* Tile Card: Row 2+ Right-aligned Semi-Transparent White BG Label */
+.tile-bg-label {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  max-width: 78%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+  font-size: 0.63rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: right;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Slim List Card: Semi-Transparent White BG Chip */
+.slim-bg-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 148px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.66);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Export-Style Zoom Card: Top-Right BG Label + Form Pill Above Pokémon Name */
+.ezc-top-right {
+  position: absolute;
+  top: 0;
+  right: 0;
+  max-width: 74%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  z-index: 2;
+}
+.ezc-top-right .ezc-dex {
+  position: static;
+}
+.ezc-bg-label {
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.24;
+  text-align: right;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+.ezc-form-row {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  margin-bottom: 1px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   v1.5.0-proto.10: PDF-Unified 6-Layer Tile View (Wants / Offers / Catalog / Guest)
+   Layer order (bottom -> top):
+     0: Full-card background (.tile-card-bg)
+     1: Large Pokemon artwork (.tile-art-stage)
+     2: Bottom Light/Dark -> Transparent gradient (.tile-grad-overlay)
+     3: Text (.tile-name-wrap)
+     4: Badges & pills (.tile-icons-layer, .tile-form-meta-row, .tile-bg-label)
+     5: Interactive UI controls (.tile-tr-stack / .tile-ui-row)
+   ========================================================================== */
+.tile-card.is-pdf-tile {
+  position: relative;
+  aspect-ratio: 3 / 3.85;
+  min-height: 212px;
+  display: block;
+  padding: 0;
+  background: #FFFFFF;
+  border: 2px solid var(--ink-primary, #14171F);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--ink-primary, #14171F);
+  overflow: hidden;
+  color: #14171F;
+}
+.tile-card.is-pdf-tile.is-shiny-card {
+  background: linear-gradient(180deg, #FFFBEB 0%, #FEF6DA 100%);
+  border-color: #B47B00;
+  box-shadow: 0 3px 0 #8A6D23;
+}
+.tile-card.is-pdf-tile.is-selected {
+  border-color: var(--confirm-teal, #0F766E);
+  box-shadow: 0 3px 0 var(--confirm-teal, #0F766E), inset 0 0 0 1.5px rgba(15, 118, 110, 0.35);
+}
+
+.tile-card.is-pdf-tile .tile-body-btn,
+.tile-card.is-pdf-tile .tile-body-static {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+}
+
+/* Layer 1 (z:0): Single crisp full-card background */
+.tile-card.is-pdf-tile .tile-card-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.86;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Layer 2 (z:1): Large Pokemon artwork (overlap with badges/text allowed) */
+.tile-card.is-pdf-tile .tile-art-stage {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 10px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  pointer-events: none;
+}
+.tile-card.is-pdf-tile .tile-artwork {
+  width: 86%;
+  height: 86%;
+  max-width: 158px;
+  max-height: 158px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.28));
+}
+
+/* Layer 3 (z:2): Bottom White/Cream -> Transparent gradient up to Costume/Form badge */
+.tile-card.is-pdf-tile .tile-grad-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 40%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.78) 48%, rgba(255, 255, 255, 0.97) 100%);
+  z-index: 2;
+  pointer-events: none;
+}
+.tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay {
+  background: linear-gradient(180deg, rgba(255, 251, 235, 0) 0%, rgba(255, 251, 235, 0.80) 48%, rgba(255, 251, 235, 0.97) 100%);
+}
+
+/* Layer 5 left (z:4): Vertical circular attribute icons */
+.tile-card.is-pdf-tile .tile-icons-layer {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  z-index: 4;
+  pointer-events: none;
+}
+.tile-card.is-pdf-tile .tile-icons-layer .attr-svg-sm {
+  width: 18px;
+  height: 18px;
+  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.28));
+}
+
+/* Bottom stack (no z-index on wrapper so child layers keep exact 3 vs 4 order) */
+.tile-card.is-pdf-tile .tile-bottom-stack {
+  margin-top: auto;
+  width: 100%;
+  padding: 0 8px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Layer 5 bottom (z:4): Costume/Form pill + optional Note/Move chip directly above name */
+.tile-card.is-pdf-tile .tile-form-meta-row {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.tile-card.is-pdf-tile .tile-form-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.22);
+}
+.tile-card.is-pdf-tile .tile-meta-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 58%;
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(241, 245, 249, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.65);
+  color: #1E293B;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.tile-card.is-pdf-tile .tile-form-meta-row .unown-badge {
+  position: static;
+  margin-left: auto;
+}
+
+/* Layer 4 (z:3): Pokemon Name & Sub-language Name */
+.tile-card.is-pdf-tile .tile-name-wrap {
+  position: relative;
+  z-index: 3;
+  margin-bottom: 0;
+  min-width: 0;
+}
+.tile-card.is-pdf-tile .tile-name {
+  font-size: 0.9rem;
+  font-weight: 900;
+  line-height: 1.2;
+  color: #14171F;
+}
+.tile-card.is-pdf-tile .tile-sub-name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.22;
+  color: #0F766E;
+}
+.tile-card.is-pdf-tile .tile-extra-row {
+  position: relative;
+  z-index: 4;
+}
+
+/* Layer 6 (z:5): Top-Right UI Stack (Pause / Stepper / Qty+Check) + Translucent BG Label below */
+.tile-card.is-pdf-tile .tile-tr-stack {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  max-width: calc(100% - 34px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  z-index: 5;
+  pointer-events: none;
+}
+.tile-card.is-pdf-tile .tile-ui-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  pointer-events: auto;
+}
+.tile-card.is-pdf-tile .btn-pause-slim {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.90);
+  border: 1.5px solid var(--confirm-teal, #0F766E);
+  color: var(--confirm-teal, #0F766E);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+.tile-card.is-pdf-tile .btn-pause-slim.is-off {
+  background: rgba(241, 245, 249, 0.92);
+  border-color: #64748B;
+  color: #475569;
+}
+.tile-card.is-pdf-tile .slim-qty {
+  padding: 2px 6px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.90);
+  border: 1px solid rgba(20, 23, 31, 0.25);
+  color: #14171F;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+.tile-card.is-pdf-tile .slim-check-btn {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 2px;
+}
+.tile-card.is-pdf-tile .slim-check-btn .select-check {
+  width: 22px;
+  height: 22px;
+  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+}
+.tile-card.is-pdf-tile .slim-check-btn .select-check.is-on {
+  background: var(--confirm-teal, #0F766E);
+  border-color: var(--confirm-teal, #0F766E);
+  color: #FFFFFF;
+}
+
+/* Compact - / + Stepper inside Host Offers Tile */
+.tile-card.is-pdf-tile .slim-stock-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.90);
+  border: 1px solid rgba(20, 23, 31, 0.24);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+}
+.tile-card.is-pdf-tile .btn-stock-slim {
+  min-width: 25px;
+  min-height: 25px;
+  width: 25px;
+  height: 25px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 900;
+  line-height: 1;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  color: #0F172A;
+}
+.tile-card.is-pdf-tile .slim-stock-val {
+  min-width: 24px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: #14171F;
+  padding: 0 2px;
+}
+
+/* Semi-Transparent Background Label (sits neatly underneath top-right UI stack, click-through) */
+.tile-card.is-pdf-tile .tile-bg-label {
+  position: static;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1.22;
+  text-align: right;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* ==================== Dark Mode: Dark-to-Transparent Gradient & Translucent Controls ==================== */
+html[data-theme="dark"] .tile-card.is-pdf-tile {
+  background: #151E31;
+  border-color: #475569;
+  box-shadow: 0 3px 0 #020617;
+  color: #F8FAFC;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card {
+  background: linear-gradient(180deg, #2A220D 0%, #151E31 65%);
+  border-color: #EAB308;
+  box-shadow: 0 3px 0 #854D0E;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile.is-selected {
+  border-color: #14B8A6;
+  box-shadow: 0 3px 0 #0F766E, inset 0 0 0 1.5px rgba(20, 184, 166, 0.35);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-card-bg {
+  opacity: 0.80;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-grad-overlay {
+  background: linear-gradient(180deg, rgba(21, 30, 49, 0) 0%, rgba(21, 30, 49, 0.84) 48%, rgba(21, 30, 49, 0.98) 100%);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay {
+  background: linear-gradient(180deg, rgba(29, 25, 16, 0) 0%, rgba(27, 25, 18, 0.84) 48%, rgba(21, 30, 49, 0.98) 100%);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-name {
+  color: #F8FAFC;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-sub-name {
+  color: #5EEAD4;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-meta-chip,
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-meta-chip.is-move {
+  background: rgba(30, 41, 59, 0.82);
+  border-color: rgba(148, 163, 184, 0.42);
+  color: #E2E8F0;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .btn-pause-slim {
+  background: rgba(15, 23, 42, 0.82);
+  border-color: #14B8A6;
+  color: #5EEAD4;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .btn-pause-slim.is-off {
+  background: rgba(15, 23, 42, 0.84);
+  border-color: #64748B;
+  color: #94A3B8;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .slim-qty {
+  background: rgba(15, 23, 42, 0.84);
+  border-color: rgba(148, 163, 184, 0.42);
+  color: #F8FAFC;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .slim-check-btn .select-check {
+  background: rgba(15, 23, 42, 0.84);
+  border-color: #94A3B8;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .slim-check-btn .select-check.is-on {
+  background: #14B8A6;
+  border-color: #14B8A6;
+  color: #062825;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .slim-stock-stepper {
+  background: rgba(15, 23, 42, 0.84);
+  border-color: rgba(148, 163, 184, 0.44);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .btn-stock-slim {
+  background: #1E293B;
+  border-color: #475569;
+  color: #F8FAFC;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .slim-stock-val {
+  color: #F8FAFC;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-bg-label {
+  background: rgba(15, 23, 42, 0.56);
+  border-color: rgba(248, 250, 252, 0.22);
+  color: #F8FAFC;
+}
+html[data-theme="dark"] .slim-bg-chip {
+  background: rgba(15, 23, 42, 0.58);
+  border-color: rgba(248, 250, 252, 0.22);
+  color: #F8FAFC;
+}
+
+/* ==========================================================================
+   v1.5.0-proto.11: Tighter Tile Grid Gap, Vertical Stepper (+/×N/−),
+   BG Label Above Stepper, & Wider BG Label / Comment / Form Pill
+   ========================================================================== */
+.slim-list.is-tile-grid {
+  gap: 6px;
+}
+.panel-scroll-body:has(.is-tile-grid),
+.catalog-scroll-body:has(.is-tile-grid),
+.guest-frame-body:has(.is-tile-grid) {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.tile-card.is-pdf-tile {
+  aspect-ratio: 3 / 3.85;
+  min-height: 214px;
+  border-radius: 12px;
+}
+
+/* Enlarge artwork slightly to utilize wider tile */
+.tile-card.is-pdf-tile .tile-art-stage {
+  left: 3px;
+  right: 3px;
+  top: 8px;
+  bottom: 18px;
+}
+.tile-card.is-pdf-tile .tile-artwork {
+  width: 88%;
+  height: 88%;
+  max-width: 168px;
+  max-height: 168px;
+}
+
+/* Tighter left icon inset so right-side BG label gets maximum width */
+.tile-card.is-pdf-tile .tile-icons-layer {
+  top: 5px;
+  left: 5px;
+  gap: 2.5px;
+}
+.tile-card.is-pdf-tile .tile-icons-layer .attr-svg-sm {
+  width: 17px;
+  height: 17px;
+}
+
+/* Wider top-right stack: Pause/Qty -> BG Label -> Vertical Stepper */
+.tile-card.is-pdf-tile .tile-tr-stack {
+  top: 5px;
+  right: 5px;
+  max-width: calc(100% - 26px);
+  gap: 3px;
+}
+.tile-card.is-pdf-tile:not(:has(.tile-icons-layer)) .tile-tr-stack {
+  max-width: calc(100% - 10px);
+}
+
+/* Wider translucent BG label (sits cleanly above vertical stepper) */
+.tile-card.is-pdf-tile .tile-bg-label {
+  max-width: 100%;
+  padding: 2px 6px;
+  font-size: 0.65rem;
+  line-height: 1.24;
+  -webkit-line-clamp: 2;
+}
+
+/* Vertical Stock Stepper (+ on top, ×N middle, − on bottom) */
+.tile-card.is-pdf-tile .slim-stock-stepper {
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+}
+.tile-card.is-pdf-tile .btn-stock-slim {
+  width: 26px;
+  min-width: 26px;
+  height: 23px;
+  min-height: 23px;
+  border-radius: 6px;
+  font-size: 0.92rem;
+  line-height: 1;
+}
+.tile-card.is-pdf-tile .slim-stock-val {
+  min-width: 26px;
+  padding: 1px 1px;
+  font-size: 0.69rem;
+  line-height: 1.15;
+}
+.tile-card.is-pdf-tile.is-zero .btn-stock-plus {
+  background: var(--confirm-teal, #0F766E);
+  color: #FFFFFF;
+  border-color: var(--confirm-teal, #0F766E);
+}
+
+/* Wider bottom area: Comment/Note & Costume Pill expand to full usable width */
+.tile-card.is-pdf-tile .tile-bottom-stack {
+  padding: 0 6px 6px;
+  gap: 3px;
+}
+.tile-card.is-pdf-tile .tile-form-meta-row {
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 4px;
+  row-gap: 3px;
+}
+.tile-card.is-pdf-tile .tile-form-pill {
+  max-width: 100%;
+  padding: 2px 8px;
+  font-size: 0.68rem;
+}
+.tile-card.is-pdf-tile .tile-meta-chip {
+  max-width: 100%;
+  padding: 2px 7px;
+  font-size: 0.66rem;
+  line-height: 1.24;
+}
+
+/* ==========================================================================
+   v1.5.0-proto.12: Fix iOS Safari Grid Width Shrink (Full-Column Tiles),
+   Equal Horizontal/Vertical Visual Gaps, & More Translucent Label Backdrops
+   ========================================================================== */
+.slim-list.is-tile-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 6px;
+  row-gap: 8px; /* 8px - 2px bottom shadow = 6px visual gap matching column-gap */
+  justify-items: stretch;
+  align-items: stretch;
+}
+.panel-scroll-body:has(.is-tile-grid),
+.catalog-scroll-body:has(.is-tile-grid),
+.guest-frame-body:has(.is-tile-grid) {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+/* Explicit width: 100% + min-height: 0 prevents WebKit aspect-ratio width shrink */
+.tile-card.is-pdf-tile {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  justify-self: stretch;
+  aspect-ratio: 3 / 3.7;
+  height: auto;
+  min-height: 0;
+  box-shadow: 0 2px 0 var(--ink-primary, #14171F);
+}
+.tile-card.is-pdf-tile.is-shiny-card {
+  box-shadow: 0 2px 0 #8A6D23;
+}
+.tile-card.is-pdf-tile.is-selected {
+  box-shadow: 0 2px 0 var(--confirm-teal, #0F766E), inset 0 0 0 1.5px rgba(15, 118, 110, 0.35);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile {
+  box-shadow: 0 2px 0 #020617;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card {
+  box-shadow: 0 2px 0 #854D0E;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile.is-selected {
+  box-shadow: 0 2px 0 #0F766E, inset 0 0 0 1.5px rgba(20, 184, 166, 0.35);
+}
+
+/* Pin body button inside aspect-ratio frame so Safari never distorts height or width */
+.tile-card.is-pdf-tile .tile-body-btn,
+.tile-card.is-pdf-tile .tile-body-static {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Even more translucent BG label & comment chip with crisp text-shadow */
+.tile-card.is-pdf-tile .tile-bg-label {
+  background: rgba(255, 255, 255, 0.34);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  color: #0F172A;
+  text-shadow: 0 0 3px rgba(255, 255, 255, 0.92);
+  box-shadow: none;
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-bg-label {
+  background: rgba(15, 23, 42, 0.28);
+  border-color: rgba(248, 250, 252, 0.16);
+  color: #FFFFFF;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
+  box-shadow: none;
+}
+.tile-card.is-pdf-tile .tile-meta-chip {
+  background: rgba(255, 255, 255, 0.44);
+  border-color: rgba(15, 23, 42, 0.16);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-meta-chip,
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-meta-chip.is-move {
+  background: rgba(15, 23, 42, 0.34);
+  border-color: rgba(248, 250, 252, 0.18);
+  color: #F8FAFC;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+.ezc-bg-label {
+  background: rgba(255, 255, 255, 0.38);
+  border-color: rgba(15, 23, 42, 0.12);
+  text-shadow: 0 0 3px rgba(255, 255, 255, 0.88);
+}
+.slim-bg-chip {
+  background: rgba(255, 255, 255, 0.38);
+}
+html[data-theme="dark"] .slim-bg-chip {
+  background: rgba(15, 23, 42, 0.30);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* ==========================================================================
+   v1.5.0-proto.13: Bottom Gradient Strictly to Pokémon Name Height +
+   Pure RGBA Translucent Labels (No backdrop-filter / isolation Safari Glitch)
+   ========================================================================== */
+.tile-card.is-pdf-tile .tile-grad-overlay {
+  height: 46px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.80) 32%, rgba(255, 255, 255, 0.97) 100%);
+}
+.tile-card.is-pdf-tile:not(:has(.tile-sub-name)) .tile-grad-overlay {
+  height: 32px;
+}
+.tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay {
+  background: linear-gradient(180deg, rgba(255, 251, 235, 0) 0%, rgba(255, 251, 235, 0.82) 32%, rgba(255, 251, 235, 0.97) 100%);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile .tile-grad-overlay {
+  background: linear-gradient(180deg, rgba(21, 30, 49, 0) 0%, rgba(21, 30, 49, 0.84) 32%, rgba(21, 30, 49, 0.98) 100%);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay {
+  background: linear-gradient(180deg, rgba(29, 25, 16, 0) 0%, rgba(27, 25, 18, 0.84) 32%, rgba(21, 30, 49, 0.98) 100%);
+}
+
+/* Guarantee pure alpha-blended translucency (no backdrop-filter compositing fallback) */
+.tile-card.is-pdf-tile .tile-bg-label,
+.tile-card.is-pdf-tile .tile-meta-chip,
+.ezc-bg-label,
+.slim-bg-chip {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ==========================================================================
+   v1.5.0-proto.14: Unified Multi-Form Visual Picker (Thumbnails + 7-Lang Labels)
+   ========================================================================== */
+.visual-picker-grid {
+  max-height: 224px;
+}
+.picker-chip.has-thumb {
+  justify-content: flex-start;
+  padding: 4px 8px 4px 5px;
+  gap: 6px;
+  text-align: left;
+}
+.picker-chip-thumb {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.14);
+  padding: 1px;
+}
+.picker-chip.is-active .picker-chip-thumb {
+  background: rgba(255, 255, 255, 0.18);
+}
+.picker-chip-ico {
+  font-size: 0.9rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.picker-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

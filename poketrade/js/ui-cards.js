@@ -6,7 +6,7 @@
 
 import { t, getFormLabel } from './i18n.js';
 import { getSpecialFormLabel, getArtworkUrl } from './pokedex.js';
-import { resolveCustomImage, resolveBgImage } from './store.js';
+import { resolveCustomImage, resolveBgImage, resolveBgLabel } from './store.js';
 
 export const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
 
@@ -20,11 +20,13 @@ export function escapeHtml(str) {
 
 export function resolveDisplayForm(item, lang) {
   if (!item || !item.form || item.form === 'normal') return '';
-  if (BASE_FORMS.includes(item.form)) {
-    if (item.form === 'costume' && item.formLabel) return item.formLabel;
-    return getFormLabel(item.form, lang);
+  if (item.form === 'costume') {
+    return item.formLabel || getFormLabel('costume', lang);
   }
-  const sp = getSpecialFormLabel(item.dex, item.form);
+  if (Number(item.dex) === 201) return String(item.form);
+  const translated = getFormLabel(item.form, lang);
+  if (translated && translated !== item.form) return translated;
+  const sp = getSpecialFormLabel(item.dex, item.form, lang);
   if (sp) return sp;
   return item.formLabel || item.form;
 }
@@ -104,15 +106,14 @@ export function renderAttrPills(item, pokedex, lang, { pillClass = 'detail-pill'
 
 // Unified 1-column Slim List Card used by Host Want/Offer, Trade Catalog, Guest, and Requests Detail
 function getFormPillClass(form) {
-  switch (String(form || '').toLowerCase()) {
-    case 'galar': return 'is-form-galar';
-    case 'hisui': return 'is-form-hisui';
-    case 'alola': return 'is-form-alola';
-    case 'paldea': return 'is-form-paldea';
-    case 'origin': return 'is-form-origin';
-    case 'costume': return 'is-form-costume';
-    default: return 'is-form-special';
-  }
+  const f = String(form || '').toLowerCase();
+  if (f === 'galar') return 'is-form-galar';
+  if (f === 'hisui') return 'is-form-hisui';
+  if (f === 'alola') return 'is-form-alola';
+  if (f === 'paldea' || f.startsWith('pal_')) return 'is-form-paldea';
+  if (f === 'origin' || f === 'therian' || f === 'incarnate') return 'is-form-origin';
+  if (f === 'costume') return 'is-form-costume';
+  return 'is-form-special';
 }
 
 export function renderSlimCard(
@@ -142,6 +143,7 @@ export function renderSlimCard(
   const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
   const formInline = isUnown ? ` (${item.form})` : formP ? ` · ${formP}` : '';
   const noteText = String(item.note || '').trim();
+  const bgLabelText = resolveBgLabel(item);
   const hasCenterMemo = Boolean(showNoteIcon && noteText);
   const icons = renderAttrIcons(item, pokedex, { showNoteIcon: false });
   const memoChipHtml = hasCenterMemo
@@ -149,8 +151,11 @@ export function renderSlimCard(
     : '';
 
   if (viewMode === 'tile') {
+    const tileBg = resolveBgImage(item);
     const tileClasses = [
       'tile-card',
+      'is-pdf-tile',
+      tileBg ? 'has-tile-bg' : '',
       item.shiny ? 'is-shiny-card' : '',
       isSelected ? 'is-selected' : '',
       isZero ? 'is-zero' : '',
@@ -167,48 +172,66 @@ export function renderSlimCard(
         : formP;
     const formPillHtml =
       !isUnown && formDual
-        ? `<div class="tile-form-row"><span class="tile-form-pill ${getFormPillClass(item.form)}">${escapeHtml(formDual)}</span></div>`
+        ? `<span class="tile-form-pill ${getFormPillClass(item.form)}">${escapeHtml(formDual)}</span>`
         : '';
 
-    const tileMetaChips = [];
-    if (item.move) {
-      const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
-      tileMetaChips.push(`<span class="tile-meta-chip is-move">${renderAttrSvg('move', 'attr-svg-xs')}<span>${escapeHtml(moveLabel)}</span></span>`);
-    }
-    if (noteText) {
-      tileMetaChips.push(`<span class="tile-meta-chip is-note" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="tile-meta-text">${escapeHtml(noteText)}</span></span>`);
-    }
+    const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
+    const tileChipHtml = noteText
+      ? `<span class="tile-meta-chip is-note" title="${escapeHtml(noteText)}">${renderNoteSvg()}<span class="tile-meta-text">${escapeHtml(noteText)}</span></span>`
+      : item.move
+        ? `<span class="tile-meta-chip is-move">${renderAttrSvg('move', 'attr-svg-xs')}<span class="tile-meta-text">${escapeHtml(moveLabel)}</span></span>`
+        : '';
 
+    const showBadgeRow = Boolean(formPillHtml || tileChipHtml || isUnown);
+    const uiTopHtml = rightTopHtml || rightHtml;
+    const uiBottomHtml = rightBottomHtml || '';
+    const hasTopRightStack = Boolean(uiTopHtml || uiBottomHtml || bgLabelText);
+
+    // 6-layer stack (bottom -> top):
+    // z:0 Background -> z:1 Large Pokemon -> z:2 Bottom Gradient -> z:3 Text -> z:4 Badges -> z:5 Top-Right UI
     const tileBodyInner = `
-      <div class="tile-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
-        ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
+      ${tileBg ? `<img class="tile-card-bg" src="${tileBg}" alt="" loading="lazy">` : ''}
+      <div class="tile-art-stage">
         <img class="tile-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
         <span class="sprite-fallback mono" hidden>#${item.dex}</span>
-        ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
       </div>
-      ${formPillHtml}
-      <div class="tile-name-wrap">
-        <div class="tile-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</div>
-        ${showSubName && subLang && subLang !== primaryLang && sName ? `<div class="tile-sub-name">${escapeHtml(sName)}</div>` : ''}
+      <div class="tile-grad-overlay" aria-hidden="true"></div>
+      ${icons ? `<div class="tile-icons-layer">${icons}</div>` : ''}
+      <div class="tile-bottom-stack">
+        ${showBadgeRow ? `
+          <div class="tile-form-meta-row">
+            ${formPillHtml}
+            ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
+            ${tileChipHtml}
+          </div>
+        ` : ''}
+        <div class="tile-name-wrap">
+          <div class="tile-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</div>
+          ${showSubName && subLang && subLang !== primaryLang && sName ? `<div class="tile-sub-name">${escapeHtml(sName)}</div>` : ''}
+        </div>
+        ${extraBottomHtml ? `<div class="tile-extra-row">${extraBottomHtml}</div>` : ''}
       </div>
-      ${tileMetaChips.length ? `<div class="tile-meta-row">${tileMetaChips.join('')}</div>` : ''}
-      ${extraBottomHtml ? `<div class="tile-extra-row">${extraBottomHtml}</div>` : ''}
     `;
 
     const tileBodyEl = bodyAttrs
       ? `<button class="tile-body-btn" ${bodyAttrs} type="button">${tileBodyInner}</button>`
       : `<div class="tile-body-static">${tileBodyInner}</div>`;
 
-    const tileBg = resolveBgImage(item);
-    return `
-      <article class="${tileClasses}${tileBg ? ' has-card-bg' : ''}">
-        ${tileBg ? `<img class="card-bg-img" src="${tileBg}" alt="" loading="lazy">` : ''}
-        <div class="tile-top-bar">
-          <div class="tile-icons">${icons}</div>
-          ${rightHtml ? `<div class="tile-right">${rightHtml}</div>` : ''}
+    const topRightStackHtml = hasTopRightStack
+      ? `
+        <div class="tile-tr-stack">
+          ${uiTopHtml ? `<div class="tile-ui-row">${uiTopHtml}</div>` : ''}
+          ${bgLabelText ? `<span class="tile-bg-label" title="${escapeHtml(bgLabelText)}">${escapeHtml(bgLabelText)}</span>` : ''}
+          ${uiBottomHtml ? `<div class="tile-ui-row tile-ui-stepper-row">${uiBottomHtml}</div>` : ''}
         </div>
+      `
+      : '';
+
+    return `
+      <article class="${tileClasses}">
         ${tileBodyEl}
+        ${topRightStackHtml}
       </article>
     `;
   }
@@ -241,6 +264,7 @@ export function renderSlimCard(
     <div class="slim-line-bottom">
       ${showSubName && subLang && subLang !== primaryLang && sName ? `<span class="slim-sub-name">${escapeHtml(sName)}</span>` : ''}
       ${icons ? `<span class="slim-icons">${icons}</span>` : ''}
+      ${bgLabelText ? `<span class="slim-bg-chip" title="${escapeHtml(bgLabelText)}">${escapeHtml(bgLabelText)}</span>` : ''}
       ${extraBottomHtml}
       ${memoChipHtml}
     </div>
@@ -298,6 +322,14 @@ export function renderDetailSheetHtml(
       <div class="detail-meta-row">
         <span class="field-label">${escapeHtml(t('catalogDetailFormLabel', primaryLang))}</span>
         <strong>${escapeHtml(formVal)}</strong>
+      </div>`);
+  }
+  const detBgLabel = resolveBgLabel(item);
+  if (detBgLabel) {
+    metaRows.push(`
+      <div class="detail-meta-row">
+        <span class="field-label">${escapeHtml(t('catalogDetailBgLabel', primaryLang))}</span>
+        <strong>${escapeHtml(detBgLabel)}</strong>
       </div>`);
   }
   if (showQty && item.qty !== undefined) {
@@ -702,7 +734,9 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
 
   const formP = resolveDisplayForm(item, primaryLang);
   const showFormPill = Boolean(formP && !isUnown);
-  const formColor = EXPORT_FORM_COLORS[String(item.form || '').toLowerCase()] || EXPORT_FORM_COLORS.special;
+  const _fk = String(item.form || '').toLowerCase();
+  const formColor = EXPORT_FORM_COLORS[_fk]
+    || (_fk.startsWith('pal_') ? EXPORT_FORM_COLORS.paldea : (_fk === 'therian' || _fk === 'incarnate') ? EXPORT_FORM_COLORS.origin : EXPORT_FORM_COLORS.special);
 
   const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
   const bgUrl = resolveBgImage(item);
@@ -726,6 +760,7 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
     .join('');
 
   const noteText = String(item.note || '').trim();
+  const bgLabelText = resolveBgLabel(item);
   const moveLabel = String(t('attrMove', primaryLang) || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim() || t('attrMove', primaryLang);
   const chipText = noteText || (item.move ? moveLabel : '');
   const dexLabel = `#${String(item.dex).padStart(4, '0')}`;
@@ -734,15 +769,18 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
     <div class="export-zoom-card ${isShiny ? 'is-shiny' : ''} ${bgUrl ? 'has-bg' : ''}">
       ${bgUrl ? `<img class="ezc-bg-img" src="${bgUrl}" alt="" aria-hidden="true"><div class="ezc-bg-fade"></div>` : ''}
       <div class="ezc-inner">
-        ${showFormPill ? `<div class="ezc-row1"><span class="ezc-form-pill" style="background:${formColor};">${escapeHtml(formP)}</span></div>` : ''}
         <div class="ezc-stage">
           <div class="ezc-attrs">${attrsHtml}</div>
-          <span class="ezc-dex mono">${escapeHtml(dexLabel)}</span>
+          <div class="ezc-top-right">
+            <span class="ezc-dex mono">${escapeHtml(dexLabel)}</span>
+            ${bgLabelText ? `<span class="ezc-bg-label">${escapeHtml(bgLabelText)}</span>` : ''}
+          </div>
           <img class="ezc-art" src="${artUrl}" alt="${escapeHtml(pName)}"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
           ${isUnown ? `<span class="ezc-unown mono">${escapeHtml(item.form)}</span>` : ''}
           ${chipText ? `<span class="ezc-chip">${escapeHtml(chipText)}</span>` : ''}
         </div>
+        ${showFormPill ? `<div class="ezc-form-row"><span class="ezc-form-pill" style="background:${formColor};">${escapeHtml(formP)}</span></div>` : ''}
         <div class="ezc-foot">
           <div class="ezc-name-p">${escapeHtml(pName)}</div>
           ${showSub ? `<div class="ezc-name-s">${escapeHtml(sName)}</div>` : ''}

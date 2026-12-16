@@ -747,7 +747,9 @@ export class BoardAndToolsUI {
         ...(it.customImageId ? { customImageId: it.customImageId } : {}),
         ...(it.customImage ? { customImage: it.customImage } : {}),
         ...(it.bgImageId ? { bgImageId: it.bgImageId } : {}),
-        ...(it.bgImage ? { bgImage: it.bgImage } : {})
+        ...(it.bgImage ? { bgImage: it.bgImage } : {}),
+        ...(it.roCostumeId ? { roCostumeId: it.roCostumeId, roCostumeThumbKey: it.roCostumeThumbKey, roCostumeStdKey: it.roCostumeStdKey, roCostumeVer: it.roCostumeVer } : {}),
+        ...(it.roBgId ? { roBgId: it.roBgId, roBgThumbKey: it.roBgThumbKey, roBgStdKey: it.roBgStdKey, roBgVer: it.roBgVer } : {})
       };
     };
 

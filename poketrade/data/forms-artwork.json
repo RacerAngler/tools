@@ -90,7 +90,10 @@
       "galar": 10168
     },
     "128": {
-      "paldea": 10250
+      "paldea": 10250,
+      "pal_combat": 10250,
+      "pal_blaze": 10251,
+      "pal_aqua": 10252
     },
     "144": {
       "galar": 10169
@@ -172,6 +175,90 @@
     },
     "724": {
       "hisui": 10244
+    },
+    "351": {
+      "cas_sunny": 10013,
+      "cas_rainy": 10014,
+      "cas_snowy": 10015
+    },
+    "413": {
+      "bur_sandy": 10004,
+      "bur_trash": 10005
+    },
+    "479": {
+      "rot_heat": 10008,
+      "rot_wash": 10009,
+      "rot_frost": 10010,
+      "rot_fan": 10011,
+      "rot_mow": 10012
+    },
+    "550": {
+      "bas_blue": 10016,
+      "bas_white": 10247
+    },
+    "641": {
+      "therian": 10019
+    },
+    "642": {
+      "therian": 10020
+    },
+    "645": {
+      "therian": 10021
+    },
+    "678": {
+      "gender_f": 10025
+    },
+    "710": {
+      "size_s": 10027,
+      "size_l": 10028,
+      "size_xl": 10029
+    },
+    "711": {
+      "size_s": 10030,
+      "size_l": 10031,
+      "size_xl": 10032
+    },
+    "741": {
+      "ori_pompom": 10123,
+      "ori_pau": 10124,
+      "ori_sensu": 10125
+    },
+    "745": {
+      "lyc_midnight": 10126,
+      "lyc_dusk": 10152
+    },
+    "849": {
+      "tox_lowkey": 10184
+    },
+    "876": {
+      "gender_f": 10186
+    },
+    "892": {
+      "urs_rapid": 10191
+    },
+    "902": {
+      "gender_f": 10248
+    },
+    "905": {
+      "therian": 10249
+    },
+    "916": {
+      "gender_f": 10254
+    },
+    "925": {
+      "mau_three": 10257
+    },
+    "931": {
+      "sq_blue": 10260,
+      "sq_yellow": 10261,
+      "sq_white": 10262
+    },
+    "978": {
+      "tat_droopy": 10258,
+      "tat_stretchy": 10259
+    },
+    "982": {
+      "dud_three": 10255
     }
   },
   "gmax": {

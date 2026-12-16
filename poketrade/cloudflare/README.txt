@@ -40,3 +40,133 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
 【JSONバックアップについて】
 セキュリティ保護のため、JSONバックアップ書き出しには合言葉（APIキー）は含まれません。
 別端末へ復元した場合は、設定画面から合言葉を再入力してください。
+
+7. PokéTrade の「設定」タブ →「☁️ 外部通信（Cloudflare連携）」を開き、
+   - Worker URL：デプロイ後に発行された URL（例: https://poketrade-media.xxxx.workers.dev）
+   - 合言葉（APIキー）：手順 6 で設定した UPLOAD_KEY の値
+   を入力します。
+8. 「🔌 接続テスト」を押し、「✅ 接続OK（受信箱・画像同期に対応）」と表示されることを確認します。
+9. 「保存」を押し、「☁️ 外部通信を使う（受信箱・画像同期／OFFでオフラインQR）」を ON にすれば設定完了です。
+   ※OFF にすればいつでも設定を残したまま完全オフラインQRモードへ戻せます。
+
+--------------------------------------------------------------------------
+v1.4.0 One-Way QR + Host Inbox Relay
+--------------------------------------------------------------------------
+The same Worker + MEDIA_KV + UPLOAD_KEY also powers the Host Inbox:
+  - POST /inbox/create      (Host, X-API-Key) -> creates 24h inbox + writeToken
+  - POST /inbox/:id/submit  (Guest, writeToken from Host QR) -> appends PTB1 payload
+  - GET  /inbox/:id         (Host, X-API-Key) -> fetches received requests
+No KV list/delete operations are used; all inbox keys auto-expire via TTL.
+--------------------------------------------------------------------------
+v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
+
+【バインディングとシークレット（試験運用 → 本番分離）】
+1. 試験運用（現在の Worker に同居）:
+   - 追加 KV バインディングなしでも動作します（既存の MEDIA_KV に cat_ プレフィックスで分離保存）。
+   - Settings > Variables and Secrets で新しい Secret:
+       Key: ADMIN_KEY  /  Value: 任意の管理者合言葉（UPLOAD_KEY とは別の強固な文字列）
+     を追加して Deploy してください。
+   - 任意（キーローテーション時）:
+       Key: CATALOG_KEYS  /  Value: v1:ptb_cat_pub_v1_9k4m2x8p1q（カンマ区切りで v2:... を併記可能）
+
+2. 将来の独立 RO Worker 分離時:
+   - 新しい KV Namespace（例: POKETRADE_CATALOG）と専用 Worker を作成し、
+     Variable name: CATALOG_KV にバインド、同じ worker.js と ADMIN_KEY を設定。
+   - スマホ管理ツール（ro-catalog-admin）の「バックアップ書き出し」→ 新 Worker へ「復元・移行」を実行。
+   - PokéTrade Board の設定画面「共有カタログ Worker URL」に新 URL を入力するだけで切り替え完了。
+
+【セキュリティ設計】
+- /catalog および /catalog/ 直下の一覧取得エンドポイントは存在せず、すべて 404 を返します。
+- 公開エンドポイントは GET /catalog/manifest と GET /catalog/asset/:assetKey のみ。
+- X-Catalog-Key（バージョン付き v1）検証 + IP単位レート制限（404連発時は厳格に 429）。
+- アセットキーには 10桁英数字ランダムサフィックス（[a-z0-9]{10}）を自動付与します。
+- /media/:id からは cat_ / ibx_ プレフィックスのキーを直接参照できないよう遮断済みです。
+
+【v1.5.0-proto.2 セキュリティ・性能強化】
+- 管理API（/catalog/admin/*）にも IP単位レート制限（120 req/min）と認証失敗401ロック（5回/分で429）を追加。
+- 個人リレーAPI（UPLOAD_KEY）にも 401失敗ロック（5回/分で429）を追加。
+- 公開カタログの正規ヒット上限を 300 req/min に引き上げつつ、404/403ミス上限は 15回/分 のまま厳格維持。
+- バッチ取得エンドポイント（公開 POST /catalog/assets・管理 POST /catalog/admin/assets、最大30キー/回）を追加。
+
+【v1.5.0-proto.4 変更点】
+- 衣装アイテム（kind="costume"）において、通常画像が未入手でも色違い画像のみ（shinyThumbKey / shinyStdKey）での先行登録・インポートに対応。
+
+【v1.5.0-proto.6 変更点】
+- チャンク一括登録API（POST /catalog/admin/upsert-batch、最大12件・KV書込36回/チャンクまで）を追加。
+- 1チャンクごとに cat_manifest_v1 の更新を1回へ集約し、100件以上の大量投入時のKV書込回数を大幅に削減しつつ、Workers 無料枠サブリクエスト上限（50回）内に安全に収まるよう制御。
+
+【v1.5.0-proto.9 変更点（Cloudflare KV 残量問い合わせ API）】
+- 管理APIに GET /catalog/admin/quota（X-Admin-Key 必須）を追加。
+- Cloudflare GraphQL Analytics API（kvOperationsAdaptiveGroups / kvStorageAdaptiveGroups）から当日（UTC 0:00〜現在）の KV Read / Write / Delete / List 回数およびストレージ容量を取得し、無料枠残量を返します（この問い合わせ自体は KV を消費しません）。
+- 有効化するには Worker の Settings > Variables and Secrets に以下を追加して Deploy してください：
+  1. Variable: CF_ACCOUNT_ID
+     Value: Cloudflare ダッシュボードのアカウントID（32文字の英数字）
+  2. Secret:   CF_API_TOKEN
+     Value: Cloudflare マイプロフィール > API Tokens > Create Custom Token で
+            権限を「Account → Account Analytics → Read」のみに絞って発行したトークン
+  3. (任意) Variable: CF_KV_NAMESPACE_ID
+     Value: 特定KVのみの集計に絞りたい場合のみ設定（未設定＝無料枠上限と一致するアカウント全体合算）
+- 未設定のままでもエラーにはならず、管理UI側に設定ガイドが表示されます。
+
+【v1.5.0-proto.10 変更点（Worker インスタンス内メモリキャッシュによる KV Read 削減）】
+- Worker Isolate 内のメモリキャッシュを追加し、同一インスタンスへの連続アクセス時の KV Read 消費を削減します。
+  ・manifest キャッシュ：5分間保持（ETag 304 応答も KV Read 0 で返却。手動更新の ?_t= 付きリクエスト時はキャッシュをバイパスして最新を取得）。
+  ・サムネイル（_t / _t_sh）キャッシュ：最大160件・30分間保持（120KB以下の軽量サムネのみ対象。標準画像 _s は対象外として Workers 128MB メモリ上限を安全に維持）。
+- 管理API（upsert / upsert-batch / DELETE / import-bundle）での書込時は、該当インスタンスのキャッシュを即時更新・無効化します。
+
+【v1.5.0-proto.11 変更点（サムネイルパック配信＋メモリキャッシュ枠拡大）】
+- Isolate メモリキャッシュのサムネ保持上限を 160件 → 400件 へ拡大し、さらにサムネパック用メモリキャッシュ（最大20パック・30分）を追加。
+- 固定バケット型サムネイルパック（1パック最大36件・背景 bg / 衣装通常 cn / 衣装色違い cs を分離）を導入：
+  ・公開API：GET /catalog/tpack/:packKey（X-Catalog-Key 認証＋レート制限保護、最大36枚のサムネを1 KV Readで一括返却）
+  ・管理API：GET /catalog/admin/tpack/:packKey および POST /catalog/admin/rebuild-thumb-packs（plan → build → commit の3段階分割で50サブリクエスト制限を回避）
+- 新規登録・編集・ZIP一括・削除時は該当バケットのみを差分更新（古い順の固定バケットのため、新着追加で既存バケットがズレず最新パック1つのみの更新で完結）。
+- 従来の個別キー（/catalog/asset/:key・/catalog/assets）も維持しているため、既存QR・旧バージョンとも後方互換です。
+
+【v1.5.0-proto.12 変更点（キャッシュ整合性強化・冪等opId重複防止・版表記同期）】
+- 未保存 manifest 漏洩防止：管理系ロード（useCache: false）ではメモリキャッシュへ書き込まないよう完全分離し、公開ロード・保存時はディープクローンをキャッシュ格納するよう修正。
+- 競合再キャッシュ防止：kvMode ごとの世代カウンタ（memCacheEpoch）を導入し、kv.get() 実行中に管理系の書込・削除が割り込んだ場合は古い manifest や削除済みサムネをメモリへ再キャッシュしないようガード。
+- ZIP一括投入の冪等ガード：POST /catalog/admin/upsert-batch でクライアント生成の opId を受け付け、既存アイテムと一致する場合は重複登録・KV再書込を行わず duplicateSkipped として安全に成功返却（公開 manifest からは内部用 lastOpId を除外）。
+- ルート応答文字列を WORKER_VERSION 定数（PokéTrade Worker v1.5.0-proto.12 OK）へ統一。
+
+【v1.5.0-proto.13 変更点（パック更新の整合性・非破壊再構築・チャンク移行）】
+- パック差分パッチ（applyThumbPackPatches）の既存パック読込を useCache:false へ修正し、別 Isolate の更新消失や削除済みサムネ復活を防止。
+- 単体登録・編集・ZIP一括・削除でのパック書込失敗を握り潰さないよう修正（削除・差し替えを伴う失敗時は 500 応答や該当パック切り離しで削除済みサムネの公開残存を防止、応答に packSyncOk / packWarnings を明示）。4パック超の追加スキップでも未編集兄弟の tpId 剥離や v=0 ゴーストパック残存を解消。
+- rebuild-thumb-packs を非破壊化：plan で毎回新規キー＋baseManifestVersion を発行し、build・commit 双方で版一致を検証（競合時は 409 Conflict＋未採用キー掃除で稼働中パックを無傷維持）。旧パック掃除用の cleanup ステップを追加。
+- upsert-batch で opId に加えて opRev に対応（未編集再送は duplicateSkipped、キュー修正後再送は既存アイテムの上書き更新）。公開 manifest から lastOpId / lastOpRev を除外。
+- export-bundle / import-bundle にチャンク分割モードを追加して 50 サブリクエスト制限を回避し、import-bundle（replace 含む）時に旧 thumbPacks を確実に削除して孤児化を防止。
+
+【v1.5.0-proto.14 変更点（部分成功ロールバック・書込例外ガード・再構築/移行検証強化）】
+- パック差分更新の部分成功ロールバック（rollbackThumbPackPatches）を実装：複数パック更新（通常＋色違い等）で片方成功・片方失敗した場合、成功側のパックも更新前の内容へ自動復元してから 500 を返却し、公開パックと manifest の食い違いを防止。
+- 全書込ルート（単体 upsert / upsert-batch / DELETE / rebuild commit / import-bundle commit）で saveManifest() を try/catch で保護し、失敗時は構造化 JSON 500（code: 'manifest_save_failed'）を返すと同時にパックや新規アセットをロールバック。
+- rebuild-thumb-packs をさらに厳格化：build 時に現行ライブパックキーおよび既存 KV キーとの衝突（409）を拒否し、commit 時に全パックの KV 実在・アセット件数一致を検証。commit / cleanup での削除失敗も残件リストへ戻して再試行可能に改善。
+- import-bundle commit で有効件数0件または不正アイテム混入時は manifest 保存・旧パック削除前に 400 で安全中断。
+- 読取側 Isolate メモリキャッシュのサムネ・パック TTL を 30分 → 3分（HTTP Cache-Control 120秒）へ短縮し、別 Isolate での削除済みサムネ残存時間を最小化。
+
+【v1.5.0-proto.15 変更点（レガシー全件インポート遮断・ロールバック完全報告・再構築/移行厳格検証・キャッシュ短縮）】
+- legacy full import（POST /catalog/admin/import-bundle の step 省略 / step='full'）を廃止し、400（code: 'legacy_full_import_disabled'）で明示拒否するよう変更（replace＋全件不正によるカタログ空化リスクを完全に遮断）。
+- ロールバックおよび孤児掃除の削除失敗を全経路で追跡・報告するよう強化：
+  ・rollbackThumbPackPatches で新規パック削除失敗を握り潰さず rollbackErrors / remainingOrphanPackKeys として返却。
+  ・単体 upsert / upsert-batch / DELETE / import-bundle chunk のアセット削除をサブクエリ上限（46回）内の予算管理＋追跡付き（deleteAssetKeysTracked）へ統一し、upsert-batch の saveManifest 失敗時にも rollbackErrors・remainingOrphanPackKeys・remainingOrphanAssetKeys を構造化返却（先頭20件打ち切り・無報告を解消）。
+  ・孤児アセットを安全に追掃除する POST /catalog/admin/cleanup-assets（現行マニフェスト参照中キーは絶対に削除しない保護付き）を新設。
+- rebuild-thumb-packs を厳格検証化：
+  ・build 時に指定アセットキーが現行 manifest の該当カテゴリ（bg/cn/cs）に実在するか検証し、packKey プレフィックス一致も確認。
+  ・commit 時に現行 manifest から期待サムネ集合をサーバー側で再計算し、サムネ存在時の空コミット（400 empty_rebuild_commit）、未割当・カテゴリ不一致・余剰パック・KV内パックのキー集合1対1不一致・不正 dataUrl をすべて拒否（稼働中パック・tpId を完全保護）。
+- import-bundle（chunk / verify / commit）を厳格化：
+  ・allowPartial による件数検証スキップを廃止（400 allow_partial_disabled）。
+  ・重複 id（400 duplicate_item_id）および不正アイテム構造（400 invalid_import_item）を chunk・commit 双方で拒否。
+  ・chunk 完了時に ADMIN_KEY による HMAC-SHA256 署名済みレシート（chunkReceipt）を発行し、commit で全参照アセットキーの実在を保証（未署名キーは KV 実在照合／30件超は 400 asset_verification_required、任意検証用 step='verify' も用意）。
+- 個別アセット配信（GET /catalog/asset/:assetKey）の Cache-Control を `public, max-age=86400, immutable` から `public, max-age=60, must-revalidate`＋ETag 304 応答へ変更し、削除済みサムネのブラウザ長期残存を防止（CORS_HEADERS に If-None-Match を追加）。
+
+【v1.5.0-proto.16 変更点（非破壊インポート・実体再検証・キー共有禁止・再構築SHA-256検証・コンテンツETag・不整合自動デタッチ）】
+- import-bundle chunk を非破壊フレッシュキー再発行方式へ変更：バックアップ内の旧キーへ上書きせず、現行ライブキーと非衝突の新規ランダムキーを発行して KV へ書き込むため、commit 前中断でも稼働中カタログの画像が一切差し替わりません（commit 後に不要となった旧ライブアセットキーを remainingOldAssetKeys で返却）。
+- import-bundle commit の実体存在検証を厳格化：
+  ・参照キー 30件以下はレシートを使わず commit 内で全キーを直接 kv.get() して実体＋dataUrl をライブ検証。
+  ・31件以上は commit 直前の step='verify' が発行する短命（60秒）かつ baseManifestVersion＋cat_cleanup_epoch_v1 紐付けの verifyReceipt を必須化し、削除API（cleanup-assets / DELETE）実行時は即時失効（409 receipt_invalidated）＋commit 内で最大10件のライブ抜き打ち検証を実施。
+- アセットキー共有の禁止と削除時保護：import chunk / commit でアイテム間・スロット間・マージ既存アイテムとの同一アセットキー共有を 400（duplicate_asset_key）で拒否。DELETE / 単体 upsert でも他アイテムが参照中のキーを削除・パック除去対象から除外する二重防御を実装。
+- rebuild-thumb-packs の中身同一性検証：step='build' が KV 実アセットから生成した packRaw の SHA-256 ダイジェストを ADMIN_KEY で HMAC 署名した buildReceipt を返却し、step='commit' で KV 実読込内容の SHA-256 と一致検証（不一致時は 400 pack_integrity_mismatch）して改ざん・別画像混入を遮断。
+- 個別アセット（GET /catalog/asset/:assetKey）およびサムネパック（GET /catalog/tpack/:packKey）の ETag を、レスポンス本体 raw の SHA-256 先頭16バイト（32 hex）へ変更し、同長・内容変更時の誤 304 を完全に解消。
+- ロールバック失敗時の自動デタッチ復旧＋不整合通知：rollbackThumbPackPatches に 150ms 待機後の自動リトライを追加。なお復旧しないパックがある場合、pack_sync_failed 経路では該当パックのみを manifest から自動デタッチ（packDesyncAutoDetached: true）して即時整合回復し、manifest 書込自体が不能な場合は packDesyncDetected: true / desyncedPackIds を返却して管理UI側で永続修復バナーを表示。
+
+【v1.5.0 正式リリース（プロダクト版）】
+- v1.5.0-proto.1〜proto.16 で検証した Read-Only 共有アセットカタログ・固定バケット型サムネパック・非破壊インポート・SHA-256 コンテンツ整合性検証・コンテンツハッシュ ETag・ロールバック自動デタッチ復旧をすべて統合した正式リリース版です。
+- ルートアクセス応答: `PokéTrade Worker v1.5.0 OK`

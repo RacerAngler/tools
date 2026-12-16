@@ -156,3 +156,13 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
   ・重複 id（400 duplicate_item_id）および不正アイテム構造（400 invalid_import_item）を chunk・commit 双方で拒否。
   ・chunk 完了時に ADMIN_KEY による HMAC-SHA256 署名済みレシート（chunkReceipt）を発行し、commit で全参照アセットキーの実在を保証（未署名キーは KV 実在照合／30件超は 400 asset_verification_required、任意検証用 step='verify' も用意）。
 - 個別アセット配信（GET /catalog/asset/:assetKey）の Cache-Control を `public, max-age=86400, immutable` から `public, max-age=60, must-revalidate`＋ETag 304 応答へ変更し、削除済みサムネのブラウザ長期残存を防止（CORS_HEADERS に If-None-Match を追加）。
+
+【v1.5.0-proto.16 変更点（非破壊インポート・実体再検証・キー共有禁止・再構築SHA-256検証・コンテンツETag・不整合自動デタッチ）】
+- import-bundle chunk を非破壊フレッシュキー再発行方式へ変更：バックアップ内の旧キーへ上書きせず、現行ライブキーと非衝突の新規ランダムキーを発行して KV へ書き込むため、commit 前中断でも稼働中カタログの画像が一切差し替わりません（commit 後に不要となった旧ライブアセットキーを remainingOldAssetKeys で返却）。
+- import-bundle commit の実体存在検証を厳格化：
+  ・参照キー 30件以下はレシートを使わず commit 内で全キーを直接 kv.get() して実体＋dataUrl をライブ検証。
+  ・31件以上は commit 直前の step='verify' が発行する短命（60秒）かつ baseManifestVersion＋cat_cleanup_epoch_v1 紐付けの verifyReceipt を必須化し、削除API（cleanup-assets / DELETE）実行時は即時失効（409 receipt_invalidated）＋commit 内で最大10件のライブ抜き打ち検証を実施。
+- アセットキー共有の禁止と削除時保護：import chunk / commit でアイテム間・スロット間・マージ既存アイテムとの同一アセットキー共有を 400（duplicate_asset_key）で拒否。DELETE / 単体 upsert でも他アイテムが参照中のキーを削除・パック除去対象から除外する二重防御を実装。
+- rebuild-thumb-packs の中身同一性検証：step='build' が KV 実アセットから生成した packRaw の SHA-256 ダイジェストを ADMIN_KEY で HMAC 署名した buildReceipt を返却し、step='commit' で KV 実読込内容の SHA-256 と一致検証（不一致時は 400 pack_integrity_mismatch）して改ざん・別画像混入を遮断。
+- 個別アセット（GET /catalog/asset/:assetKey）およびサムネパック（GET /catalog/tpack/:packKey）の ETag を、レスポンス本体 raw の SHA-256 先頭16バイト（32 hex）へ変更し、同長・内容変更時の誤 304 を完全に解消。
+- ロールバック失敗時の自動デタッチ復旧＋不整合通知：rollbackThumbPackPatches に 150ms 待機後の自動リトライを追加。なお復旧しないパックがある場合、pack_sync_failed 経路では該当パックのみを manifest から自動デタッチ（packDesyncAutoDetached: true）して即時整合回復し、manifest 書込自体が不能な場合は packDesyncDetected: true / desyncedPackIds を返却して管理UI側で永続修復バナーを表示。

@@ -7,7 +7,7 @@
 //   • Compact QR catalog reference (&c=...) so RO assets bypass personal MEDIA_KV
 // ==========================================================================
 
-import { IS_PROTO, setActiveRoAsset, getActiveRoAsset, setActiveRoBgLabels } from './store.js';
+import { IS_PROTO, setActiveRoAsset, getActiveRoAsset, deleteActiveRoAsset, setActiveRoBgLabels } from './store.js';
 import { normalizeWorkerBaseUrl } from './media-sync.js';
 
 export const CATALOG_CLIENT_KEY = 'v1:ptb_cat_pub_v1_9k4m2x8p1q';
@@ -301,6 +301,9 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
       return { ok: false, reason: 'bad_response', manifest: cached };
     }
     const saved = saveCachedManifest(data, baseUrl);
+    if (hasSameBaseCache && prevItems.length > 0) {
+      purgeRemovedManifestAssets(prevItems, saved.items).catch(() => {});
+    }
     if (manual) {
       lastManualSyncAt = Date.now();
       lastManualSyncBaseUrl = baseUrl;
@@ -843,6 +846,7 @@ export async function pruneRoAssetCache(protectedKeys = new Set()) {
         await cache.delete(cacheSyntheticUrl(k, entry.v));
       } catch {}
     }
+    deleteActiveRoAsset(k);
     totalBytes -= Number(entry?.bytes) || 0;
     delete map[k];
     remainingCount--;
@@ -867,11 +871,63 @@ export async function clearUnusedRoCache(protectedKeys = new Set()) {
         await cache.delete(cacheSyntheticUrl(k, map[k]?.v));
       } catch {}
     }
+    deleteActiveRoAsset(k);
     delete map[k];
     evicted++;
   }
   saveLruMap(map);
   return { evicted, remaining: Object.keys(map).length };
+}
+
+async function deleteAssetFromCache(assetKey) {
+  if (!assetKey) return;
+  deleteActiveRoAsset(assetKey);
+  const map = loadLruMap();
+  const entry = map[assetKey];
+  if (entry) {
+    delete map[assetKey];
+    saveLruMap(map);
+  }
+  if (!('caches' in window)) return;
+  try {
+    const cache = await window.caches.open(RO_ASSET_CACHE_NAME);
+    if (entry) {
+      await cache.delete(cacheSyntheticUrl(assetKey, entry.v));
+    }
+    const targetPrefix = `https://ro-cache.local/asset/${encodeURIComponent(assetKey)}`;
+    const reqs = await cache.keys();
+    for (const req of reqs) {
+      if (req.url === targetPrefix || req.url.startsWith(`${targetPrefix}?`)) {
+        await cache.delete(req);
+      }
+    }
+  } catch {}
+}
+
+async function purgeRemovedManifestAssets(prevItems, nextItems) {
+  const prevKeys = new Set();
+  for (const it of prevItems || []) {
+    if (it?.thumbKey) prevKeys.add(it.thumbKey);
+    if (it?.stdKey) prevKeys.add(it.stdKey);
+    if (it?.shinyThumbKey) prevKeys.add(it.shinyThumbKey);
+    if (it?.shinyStdKey) prevKeys.add(it.shinyStdKey);
+  }
+  if (!prevKeys.size) return 0;
+  const nextKeys = new Set();
+  for (const it of nextItems || []) {
+    if (it?.thumbKey) nextKeys.add(it.thumbKey);
+    if (it?.stdKey) nextKeys.add(it.stdKey);
+    if (it?.shinyThumbKey) nextKeys.add(it.shinyThumbKey);
+    if (it?.shinyStdKey) nextKeys.add(it.shinyStdKey);
+  }
+  let purged = 0;
+  for (const k of prevKeys) {
+    if (!nextKeys.has(k)) {
+      await deleteAssetFromCache(k);
+      purged++;
+    }
+  }
+  return purged;
 }
 
 export function collectProtectedRoKeys(state) {
@@ -947,9 +1003,13 @@ export async function fetchCatalogAsset(baseUrlInput, assetKey, v = 1) {
       const resp = await fetch(`${baseUrl}/catalog/asset/${encodeURIComponent(assetKey)}`, {
         method: 'GET',
         headers: { 'X-Catalog-Key': CATALOG_CLIENT_KEY },
+        cache: 'no-cache',
         signal: ctrl.signal
       });
       if (!resp.ok) {
+        if (resp.status === 404) {
+          await deleteAssetFromCache(assetKey);
+        }
         const reason = resp.status === 404
           ? 'not_found'
           : resp.status === 429

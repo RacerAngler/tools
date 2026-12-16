@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.0-proto.14
+// PokéTrade Board — Cloudflare Worker v1.5.0-proto.15
 // Modules:
 //   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,13 +20,16 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.5.0-proto.14';
+const WORKER_VERSION = 'v1.5.0-proto.15';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, X-Catalog-Key, X-Admin-Key'
+  'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, X-Catalog-Key, X-Admin-Key, If-None-Match'
 };
+
+const WORKER_SUBREQ_SAFE_CAP = 46; // Safety ceiling below Cloudflare Workers 50-subrequest limit
+const IMPORT_RECEIPT_TTL_MS = 30 * 60 * 1000; // 30 minutes validity for signed chunk/verify receipts
 
 const MAX_JSON_BYTES = 5_000_000; // ~5MB limit for personal media bundles
 const MAX_ADMIN_UPSERT_BYTES = 3_000_000; // ~3MB per single admin item upsert
@@ -561,26 +564,226 @@ async function applyThumbPackPatches(kv, thumbPacks, patchesMap, { kvMode = 'DEF
 
 async function rollbackThumbPackPatches(kv, thumbPacks, rollbackEntries, { kvMode = 'DEFAULT' } = {}) {
   const errors = [];
-  if (!Array.isArray(rollbackEntries) || !rollbackEntries.length) return errors;
+  const failedPackKeys = [];
+  let ops = 0;
+  if (!Array.isArray(rollbackEntries) || !rollbackEntries.length) {
+    return { errors, failedPackKeys, ops };
+  }
   for (let i = rollbackEntries.length - 1; i >= 0; i--) {
     const rb = rollbackEntries[i];
     if (!rb?.packId || !rb?.prevMeta?.key) continue;
     try {
       if (rb.prevMeta.v > 0 && typeof rb.prevRaw === 'string') {
         await kv.put(rb.prevMeta.key, rb.prevRaw);
+        ops++;
         bumpMemEpoch(kvMode);
         setMemPackRaw(rb.prevMeta.key, rb.prevRaw, kvMode);
         if (thumbPacks) thumbPacks[rb.packId] = { ...rb.prevMeta };
       } else {
         invalidateMemPackKeys([rb.prevMeta.key], kvMode);
-        try { await kv.delete(rb.prevMeta.key); } catch {}
+        await kv.delete(rb.prevMeta.key);
+        ops++;
         if (thumbPacks) delete thumbPacks[rb.packId];
       }
     } catch (err) {
+      ops++;
       errors.push(`${rb.packId}: ${String(err?.message || 'rollback_failed')}`);
+      if (rb.prevMeta.v === 0 && TPACK_KEY_RE.test(rb.prevMeta.key)) {
+        failedPackKeys.push(rb.prevMeta.key);
+      }
     }
   }
-  return errors;
+  return { errors, failedPackKeys, ops };
+}
+
+async function deleteAssetKeysTracked(kv, keys, { kvMode = 'DEFAULT', maxDeletes = 35 } = {}) {
+  const unique = Array.from(new Set((Array.isArray(keys) ? keys : []).filter((k) => k && ASSET_KEY_RE.test(k))));
+  if (!unique.length) {
+    return { deletedCount: 0, failedKeys: [], skippedKeys: [], remainingKeys: [], ops: 0 };
+  }
+  invalidateMemAssetKeys(unique, kvMode);
+  const budget = Math.max(0, Number(maxDeletes) || 0);
+  const toDelete = unique.slice(0, budget);
+  const skippedKeys = unique.slice(budget);
+  const failedKeys = [];
+  let deletedCount = 0;
+  let ops = 0;
+  for (const dk of toDelete) {
+    try {
+      await kv.delete(dk);
+      deletedCount++;
+      ops++;
+    } catch {
+      failedKeys.push(dk);
+      ops++;
+    }
+  }
+  return {
+    deletedCount,
+    failedKeys,
+    skippedKeys,
+    remainingKeys: [...failedKeys, ...skippedKeys],
+    ops
+  };
+}
+
+async function deletePackKeysTracked(kv, keys, { kvMode = 'DEFAULT', maxDeletes = 20 } = {}) {
+  const unique = Array.from(new Set((Array.isArray(keys) ? keys : []).filter((k) => k && TPACK_KEY_RE.test(k))));
+  if (!unique.length) {
+    return { deletedCount: 0, failedKeys: [], skippedKeys: [], remainingKeys: [], ops: 0 };
+  }
+  invalidateMemPackKeys(unique, kvMode);
+  const budget = Math.max(0, Number(maxDeletes) || 0);
+  const toDelete = unique.slice(0, budget);
+  const skippedKeys = unique.slice(budget);
+  const failedKeys = [];
+  let deletedCount = 0;
+  let ops = 0;
+  for (const dk of toDelete) {
+    try {
+      await kv.delete(dk);
+      deletedCount++;
+      ops++;
+    } catch {
+      failedKeys.push(dk);
+      ops++;
+    }
+  }
+  return {
+    deletedCount,
+    failedKeys,
+    skippedKeys,
+    remainingKeys: [...failedKeys, ...skippedKeys],
+    ops
+  };
+}
+
+function validateImportItem(it) {
+  if (!it || typeof it !== 'object') {
+    return { ok: false, error: 'Item must be an object' };
+  }
+  const id = typeof it.id === 'string' ? it.id.trim() : '';
+  if (!ITEM_ID_RE.test(id)) {
+    return { ok: false, error: `Invalid item id '${id || '(empty)'}'` };
+  }
+  if (it.kind !== 'bg' && it.kind !== 'costume') {
+    return { ok: false, error: `Item '${id}' has invalid kind '${String(it.kind || '')}'` };
+  }
+  const kind = it.kind;
+  const dex = kind === 'costume' ? parseInt(it.dex, 10) : 0;
+  if (kind === 'costume' && (!Number.isFinite(dex) || dex <= 0 || dex > 2000)) {
+    return { ok: false, error: `Costume item '${id}' has invalid dex` };
+  }
+  const bgKind = kind === 'bg' ? String(it.bgKind || '').trim() : '';
+  if (kind === 'bg' && bgKind !== 'location' && bgKind !== 'special') {
+    return { ok: false, error: `Background item '${id}' has invalid bgKind '${bgKind}'` };
+  }
+  const label = String(it.label || '').trim().slice(0, 48);
+  const aliases = sanitizeAliases(it.aliases);
+  if (label && !aliases.some((a) => a.toLowerCase() === label.toLowerCase())) {
+    aliases.unshift(label);
+  }
+  if (aliases.length === 0) {
+    return { ok: false, error: `Item '${id}' requires at least one label/alias` };
+  }
+
+  const thumbKey = it.thumbKey == null ? '' : String(it.thumbKey).trim();
+  const stdKey = it.stdKey == null ? '' : String(it.stdKey).trim();
+  const shinyThumbKey = it.shinyThumbKey == null ? '' : String(it.shinyThumbKey).trim();
+  const shinyStdKey = it.shinyStdKey == null ? '' : String(it.shinyStdKey).trim();
+
+  if ((thumbKey && !ASSET_KEY_RE.test(thumbKey)) || (stdKey && !ASSET_KEY_RE.test(stdKey))) {
+    return { ok: false, error: `Item '${id}' has invalid normal asset key format` };
+  }
+  if ((shinyThumbKey && !ASSET_KEY_RE.test(shinyThumbKey)) || (shinyStdKey && !ASSET_KEY_RE.test(shinyStdKey))) {
+    return { ok: false, error: `Item '${id}' has invalid shiny asset key format` };
+  }
+  if (Boolean(thumbKey) !== Boolean(stdKey)) {
+    return { ok: false, error: `Item '${id}' must provide both thumbKey and stdKey together` };
+  }
+  if (Boolean(shinyThumbKey) !== Boolean(shinyStdKey)) {
+    return { ok: false, error: `Item '${id}' must provide both shinyThumbKey and shinyStdKey together` };
+  }
+  if (kind === 'bg' && (shinyThumbKey || shinyStdKey)) {
+    return { ok: false, error: `Background item '${id}' cannot have shiny asset keys` };
+  }
+  const hasNorm = Boolean(thumbKey && stdKey);
+  const hasSh = Boolean(shinyThumbKey && shinyStdKey);
+  if (!hasNorm && !hasSh) {
+    return { ok: false, error: `Item '${id}' has no valid asset key pair` };
+  }
+
+  const assetKeys = [thumbKey, stdKey, shinyThumbKey, shinyStdKey].filter(Boolean);
+  const cleanItem = {
+    id,
+    kind,
+    ...(kind === 'costume' ? { dex } : { bgKind }),
+    label: label || aliases[0],
+    aliases,
+    v: Math.max(1, parseInt(it.v, 10) || 1),
+    ...(hasNorm ? { thumbKey, stdKey } : {}),
+    ...(hasSh ? { shinyThumbKey, shinyStdKey } : {}),
+    updatedAt: typeof it.updatedAt === 'string' && it.updatedAt ? it.updatedAt : new Date().toISOString()
+  };
+  return { ok: true, item: cleanItem, assetKeys };
+}
+
+async function importReceiptHmacKey(secret, usages) {
+  const enc = new TextEncoder();
+  return crypto.subtle.importKey(
+    'raw',
+    enc.encode(`ptb_import_receipt_v1:${String(secret || '')}`),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    usages
+  );
+}
+
+async function signImportReceipt(secret, payloadObj) {
+  const key = await importReceiptHmacKey(secret, ['sign']);
+  const payloadB64 = btoa(JSON.stringify(payloadObj));
+  const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payloadB64));
+  const sigHex = Array.from(new Uint8Array(sigBuf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${payloadB64}.${sigHex}`;
+}
+
+async function verifyImportReceipt(secret, token, expectedKvMode) {
+  if (typeof token !== 'string') return { ok: false, error: 'Receipt must be a string' };
+  const dot = token.indexOf('.');
+  if (dot <= 0 || dot !== token.lastIndexOf('.')) {
+    return { ok: false, error: 'Malformed import receipt' };
+  }
+  const payloadB64 = token.slice(0, dot);
+  const sigHex = token.slice(dot + 1);
+  if (!/^[0-9a-f]{64}$/.test(sigHex)) {
+    return { ok: false, error: 'Invalid receipt signature format' };
+  }
+  const sigBytes = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) {
+    sigBytes[i] = parseInt(sigHex.slice(i * 2, i * 2 + 2), 16);
+  }
+  const key = await importReceiptHmacKey(secret, ['verify']);
+  const sigOk = await crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(payloadB64));
+  if (!sigOk) {
+    return { ok: false, error: 'Import receipt signature verification failed' };
+  }
+  let payload;
+  try {
+    payload = JSON.parse(atob(payloadB64));
+  } catch {
+    return { ok: false, error: 'Import receipt payload parse failed' };
+  }
+  if (!payload || payload.kvMode !== expectedKvMode || !Number.isFinite(payload.exp) || payload.exp < Date.now()) {
+    return { ok: false, error: 'Import receipt expired or mismatched kvMode' };
+  }
+  if (!Array.isArray(payload.keys)) {
+    return { ok: false, error: 'Import receipt missing keys' };
+  }
+  const keys = [];
+  for (const k of payload.keys) {
+    if (typeof k === 'string' && ASSET_KEY_RE.test(k)) keys.push(k);
+  }
+  return { ok: true, keys };
 }
 
 async function loadManifest(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
@@ -899,12 +1102,30 @@ export default {
           checkRateLimit(ip, { recordMiss: true });
           return jsonResp({ error: 'Not found' }, 404);
         }
+        let assetVer = 1;
+        try {
+          const parsedMeta = JSON.parse(raw);
+          if (parsedMeta && Number.isFinite(Number(parsedMeta.v))) assetVer = Number(parsedMeta.v);
+        } catch {}
+        const etag = `"a:${assetKey}:${assetVer}:${raw.length}"`;
+        const assetCacheControl = 'public, max-age=60, must-revalidate';
+        if (request.headers.get('If-None-Match') === etag) {
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ...CORS_HEADERS,
+              ETag: etag,
+              'Cache-Control': assetCacheControl
+            }
+          });
+        }
         return new Response(raw, {
           status: 200,
           headers: {
             ...CORS_HEADERS,
             'Content-Type': 'application/json',
-            'Cache-Control': 'public, max-age=86400, immutable'
+            ETag: etag,
+            'Cache-Control': assetCacheControl
           }
         });
       }
@@ -982,7 +1203,7 @@ export default {
           headers: {
             ...CORS_HEADERS,
             'Content-Type': 'application/json',
-            'Cache-Control': 'public, max-age=120'
+            'Cache-Control': 'public, max-age=120, must-revalidate'
           }
         });
       }
@@ -1087,6 +1308,39 @@ export default {
         });
       }
 
+      // POST /catalog/admin/cleanup-assets : Safe orphan asset cleanup (never deletes keys referenced by live manifest)
+      if (request.method === 'POST' && parts[2] === 'cleanup-assets' && !parts[3]) {
+        const rawText = await request.text();
+        if (new TextEncoder().encode(rawText).length > MAX_BATCH_REQ_BYTES * 4) {
+          return jsonResp({ error: 'Payload too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          return jsonResp({ error: 'Invalid JSON' }, 400);
+        }
+        const rawKeys = Array.isArray(body?.keys) ? body.keys : [];
+        const manifest = await loadManifest(kv, { kvMode, useCache: false });
+        const liveAssetKeys = new Set();
+        for (const it of manifest.items) {
+          if (it?.thumbKey) liveAssetKeys.add(it.thumbKey);
+          if (it?.stdKey) liveAssetKeys.add(it.stdKey);
+          if (it?.shinyThumbKey) liveAssetKeys.add(it.shinyThumbKey);
+          if (it?.shinyStdKey) liveAssetKeys.add(it.shinyStdKey);
+        }
+        const orphanCandidates = Array.from(
+          new Set(rawKeys.map((k) => String(k || '').trim()).filter((k) => ASSET_KEY_RE.test(k) && !liveAssetKeys.has(k)))
+        );
+        const delRes = await deleteAssetKeysTracked(kv, orphanCandidates, { kvMode, maxDeletes: 25 });
+        return jsonResp({
+          ok: true,
+          deletedCount: delRes.deletedCount,
+          failedDeleteCount: delRes.failedKeys.length,
+          remainingKeys: delRes.remainingKeys
+        }, 200, { 'Cache-Control': 'no-store' });
+      }
+
       // POST /catalog/admin/rebuild-thumb-packs : Non-destructive 4-step pack builder (plan -> build -> commit -> cleanup)
       if (request.method === 'POST' && parts[2] === 'rebuild-thumb-packs' && !parts[3]) {
         const rawText = await request.text();
@@ -1170,6 +1424,9 @@ export default {
           if (!TPACK_ID_RE.test(packId) || !TPACK_KEY_RE.test(packKey)) {
             return jsonResp({ error: 'Invalid packId or key' }, 400);
           }
+          if (!packKey.startsWith(`cat_tp_${packId}_`)) {
+            return jsonResp({ error: 'packKey prefix must match packId', code: 'invalid_pack_key_prefix' }, 400);
+          }
           if (!rawKeys.length || rawKeys.length > TPACK_BUCKET_SIZE) {
             return jsonResp({ error: `keys must contain 1..${TPACK_BUCKET_SIZE} entries` }, 400);
           }
@@ -1184,7 +1441,6 @@ export default {
             }, 409, { 'Cache-Control': 'no-store' });
           }
 
-          // Guard against overwriting any currently live pack key or pre-existing KV key
           const livePacks = sanitizeThumbPacksMap(currentManifest.thumbPacks);
           const isLiveKey = Object.values(livePacks).some((m) => m.key === packKey);
           if (isLiveKey) {
@@ -1201,12 +1457,31 @@ export default {
             }, 409, { 'Cache-Control': 'no-store' });
           }
 
+          const packCat = packId.slice(0, 2);
+          const allowedCatKeys = new Set();
+          for (const it of currentManifest.items) {
+            if (!it || !it.id) continue;
+            if (packCat === 'bg' && it.kind === 'bg' && it.thumbKey && ASSET_KEY_RE.test(it.thumbKey)) {
+              allowedCatKeys.add(it.thumbKey);
+            } else if (packCat === 'cn' && it.kind !== 'bg' && it.thumbKey && ASSET_KEY_RE.test(it.thumbKey)) {
+              allowedCatKeys.add(it.thumbKey);
+            } else if (packCat === 'cs' && it.kind !== 'bg' && it.shinyThumbKey && ASSET_KEY_RE.test(it.shinyThumbKey)) {
+              allowedCatKeys.add(it.shinyThumbKey);
+            }
+          }
+
           const validEntries = [];
           const seen = new Set();
           for (const ent of rawKeys) {
             const k = Array.isArray(ent) ? String(ent[0] || '').trim() : String(ent || '').trim();
             const v = Array.isArray(ent) ? (Number(ent[1]) || 1) : 1;
-            if (ASSET_KEY_RE.test(k) && !seen.has(k)) {
+            if (!ASSET_KEY_RE.test(k) || !allowedCatKeys.has(k)) {
+              return jsonResp({
+                error: `Asset key '${k || '(empty)'}' is not a valid ${packCat} thumbnail in current manifest`,
+                code: 'invalid_pack_asset_keys'
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
+            if (!seen.has(k)) {
               seen.add(k);
               validEntries.push([k, v]);
             }
@@ -1216,23 +1491,23 @@ export default {
             validEntries.map(async ([k, v]) => [k, v, await getAssetRawCached(kv, k, { kvMode, useCache: false })])
           );
           const assets = {};
+          const missingKeys = [];
           let packedCount = 0;
-          let missingCount = 0;
           for (const [k, fallbackV, raw] of rows) {
             if (!raw) {
-              missingCount++;
+              missingKeys.push(k);
               continue;
             }
             try {
               const parsed = JSON.parse(raw);
-              if (parsed && typeof parsed.dataUrl === 'string' && parsed.dataUrl.startsWith('data:image/')) {
+              if (parsed && isValidDataUrl(parsed.dataUrl)) {
                 assets[k] = { v: Number(parsed.v) || fallbackV || 1, dataUrl: parsed.dataUrl };
                 packedCount++;
               } else {
-                missingCount++;
+                missingKeys.push(k);
               }
             } catch {
-              missingCount++;
+              missingKeys.push(k);
             }
           }
 
@@ -1255,7 +1530,8 @@ export default {
             key: packKey,
             v: nextVer,
             packedCount,
-            missingCount,
+            missingCount: missingKeys.length,
+            ...(missingKeys.length ? { missingKeys } : {}),
             byteLength: packRaw.length
           }, 200, { 'Cache-Control': 'no-store' });
         }
@@ -1266,19 +1542,19 @@ export default {
             return jsonResp({ error: 'baseManifestVersion is required for commit' }, 400);
           }
           const manifest = await loadManifest(kv, { kvMode, useCache: false });
+          let subreqUsed = 1;
+          const livePacksMap = sanitizeThumbPacksMap(manifest.thumbPacks);
+          const livePackKeys = new Set(Object.values(livePacksMap).map((p) => p.key));
           const incomingPacks = sanitizeThumbPacksMap(body?.thumbPacks);
 
           const cleanupStagedOrphans = async () => {
-            const livePackKeys = new Set(Object.values(sanitizeThumbPacksMap(manifest.thumbPacks)).map((p) => p.key));
             const orphanNewKeys = Object.values(incomingPacks)
               .map((p) => p.key)
               .filter((k) => TPACK_KEY_RE.test(k) && !livePackKeys.has(k));
-            invalidateMemPackKeys(orphanNewKeys, kvMode);
-            const failed = [];
-            for (const okKey of orphanNewKeys.slice(0, 20)) {
-              try { await kv.delete(okKey); } catch { failed.push(okKey); }
-            }
-            return [...failed, ...orphanNewKeys.slice(20)];
+            const budget = Math.max(0, WORKER_SUBREQ_SAFE_CAP - subreqUsed);
+            const delRes = await deletePackKeysTracked(kv, orphanNewKeys, { kvMode, maxDeletes: budget });
+            subreqUsed += delRes.ops;
+            return delRes.remainingKeys;
           };
 
           if (String(manifest.version) !== baseManifestVersion) {
@@ -1292,31 +1568,134 @@ export default {
             }, 409, { 'Cache-Control': 'no-store' });
           }
 
-          const assignments = body?.assignments && typeof body.assignments === 'object' ? body.assignments : {};
+          const assignments = body?.assignments && typeof body.assignments === 'object' && !Array.isArray(body.assignments)
+            ? body.assignments
+            : {};
           const packEntries = Object.entries(incomingPacks);
           if (packEntries.length > 35) {
+            const remainingOrphanKeys = await cleanupStagedOrphans();
             return jsonResp({
               error: `Too many packs (${packEntries.length}) to verify in single commit`,
-              code: 'too_many_packs'
+              code: 'too_many_packs',
+              remainingOrphanKeys
             }, 400, { 'Cache-Control': 'no-store' });
           }
 
-          // Verify every referenced packId exists in incomingPacks AND actually exists in KV with matching asset count
+          const expectedRefs = [];
+          const manifestItemById = new Map();
           for (const it of manifest.items) {
             if (!it || !it.id) continue;
-            const asg = assignments[it.id];
-            if (asg?.tpId && !incomingPacks[asg.tpId]) {
+            manifestItemById.set(it.id, it);
+            if (it.kind === 'bg') {
+              if (it.thumbKey && ASSET_KEY_RE.test(it.thumbKey)) {
+                expectedRefs.push({ itemId: it.id, field: 'tpId', cat: 'bg', assetKey: it.thumbKey });
+              }
+            } else {
+              if (it.thumbKey && ASSET_KEY_RE.test(it.thumbKey)) {
+                expectedRefs.push({ itemId: it.id, field: 'tpId', cat: 'cn', assetKey: it.thumbKey });
+              }
+              if (it.shinyThumbKey && ASSET_KEY_RE.test(it.shinyThumbKey)) {
+                expectedRefs.push({ itemId: it.id, field: 'stpId', cat: 'cs', assetKey: it.shinyThumbKey });
+              }
+            }
+          }
+
+          if (expectedRefs.length > 0 && packEntries.length === 0) {
+            return jsonResp({
+              error: `Refusing empty thumbPacks commit when catalog has ${expectedRefs.length} thumbnail(s); existing packs preserved`,
+              code: 'empty_rebuild_commit'
+            }, 400, { 'Cache-Control': 'no-store' });
+          }
+          if (expectedRefs.length === 0 && packEntries.length > 0) {
+            const remainingOrphanKeys = await cleanupStagedOrphans();
+            return jsonResp({
+              error: 'Cannot commit staged packs when catalog has 0 thumbnails',
+              code: 'unexpected_staged_packs',
+              remainingOrphanKeys
+            }, 400, { 'Cache-Control': 'no-store' });
+          }
+
+          const seenPackKeys = new Set();
+          for (const [pid, meta] of packEntries) {
+            if (!meta.key.startsWith(`cat_tp_${pid}_`)) {
               const remainingOrphanKeys = await cleanupStagedOrphans();
               return jsonResp({
-                error: `Assignment references missing pack ${asg.tpId}; commit aborted`,
+                error: `Staged pack ${pid} has mismatched key prefix (${meta.key}); commit aborted`,
                 code: 'invalid_staged_pack',
                 remainingOrphanKeys
               }, 400, { 'Cache-Control': 'no-store' });
             }
-            if (asg?.stpId && !incomingPacks[asg.stpId]) {
+            if (seenPackKeys.has(meta.key) || livePackKeys.has(meta.key)) {
               const remainingOrphanKeys = await cleanupStagedOrphans();
               return jsonResp({
-                error: `Assignment references missing shiny pack ${asg.stpId}; commit aborted`,
+                error: `Staged pack ${pid} key collides with another or live pack (${meta.key}); commit aborted`,
+                code: 'pack_key_collision',
+                remainingOrphanKeys
+              }, 409, { 'Cache-Control': 'no-store' });
+            }
+            seenPackKeys.add(meta.key);
+          }
+
+          for (const [asgItemId, asgVal] of Object.entries(assignments)) {
+            const targetItem = manifestItemById.get(asgItemId);
+            if (!targetItem || !asgVal || typeof asgVal !== 'object') {
+              const remainingOrphanKeys = await cleanupStagedOrphans();
+              return jsonResp({
+                error: `Assignment references unknown or invalid item '${asgItemId}'; commit aborted`,
+                code: 'invalid_assignments',
+                remainingOrphanKeys
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
+            if (asgVal.tpId && !(targetItem.thumbKey && ASSET_KEY_RE.test(targetItem.thumbKey))) {
+              const remainingOrphanKeys = await cleanupStagedOrphans();
+              return jsonResp({
+                error: `Item '${asgItemId}' has tpId assignment without thumbKey; commit aborted`,
+                code: 'invalid_assignments',
+                remainingOrphanKeys
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
+            if (asgVal.stpId && (targetItem.kind === 'bg' || !(targetItem.shinyThumbKey && ASSET_KEY_RE.test(targetItem.shinyThumbKey)))) {
+              const remainingOrphanKeys = await cleanupStagedOrphans();
+              return jsonResp({
+                error: `Item '${asgItemId}' has invalid stpId assignment; commit aborted`,
+                code: 'invalid_assignments',
+                remainingOrphanKeys
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
+          }
+
+          const expectedAssetsByPackId = new Map();
+          for (const ref of expectedRefs) {
+            const asg = assignments[ref.itemId];
+            const assignedPid = asg && typeof asg[ref.field] === 'string' ? asg[ref.field].trim() : '';
+            if (!assignedPid || !incomingPacks[assignedPid]) {
+              const remainingOrphanKeys = await cleanupStagedOrphans();
+              return jsonResp({
+                error: `Missing or unknown pack assignment (${ref.field}) for item '${ref.itemId}'; commit aborted`,
+                code: 'incomplete_assignments',
+                remainingOrphanKeys
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
+            if (!assignedPid.startsWith(`${ref.cat}_`)) {
+              const remainingOrphanKeys = await cleanupStagedOrphans();
+              return jsonResp({
+                error: `Category mismatch: item '${ref.itemId}' (${ref.cat}) assigned to '${assignedPid}'; commit aborted`,
+                code: 'invalid_assignments',
+                remainingOrphanKeys
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
+            if (!expectedAssetsByPackId.has(assignedPid)) {
+              expectedAssetsByPackId.set(assignedPid, new Set());
+            }
+            expectedAssetsByPackId.get(assignedPid).add(ref.assetKey);
+          }
+
+          for (const [pid] of packEntries) {
+            const expSet = expectedAssetsByPackId.get(pid);
+            if (!expSet || expSet.size === 0 || expSet.size > TPACK_BUCKET_SIZE) {
+              const remainingOrphanKeys = await cleanupStagedOrphans();
+              return jsonResp({
+                error: `Staged pack ${pid} is unreferenced or exceeds bucket size; commit aborted`,
                 code: 'invalid_staged_pack',
                 remainingOrphanKeys
               }, 400, { 'Cache-Control': 'no-store' });
@@ -1326,6 +1705,7 @@ export default {
           const verifiedRows = await Promise.all(
             packEntries.map(async ([pid, meta]) => [pid, meta, await kv.get(meta.key)])
           );
+          subreqUsed += packEntries.length;
           for (const [pid, meta, raw] of verifiedRows) {
             if (!raw) {
               const remainingOrphanKeys = await cleanupStagedOrphans();
@@ -1337,20 +1717,40 @@ export default {
             }
             let parsed = null;
             try { parsed = JSON.parse(raw); } catch {}
-            const actualCount = parsed?.assets && typeof parsed.assets === 'object'
-              ? Object.keys(parsed.assets).length
-              : 0;
-            if (parsed?.packId !== pid || actualCount <= 0 || actualCount !== Number(meta.count)) {
+            const assetsObj = parsed?.assets && typeof parsed.assets === 'object' && !Array.isArray(parsed.assets)
+              ? parsed.assets
+              : null;
+            const actualKeys = assetsObj ? Object.keys(assetsObj) : [];
+            const expectedSet = expectedAssetsByPackId.get(pid);
+            if (
+              parsed?.schema !== 1 ||
+              parsed?.packId !== pid ||
+              Number(parsed?.v) !== Number(meta.v) ||
+              !assetsObj ||
+              actualKeys.length <= 0 ||
+              actualKeys.length !== Number(meta.count) ||
+              actualKeys.length !== expectedSet.size
+            ) {
               const remainingOrphanKeys = await cleanupStagedOrphans();
               return jsonResp({
-                error: `Staged pack ${pid} count mismatch (expected ${meta.count}, actual ${actualCount}); commit aborted`,
+                error: `Staged pack ${pid} metadata/count mismatch (expected ${expectedSet.size}, actual ${actualKeys.length}); commit aborted`,
                 code: 'invalid_staged_pack',
                 remainingOrphanKeys
               }, 400, { 'Cache-Control': 'no-store' });
             }
+            for (const ak of actualKeys) {
+              if (!expectedSet.has(ak) || !isValidDataUrl(assetsObj[ak]?.dataUrl)) {
+                const remainingOrphanKeys = await cleanupStagedOrphans();
+                return jsonResp({
+                  error: `Staged pack ${pid} contains unexpected or invalid asset '${ak}'; commit aborted`,
+                  code: 'invalid_staged_pack_content',
+                  remainingOrphanKeys
+                }, 400, { 'Cache-Control': 'no-store' });
+              }
+            }
           }
 
-          const prevPackKeys = Object.values(sanitizeThumbPacksMap(manifest.thumbPacks)).map((p) => p.key);
+          const prevPackKeys = Object.values(livePacksMap).map((p) => p.key);
           const reqStaleKeys = Array.isArray(body?.staleKeys) ? body.staleKeys : [];
           const allOldKeys = Array.from(new Set([...prevPackKeys, ...reqStaleKeys]));
 
@@ -1366,7 +1766,9 @@ export default {
           let savedManifest;
           try {
             savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks: incomingPacks });
+            subreqUsed++;
           } catch (err) {
+            subreqUsed++;
             const remainingOrphanKeys = await cleanupStagedOrphans();
             return jsonResp({
               error: `Failed to save manifest during pack commit: ${String(err?.message || 'kv_put_failed')}`,
@@ -1377,13 +1779,8 @@ export default {
 
           const activePackKeys = new Set(Object.values(incomingPacks).map((p) => p.key));
           const staleCandidates = allOldKeys.filter((k) => TPACK_KEY_RE.test(k) && !activePackKeys.has(k));
-          const toDelete = staleCandidates.slice(0, 15);
-          const failedDeletes = [];
-          invalidateMemPackKeys(toDelete, kvMode);
-          for (const dk of toDelete) {
-            try { await kv.delete(dk); } catch { failedDeletes.push(dk); }
-          }
-          const remainingStaleKeys = [...failedDeletes, ...staleCandidates.slice(15)];
+          const staleBudget = Math.max(0, WORKER_SUBREQ_SAFE_CAP - subreqUsed);
+          const staleDel = await deletePackKeysTracked(kv, staleCandidates, { kvMode, maxDeletes: staleBudget });
 
           return jsonResp({
             ok: true,
@@ -1391,9 +1788,9 @@ export default {
             manifestVersion: savedManifest.version,
             packCount: Object.keys(incomingPacks).length,
             totalItems: savedManifest.items.length,
-            deletedStalePacks: toDelete.length - failedDeletes.length,
-            failedDeleteCount: failedDeletes.length,
-            remainingStaleKeys,
+            deletedStalePacks: staleDel.deletedCount,
+            failedDeleteCount: staleDel.failedKeys.length,
+            remainingStaleKeys: staleDel.remainingKeys,
             kvMode
           }, 200, { 'Cache-Control': 'no-store' });
         }
@@ -1497,32 +1894,46 @@ export default {
         const nextVer = (Number(prev?.v) || 0) + (hasNewThumb || hasNewStd || hasNewShinyThumb || hasNewShinyStd ? 1 : 0) || 1;
 
         const keysToDelete = [];
-        if (hasNewThumb) {
-          if (prev?.thumbKey) keysToDelete.push(prev.thumbKey);
-          thumbKey = `${prefix}_${slug}_${rand}_t`;
-          await kv.put(thumbKey, JSON.stringify({ v: nextVer, dataUrl: body.thumbDataUrl }));
-        }
-        if (hasNewStd) {
-          if (prev?.stdKey) keysToDelete.push(prev.stdKey);
-          stdKey = `${prefix}_${slug}_${rand}_s`;
-          await kv.put(stdKey, JSON.stringify({ v: nextVer, dataUrl: body.stdDataUrl }));
-        }
-        if (body.clearShiny) {
-          if (prev?.shinyThumbKey) keysToDelete.push(prev.shinyThumbKey);
-          if (prev?.shinyStdKey) keysToDelete.push(prev.shinyStdKey);
-          shinyThumbKey = '';
-          shinyStdKey = '';
-        } else {
-          if (hasNewShinyThumb) {
+        const newlyWrittenKeys = [];
+        try {
+          if (hasNewThumb) {
+            if (prev?.thumbKey) keysToDelete.push(prev.thumbKey);
+            thumbKey = `${prefix}_${slug}_${rand}_t`;
+            await kv.put(thumbKey, JSON.stringify({ v: nextVer, dataUrl: body.thumbDataUrl }));
+            newlyWrittenKeys.push(thumbKey);
+          }
+          if (hasNewStd) {
+            if (prev?.stdKey) keysToDelete.push(prev.stdKey);
+            stdKey = `${prefix}_${slug}_${rand}_s`;
+            await kv.put(stdKey, JSON.stringify({ v: nextVer, dataUrl: body.stdDataUrl }));
+            newlyWrittenKeys.push(stdKey);
+          }
+          if (body.clearShiny) {
             if (prev?.shinyThumbKey) keysToDelete.push(prev.shinyThumbKey);
-            shinyThumbKey = `${prefix}_${slug}_${rand}_t_sh`;
-            await kv.put(shinyThumbKey, JSON.stringify({ v: nextVer, dataUrl: body.shinyThumbDataUrl }));
-          }
-          if (hasNewShinyStd) {
             if (prev?.shinyStdKey) keysToDelete.push(prev.shinyStdKey);
-            shinyStdKey = `${prefix}_${slug}_${rand}_s_sh`;
-            await kv.put(shinyStdKey, JSON.stringify({ v: nextVer, dataUrl: body.shinyStdDataUrl }));
+            shinyThumbKey = '';
+            shinyStdKey = '';
+          } else {
+            if (hasNewShinyThumb) {
+              if (prev?.shinyThumbKey) keysToDelete.push(prev.shinyThumbKey);
+              shinyThumbKey = `${prefix}_${slug}_${rand}_t_sh`;
+              await kv.put(shinyThumbKey, JSON.stringify({ v: nextVer, dataUrl: body.shinyThumbDataUrl }));
+              newlyWrittenKeys.push(shinyThumbKey);
+            }
+            if (hasNewShinyStd) {
+              if (prev?.shinyStdKey) keysToDelete.push(prev.shinyStdKey);
+              shinyStdKey = `${prefix}_${slug}_${rand}_s_sh`;
+              await kv.put(shinyStdKey, JSON.stringify({ v: nextVer, dataUrl: body.shinyStdDataUrl }));
+              newlyWrittenKeys.push(shinyStdKey);
+            }
           }
+        } catch (err) {
+          const cleanRes = await deleteAssetKeysTracked(kv, newlyWrittenKeys, { kvMode, maxDeletes: 10 });
+          return jsonResp({
+            error: `Failed to write asset to KV (${String(err?.message || 'kv_put_failed')}); partial writes rolled back`,
+            code: 'asset_write_failed',
+            ...(cleanRes.remainingKeys.length ? { remainingOrphanAssetKeys: cleanRes.remainingKeys } : {})
+          }, 500, { 'Cache-Control': 'no-store' });
         }
 
         const thumbPacks = { ...sanitizeThumbPacksMap(manifest.thumbPacks) };
@@ -1550,19 +1961,6 @@ export default {
           p.adds.set(shinyThumbKey, { v: nextVer, dataUrl: body.shinyThumbDataUrl });
         }
 
-        const newlyWrittenKeys = [];
-        if (hasNewThumb && thumbKey && thumbKey !== prev?.thumbKey) newlyWrittenKeys.push(thumbKey);
-        if (hasNewStd && stdKey && stdKey !== prev?.stdKey) newlyWrittenKeys.push(stdKey);
-        if (!body.clearShiny && hasNewShinyThumb && shinyThumbKey && shinyThumbKey !== prev?.shinyThumbKey) newlyWrittenKeys.push(shinyThumbKey);
-        if (!body.clearShiny && hasNewShinyStd && shinyStdKey && shinyStdKey !== prev?.shinyStdKey) newlyWrittenKeys.push(shinyStdKey);
-
-        const cleanupNewSingleAssets = async () => {
-          invalidateMemAssetKeys(newlyWrittenKeys, kvMode);
-          for (const nk of newlyWrittenKeys) {
-            try { await kv.delete(nk); } catch {}
-          }
-        };
-
         const packWarnings = [];
         let rollbackEntries = [];
         if (packPatches.size > 0) {
@@ -1570,14 +1968,16 @@ export default {
           rollbackEntries = packRes.rollbackEntries || [];
           const failedRemoval = packRes.failedPacks.find((f) => f.hasRemoves);
           if (failedRemoval) {
-            const rbErrors = await rollbackThumbPackPatches(kv, thumbPacks, rollbackEntries, { kvMode });
-            await cleanupNewSingleAssets();
+            const rb = await rollbackThumbPackPatches(kv, thumbPacks, rollbackEntries, { kvMode });
+            const cleanRes = await deleteAssetKeysTracked(kv, newlyWrittenKeys, { kvMode, maxDeletes: 10 });
             return jsonResp({
               error: `Thumb pack update failed (${failedRemoval.packId}: ${failedRemoval.error}); item update rolled back cleanly`,
               code: 'pack_sync_failed',
               failedPacks: packRes.failedPacks,
-              ...(rbErrors.length ? { rollbackErrors: rbErrors } : {})
-            }, 500);
+              ...(rb.errors.length ? { rollbackErrors: rb.errors } : {}),
+              ...(rb.failedPackKeys.length ? { remainingOrphanPackKeys: rb.failedPackKeys } : {}),
+              ...(cleanRes.remainingKeys.length ? { remainingOrphanAssetKeys: cleanRes.remainingKeys } : {})
+            }, 500, { 'Cache-Control': 'no-store' });
           }
           for (const f of packRes.failedPacks) {
             packWarnings.push(`${f.packId}: ${f.error}`);
@@ -1617,21 +2017,21 @@ export default {
         try {
           savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks });
         } catch (err) {
-          const rbErrors = await rollbackThumbPackPatches(kv, thumbPacks, rollbackEntries, { kvMode });
-          await cleanupNewSingleAssets();
+          const rb = await rollbackThumbPackPatches(kv, thumbPacks, rollbackEntries, { kvMode });
+          const cleanRes = await deleteAssetKeysTracked(kv, newlyWrittenKeys, { kvMode, maxDeletes: 10 });
           return jsonResp({
             error: `Failed to save manifest (${String(err?.message || 'kv_put_failed')}); changes rolled back`,
             code: 'manifest_save_failed',
-            ...(rbErrors.length ? { rollbackErrors: rbErrors } : {})
-          }, 500);
+            ...(rb.errors.length ? { rollbackErrors: rb.errors } : {}),
+            ...(rb.failedPackKeys.length ? { remainingOrphanPackKeys: rb.failedPackKeys } : {}),
+            ...(cleanRes.remainingKeys.length ? { remainingOrphanAssetKeys: cleanRes.remainingKeys } : {})
+          }, 500, { 'Cache-Control': 'no-store' });
         }
 
-        invalidateMemAssetKeys(keysToDelete, kvMode);
-        for (const oldKey of keysToDelete) {
-          if (oldKey && oldKey !== thumbKey && oldKey !== stdKey && oldKey !== shinyThumbKey && oldKey !== shinyStdKey) {
-            try { await kv.delete(oldKey); } catch {}
-          }
-        }
+        const oldToDelete = keysToDelete.filter(
+          (oldKey) => oldKey && oldKey !== thumbKey && oldKey !== stdKey && oldKey !== shinyThumbKey && oldKey !== shinyStdKey
+        );
+        const oldCleanRes = await deleteAssetKeysTracked(kv, oldToDelete, { kvMode, maxDeletes: 10 });
 
         return jsonResp({
           ok: true,
@@ -1639,8 +2039,10 @@ export default {
           manifestVersion: savedManifest.version,
           kvMode,
           packSyncOk: packWarnings.length === 0,
-          ...(packWarnings.length ? { packWarnings } : {})
-        }, 200);
+          ...(packWarnings.length ? { packWarnings } : {}),
+          ...(oldCleanRes.failedKeys.length ? { failedAssetDeleteCount: oldCleanRes.failedKeys.length } : {}),
+          ...(oldCleanRes.remainingKeys.length ? { remainingOrphanAssetKeys: oldCleanRes.remainingKeys } : {})
+        }, 200, { 'Cache-Control': 'no-store' });
       }
 
       // POST /catalog/admin/upsert-batch : Chunked bulk upsert (writes manifest ONCE per chunk)
@@ -1662,12 +2064,14 @@ export default {
         }
 
         const manifest = await loadManifest(kv, { kvMode, useCache: false });
+        let subreqUsed = 1;
         const thumbPacks = { ...sanitizeThumbPacksMap(manifest.thumbPacks) };
         const packPatches = new Map();
         const virtualCounts = new Map();
         const results = [];
         const keysToDelete = [];
         const newlyWrittenAssetKeys = [];
+        const failedItemWrittenKeys = [];
         const touchedNormPackByItemId = new Map();
         const touchedShinyPackByItemId = new Map();
         let succeededCount = 0;
@@ -1809,16 +2213,23 @@ export default {
             }
           }
 
-          try {
-            if (putTasks.length) {
-              await Promise.all(putTasks);
-              assetKvOps += putTasks.length;
-              newlyWrittenAssetKeys.push(...itemNewKeys);
+          if (putTasks.length) {
+            const settled = await Promise.allSettled(putTasks);
+            assetKvOps += putTasks.length;
+            subreqUsed += putTasks.length;
+            const wroteInItem = [];
+            let anyPutFailed = false;
+            for (let pi = 0; pi < settled.length; pi++) {
+              if (settled[pi].status === 'fulfilled') wroteInItem.push(itemNewKeys[pi]);
+              else anyPutFailed = true;
             }
-          } catch {
-            results.push({ index: idx, ok: false, error: 'KV put failed' });
-            failedCount++;
-            continue;
+            if (anyPutFailed) {
+              failedItemWrittenKeys.push(...wroteInItem);
+              results.push({ index: idx, ok: false, error: 'KV put failed' });
+              failedCount++;
+              continue;
+            }
+            newlyWrittenAssetKeys.push(...wroteInItem);
           }
 
           const normCat = kind === 'bg' ? 'bg' : 'cn';
@@ -1876,12 +2287,18 @@ export default {
         let manifestVersion = manifest.version;
         let kvWrites = assetKvOps;
         const packWarnings = [];
+        const failedStalePackKeys = [];
+        let packRollbackEntries = [];
+        let remainingOrphanAssetKeys = [];
+        let failedAssetDeleteCount = 0;
+
         if (mutatedCount > 0) {
           if (packPatches.size > 0) {
             const packRes = await applyThumbPackPatches(kv, thumbPacks, packPatches, { kvMode, maxPacks: 4 });
-            var packRollbackEntries = packRes.rollbackEntries || [];
+            packRollbackEntries = packRes.rollbackEntries || [];
             kvWrites += packRes.writes;
             assetKvOps += packRes.ops;
+            subreqUsed += packRes.ops;
 
             const unapplied = [
               ...packRes.skippedPackIds.map((s) => ({ packId: s.packId, hasRemoves: s.hasRemoves, reason: 'pack_limit_overflow' })),
@@ -1893,7 +2310,15 @@ export default {
               if (ua.hasRemoves) {
                 if (meta?.key && Number(meta.v) > 0) {
                   invalidateMemPackKeys([meta.key], kvMode);
-                  try { await kv.delete(meta.key); assetKvOps++; } catch { packWarnings.push(`${ua.packId}: stale_pack_delete_failed`); }
+                  try {
+                    await kv.delete(meta.key);
+                    assetKvOps++;
+                    subreqUsed++;
+                  } catch {
+                    subreqUsed++;
+                    packWarnings.push(`${ua.packId}: stale_pack_delete_failed`);
+                    failedStalePackKeys.push(meta.key);
+                  }
                 }
                 delete thumbPacks[ua.packId];
                 for (const mItem of manifest.items) {
@@ -1921,38 +2346,50 @@ export default {
           let savedManifest;
           try {
             savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks });
+            subreqUsed++;
           } catch (err) {
-            // Roll back thumb-pack mutations and newly written asset keys so retries with opId remain idempotent without orphans
-            if (typeof packRollbackEntries !== 'undefined' && packRollbackEntries.length > 0) {
-              await rollbackThumbPackPatches(kv, thumbPacks, packRollbackEntries, { kvMode });
-            }
-            invalidateMemAssetKeys(newlyWrittenAssetKeys, kvMode);
-            for (const nk of newlyWrittenAssetKeys.slice(0, 20)) {
-              try { await kv.delete(nk); } catch {}
-            }
+            subreqUsed++;
+            const rb = await rollbackThumbPackPatches(kv, thumbPacks, packRollbackEntries, { kvMode });
+            subreqUsed += rb.ops;
+            const delBudget = Math.max(0, WORKER_SUBREQ_SAFE_CAP - subreqUsed);
+            const cleanRes = await deleteAssetKeysTracked(
+              kv,
+              [...newlyWrittenAssetKeys, ...failedItemWrittenKeys],
+              { kvMode, maxDeletes: delBudget }
+            );
+            const allOrphanPacks = Array.from(new Set([...rb.failedPackKeys, ...failedStalePackKeys]));
             return jsonResp({
               error: `Failed to save manifest after batch puts (${String(err?.message || 'kv_put_failed')}); batch rolled back`,
-              code: 'manifest_save_failed'
-            }, 500);
+              code: 'manifest_save_failed',
+              ...(rb.errors.length ? { rollbackErrors: rb.errors } : {}),
+              ...(allOrphanPacks.length ? { remainingOrphanPackKeys: allOrphanPacks } : {}),
+              ...(cleanRes.remainingKeys.length ? { remainingOrphanAssetKeys: cleanRes.remainingKeys } : {})
+            }, 500, { 'Cache-Control': 'no-store' });
           }
           manifestVersion = savedManifest.version;
           kvWrites += 1;
 
-          if (keysToDelete.length > 0) {
-            const activeKeys = new Set();
-            for (const x of manifest.items) {
-              if (x.thumbKey) activeKeys.add(x.thumbKey);
-              if (x.stdKey) activeKeys.add(x.stdKey);
-              if (x.shinyThumbKey) activeKeys.add(x.shinyThumbKey);
-              if (x.shinyStdKey) activeKeys.add(x.shinyStdKey);
-            }
-            invalidateMemAssetKeys(keysToDelete, kvMode);
-            for (const oldKey of keysToDelete) {
-              if (oldKey && !activeKeys.has(oldKey) && assetKvOps < MAX_ADMIN_BATCH_KV_OPS + 6) {
-                try { await kv.delete(oldKey); assetKvOps++; } catch {}
-              }
-            }
+          const activeKeys = new Set();
+          for (const x of manifest.items) {
+            if (x.thumbKey) activeKeys.add(x.thumbKey);
+            if (x.stdKey) activeKeys.add(x.stdKey);
+            if (x.shinyThumbKey) activeKeys.add(x.shinyThumbKey);
+            if (x.shinyStdKey) activeKeys.add(x.shinyStdKey);
           }
+          const orphanCandidates = [...keysToDelete, ...failedItemWrittenKeys].filter((k) => k && !activeKeys.has(k));
+          if (orphanCandidates.length > 0) {
+            const delBudget = Math.max(0, WORKER_SUBREQ_SAFE_CAP - subreqUsed);
+            const cleanRes = await deleteAssetKeysTracked(kv, orphanCandidates, { kvMode, maxDeletes: delBudget });
+            assetKvOps += cleanRes.ops;
+            subreqUsed += cleanRes.ops;
+            failedAssetDeleteCount = cleanRes.failedKeys.length;
+            remainingOrphanAssetKeys = cleanRes.remainingKeys;
+          }
+        } else if (failedItemWrittenKeys.length > 0) {
+          const delBudget = Math.max(0, WORKER_SUBREQ_SAFE_CAP - subreqUsed);
+          const cleanRes = await deleteAssetKeysTracked(kv, failedItemWrittenKeys, { kvMode, maxDeletes: delBudget });
+          failedAssetDeleteCount = cleanRes.failedKeys.length;
+          remainingOrphanAssetKeys = cleanRes.remainingKeys;
         }
 
         return jsonResp({
@@ -1966,8 +2403,11 @@ export default {
           manifestVersion,
           kvMode,
           packSyncOk: packWarnings.length === 0,
-          ...(packWarnings.length ? { packWarnings } : {})
-        }, 200);
+          ...(packWarnings.length ? { packWarnings } : {}),
+          ...(failedStalePackKeys.length ? { remainingOrphanPackKeys: failedStalePackKeys } : {}),
+          ...(failedAssetDeleteCount ? { failedAssetDeleteCount } : {}),
+          ...(remainingOrphanAssetKeys.length ? { remainingOrphanAssetKeys } : {})
+        }, 200, { 'Cache-Control': 'no-store' });
       }
 
       // DELETE /catalog/admin/item/:id
@@ -1992,35 +2432,38 @@ export default {
           const packRes = await applyThumbPackPatches(kv, thumbPacks, delPatches, { kvMode, maxPacks: 4 });
           delRollbackEntries = packRes.rollbackEntries || [];
           if (packRes.failedPacks.length > 0 || packRes.skippedPackIds.length > 0) {
-            const rbErrors = await rollbackThumbPackPatches(kv, thumbPacks, delRollbackEntries, { kvMode });
+            const rb = await rollbackThumbPackPatches(kv, thumbPacks, delRollbackEntries, { kvMode });
             return jsonResp({
               error: 'Thumb pack update failed during delete; delete rolled back so live packs stay consistent with manifest',
               code: 'pack_sync_failed',
               failedPacks: packRes.failedPacks,
-              ...(rbErrors.length ? { rollbackErrors: rbErrors } : {})
-            }, 500);
+              ...(rb.errors.length ? { rollbackErrors: rb.errors } : {}),
+              ...(rb.failedPackKeys.length ? { remainingOrphanPackKeys: rb.failedPackKeys } : {})
+            }, 500, { 'Cache-Control': 'no-store' });
           }
         }
         let savedManifest;
         try {
           savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks });
         } catch (err) {
-          const rbErrors = await rollbackThumbPackPatches(kv, thumbPacks, delRollbackEntries, { kvMode });
+          const rb = await rollbackThumbPackPatches(kv, thumbPacks, delRollbackEntries, { kvMode });
           return jsonResp({
             error: `Failed to save manifest during delete (${String(err?.message || 'kv_put_failed')}); delete rolled back`,
             code: 'manifest_save_failed',
-            ...(rbErrors.length ? { rollbackErrors: rbErrors } : {})
-          }, 500);
+            ...(rb.errors.length ? { rollbackErrors: rb.errors } : {}),
+            ...(rb.failedPackKeys.length ? { remainingOrphanPackKeys: rb.failedPackKeys } : {})
+          }, 500, { 'Cache-Control': 'no-store' });
         }
 
         const removedKeys = [removed.thumbKey, removed.stdKey, removed.shinyThumbKey, removed.shinyStdKey];
-        invalidateMemAssetKeys(removedKeys, kvMode);
-        for (const k of removedKeys) {
-          if (k && ASSET_KEY_RE.test(k)) {
-            try { await kv.delete(k); } catch {}
-          }
-        }
-        return jsonResp({ ok: true, removedId: targetId, manifestVersion: savedManifest.version }, 200);
+        const delClean = await deleteAssetKeysTracked(kv, removedKeys, { kvMode, maxDeletes: 10 });
+        return jsonResp({
+          ok: true,
+          removedId: targetId,
+          manifestVersion: savedManifest.version,
+          ...(delClean.failedKeys.length ? { failedAssetDeleteCount: delClean.failedKeys.length } : {}),
+          ...(delClean.remainingKeys.length ? { remainingOrphanAssetKeys: delClean.remainingKeys } : {})
+        }, 200, { 'Cache-Control': 'no-store' });
       }
 
       // POST /catalog/admin/export-bundle : Chunk-safe export (mode: 'manifest' | 'assets', or legacy small full export)
@@ -2113,7 +2556,7 @@ export default {
         }, 200, { 'Cache-Control': 'no-store' });
       }
 
-      // POST /catalog/admin/import-bundle : Chunk-safe restore / migrate (step: 'chunk' | 'commit', or legacy small full import)
+      // POST /catalog/admin/import-bundle : Strict chunked restore / migrate (step: 'chunk' | 'verify' | 'commit'; legacy full import disabled)
       if (request.method === 'POST' && parts[2] === 'import-bundle') {
         const rawText = await request.text();
         if (new TextEncoder().encode(rawText).length > MAX_ADMIN_IMPORT_BYTES) {
@@ -2126,100 +2569,257 @@ export default {
           return jsonResp({ error: 'Invalid JSON' }, 400);
         }
 
-        const step = String(bundle?.step || 'full');
+        const step = String(bundle?.step || '').trim();
+        if (!step || step === 'full') {
+          return jsonResp({
+            error: "Legacy full import (omitted step / step='full') is disabled for safety. Use chunked import ('chunk' -> 'commit').",
+            code: 'legacy_full_import_disabled'
+          }, 400, { 'Cache-Control': 'no-store' });
+        }
 
         if (step === 'chunk') {
           const chunkItems = Array.isArray(bundle?.items) ? bundle.items : [];
           const chunkAssets = bundle?.assets && typeof bundle.assets === 'object' ? bundle.assets : {};
           if (!chunkItems.length || chunkItems.length > 15) {
-            return jsonResp({ error: 'chunk items must contain 1..15 entries' }, 400);
+            return jsonResp({ error: 'chunk items must contain 1..15 entries' }, 400, { 'Cache-Control': 'no-store' });
           }
           const putTasks = [];
           const writtenKeys = new Set();
+          const seenChunkIds = new Set();
           const acceptedItems = [];
-          for (const it of chunkItems) {
-            if (!it || !it.id) continue;
-            const hasNormKeys = Boolean(it.thumbKey && it.stdKey && ASSET_KEY_RE.test(it.thumbKey) && ASSET_KEY_RE.test(it.stdKey));
-            const hasShKeys = Boolean(it.shinyThumbKey && it.shinyStdKey && ASSET_KEY_RE.test(it.shinyThumbKey) && ASSET_KEY_RE.test(it.shinyStdKey));
-            if (!hasNormKeys && !hasShKeys) continue;
-            for (const k of [it.thumbKey, it.stdKey, it.shinyThumbKey, it.shinyStdKey]) {
-              if (k && !writtenKeys.has(k) && isValidDataUrl(chunkAssets[k])) {
+          for (let i = 0; i < chunkItems.length; i++) {
+            const vRes = validateImportItem(chunkItems[i]);
+            if (!vRes.ok) {
+              return jsonResp({
+                error: `Invalid item at chunk index ${i}: ${vRes.error}`,
+                code: 'invalid_import_item',
+                index: i
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
+            if (seenChunkIds.has(vRes.item.id)) {
+              return jsonResp({
+                error: `Duplicate item id '${vRes.item.id}' in chunk`,
+                code: 'duplicate_item_id',
+                duplicateId: vRes.item.id
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
+            seenChunkIds.add(vRes.item.id);
+            for (const k of vRes.assetKeys) {
+              if (!isValidDataUrl(chunkAssets[k])) {
+                return jsonResp({
+                  error: `Missing or invalid asset payload for key '${k}' (item '${vRes.item.id}')`,
+                  code: 'missing_chunk_asset',
+                  missingKey: k,
+                  itemId: vRes.item.id
+                }, 400, { 'Cache-Control': 'no-store' });
+              }
+              if (!writtenKeys.has(k)) {
                 writtenKeys.add(k);
-                putTasks.push([k, JSON.stringify({ v: Number(it.v) || 1, dataUrl: chunkAssets[k] })]);
+                putTasks.push([k, JSON.stringify({ v: vRes.item.v, dataUrl: chunkAssets[k] })]);
               }
             }
-            const cleanIt = { ...it };
-            delete cleanIt.tpId;
-            delete cleanIt.stpId;
-            acceptedItems.push(cleanIt);
+            acceptedItems.push(vRes.item);
           }
           if (putTasks.length > 36) {
-            return jsonResp({ error: `chunk exceeds max 36 asset writes (got ${putTasks.length})` }, 400);
+            return jsonResp({ error: `chunk exceeds max 36 asset writes (got ${putTasks.length})` }, 400, { 'Cache-Control': 'no-store' });
           }
-          try {
-            await Promise.all(putTasks.map(([k, val]) => kv.put(k, val)));
-          } catch (err) {
+
+          const settled = await Promise.allSettled(putTasks.map(([k, val]) => kv.put(k, val)));
+          let subreqUsed = putTasks.length;
+          const succeededKeys = [];
+          let firstErrMsg = '';
+          for (let i = 0; i < settled.length; i++) {
+            if (settled[i].status === 'fulfilled') {
+              succeededKeys.push(putTasks[i][0]);
+            } else if (!firstErrMsg) {
+              firstErrMsg = String(settled[i].reason?.message || 'kv_put_failed');
+            }
+          }
+          if (firstErrMsg) {
+            let remainingOrphanAssetKeys = [];
+            if (succeededKeys.length > 0) {
+              try {
+                const liveManifest = await loadManifest(kv, { kvMode, useCache: false });
+                subreqUsed++;
+                const liveAssetKeys = new Set();
+                for (const it of liveManifest.items) {
+                  if (it?.thumbKey) liveAssetKeys.add(it.thumbKey);
+                  if (it?.stdKey) liveAssetKeys.add(it.stdKey);
+                  if (it?.shinyThumbKey) liveAssetKeys.add(it.shinyThumbKey);
+                  if (it?.shinyStdKey) liveAssetKeys.add(it.shinyStdKey);
+                }
+                const deletable = succeededKeys.filter((k) => !liveAssetKeys.has(k));
+                const delBudget = Math.max(0, WORKER_SUBREQ_SAFE_CAP - subreqUsed);
+                const cleanRes = await deleteAssetKeysTracked(kv, deletable, { kvMode, maxDeletes: delBudget });
+                remainingOrphanAssetKeys = cleanRes.remainingKeys;
+              } catch {
+                remainingOrphanAssetKeys = succeededKeys;
+              }
+            }
             return jsonResp({
-              error: `Failed to write chunk assets (${String(err?.message || 'kv_put_failed')})`,
-              code: 'chunk_asset_write_failed'
+              error: `Failed to write chunk assets (${firstErrMsg})`,
+              code: 'chunk_asset_write_failed',
+              ...(remainingOrphanAssetKeys.length ? { remainingOrphanAssetKeys } : {})
             }, 500, { 'Cache-Control': 'no-store' });
           }
-          invalidateMemAssetKeys(Array.from(writtenKeys), kvMode);
+
+          invalidateMemAssetKeys(succeededKeys, kvMode);
+          const chunkReceipt = await signImportReceipt(env.ADMIN_KEY, {
+            kvMode,
+            exp: Date.now() + IMPORT_RECEIPT_TTL_MS,
+            keys: succeededKeys
+          });
           return jsonResp({
             ok: true,
             step: 'chunk',
             writtenAssets: putTasks.length,
-            acceptedItems
+            acceptedItems,
+            chunkReceipt
+          }, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        if (step === 'verify') {
+          const rawKeys = Array.isArray(bundle?.keys) ? bundle.keys : [];
+          if (!rawKeys.length || rawKeys.length > 35) {
+            return jsonResp({ error: 'verify keys must contain 1..35 entries' }, 400, { 'Cache-Control': 'no-store' });
+          }
+          const uniqueKeys = Array.from(new Set(rawKeys.map((k) => String(k || '').trim()).filter(Boolean)));
+          const invalidKeys = uniqueKeys.filter((k) => !ASSET_KEY_RE.test(k));
+          if (invalidKeys.length > 0) {
+            return jsonResp({
+              error: `Invalid asset key format in verify request (${invalidKeys[0]})`,
+              code: 'invalid_asset_key',
+              invalidKeys
+            }, 400, { 'Cache-Control': 'no-store' });
+          }
+          const rows = await Promise.all(uniqueKeys.map(async (k) => [k, await kv.get(k)]));
+          const verifiedKeys = [];
+          const missingKeys = [];
+          for (const [k, raw] of rows) {
+            let valid = false;
+            if (raw) {
+              try {
+                const p = JSON.parse(raw);
+                valid = Boolean(p && isValidDataUrl(p.dataUrl));
+              } catch {}
+            }
+            if (valid) verifiedKeys.push(k);
+            else missingKeys.push(k);
+          }
+          if (missingKeys.length > 0) {
+            return jsonResp({
+              error: `${missingKeys.length} asset key(s) do not exist or are invalid in KV`,
+              code: 'missing_asset_keys',
+              missingKeys
+            }, 400, { 'Cache-Control': 'no-store' });
+          }
+          const verifyReceipt = await signImportReceipt(env.ADMIN_KEY, {
+            kvMode,
+            exp: Date.now() + IMPORT_RECEIPT_TTL_MS,
+            keys: verifiedKeys
+          });
+          return jsonResp({
+            ok: true,
+            step: 'verify',
+            verifiedCount: verifiedKeys.length,
+            verifyReceipt
           }, 200, { 'Cache-Control': 'no-store' });
         }
 
         if (step === 'commit') {
+          if (bundle?.allowPartial) {
+            return jsonResp({
+              error: 'allowPartial is disabled; all imported items and asset keys must pass strict validation',
+              code: 'allow_partial_disabled'
+            }, 400, { 'Cache-Control': 'no-store' });
+          }
+
           const incomingItems = Array.isArray(bundle?.items) ? bundle.items : [];
           if (!incomingItems.length) {
-            return jsonResp({ error: 'No items to commit' }, 400);
+            return jsonResp({ error: 'No items to commit', code: 'no_valid_items' }, 400, { 'Cache-Control': 'no-store' });
           }
           const replace = Boolean(bundle.replace);
-          const expectedCount = Math.max(0, parseInt(bundle?.expectedCount, 10) || 0);
-          const allowPartial = Boolean(bundle?.allowPartial);
+          const expectedCount = parseInt(bundle?.expectedCount, 10);
+          if (!Number.isFinite(expectedCount) || expectedCount <= 0 || expectedCount !== incomingItems.length) {
+            return jsonResp({
+              error: `expectedCount (${String(bundle?.expectedCount ?? 'missing')}) must equal incoming items length (${incomingItems.length}); commit aborted`,
+              code: 'import_count_mismatch',
+              incomingCount: incomingItems.length,
+              expectedCount: Number.isFinite(expectedCount) ? expectedCount : 0
+            }, 400, { 'Cache-Control': 'no-store' });
+          }
 
           const validIncoming = [];
-          let skippedInvalidCount = 0;
-          for (const it of incomingItems) {
-            if (!it || !it.id) {
-              skippedInvalidCount++;
-              continue;
+          const seenIds = new Set();
+          const allRequiredAssetKeys = new Set();
+          for (let i = 0; i < incomingItems.length; i++) {
+            const vRes = validateImportItem(incomingItems[i]);
+            if (!vRes.ok) {
+              return jsonResp({
+                error: `Invalid item at index ${i}: ${vRes.error}; commit aborted`,
+                code: 'invalid_import_item',
+                index: i
+              }, 400, { 'Cache-Control': 'no-store' });
             }
-            const hasNormKeys = Boolean(it.thumbKey && it.stdKey && ASSET_KEY_RE.test(it.thumbKey) && ASSET_KEY_RE.test(it.stdKey));
-            const hasShKeys = Boolean(it.shinyThumbKey && it.shinyStdKey && ASSET_KEY_RE.test(it.shinyThumbKey) && ASSET_KEY_RE.test(it.shinyStdKey));
-            if (!hasNormKeys && !hasShKeys) {
-              skippedInvalidCount++;
-              continue;
+            if (seenIds.has(vRes.item.id)) {
+              return jsonResp({
+                error: `Duplicate item id '${vRes.item.id}' detected in commit payload; commit aborted`,
+                code: 'duplicate_item_id',
+                duplicateId: vRes.item.id
+              }, 400, { 'Cache-Control': 'no-store' });
             }
-            const cleanIt = { ...it };
-            delete cleanIt.tpId;
-            delete cleanIt.stpId;
-            validIncoming.push(cleanIt);
+            seenIds.add(vRes.item.id);
+            for (const ak of vRes.assetKeys) allRequiredAssetKeys.add(ak);
+            validIncoming.push(vRes.item);
           }
 
-          if (validIncoming.length === 0) {
-            return jsonResp({
-              error: 'No valid catalog items found in commit payload; existing catalog was not modified',
-              code: 'no_valid_items',
-              skippedInvalidCount
-            }, 400, { 'Cache-Control': 'no-store' });
+          const verifiedKeySet = new Set();
+          const rawReceipts = Array.isArray(bundle?.receipts) ? bundle.receipts : [];
+          for (const rc of rawReceipts) {
+            const vr = await verifyImportReceipt(env.ADMIN_KEY, rc, kvMode);
+            if (!vr.ok) {
+              return jsonResp({
+                error: `Invalid import receipt (${vr.error}); commit aborted`,
+                code: 'invalid_import_receipt'
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
+            for (const k of vr.keys) verifiedKeySet.add(k);
           }
 
-          if (!allowPartial && ((expectedCount > 0 && validIncoming.length !== expectedCount) || skippedInvalidCount > 0)) {
+          const unverifiedKeys = Array.from(allRequiredAssetKeys).filter((k) => !verifiedKeySet.has(k));
+          let subreqUsed = 0;
+          if (unverifiedKeys.length > 30) {
             return jsonResp({
-              error: `Import validation mismatch (valid: ${validIncoming.length}, expected: ${expectedCount || incomingItems.length}, invalid: ${skippedInvalidCount}); commit aborted`,
-              code: 'import_count_mismatch',
-              validCount: validIncoming.length,
-              expectedCount: expectedCount || incomingItems.length,
-              skippedInvalidCount
+              error: `${unverifiedKeys.length} referenced asset keys are unverified (>30); supply signed chunkReceipts from step='chunk' or step='verify'`,
+              code: 'asset_verification_required',
+              unverifiedCount: unverifiedKeys.length
             }, 400, { 'Cache-Control': 'no-store' });
+          }
+          if (unverifiedKeys.length > 0) {
+            const checkRows = await Promise.all(unverifiedKeys.map(async (k) => [k, await kv.get(k)]));
+            subreqUsed += unverifiedKeys.length;
+            const missingKeys = [];
+            for (const [k, raw] of checkRows) {
+              let valid = false;
+              if (raw) {
+                try {
+                  const p = JSON.parse(raw);
+                  valid = Boolean(p && isValidDataUrl(p.dataUrl));
+                } catch {}
+              }
+              if (!valid) missingKeys.push(k);
+            }
+            if (missingKeys.length > 0) {
+              return jsonResp({
+                error: `${missingKeys.length} referenced asset key(s) do not exist in KV (${missingKeys[0]}); commit aborted`,
+                code: 'missing_asset_keys',
+                missingKeys
+              }, 400, { 'Cache-Control': 'no-store' });
+            }
           }
 
           const currentManifest = await loadManifest(kv, { kvMode, useCache: false });
+          subreqUsed++;
           const oldPackKeys = Array.from(
             new Set(Object.values(sanitizeThumbPacksMap(currentManifest.thumbPacks)).map((p) => p.key).filter((k) => TPACK_KEY_RE.test(k)))
           );
@@ -2242,6 +2842,7 @@ export default {
           let savedManifest;
           try {
             savedManifest = await saveManifest(kv, Array.from(existingMap.values()), { kvMode, thumbPacks: {} });
+            subreqUsed++;
           } catch (err) {
             return jsonResp({
               error: `Failed to save imported manifest (${String(err?.message || 'kv_put_failed')}); old catalog & packs preserved`,
@@ -2250,90 +2851,23 @@ export default {
           }
           clearMemCatalogCache(kvMode);
 
-          const toDelete = oldPackKeys.slice(0, 15);
-          const failedDeletes = [];
-          invalidateMemPackKeys(toDelete, kvMode);
-          for (const pk of toDelete) {
-            try { await kv.delete(pk); } catch { failedDeletes.push(pk); }
-          }
-          const remainingStalePacks = [...failedDeletes, ...oldPackKeys.slice(15)];
+          const staleBudget = Math.max(0, WORKER_SUBREQ_SAFE_CAP - subreqUsed);
+          const staleDel = await deletePackKeysTracked(kv, oldPackKeys, { kvMode, maxDeletes: staleBudget });
 
           return jsonResp({
             ok: true,
             step: 'commit',
             importedCount,
-            skippedInvalidCount,
             totalItems: savedManifest.items.length,
             manifestVersion: savedManifest.version,
-            deletedOldPacks: toDelete.length - failedDeletes.length,
-            failedDeleteCount: failedDeletes.length,
-            remainingStalePacks,
+            deletedOldPacks: staleDel.deletedCount,
+            failedDeleteCount: staleDel.failedKeys.length,
+            remainingStalePacks: staleDel.remainingKeys,
             kvMode
           }, 200, { 'Cache-Control': 'no-store' });
         }
 
-        const incomingItems = Array.isArray(bundle?.manifest?.items) ? bundle.manifest.items : [];
-        const incomingAssets = bundle?.assets && typeof bundle.assets === 'object' ? bundle.assets : {};
-        if (!incomingItems.length) {
-          return jsonResp({ error: 'No items in bundle' }, 400);
-        }
-        const totalAssetWrites = Object.keys(incomingAssets).filter((k) => ASSET_KEY_RE.test(k) && isValidDataUrl(incomingAssets[k])).length;
-        if (totalAssetWrites > 35) {
-          return jsonResp({
-            error: `Bundle has ${totalAssetWrites} assets (>35). Use chunked import ('chunk' + 'commit').`,
-            code: 'chunked_import_required'
-          }, 400);
-        }
-
-        const replace = Boolean(bundle.replace);
-        const currentManifest = await loadManifest(kv, { kvMode, useCache: false });
-        const oldPackKeys = Array.from(
-          new Set(Object.values(sanitizeThumbPacksMap(currentManifest.thumbPacks)).map((p) => p.key).filter((k) => TPACK_KEY_RE.test(k)))
-        );
-        const existingMap = replace
-          ? new Map()
-          : new Map(currentManifest.items.map((x) => {
-              const c = { ...x };
-              delete c.tpId;
-              delete c.stpId;
-              return [c.id, c];
-            }));
-        let importedCount = 0;
-
-        for (const it of incomingItems) {
-          if (!it || !it.id) continue;
-          const hasNormKeys = Boolean(it.thumbKey && it.stdKey && ASSET_KEY_RE.test(it.thumbKey) && ASSET_KEY_RE.test(it.stdKey));
-          const hasShKeys = Boolean(it.shinyThumbKey && it.shinyStdKey && ASSET_KEY_RE.test(it.shinyThumbKey) && ASSET_KEY_RE.test(it.shinyStdKey));
-          if (!hasNormKeys && !hasShKeys) continue;
-          for (const k of [it.thumbKey, it.stdKey, it.shinyThumbKey, it.shinyStdKey]) {
-            if (k && isValidDataUrl(incomingAssets[k])) {
-              await kv.put(k, JSON.stringify({ v: Number(it.v) || 1, dataUrl: incomingAssets[k] }));
-            }
-          }
-          const cleanIt = { ...it };
-          delete cleanIt.tpId;
-          delete cleanIt.stpId;
-          existingMap.set(it.id, cleanIt);
-          importedCount++;
-        }
-
-        clearMemCatalogCache(kvMode);
-        const savedManifest = await saveManifest(kv, Array.from(existingMap.values()), { kvMode, thumbPacks: {} });
-        const toDelete = oldPackKeys.slice(0, 10);
-        const remainingStalePacks = oldPackKeys.slice(10);
-        invalidateMemPackKeys(toDelete, kvMode);
-        for (const pk of toDelete) {
-          try { await kv.delete(pk); } catch {}
-        }
-        return jsonResp({
-          ok: true,
-          importedCount,
-          totalItems: savedManifest.items.length,
-          manifestVersion: savedManifest.version,
-          deletedOldPacks: toDelete.length,
-          remainingStalePacks,
-          kvMode
-        }, 200);
+        return jsonResp({ error: `Unknown import step '${step}'`, code: 'unknown_import_step' }, 400, { 'Cache-Control': 'no-store' });
       }
 
       return jsonResp({ error: 'Admin route not found' }, 404);

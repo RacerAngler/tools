@@ -10,7 +10,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.5.0';
-export const APP_PROTO_TAG = 'proto.19';
+export const APP_PROTO_TAG = 'proto.20';
 export const APP_BUILD_DATE = '2026-12-16';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -62,6 +62,12 @@ export function setActiveRoAsset(key, dataUrl) {
 export function getActiveRoAsset(key) {
   if (!key) return '';
   return typeof activeRoAssets[key] === 'string' ? activeRoAssets[key] : '';
+}
+
+export function deleteActiveRoAsset(key) {
+  if (typeof key === 'string' && key && Object.prototype.hasOwnProperty.call(activeRoAssets, key)) {
+    delete activeRoAssets[key];
+  }
 }
 
 export function extractImageKeyword(filename) {

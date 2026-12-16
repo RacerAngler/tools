@@ -141,3 +141,18 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 - rebuild-thumb-packs をさらに厳格化：build 時に現行ライブパックキーおよび既存 KV キーとの衝突（409）を拒否し、commit 時に全パックの KV 実在・アセット件数一致を検証。commit / cleanup での削除失敗も残件リストへ戻して再試行可能に改善。
 - import-bundle commit で有効件数0件または不正アイテム混入時は manifest 保存・旧パック削除前に 400 で安全中断。
 - 読取側 Isolate メモリキャッシュのサムネ・パック TTL を 30分 → 3分（HTTP Cache-Control 120秒）へ短縮し、別 Isolate での削除済みサムネ残存時間を最小化。
+
+【v1.5.0-proto.15 変更点（レガシー全件インポート遮断・ロールバック完全報告・再構築/移行厳格検証・キャッシュ短縮）】
+- legacy full import（POST /catalog/admin/import-bundle の step 省略 / step='full'）を廃止し、400（code: 'legacy_full_import_disabled'）で明示拒否するよう変更（replace＋全件不正によるカタログ空化リスクを完全に遮断）。
+- ロールバックおよび孤児掃除の削除失敗を全経路で追跡・報告するよう強化：
+  ・rollbackThumbPackPatches で新規パック削除失敗を握り潰さず rollbackErrors / remainingOrphanPackKeys として返却。
+  ・単体 upsert / upsert-batch / DELETE / import-bundle chunk のアセット削除をサブクエリ上限（46回）内の予算管理＋追跡付き（deleteAssetKeysTracked）へ統一し、upsert-batch の saveManifest 失敗時にも rollbackErrors・remainingOrphanPackKeys・remainingOrphanAssetKeys を構造化返却（先頭20件打ち切り・無報告を解消）。
+  ・孤児アセットを安全に追掃除する POST /catalog/admin/cleanup-assets（現行マニフェスト参照中キーは絶対に削除しない保護付き）を新設。
+- rebuild-thumb-packs を厳格検証化：
+  ・build 時に指定アセットキーが現行 manifest の該当カテゴリ（bg/cn/cs）に実在するか検証し、packKey プレフィックス一致も確認。
+  ・commit 時に現行 manifest から期待サムネ集合をサーバー側で再計算し、サムネ存在時の空コミット（400 empty_rebuild_commit）、未割当・カテゴリ不一致・余剰パック・KV内パックのキー集合1対1不一致・不正 dataUrl をすべて拒否（稼働中パック・tpId を完全保護）。
+- import-bundle（chunk / verify / commit）を厳格化：
+  ・allowPartial による件数検証スキップを廃止（400 allow_partial_disabled）。
+  ・重複 id（400 duplicate_item_id）および不正アイテム構造（400 invalid_import_item）を chunk・commit 双方で拒否。
+  ・chunk 完了時に ADMIN_KEY による HMAC-SHA256 署名済みレシート（chunkReceipt）を発行し、commit で全参照アセットキーの実在を保証（未署名キーは KV 実在照合／30件超は 400 asset_verification_required、任意検証用 step='verify' も用意）。
+- 個別アセット配信（GET /catalog/asset/:assetKey）の Cache-Control を `public, max-age=86400, immutable` から `public, max-age=60, must-revalidate`＋ETag 304 応答へ変更し、削除済みサムネのブラウザ長期残存を防止（CORS_HEADERS に If-None-Match を追加）。

@@ -10000,6 +10000,8 @@ html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay 
 }
 .ro-catalog-off-bar {
   display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -10007,6 +10009,9 @@ html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay 
   border-radius: 10px;
   background: var(--bg-subtle);
   border: 1.5px dashed var(--border-color);
+}
+.bg-priority-card.is-bg-compact .chip-row {
+  margin-bottom: 0 !important;
 }
 .ro-catalog-off-bar-text {
   font-size: 0.78rem;

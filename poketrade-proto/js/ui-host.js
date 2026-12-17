@@ -1388,9 +1388,14 @@ export class HostUI {
     if (lblBgImg) lblBgImg.textContent = t('labelBgSection', lang);
     const btnRefreshBgs = this._el('#btn-add-refresh-bgs');
     if (btnRefreshBgs) {
-      btnRefreshBgs.hidden = !hasRoBase;
+      btnRefreshBgs.hidden = !(hasRoBase && (ed.bg !== 'none' || Boolean(activeBgUrl)));
       if (!this._isRefreshingCatalog) btnRefreshBgs.textContent = t('btnRefreshAssetsInline', lang);
     }
+    const showBgControls = ed.bg !== 'none' || Boolean(activeBgUrl);
+    const bgControlsWrap = this._el('#add-bg-img-controls-wrap');
+    if (bgControlsWrap) bgControlsWrap.hidden = !showBgControls;
+    const bgCard = this._el('#add-bg-priority-card');
+    if (bgCard) bgCard.classList.toggle('is-bg-compact', !showBgControls);
     const btnPickBg = this._el('#btn-pick-bg-img');
     if (btnPickBg) btnPickBg.textContent = t('btnPickBgImg', lang);
     const btnClrBg = this._el('#btn-clear-bg-img');
@@ -1858,7 +1863,7 @@ export class HostUI {
     const searchInput = this._el('#input-add-ro-bg-search');
     if (!roBgWrap || !roBgGrid || !ed) return;
 
-    if (this.store.getState().prefs?.roCatalogEnabled !== true) {
+    if (this.store.getState().prefs?.roCatalogEnabled !== true || (ed.bg === 'none' && !ed.roBg)) {
       this._disconnectLazyRoThumbs('add-ro-bg');
       roBgWrap.hidden = true;
       roBgGrid.innerHTML = '';

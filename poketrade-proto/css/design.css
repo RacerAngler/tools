@@ -10018,3 +10018,21 @@ html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay 
   font-weight: 700;
   color: var(--ink-secondary);
 }
+
+/* v1.5.3-proto.8: Inline partner language row (Negotiate tab & Approach modal) */
+.inline-partner-lang-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.inline-partner-lang-lbl {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+.lang-select-inline {
+  min-width: 0;
+}

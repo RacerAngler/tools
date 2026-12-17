@@ -10,7 +10,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.5.3';
-export const APP_PROTO_TAG = 'proto.7';
+export const APP_PROTO_TAG = 'proto.8';
 export const APP_BUILD_DATE = '2026-12-18';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -286,6 +286,7 @@ function createEmptyState() {
     version: STATE_SCHEMA_VERSION,
     prefs: {
       hostLang: sysLang,
+      hostLangMode: 'system',
       partnerLang: sysLang === 'en' ? 'ja' : 'en',
       sortWant: 'recent',
       sortOffer: 'recent',
@@ -484,7 +485,19 @@ export class Store {
       ...base,
       ...parsed,
       prefs: (() => {
+        const sysLang = detectSystemLang();
         const mergedPrefs = { ...base.prefs, ...(parsed.prefs || {}) };
+        const rawMode = parsed.prefs?.hostLangMode;
+        if (rawMode === 'system' || rawMode === 'manual') {
+          mergedPrefs.hostLangMode = rawMode;
+        } else if (parsed.prefs?.hostLang && parsed.prefs.hostLang !== sysLang) {
+          mergedPrefs.hostLangMode = 'manual';
+        } else {
+          mergedPrefs.hostLangMode = 'system';
+        }
+        if (mergedPrefs.hostLangMode === 'system') {
+          mergedPrefs.hostLang = sysLang;
+        }
         if (parsed.prefs?.cloudSyncEnabled === undefined && mergedPrefs.mediaWorkerUrl && mergedPrefs.mediaApiKey) {
           mergedPrefs.cloudSyncEnabled = true;
         }
@@ -620,10 +633,27 @@ export class Store {
     return this.state;
   }
 
-  setLanguages({ hostLang, partnerLang }) {
-    if (hostLang) this.state.prefs.hostLang = hostLang;
+  setLanguages({ hostLang, hostLangMode, partnerLang }) {
+    if (hostLangMode === 'system' || hostLang === 'system') {
+      this.state.prefs.hostLangMode = 'system';
+      this.state.prefs.hostLang = detectSystemLang();
+    } else if (hostLang) {
+      this.state.prefs.hostLangMode = 'manual';
+      this.state.prefs.hostLang = hostLang;
+    } else if (hostLangMode === 'manual') {
+      this.state.prefs.hostLangMode = 'manual';
+    }
     if (partnerLang) this.state.prefs.partnerLang = partnerLang;
     this._save();
+  }
+
+  syncSystemHostLang() {
+    if (this.state.prefs?.hostLangMode !== 'system') return false;
+    const sysLang = detectSystemLang();
+    if (this.state.prefs.hostLang === sysLang) return false;
+    this.state.prefs.hostLang = sysLang;
+    this._save();
+    return true;
   }
 
   setThemeMode(mode) {
@@ -1719,11 +1749,23 @@ export class Store {
       bgImageLabels: sanitizeImageLabelsMap(payload.bgImageLabels),
       customImageLabels: sanitizeImageLabelsMap(payload.customImageLabels),
       prefs: (() => {
+        const sysLang = detectSystemLang();
         const merged = {
           ...base.prefs,
           ...(payload.prefs || {}),
           mediaApiKey: (payload.prefs && payload.prefs.mediaApiKey) ? String(payload.prefs.mediaApiKey) : String(this.state?.prefs?.mediaApiKey || '')
         };
+        const rawMode = payload.prefs?.hostLangMode;
+        if (rawMode === 'system' || rawMode === 'manual') {
+          merged.hostLangMode = rawMode;
+        } else if (payload.prefs?.hostLang && payload.prefs.hostLang !== sysLang) {
+          merged.hostLangMode = 'manual';
+        } else {
+          merged.hostLangMode = 'system';
+        }
+        if (merged.hostLangMode === 'system') {
+          merged.hostLang = sysLang;
+        }
         if (payload.prefs?.cloudSyncEnabled === undefined && merged.mediaWorkerUrl && merged.mediaApiKey) {
           merged.cloudSyncEnabled = true;
         }

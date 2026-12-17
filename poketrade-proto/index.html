@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.3-proto.7">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.3-proto.8">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -63,13 +63,6 @@
             <button id="btn-approach" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="btn-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
           </div>
-        </div>
-
-        <!-- Slim Single-Row Language Bar -->
-        <div class="lang-bar">
-          <select id="select-host-lang" class="lang-select" aria-label="My Language"></select>
-          <button id="btn-swap-lang" class="btn-swap" type="button" aria-label="Swap languages">⇄</button>
-          <select id="select-partner-lang" class="lang-select lang-select-partner" aria-label="Partner Language"></select>
         </div>
       </header>
 
@@ -187,6 +180,10 @@
             <article class="panel-card">
               <h2 class="section-title" id="trans-section-title"></h2>
               <p class="field-help" id="trans-privacy-tip"></p>
+              <label class="inline-partner-lang-row">
+                <span class="inline-partner-lang-lbl" data-i18n="labelPartnerLang"></span>
+                <select id="select-negotiate-partner-lang" class="lang-select lang-select-partner lang-select-inline" aria-label="Partner Language"></select>
+              </label>
               <button id="btn-trans-dir" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:8px;"></button>
               <button id="btn-voice-trans-big" class="btn btn-mic-big" type="button"></button>
               <div class="field-group" style="margin-bottom:8px;">
@@ -330,6 +327,21 @@
                 <button class="seg-tab" data-theme-mode="dark" type="button" data-i18n="themeModeDark" aria-pressed="false"></button>
                 <button class="seg-tab is-active" data-theme-mode="system" type="button" data-i18n="themeModeSystem" aria-pressed="true"></button>
               </div>
+            </article>
+
+            <article id="card-settings-lang" class="panel-card">
+              <div class="section-title-row">
+                <h2 class="section-title" data-i18n="settingsLangTitle"></h2>
+              </div>
+              <p class="field-help" data-i18n="settingsLangTip"></p>
+              <label class="field-group">
+                <span class="field-label" data-i18n="labelHostLang"></span>
+                <select id="select-host-lang" class="lang-select" aria-label="My Language"></select>
+              </label>
+              <label class="field-group" style="margin-bottom:0;">
+                <span class="field-label" data-i18n="labelPartnerLang"></span>
+                <select id="select-partner-lang" class="lang-select lang-select-partner" aria-label="Partner Language"></select>
+              </label>
             </article>
 
             <article class="panel-card">
@@ -981,11 +993,10 @@
           </div>
         </div>
 
-        <div class="lang-bar" style="margin:0 0 10px;">
-          <select id="select-approach-host-lang" class="lang-select" aria-label="My Language"></select>
-          <button id="btn-approach-swap-lang" class="btn-swap" type="button" aria-label="Swap languages">⇄</button>
-          <select id="select-approach-partner-lang" class="lang-select lang-select-partner" aria-label="Partner Language"></select>
-        </div>
+        <label class="inline-partner-lang-row" style="margin:0 0 10px;">
+          <span id="approach-partner-lang-label" class="inline-partner-lang-lbl"></span>
+          <select id="select-approach-partner-lang" class="lang-select lang-select-partner lang-select-inline" aria-label="Partner Language"></select>
+        </label>
 
         <div id="approach-nick-wrap" class="approach-nick-box" hidden>
           <div id="approach-nick-hint" class="approach-nick-hint"></div>
@@ -2111,19 +2122,23 @@
     });
 
     function populateLanguageSelects() {
-      const selects = [
-        '#select-host-lang',
+      const langOptionsHtml = SUPPORTED_LANGS.map(
+        (l) => `<option value="${l.code}">${l.flag} ${l.nativeName}</option>`
+      ).join('');
+      const hostSel = $('#select-host-lang');
+      if (hostSel) {
+        hostSel.innerHTML = `<option value="system"></option>${langOptionsHtml}`;
+      }
+      const partnerSelects = [
         '#select-partner-lang',
+        '#select-negotiate-partner-lang',
         '#select-guest-lang',
-        '#select-approach-host-lang',
         '#select-approach-partner-lang',
         '#select-deal-lang'
       ];
-      selects.forEach((selector) => {
+      partnerSelects.forEach((selector) => {
         const sel = $(selector);
-        sel.innerHTML = SUPPORTED_LANGS.map(
-          (l) => `<option value="${l.code}">${l.flag} ${l.nativeName}</option>`
-        ).join('');
+        if (sel) sel.innerHTML = langOptionsHtml;
       });
     }
 
@@ -2181,8 +2196,18 @@
       const lang = state.prefs.hostLang;
       document.documentElement.lang = lang;
 
-      $('#select-host-lang').value = state.prefs.hostLang;
-      $('#select-partner-lang').value = state.prefs.partnerLang;
+      const hostSel = $('#select-host-lang');
+      if (hostSel) {
+        const sysCode = detectSystemLang();
+        const sysObj = SUPPORTED_LANGS.find((l) => l.code === sysCode) || SUPPORTED_LANGS[0];
+        const sysOpt = hostSel.querySelector('option[value="system"]');
+        if (sysOpt) {
+          sysOpt.textContent = t('langModeSystem', lang, { lang: `${sysObj.flag} ${sysObj.nativeName}` });
+        }
+        hostSel.value = state.prefs.hostLangMode === 'system' ? 'system' : state.prefs.hostLang;
+      }
+      if ($('#select-partner-lang')) $('#select-partner-lang').value = state.prefs.partnerLang;
+      if ($('#select-negotiate-partner-lang')) $('#select-negotiate-partner-lang').value = state.prefs.partnerLang;
       $('#btn-open-catalog').textContent = `📖 ${t('btnCatalog', lang)}`;
       $('#btn-approach').textContent = t('btnApproach', lang);
 
@@ -2275,20 +2300,28 @@
 
 
 
-    $('#select-host-lang').addEventListener('change', (e) => {
-      store.setLanguages({ hostLang: e.target.value });
-      maybeLoadThaiNames(e.target.value);
+    $('#select-host-lang')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val === 'system') {
+        store.setLanguages({ hostLangMode: 'system' });
+      } else {
+        store.setLanguages({ hostLang: val, hostLangMode: 'manual' });
+      }
+      maybeLoadThaiNames(store.getState().prefs.hostLang);
       renderAll();
     });
-    $('#select-partner-lang').addEventListener('change', (e) => {
+    const onPartnerLangChange = (e) => {
       store.setLanguages({ partnerLang: e.target.value });
       maybeLoadThaiNames(e.target.value);
       renderAll();
-    });
-    $('#btn-swap-lang').addEventListener('click', () => {
-      const { hostLang, partnerLang } = store.getState().prefs;
-      store.setLanguages({ hostLang: partnerLang, partnerLang: hostLang });
-      renderAll();
+    };
+    $('#select-partner-lang')?.addEventListener('change', onPartnerLangChange);
+    $('#select-negotiate-partner-lang')?.addEventListener('change', onPartnerLangChange);
+    window.addEventListener('languagechange', () => {
+      if (store.syncSystemHostLang()) {
+        maybeLoadThaiNames(store.getState().prefs.hostLang);
+        if (!isGuestMode) renderAll();
+      }
     });
 
     $('#btn-tutorial').addEventListener('click', () => {

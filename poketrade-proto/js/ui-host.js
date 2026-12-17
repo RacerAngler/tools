@@ -838,6 +838,10 @@ export class HostUI {
         const addModal = this._el('#modal-add');
         if (addModal && !addModal.hidden) {
           this._preserveAddInputs();
+          if (this.editor?.mode === 'edit') {
+            if (!this.editor.roCostumeQuery) this._pendingCostumePickerAutoScroll = true;
+            if (!this.editor.roBgQuery) this._pendingBgPickerAutoScroll = true;
+          }
           this._renderAddModal();
         }
         const bulkModal = this._el('#modal-bulk');
@@ -1276,11 +1280,17 @@ export class HostUI {
   }
 
   _scrollPickerToSelected(gridEl) {
-    if (!gridEl) return;
+    if (!gridEl || gridEl.clientHeight <= 0) return false;
     const sel = gridEl.querySelector('.is-selected');
-    if (!sel) return;
-    const targetTop = Math.max(0, sel.offsetTop - Math.floor((gridEl.clientHeight - sel.offsetHeight) / 2));
+    if (!sel) return false;
+    const gridRect = gridEl.getBoundingClientRect();
+    const selRect = sel.getBoundingClientRect();
+    const targetTop = Math.max(
+      0,
+      gridEl.scrollTop + (selRect.top - gridRect.top) - Math.floor((gridEl.clientHeight - sel.offsetHeight) / 2)
+    );
     gridEl.scrollTop = targetTop;
+    return true;
   }
 
   _renderAddModal() {
@@ -1849,8 +1859,11 @@ export class HostUI {
 
     this._observeLazyRoThumbs(grid, { slotKey: 'add-ro-costume', cover: false, root: grid });
     if (this._pendingCostumePickerAutoScroll) {
-      this._pendingCostumePickerAutoScroll = false;
-      requestAnimationFrame(() => this._scrollPickerToSelected(grid));
+      requestAnimationFrame(() => {
+        if (this._scrollPickerToSelected(grid)) {
+          this._pendingCostumePickerAutoScroll = false;
+        }
+      });
     }
   }
 
@@ -1940,8 +1953,11 @@ export class HostUI {
 
     this._observeLazyRoThumbs(roBgGrid, { slotKey: 'add-ro-bg', cover: false, root: roBgGrid });
     if (this._pendingBgPickerAutoScroll) {
-      this._pendingBgPickerAutoScroll = false;
-      requestAnimationFrame(() => this._scrollPickerToSelected(roBgGrid));
+      requestAnimationFrame(() => {
+        if (this._scrollPickerToSelected(roBgGrid)) {
+          this._pendingBgPickerAutoScroll = false;
+        }
+      });
     }
   }
 

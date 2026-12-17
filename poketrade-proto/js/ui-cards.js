@@ -399,23 +399,24 @@ export function formatPokeDisplayName(item, pokedex, lang) {
 // - variant: 'deal'  (Agree Confirm & Handshake Celebration modals — 1-screen fit)
 
 // ==========================================================================
-// 7-Language Pokémon GO Box Search String Builder (v1.3.0)
-// Uses numeric Pokédex # + localized attribute filters.
+// 7-Language Pokémon GO Box Search String Builder (v1.5.3-proto.6)
+// Uses numeric Pokédex # + official localized attribute filter keys.
+// Note: zh-CN shares official ChineseTraditional (zh-TW) search keywords.
 // Excludes non-searchable forms (Origin, Unown letter, custom text) & memos.
 // ==========================================================================
 const GO_SEARCH_TERMS = {
   ja: {
     shiny: '色違い',
-    bgLocation: 'ロケーション背景',
-    bgSpecial: 'スペシャル背景',
-    gmax: 'キョダイマックス',
-    alola: 'アローラ',
+    bgLocation: 'ろけーしょんはいけい',
+    bgSpecial: 'すぺしゃるはいけい',
+    gmax: 'きょだいまっくす',
+    alola: 'あろーら',
     galar: 'ガラル',
-    hisui: 'ヒスイ',
+    hisui: 'ひすい',
     paldea: 'パルデア',
-    costume: 'イベント',
-    move: '@とくべつ',
-    notTraded: '!交換済み'
+    costume: 'とくべつ',
+    move: '@わざ',
+    notTraded: '!こうかん'
   },
   en: {
     shiny: 'shiny',
@@ -432,45 +433,45 @@ const GO_SEARCH_TERMS = {
   },
   'zh-TW': {
     shiny: '異色',
-    bgLocation: '地點背景',
-    bgSpecial: '特別背景',
+    bgLocation: '紀念背卡',
+    bgSpecial: '特別背卡',
     gmax: '超極巨化',
     alola: '阿羅拉',
     galar: '伽勒爾',
     hisui: '洗翠',
     paldea: '帕底亞',
-    costume: '扮裝',
+    costume: '特殊',
     move: '@特別',
-    notTraded: '!已交換'
+    notTraded: '!交換'
   },
   'zh-CN': {
-    shiny: '异色',
-    bgLocation: '地点背景',
-    bgSpecial: '特别背景',
-    gmax: '超极巨化',
-    alola: '阿罗拉',
-    galar: '伽勒尔',
+    shiny: '異色',
+    bgLocation: '紀念背卡',
+    bgSpecial: '特別背卡',
+    gmax: '超極巨化',
+    alola: '阿羅拉',
+    galar: '伽勒爾',
     hisui: '洗翠',
-    paldea: '帕底亚',
-    costume: '装扮',
-    move: '@特别',
-    notTraded: '!已交换'
+    paldea: '帕底亞',
+    costume: '特殊',
+    move: '@特別',
+    notTraded: '!交換'
   },
   ko: {
     shiny: '색이 다른',
-    bgLocation: '로케이션 배경',
-    bgSpecial: '스페셜 배경',
-    gmax: '거다이맥스',
+    bgLocation: '로케이션배경',
+    bgSpecial: '스페셜배경',
+    gmax: '거다이 맥스',
     alola: '알로라',
     galar: '가라르',
     hisui: '히스이',
     paldea: '팔데아',
-    costume: '이벤트',
-    move: '@스페셜',
-    notTraded: '!교환됨'
+    costume: '특별',
+    move: '@기술',
+    notTraded: '!교환'
   },
   th: {
-    shiny: 'ไชนี',
+    shiny: 'สีแตกต่าง',
     bgLocation: 'พื้นหลังสถานที่',
     bgSpecial: 'พื้นหลังพิเศษ',
     gmax: 'กิกะแมกซ์',
@@ -478,9 +479,9 @@ const GO_SEARCH_TERMS = {
     galar: 'กาลาร์',
     hisui: 'ฮิซุย',
     paldea: 'พัลเดีย',
-    costume: 'คอสตูม',
+    costume: 'เครื่องแต่งกาย',
     move: '@พิเศษ',
-    notTraded: '!แลกเปลี่ยนแล้ว'
+    notTraded: '!แลกเปลี่ยน'
   },
   de: {
     shiny: 'schillernd',
@@ -491,7 +492,7 @@ const GO_SEARCH_TERMS = {
     galar: 'galar',
     hisui: 'hisui',
     paldea: 'paldea',
-    costume: 'kostüm',
+    costume: 'kostümiert',
     move: '@spezial',
     notTraded: '!getauscht'
   }

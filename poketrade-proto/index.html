@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.3-proto.5">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.3-proto.7">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -2277,10 +2277,12 @@
 
     $('#select-host-lang').addEventListener('change', (e) => {
       store.setLanguages({ hostLang: e.target.value });
+      maybeLoadThaiNames(e.target.value);
       renderAll();
     });
     $('#select-partner-lang').addEventListener('change', (e) => {
       store.setLanguages({ partnerLang: e.target.value });
+      maybeLoadThaiNames(e.target.value);
       renderAll();
     });
     $('#btn-swap-lang').addEventListener('click', () => {
@@ -3309,6 +3311,19 @@
 
     registerPwaServiceWorker();
 
+    // On-demand official 1,008 Thai names (only fetched when Thai is active -> 0 KB for non-Thai users)
+    async function maybeLoadThaiNames(...langs) {
+      if (!langs.includes('th')) return;
+      const changed = await pokedex.loadThaiNames();
+      if (changed) {
+        if (isGuestMode) guestUI.render();
+        else {
+          hostUI.renderLists();
+          requestsUI.render();
+        }
+      }
+    }
+
     // Hybrid Pokédex boot: load local offline bundle first; only auto-fetch PokeAPI if < 500 species
     (async () => {
       const upgraded = await pokedex.loadBundledJson();
@@ -3319,6 +3334,12 @@
           hostUI.renderLists();
           requestsUI.render();
         }
+      }
+      const initPrefs = store.getState().prefs;
+      if (isGuestMode) {
+        maybeLoadThaiNames(guestUI.lang);
+      } else {
+        maybeLoadThaiNames(initPrefs.hostLang, initPrefs.partnerLang);
       }
       if (pokedex.getStatus().count < 500 && navigator.onLine !== false) {
         refreshPokedex(true);

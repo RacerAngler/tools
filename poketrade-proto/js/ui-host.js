@@ -633,10 +633,15 @@ export class HostUI {
 
     const ratio = Math.min(100, Math.round((stats.total / stats.max) * 100));
     const level = stats.isOverMax ? 'is-danger' : stats.isWarn ? 'is-warn' : '';
-    el.className = `btn btn-secondary btn-sm qr-meter-btn ${level}`;
+    const printLabel = t('btnPrintPdfShort', lang);
+    el.className = `btn btn-sm qr-meter-btn${level ? ` ${level}` : ''}`;
+    el.setAttribute('aria-label', `${printLabel.replace(/^🖨️\s*/, '')} (${t('qrTargetLabel', lang)} ${stats.total}/${stats.max})`);
     el.innerHTML = `
-      <span class="qr-meter-btn-label mono">🖨️ ${escapeHtml(t('qrTargetLabel', lang))}: ${stats.total}/${stats.max}</span>
-      <span class="qr-meter-track"><span class="qr-meter-fill" style="width:${ratio}%"></span></span>
+      <span class="qr-meter-btn-label">${escapeHtml(printLabel)}</span>
+      <span class="qr-meter-btn-meta mono">
+        <span class="qr-meter-btn-count">QR ${stats.total}/${stats.max}</span>
+        <span class="qr-meter-track"><span class="qr-meter-fill" style="width:${ratio}%"></span></span>
+      </span>
     `;
 
     if (alertEl) {

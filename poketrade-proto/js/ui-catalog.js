@@ -8,12 +8,13 @@ import { normalizeQuery, sortPokemonItems } from './pokedex.js';
 import { escapeHtml, renderSlimCard, renderFilterChipLabel, renderDetailSheetHtml } from './ui-cards.js';
 
 export class CatalogUI {
-  constructor({ store, pokedex, showToast, onOpenQrModal, onLaunchBoardFromCatalog, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, onOpenQrModal, onLaunchBoardFromCatalog, onPartnerLangChange, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.onOpenQrModal = onOpenQrModal;
     this.onLaunchBoardFromCatalog = onLaunchBoardFromCatalog;
+    this.onPartnerLangChange = onPartnerLangChange || (() => {});
     this.onStateChanged = onStateChanged || (() => {});
     this.syncModalLock = syncModalLock || (() => {});
 
@@ -95,6 +96,16 @@ export class CatalogUI {
     return { hLang, pLang, primaryLang, subLang };
   }
 
+  render() {
+    this._render();
+    if (this.detailTarget && !this._el('#modal-catalog-detail').hidden) {
+      const { activeOffers, activeWants } = this._getActivePools();
+      const list = this.detailTarget.tab === 'offers' ? activeOffers : activeWants;
+      const item = list.find((x) => x.id === this.detailTarget.itemId);
+      if (item) this._renderDetailModal(item);
+    }
+  }
+
   _render() {
     const state = this.store.getState();
     const { hLang, pLang, primaryLang, subLang } = this._getDisplayLangs();
@@ -115,6 +126,11 @@ export class CatalogUI {
       this.activeTab === 'offers'
         ? t('guideGuestHostOffers', primaryLang, { host: hostNick })
         : t('guideGuestYouOffer', primaryLang);
+
+    const partnerLblEl = this._el('#catalog-partner-lang-label');
+    if (partnerLblEl) partnerLblEl.textContent = t('labelPartnerLang', hLang);
+    const partnerSel = this._el('#select-catalog-partner-lang');
+    if (partnerSel) partnerSel.value = pLang;
 
     const langBtn = this._el('#btn-catalog-lang-toggle');
     langBtn.hidden = hLang === pLang;
@@ -395,6 +411,16 @@ export class CatalogUI {
     this._el('#btn-catalog-qr').addEventListener('click', () => {
       this.close();
       this.onOpenQrModal();
+    });
+
+    this._el('#select-catalog-partner-lang')?.addEventListener('change', (e) => {
+      const nextLang = e.target.value;
+      if (!nextLang) return;
+      this.store.setLanguages({ partnerLang: nextLang });
+      this.primarySide = 'partner';
+      this.onPartnerLangChange(nextLang);
+      this.onStateChanged();
+      this._render();
     });
 
     this._el('#btn-catalog-lang-toggle').addEventListener('click', () => {

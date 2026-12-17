@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.4">
+  <link rel="stylesheet" href="./admin.css?v=1.5.5">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.4</span>
+          <span class="pill-ver mono">v1.5.5</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -106,6 +106,7 @@
 
           <input id="inp-bulk-files" type="file" accept=".zip,application/zip,.csv,image/*" multiple hidden>
           <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
+          <button id="btn-bulk-city-aliases" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-top:8px;" hidden>🌐 背景アイテムへ都市名6言語を一括補完</button>
           <div id="bulk-queue-wrap" class="bulk-queue"></div>
           <div id="bulk-plan-summary" class="bulk-plan-summary mono" hidden></div>
           <div id="bulk-progress" class="status-msg" hidden></div>
@@ -215,7 +216,10 @@
           </label>
 
           <label class="field">
-            <span class="field-lbl">照合エイリアス（カンマ・改行区切りで日英キーワード登録）</span>
+            <span class="field-lbl" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span>照合エイリアス（カンマ・改行区切りで日英キーワード登録）</span>
+              <button id="btn-ed-city-aliases" class="btn btn-accent btn-xs" type="button" hidden>🌐 都市名を6言語補完</button>
+            </span>
             <textarea id="inp-ed-aliases" class="textarea" rows="3" placeholder="例: saree, サリー, indian, インド, pikachu saree"></textarea>
           </label>
 
@@ -286,6 +290,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.4"></script>
+  <script type="module" src="./admin.js?v=1.5.5"></script>
 </body>
 </html>

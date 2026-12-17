@@ -1,5 +1,6 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.0 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.5 — Standalone Smartphone Manager
+import { enrichCityAliases, CITY_ALIAS_COUNT } from './city-aliases.js?v=1.5.5';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -982,7 +983,8 @@ function syncMutationLockUi() {
     '#btn-export-bundle',
     '#btn-bulk-pick',
     '#btn-clear-admin-key',
-    '#btn-desync-repair'
+    '#btn-desync-repair',
+    '#btn-bulk-city-aliases'
   ];
   for (const sel of alwaysLockBtns) {
     const el = $(sel);
@@ -1570,6 +1572,8 @@ function renderEditorState() {
   $('#wrap-costume-fields').hidden = !isCostume;
   $('#wrap-bg-fields').hidden = isCostume;
   $('#wrap-shiny-img').hidden = !isCostume;
+  const cityBtn = $('#btn-ed-city-aliases');
+  if (cityBtn) cityBtn.hidden = isCostume;
   $('#btn-bg-location').classList.toggle('is-active', ed.bgKind === 'location');
   $('#btn-bg-special').classList.toggle('is-active', ed.bgKind === 'special');
 
@@ -2033,13 +2037,21 @@ function renderBulkQueue() {
   const wrap = $('#bulk-queue-wrap');
   const upBtn = $('#btn-bulk-upload');
   const planEl = $('#bulk-plan-summary');
+  const bulkCityBtn = $('#btn-bulk-city-aliases');
   if (!state.bulkItems.length) {
     state.bulkChunks = [];
     state.bulkCollapsedChunks.clear();
     wrap.innerHTML = '';
     upBtn.hidden = true;
     if (planEl) planEl.hidden = true;
+    if (bulkCityBtn) bulkCityBtn.hidden = true;
     return;
+  }
+  const bgItemCount = state.bulkItems.filter((x) => x.kind === 'bg').length;
+  if (bulkCityBtn) {
+    bulkCityBtn.hidden = bgItemCount === 0;
+    bulkCityBtn.textContent = `🌐 背景アイテム（${bgItemCount}件）へ都市名6言語を一括補完`;
+    bulkCityBtn.disabled = isAnyCatalogMutationInFlight();
   }
 
   // Keep chunk boundaries fixed as partitioned on receipt (Option A: display == upload chunks)
@@ -2375,6 +2387,45 @@ function bindEvents() {
   $('#btn-bg-special').addEventListener('click', () => {
     state.editor.bgKind = 'special';
     renderEditorState();
+  });
+  $('#btn-ed-city-aliases')?.addEventListener('click', () => {
+    const label = $('#inp-ed-label').value.trim();
+    const curAliases = $('#inp-ed-aliases').value.trim();
+    const res = enrichCityAliases(label, curAliases, { maxAliases: 24 });
+    if (!res.matchedCities.length) {
+      showToast(`一致する公式都市名が見つかりませんでした（辞書 ${CITY_ALIAS_COUNT}都市）`);
+      return;
+    }
+    $('#inp-ed-aliases').value = res.merged;
+    const truncNote = res.truncated ? '（上限24件で調整）' : '';
+    if (res.addedCount > 0) {
+      showToast(`都市一致「${res.matchedCities.slice(0, 2).join('・')}」: +${res.addedCount}件補完${truncNote}`, 3600);
+    } else {
+      showToast(`都市一致「${res.matchedCities.slice(0, 2).join('・')}」: 補完済みの状態です${truncNote}`);
+    }
+  });
+  $('#btn-bulk-city-aliases')?.addEventListener('click', () => {
+    if (isAnyCatalogMutationInFlight()) return;
+    let touched = 0;
+    let totalAdded = 0;
+    let truncItems = 0;
+    for (const it of state.bulkItems) {
+      if (it.kind !== 'bg') continue;
+      const res = enrichCityAliases(it.label, it.aliases, { maxAliases: 24 });
+      if (res.addedCount > 0) {
+        it.aliases = res.merged;
+        touched++;
+        totalAdded += res.addedCount;
+        if (res.truncated) truncItems++;
+      }
+    }
+    renderBulkQueue();
+    if (touched > 0) {
+      const tNote = truncItems > 0 ? `（うち上限24件調整 ${truncItems}件）` : '';
+      showToast(`背景 ${touched}件へ計 +${totalAdded}件の都市名エイリアスを補完しました${tNote}`, 3800);
+    } else {
+      showToast('新規に補完できる公式都市名はありませんでした（一致なしまたは補完済み）');
+    }
   });
   $$('[data-quick-dex]').forEach((btn) => {
     btn.addEventListener('click', () => {

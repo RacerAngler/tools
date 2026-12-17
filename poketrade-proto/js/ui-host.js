@@ -516,6 +516,12 @@ export class HostUI {
     this.onCatalogUpdated = typeof onCatalogUpdated === 'function' ? onCatalogUpdated : (() => {});
     this.syncModalLock = syncModalLock || (() => {});
     this._isRefreshingCatalog = false;
+    this._pickerScrollSeq = 0;
+    this._manifestSyncInFlight = false;
+    this._manifestSyncSeq = 0;
+    this._isSyncRerender = false;
+    this._pickerAutoScroll = null;
+    this._resetPickerAutoScrollState();
 
     // Always-visible filter state per tab (Multi-Select AND tags)
     this.filters = {
@@ -832,22 +838,38 @@ export class HostUI {
     const cached = getCachedManifest();
     // Manual-first KV conservation: auto-fetch on initial uncached load, URL change, or one-time legacy pre-pack migration
     if (cached && cached.baseUrl === roBase && cached.fetchedAt && !needsThumbPackMigrationSync(cached, roBase)) return;
+    const mySeq = this._pickerScrollSeq;
+    this._manifestSyncInFlight = true;
+    this._manifestSyncSeq = mySeq;
     syncCatalogManifest(roBase, { ifMissingOnly: true }).then((res) => {
       if (res?.ok && res.manifest?.items?.length) {
         this.onCatalogUpdated();
         const addModal = this._el('#modal-add');
         if (addModal && !addModal.hidden) {
           this._preserveAddInputs();
-          if (this.editor?.mode === 'edit') {
-            if (!this.editor.roCostumeQuery) this._pendingCostumePickerAutoScroll = true;
-            if (!this.editor.roBgQuery) this._pendingBgPickerAutoScroll = true;
+          this._isSyncRerender = true;
+          try {
+            this._renderAddModal();
+          } finally {
+            this._isSyncRerender = false;
           }
-          this._renderAddModal();
         }
         const bulkModal = this._el('#modal-bulk');
         if (bulkModal && !bulkModal.hidden) this._renderBulkModal();
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      if (this._manifestSyncSeq === mySeq) {
+        this._manifestSyncInFlight = false;
+      }
+      if (mySeq === this._pickerScrollSeq && this._pickerAutoScroll) {
+        for (const kind of ['costume', 'bg']) {
+          const st = this._pickerAutoScroll[kind];
+          if (st && !st.rafScheduled) {
+            st.pending = false;
+          }
+        }
+      }
+    });
   }
 
   _preserveAddInputs() {
@@ -891,7 +913,12 @@ export class HostUI {
         const addModal = this._el('#modal-add');
         if (addModal && !addModal.hidden) {
           this._preserveAddInputs();
-          this._renderAddModal();
+          this._isSyncRerender = true;
+          try {
+            this._renderAddModal();
+          } finally {
+            this._isSyncRerender = false;
+          }
         }
         const bulkModal = this._el('#modal-bulk');
         if (bulkModal && !bulkModal.hidden) {
@@ -1155,8 +1182,7 @@ export class HostUI {
   }
 
   openAddModal(type) {
-    this._pendingCostumePickerAutoScroll = false;
-    this._pendingBgPickerAutoScroll = false;
+    this._resetPickerAutoScrollState({ costume: false, bg: false });
     this.editor = {
       mode: 'add',
       type,
@@ -1195,8 +1221,11 @@ export class HostUI {
     const item = list.find((x) => x.id === id);
     if (!item) return;
 
-    this._pendingCostumePickerAutoScroll = true;
-    this._pendingBgPickerAutoScroll = true;
+    const roEnabled = this.store.getState().prefs?.roCatalogEnabled === true;
+    this._resetPickerAutoScrollState({
+      costume: Boolean(roEnabled && item.roCostumeId && !item.customImageId),
+      bg: Boolean(roEnabled && item.roBgId && item.bg !== 'none' && !item.bgImageId)
+    });
     this.editor = {
       mode: 'edit',
       type,
@@ -1248,10 +1277,10 @@ export class HostUI {
       shinyOnlyCostumes: false
     };
     this._el('#input-add-search').value = '';
+    this._syncManifestAndRefreshEditor();
     this._renderAddModal();
     this._el('#modal-add').hidden = false;
     this.syncModalLock();
-    this._syncManifestAndRefreshEditor();
   }
 
   _selectDexInEditor(dex) {
@@ -1273,15 +1302,136 @@ export class HostUI {
     if (!hasGmaxForDex(id)) {
       this.editor.gmax = false;
     }
+    this._resetPickerAutoScrollState({ costume: false, bg: false });
     this.editor.roCostume = null;
     this.editor.roCostumeQuery = '';
     this.editor.shinyOnlyCostumes = false;
     this._renderAddModal();
   }
 
-  _scrollPickerToSelected(gridEl) {
+  _nowMs() {
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
+  }
+
+  _resetPickerAutoScrollState({ costume = false, bg = false } = {}) {
+    if (this._pickerAutoScroll) {
+      for (const kind of ['costume', 'bg']) {
+        const prev = this._pickerAutoScroll[kind];
+        if (prev?.rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(prev.rafId);
+        }
+      }
+    }
+    this._pickerScrollSeq = (this._pickerScrollSeq || 0) + 1;
+    this._pickerAutoScroll = {
+      costume: { pending: Boolean(costume), userScrolled: false, lastAutoTop: null, ignoreScrollUntil: 0, rafId: 0, rafScheduled: false },
+      bg: { pending: Boolean(bg), userScrolled: false, lastAutoTop: null, ignoreScrollUntil: 0, rafId: 0, rafScheduled: false }
+    };
+  }
+
+  _isManifestSyncActiveForSession() {
+    return Boolean(this._manifestSyncInFlight && this._manifestSyncSeq === this._pickerScrollSeq);
+  }
+
+  _markPickerUserInteracted(kind) {
+    const st = this._pickerAutoScroll?.[kind];
+    if (!st) return;
+    if (st.rafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(st.rafId);
+      st.rafId = 0;
+    }
+    st.rafScheduled = false;
+    st.pending = false;
+    st.userScrolled = true;
+  }
+
+  _handlePickerHiddenForAutoScroll(kind, { forceClear = false } = {}) {
+    const st = this._pickerAutoScroll?.[kind];
+    if (!st) return;
+    if (st.rafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(st.rafId);
+      st.rafId = 0;
+    }
+    st.rafScheduled = false;
+    if (forceClear || !this._isManifestSyncActiveForSession()) {
+      st.pending = false;
+    }
+  }
+
+  _restorePickerScrollTop(gridEl, kind, top) {
+    if (!gridEl) return;
+    const st = this._pickerAutoScroll?.[kind];
+    if (st) {
+      st.ignoreScrollUntil = this._nowMs() + 250;
+    }
+    gridEl.scrollTop = top;
+    if (st) {
+      st.lastAutoTop = gridEl.scrollTop;
+    }
+  }
+
+  _bindPickerScrollGuards() {
+    const pairs = [
+      ['costume', '#add-ro-costume-picker-grid'],
+      ['bg', '#add-ro-bg-lib-grid']
+    ];
+    for (const [kind, sel] of pairs) {
+      const gridEl = this._el(sel);
+      if (!gridEl) continue;
+      const mark = () => this._markPickerUserInteracted(kind);
+      gridEl.addEventListener('wheel', mark, { passive: true });
+      gridEl.addEventListener('touchmove', mark, { passive: true });
+      gridEl.addEventListener('pointerdown', mark, { passive: true });
+      gridEl.addEventListener('scroll', () => {
+        const st = this._pickerAutoScroll?.[kind];
+        if (!st) return;
+        if (this._nowMs() < st.ignoreScrollUntil && st.lastAutoTop !== null && Math.abs(gridEl.scrollTop - st.lastAutoTop) <= 2) {
+          return;
+        }
+        this._markPickerUserInteracted(kind);
+      }, { passive: true });
+    }
+  }
+
+  _schedulePickerAutoScroll(gridEl, kind, itemSel) {
+    const st = this._pickerAutoScroll?.[kind];
+    if (!st || !st.pending || st.userScrolled) return;
+    if (!gridEl || !gridEl.querySelector(itemSel)) {
+      if (!this._isManifestSyncActiveForSession()) {
+        st.pending = false;
+      }
+      return;
+    }
+    const mySeq = this._pickerScrollSeq;
+    if (st.rafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(st.rafId);
+    }
+    st.rafScheduled = true;
+    st.rafId = requestAnimationFrame(() => {
+      st.rafId = 0;
+      st.rafScheduled = false;
+      if (mySeq !== this._pickerScrollSeq) return;
+      const addModal = this._el('#modal-add');
+      if (!addModal || addModal.hidden || st.userScrolled || !st.pending) {
+        st.pending = false;
+        return;
+      }
+      if (gridEl.closest('[hidden]') || gridEl.clientHeight <= 0) {
+        if (!this._isManifestSyncActiveForSession()) {
+          st.pending = false;
+        }
+        return;
+      }
+      this._scrollPickerToSelected(gridEl, kind, itemSel);
+      st.pending = false;
+    });
+  }
+
+  _scrollPickerToSelected(gridEl, kind, itemSel) {
     if (!gridEl || gridEl.clientHeight <= 0) return false;
-    const sel = gridEl.querySelector('.is-selected');
+    const sel = gridEl.querySelector(itemSel);
     if (!sel) return false;
     const gridRect = gridEl.getBoundingClientRect();
     const selRect = sel.getBoundingClientRect();
@@ -1289,7 +1439,14 @@ export class HostUI {
       0,
       gridEl.scrollTop + (selRect.top - gridRect.top) - Math.floor((gridEl.clientHeight - sel.offsetHeight) / 2)
     );
+    const st = this._pickerAutoScroll?.[kind];
+    if (st) {
+      st.ignoreScrollUntil = this._nowMs() + 250;
+    }
     gridEl.scrollTop = targetTop;
+    if (st) {
+      st.lastAutoTop = gridEl.scrollTop;
+    }
     return true;
   }
 
@@ -1377,6 +1534,7 @@ export class HostUI {
         libGrid.querySelectorAll('[data-cimg-id]').forEach((btn) => {
           btn.addEventListener('click', () => {
             if (!this.editor) return;
+            this._markPickerUserInteracted('costume');
             this.editor.customImageId = btn.dataset.cimgId || '';
             this.editor.pendingCustomImage = '';
             this.editor.roCostume = null;
@@ -1453,6 +1611,7 @@ export class HostUI {
         bgLibGrid.querySelectorAll('[data-bgimg-id]').forEach((btn) => {
           btn.addEventListener('click', () => {
             if (!this.editor) return;
+            this._markPickerUserInteracted('bg');
             this.editor.bgImageId = btn.dataset.bgimgId || '';
             this.editor.pendingBgImage = '';
             this.editor.roBg = null;
@@ -1675,6 +1834,7 @@ export class HostUI {
     }
     if (!roEnabled) {
       this._disconnectLazyRoThumbs('add-ro-costume');
+      this._handlePickerHiddenForAutoScroll('costume', { forceClear: true });
       wrap.hidden = true;
       grid.innerHTML = '';
       if (shinyOnlyWrap) shinyOnlyWrap.hidden = true;
@@ -1695,6 +1855,7 @@ export class HostUI {
     // Spec 4.3: Hide section when no costumes exist for this Dex (or none valid in Normal mode)
     if (res.totalForDex === 0 || (!ed.shiny && !ed.roCostumeQuery && res.visibleTotalBeforeQuery === 0)) {
       this._disconnectLazyRoThumbs('add-ro-costume');
+      this._handlePickerHiddenForAutoScroll('costume', { forceClear: Boolean(ed.roCostumeQuery) });
       wrap.hidden = true;
       grid.innerHTML = '';
       if (shinyOnlyWrap) shinyOnlyWrap.hidden = true;
@@ -1784,12 +1945,14 @@ export class HostUI {
       `</button>`
     );
 
+    const prevCostumeScrollTop = this._isSyncRerender ? grid.scrollTop : 0;
     grid.innerHTML = htmlParts.join('');
 
     // Wire 「衣装なし（通常）」 & 「その他（衣装名を入力）」
     grid.querySelectorAll('[data-ro-cimg-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!this.editor) return;
+        this._markPickerUserInteracted('costume');
         const act = btn.dataset.roCimgAction;
         if (act === 'none') {
           this.editor.roCostume = null;
@@ -1826,6 +1989,7 @@ export class HostUI {
       btn.addEventListener('click', () => {
         const entry = res.items.find((x) => x.item.id === btn.dataset.roCimgId);
         if (!entry || !this.editor) return;
+        this._markPickerUserInteracted('costume');
         const found = entry.item;
         const k = entry.keys;
         if (k.missingAsset) return;
@@ -1858,12 +2022,17 @@ export class HostUI {
     }
 
     this._observeLazyRoThumbs(grid, { slotKey: 'add-ro-costume', cover: false, root: grid });
-    if (this._pendingCostumePickerAutoScroll) {
-      requestAnimationFrame(() => {
-        if (this._scrollPickerToSelected(grid)) {
-          this._pendingCostumePickerAutoScroll = false;
-        }
-      });
+    const costumeSt = this._pickerAutoScroll?.costume;
+    const costumeItemSel = '.ro-costume-tile.is-selected[data-ro-cimg-id]';
+    if (ed.roCostumeQuery) {
+      this._handlePickerHiddenForAutoScroll('costume', { forceClear: true });
+    }
+    const willAutoScrollCostume = Boolean(!ed.roCostumeQuery && costumeSt?.pending && !costumeSt?.userScrolled && grid.querySelector(costumeItemSel));
+    if (this._isSyncRerender && prevCostumeScrollTop > 0 && !willAutoScrollCostume) {
+      this._restorePickerScrollTop(grid, 'costume', prevCostumeScrollTop);
+    }
+    if (!ed.roCostumeQuery) {
+      this._schedulePickerAutoScroll(grid, 'costume', costumeItemSel);
     }
   }
 
@@ -1876,8 +2045,10 @@ export class HostUI {
     const searchInput = this._el('#input-add-ro-bg-search');
     if (!roBgWrap || !roBgGrid || !ed) return;
 
-    if (this.store.getState().prefs?.roCatalogEnabled !== true || (ed.bg === 'none' && !ed.roBg)) {
+    const roEnabled = this.store.getState().prefs?.roCatalogEnabled === true;
+    if (!roEnabled || (ed.bg === 'none' && !ed.roBg)) {
       this._disconnectLazyRoThumbs('add-ro-bg');
+      this._handlePickerHiddenForAutoScroll('bg', { forceClear: true });
       roBgWrap.hidden = true;
       roBgGrid.innerHTML = '';
       if (searchInput) searchInput.hidden = true;
@@ -1892,6 +2063,7 @@ export class HostUI {
 
     if (res.totalAll === 0) {
       this._disconnectLazyRoThumbs('add-ro-bg');
+      this._handlePickerHiddenForAutoScroll('bg', { forceClear: Boolean(ed.roBgQuery) });
       roBgWrap.hidden = true;
       roBgGrid.innerHTML = '';
       if (searchInput) searchInput.hidden = true;
@@ -1911,10 +2083,12 @@ export class HostUI {
 
     if (res.items.length === 0) {
       this._disconnectLazyRoThumbs('add-ro-bg');
+      this._handlePickerHiddenForAutoScroll('bg', { forceClear: Boolean(ed.roBgQuery) });
       roBgGrid.innerHTML = `<div class="ro-costume-empty">${escapeHtml(t('emptyList', lang))}</div>`;
       return;
     }
 
+    const prevBgScrollTop = this._isSyncRerender ? roBgGrid.scrollTop : 0;
     roBgGrid.innerHTML = res.items.map((it) => {
       const k = resolveItemAssetKeys(it, false);
       const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveBgImage({ roBgThumbKey: k.thumbKey }))) || '';
@@ -1935,6 +2109,7 @@ export class HostUI {
       btn.addEventListener('click', () => {
         const found = res.items.find((x) => x.id === btn.dataset.roBgimgId);
         if (!found || !this.editor) return;
+        this._markPickerUserInteracted('bg');
         const k = resolveItemAssetKeys(found, false);
         this.editor.roBg = {
           roBgId: found.id,
@@ -1952,12 +2127,17 @@ export class HostUI {
     });
 
     this._observeLazyRoThumbs(roBgGrid, { slotKey: 'add-ro-bg', cover: false, root: roBgGrid });
-    if (this._pendingBgPickerAutoScroll) {
-      requestAnimationFrame(() => {
-        if (this._scrollPickerToSelected(roBgGrid)) {
-          this._pendingBgPickerAutoScroll = false;
-        }
-      });
+    const bgSt = this._pickerAutoScroll?.bg;
+    const bgItemSel = '.ro-bg-tile.is-selected[data-ro-bgimg-id]';
+    if (ed.roBgQuery || ed.bg === 'none') {
+      this._handlePickerHiddenForAutoScroll('bg', { forceClear: true });
+    }
+    const willAutoScrollBg = Boolean(!ed.roBgQuery && ed.bg !== 'none' && bgSt?.pending && !bgSt?.userScrolled && roBgGrid.querySelector(bgItemSel));
+    if (this._isSyncRerender && prevBgScrollTop > 0 && !willAutoScrollBg) {
+      this._restorePickerScrollTop(roBgGrid, 'bg', prevBgScrollTop);
+    }
+    if (!ed.roBgQuery && ed.bg !== 'none') {
+      this._schedulePickerAutoScroll(roBgGrid, 'bg', bgItemSel);
     }
   }
 
@@ -2113,6 +2293,7 @@ export class HostUI {
     if (roCostumeObj || roBgObj) {
       pruneRoAssetCache(collectProtectedRoKeys(this.store.getState())).catch(() => {});
     }
+    this._resetPickerAutoScrollState({ costume: false, bg: false });
     this._el('#modal-add').hidden = true;
     this.syncModalLock();
     if (stdFailCount > 0) {
@@ -3298,17 +3479,21 @@ export class HostUI {
 
   // -------------------- Event Wiring --------------------
   _bindEvents() {
-    this._el('#btn-enable-ro-catalog-inline')?.addEventListener('click', async () => {
+    this._bindPickerScrollGuards();
+    this._el('#btn-enable-ro-catalog-inline')?.addEventListener('click', () => {
       this.store.setRoCatalogEnabled(true);
       const tgl = this._el('#toggle-ro-catalog');
       if (tgl) tgl.checked = true;
       const box = this._el('#ro-catalog-settings-box');
       if (box) box.hidden = false;
       this.showToast(t('toastRoCatalogEnabled', this.lang));
-      this._pendingCostumePickerAutoScroll = Boolean(this.editor?.mode === 'edit');
-      this._pendingBgPickerAutoScroll = Boolean(this.editor?.mode === 'edit');
+      const ed = this.editor;
+      this._resetPickerAutoScrollState({
+        costume: Boolean(ed?.mode === 'edit' && ed.roCostume?.roCostumeId && !ed.customImageId && !ed.pendingCustomImage && !ed.roCostumeQuery),
+        bg: Boolean(ed?.mode === 'edit' && ed.bg !== 'none' && ed.roBg?.roBgId && !ed.bgImageId && !ed.pendingBgImage && !ed.roBgQuery)
+      });
+      this._syncManifestAndRefreshEditor();
       this._renderAddModal();
-      await this._syncManifestAndRefreshEditor();
       this.renderLists();
     });
 
@@ -3385,6 +3570,7 @@ export class HostUI {
 
     // Add/Edit Modal Events
     this._el('#btn-close-add').addEventListener('click', () => {
+      this._resetPickerAutoScrollState({ costume: false, bg: false });
       this._el('#modal-add').hidden = true;
       this.syncModalLock();
     });
@@ -3421,6 +3607,7 @@ export class HostUI {
     this._el('#add-base-forms').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-base-form]');
       if (!btn) return;
+      this._markPickerUserInteracted('costume');
       this.editor.form = btn.dataset.baseForm;
       if (this.editor.form !== 'costume') {
         this.editor.roCostume = null;
@@ -3431,6 +3618,7 @@ export class HostUI {
     this._el('#add-special-picker-grid').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-special-code]');
       if (!btn) return;
+      this._markPickerUserInteracted('costume');
       const code = btn.dataset.specialCode;
       const picker = getSpecialPickerForDex(this.editor.selectedDex);
       if (picker?.multi && this.editor.mode === 'add') {
@@ -3467,6 +3655,7 @@ export class HostUI {
     });
 
     this._el('#toggle-shiny').addEventListener('click', () => {
+      this._markPickerUserInteracted('costume');
       this.editor.shiny = !this.editor.shiny;
       if (!this.editor.shiny) {
         this.editor.shinyOnlyCostumes = false;
@@ -3499,12 +3688,14 @@ export class HostUI {
 
     this._el('#input-add-ro-costume-search')?.addEventListener('input', (e) => {
       if (!this.editor) return;
+      this._markPickerUserInteracted('costume');
       this.editor.roCostumeQuery = e.target.value || '';
       this._renderRoCostumePickerOnly();
     });
 
     this._el('#chk-ro-shiny-only')?.addEventListener('change', (e) => {
       if (!this.editor) return;
+      this._markPickerUserInteracted('costume');
       this.editor.shinyOnlyCostumes = Boolean(e.target.checked);
       this._renderRoCostumePickerOnly();
     });
@@ -3518,6 +3709,7 @@ export class HostUI {
     });
     ['none', 'location', 'special'].forEach((bgKey) => {
       this._el(`#bg-${bgKey}`).addEventListener('click', () => {
+        this._markPickerUserInteracted('bg');
         this.editor.bg = bgKey;
         if (bgKey === 'none') {
           this.editor.bgImageId = '';
@@ -3530,6 +3722,7 @@ export class HostUI {
     });
     this._el('#input-add-ro-bg-search')?.addEventListener('input', (e) => {
       if (!this.editor) return;
+      this._markPickerUserInteracted('bg');
       this.editor.roBgQuery = e.target.value;
       this._renderRoBgPickerOnly();
     });
@@ -3556,6 +3749,7 @@ export class HostUI {
       if (!file || !this.editor) return;
       try {
         const dataUrl = await compressCustomImageFile(file, 256);
+        this._markPickerUserInteracted('costume');
         this.editor.pendingCustomImage = dataUrl;
         this.editor.pendingCustomImageLabel = extractImageKeyword(file.name);
         this.editor.customImageId = '';
@@ -3567,6 +3761,7 @@ export class HostUI {
     });
     this._el('#btn-clear-custom-img')?.addEventListener('click', () => {
       if (!this.editor) return;
+      this._markPickerUserInteracted('costume');
       this.editor.customImageId = '';
       this.editor.pendingCustomImage = '';
       this.editor.pendingCustomImageLabel = '';
@@ -3582,6 +3777,7 @@ export class HostUI {
       if (!file || !this.editor) return;
       try {
         const dataUrl = await compressBgImageFile(file, 360);
+        this._markPickerUserInteracted('bg');
         this.editor.pendingBgImage = dataUrl;
         this.editor.pendingBgImageLabel = extractImageKeyword(file.name);
         this.editor.bgImageId = '';
@@ -3596,6 +3792,7 @@ export class HostUI {
     });
     this._el('#btn-clear-bg-img')?.addEventListener('click', () => {
       if (!this.editor) return;
+      this._markPickerUserInteracted('bg');
       this.editor.bgImageId = '';
       this.editor.pendingBgImage = '';
       this.editor.pendingBgImageLabel = '';
@@ -3638,6 +3835,7 @@ export class HostUI {
     this._el('#btn-delete-item').addEventListener('click', () => {
       if (window.confirm(t('confirmDelete', this.lang))) {
         this.store.deleteItem(this.editor.type, this.editor.editId);
+        this._resetPickerAutoScrollState({ costume: false, bg: false });
         this._el('#modal-add').hidden = true;
         this.syncModalLock();
         this.showToast(t('toastDeleted', this.lang));

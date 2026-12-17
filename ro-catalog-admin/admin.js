@@ -1288,6 +1288,15 @@ function renderCatalogList() {
       if (!hay.includes(q)) return false;
     }
     return true;
+  }).sort((a, b) => {
+    const cmp = String(a?.label || '').localeCompare(String(b?.label || ''), undefined, {
+      numeric: true,
+      sensitivity: 'base'
+    });
+    if (cmp !== 0) return cmp;
+    const dexDiff = (Number(a?.dex) || 0) - (Number(b?.dex) || 0);
+    if (dexDiff !== 0) return dexDiff;
+    return String(a?.id || '').localeCompare(String(b?.id || ''));
   });
 
   const costumeAllCount = (state.manifest.items || []).filter((x) => x && x.kind === 'costume').length;

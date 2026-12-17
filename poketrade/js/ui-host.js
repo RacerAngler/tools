@@ -965,7 +965,7 @@ export class HostUI {
     }
   }
 
-  _observeLazyRoThumbs(containerEl, { slotKey = '', cover = false } = {}) {
+  _observeLazyRoThumbs(containerEl, { slotKey = '', cover = false, root = null } = {}) {
     if (!containerEl) return;
     const key = slotKey || containerEl.id || 'default';
     this._disconnectLazyRoThumbs(key);
@@ -1094,7 +1094,7 @@ export class HostUI {
         }
       },
       {
-        root: null,
+        root: root || null,
         rootMargin: '80px 40px',
         threshold: 0.01
       }
@@ -1809,7 +1809,7 @@ export class HostUI {
       }
     }
 
-    this._observeLazyRoThumbs(grid, { slotKey: 'add-ro-costume', cover: false });
+    this._observeLazyRoThumbs(grid, { slotKey: 'add-ro-costume', cover: false, root: grid });
   }
 
   _renderRoBgPickerOnly() {
@@ -1888,7 +1888,7 @@ export class HostUI {
       });
     });
 
-    this._observeLazyRoThumbs(roBgGrid, { slotKey: 'add-ro-bg', cover: false });
+    this._observeLazyRoThumbs(roBgGrid, { slotKey: 'add-ro-bg', cover: false, root: roBgGrid });
   }
 
   async _saveAddModal() {
@@ -2148,7 +2148,7 @@ export class HostUI {
             this._renderBulkModal();
           });
         });
-        this._observeLazyRoThumbs(bgGrid, { slotKey: 'bulk-ro-bg', cover: true });
+        this._observeLazyRoThumbs(bgGrid, { slotKey: 'bulk-ro-bg', cover: true, root: bgGrid });
       } else {
         this._disconnectLazyRoThumbs('bulk-ro-bg');
         bgBar.hidden = true;

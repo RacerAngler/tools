@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.0-proto.16
+// PokéTrade Board — Cloudflare Worker v1.5.0
 // Modules:
 //   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,7 +20,7 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.5.0-proto.16';
+const WORKER_VERSION = 'v1.5.0';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

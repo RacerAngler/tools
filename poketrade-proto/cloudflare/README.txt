@@ -166,3 +166,7 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 - rebuild-thumb-packs の中身同一性検証：step='build' が KV 実アセットから生成した packRaw の SHA-256 ダイジェストを ADMIN_KEY で HMAC 署名した buildReceipt を返却し、step='commit' で KV 実読込内容の SHA-256 と一致検証（不一致時は 400 pack_integrity_mismatch）して改ざん・別画像混入を遮断。
 - 個別アセット（GET /catalog/asset/:assetKey）およびサムネパック（GET /catalog/tpack/:packKey）の ETag を、レスポンス本体 raw の SHA-256 先頭16バイト（32 hex）へ変更し、同長・内容変更時の誤 304 を完全に解消。
 - ロールバック失敗時の自動デタッチ復旧＋不整合通知：rollbackThumbPackPatches に 150ms 待機後の自動リトライを追加。なお復旧しないパックがある場合、pack_sync_failed 経路では該当パックのみを manifest から自動デタッチ（packDesyncAutoDetached: true）して即時整合回復し、manifest 書込自体が不能な場合は packDesyncDetected: true / desyncedPackIds を返却して管理UI側で永続修復バナーを表示。
+
+【v1.5.0 正式リリース（プロダクト版）】
+- v1.5.0-proto.1〜proto.16 で検証した Read-Only 共有アセットカタログ・固定バケット型サムネパック・非破壊インポート・SHA-256 コンテンツ整合性検証・コンテンツハッシュ ETag・ロールバック自動デタッチ復旧をすべて統合した正式リリース版です。
+- ルートアクセス応答: `PokéTrade Worker v1.5.0 OK`

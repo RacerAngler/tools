@@ -8958,6 +8958,10 @@ html[data-theme="dark"] .ro-amb-label {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 2px;
+  -webkit-overflow-scrolling: touch;
 }
 .ro-costume-tile {
   position: relative;
@@ -9145,6 +9149,7 @@ html[data-theme="dark"] .ro-amb-label {
   max-height: 320px;
   overflow-y: auto;
   padding-right: 2px;
+  -webkit-overflow-scrolling: touch;
 }
 .ro-bg-tile {
   position: relative;
@@ -9985,4 +9990,26 @@ html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay 
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* v1.5.3-proto.1: RO Catalog ON/OFF Toggle & Inline Editor Bar */
+.ro-catalog-top-panel {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid var(--border-color);
+}
+.ro-catalog-off-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1.5px dashed var(--border-color);
+}
+.ro-catalog-off-bar-text {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
 }

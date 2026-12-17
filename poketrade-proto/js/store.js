@@ -9,9 +9,9 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.5.0';
-export const APP_PROTO_TAG = 'proto.21';
-export const APP_BUILD_DATE = '2026-12-16';
+export const APP_VERSION = '1.5.3';
+export const APP_PROTO_TAG = 'proto.1';
+export const APP_BUILD_DATE = '2026-12-17';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
   ? `v${APP_VERSION}${APP_PROTO_TAG ? `-${APP_PROTO_TAG}` : ''}`
@@ -43,6 +43,12 @@ let activeBgImages = {};
 let activeBgImageLabels = {};
 const activeRoAssets = {};
 const activeRoBgLabels = {};
+let activeRoCatalogEnabled = false;
+let guestRoDisplayOverride = false;
+
+export function setGuestRoDisplayOverride(enabled) {
+  guestRoDisplayOverride = Boolean(enabled);
+}
 
 export function setActiveRoBgLabels(labelMap) {
   if (!labelMap || typeof labelMap !== 'object') return;
@@ -124,6 +130,9 @@ export function resolveCustomImage(item) {
   if (item.customImageId && typeof activeCustomImages[item.customImageId] === 'string') {
     return activeCustomImages[item.customImageId];
   }
+  if (!activeRoCatalogEnabled && !guestRoDisplayOverride) {
+    return '';
+  }
   if (!item.roCostumePendingStd && item.roCostumeStdKey && typeof activeRoAssets[item.roCostumeStdKey] === 'string') {
     return activeRoAssets[item.roCostumeStdKey];
   }
@@ -143,6 +152,9 @@ export function resolveBgImage(item) {
   }
   if (item.bgImageId && typeof activeBgImages[item.bgImageId] === 'string') {
     return activeBgImages[item.bgImageId];
+  }
+  if (!activeRoCatalogEnabled && !guestRoDisplayOverride) {
+    return '';
   }
   if (!item.roBgPendingStd && item.roBgStdKey && typeof activeRoAssets[item.roBgStdKey] === 'string') {
     return activeRoAssets[item.roBgStdKey];
@@ -284,6 +296,7 @@ function createEmptyState() {
       cloudSyncEnabled: false,
       mediaWorkerUrl: '',
       mediaApiKey: '',
+      roCatalogEnabled: false,
       catalogWorkerUrl: ''
     },
     profile: {
@@ -429,6 +442,7 @@ export class Store {
   constructor() {
     this._loadCorruptGuard = false;
     this.state = this._load();
+    activeRoCatalogEnabled = Boolean(this.state.prefs?.roCatalogEnabled);
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
     activeBgImageLabels = this.state.bgImageLabels || {};
@@ -582,6 +596,7 @@ export class Store {
   }
 
   _save() {
+    activeRoCatalogEnabled = Boolean(this.state.prefs?.roCatalogEnabled);
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
     activeBgImageLabels = this.state.bgImageLabels || {};
@@ -647,6 +662,11 @@ export class Store {
       trainerName: trainerName ?? this.state.profile.trainerName,
       friendCode: friendCode ?? this.state.profile.friendCode
     };
+    this._save();
+  }
+
+  setRoCatalogEnabled(enabled) {
+    this.state.prefs.roCatalogEnabled = Boolean(enabled);
     this._save();
   }
 

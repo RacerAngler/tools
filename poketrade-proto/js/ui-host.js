@@ -965,7 +965,7 @@ export class HostUI {
     }
   }
 
-  _observeLazyRoThumbs(containerEl, { slotKey = '', cover = false } = {}) {
+  _observeLazyRoThumbs(containerEl, { slotKey = '', cover = false, root = null } = {}) {
     if (!containerEl) return;
     const key = slotKey || containerEl.id || 'default';
     this._disconnectLazyRoThumbs(key);
@@ -1094,7 +1094,7 @@ export class HostUI {
         }
       },
       {
-        root: null,
+        root: root || null,
         rootMargin: '80px 40px',
         threshold: 0.01
       }
@@ -1151,6 +1151,8 @@ export class HostUI {
   }
 
   openAddModal(type) {
+    this._pendingCostumePickerAutoScroll = false;
+    this._pendingBgPickerAutoScroll = false;
     this.editor = {
       mode: 'add',
       type,
@@ -1189,6 +1191,8 @@ export class HostUI {
     const item = list.find((x) => x.id === id);
     if (!item) return;
 
+    this._pendingCostumePickerAutoScroll = true;
+    this._pendingBgPickerAutoScroll = true;
     this.editor = {
       mode: 'edit',
       type,
@@ -1269,6 +1273,14 @@ export class HostUI {
     this.editor.roCostumeQuery = '';
     this.editor.shinyOnlyCostumes = false;
     this._renderAddModal();
+  }
+
+  _scrollPickerToSelected(gridEl) {
+    if (!gridEl) return;
+    const sel = gridEl.querySelector('.is-selected');
+    if (!sel) return;
+    const targetTop = Math.max(0, sel.offsetTop - Math.floor((gridEl.clientHeight - sel.offsetHeight) / 2));
+    gridEl.scrollTop = targetTop;
   }
 
   _renderAddModal() {
@@ -1632,7 +1644,28 @@ export class HostUI {
     const shinyOnlyLbl = this._el('#lbl-ro-shiny-only');
     const searchInput = this._el('#input-add-ro-costume-search');
     const shinyWarn = this._el('#add-ro-costume-shiny-warn');
+    const offBar = this._el('#add-ro-catalog-off-bar');
+    const offLbl = this._el('#lbl-ro-catalog-off-bar');
+    const offBtn = this._el('#btn-enable-ro-catalog-inline');
     if (!wrap || !grid || !ed) return;
+
+    const roEnabled = this.store.getState().prefs?.roCatalogEnabled === true;
+    if (offBar) {
+      const showOffBar = !roEnabled && Boolean(ed.selectedDex);
+      offBar.hidden = !showOffBar;
+      if (showOffBar) {
+        if (offLbl) offLbl.textContent = t('roCatalogOffBarText', lang);
+        if (offBtn) offBtn.textContent = t('btnEnableRoCatalogInline', lang);
+      }
+    }
+    if (!roEnabled) {
+      this._disconnectLazyRoThumbs('add-ro-costume');
+      wrap.hidden = true;
+      grid.innerHTML = '';
+      if (shinyOnlyWrap) shinyOnlyWrap.hidden = true;
+      if (shinyWarn) shinyWarn.hidden = true;
+      return;
+    }
 
     const manifest = getCachedManifest();
     const res = ed.selectedDex && manifest?.items?.length
@@ -1809,7 +1842,11 @@ export class HostUI {
       }
     }
 
-    this._observeLazyRoThumbs(grid, { slotKey: 'add-ro-costume', cover: false });
+    this._observeLazyRoThumbs(grid, { slotKey: 'add-ro-costume', cover: false, root: grid });
+    if (this._pendingCostumePickerAutoScroll) {
+      this._pendingCostumePickerAutoScroll = false;
+      requestAnimationFrame(() => this._scrollPickerToSelected(grid));
+    }
   }
 
   _renderRoBgPickerOnly() {
@@ -1820,6 +1857,14 @@ export class HostUI {
     const lblRoBg = this._el('#lbl-ro-bg-lib');
     const searchInput = this._el('#input-add-ro-bg-search');
     if (!roBgWrap || !roBgGrid || !ed) return;
+
+    if (this.store.getState().prefs?.roCatalogEnabled !== true) {
+      this._disconnectLazyRoThumbs('add-ro-bg');
+      roBgWrap.hidden = true;
+      roBgGrid.innerHTML = '';
+      if (searchInput) searchInput.hidden = true;
+      return;
+    }
 
     const manifest = getCachedManifest();
     const res = filterCatalogBgsForPicker(manifest, {
@@ -1888,7 +1933,11 @@ export class HostUI {
       });
     });
 
-    this._observeLazyRoThumbs(roBgGrid, { slotKey: 'add-ro-bg', cover: false });
+    this._observeLazyRoThumbs(roBgGrid, { slotKey: 'add-ro-bg', cover: false, root: roBgGrid });
+    if (this._pendingBgPickerAutoScroll) {
+      this._pendingBgPickerAutoScroll = false;
+      requestAnimationFrame(() => this._scrollPickerToSelected(roBgGrid));
+    }
   }
 
   async _saveAddModal() {
@@ -2148,7 +2197,7 @@ export class HostUI {
             this._renderBulkModal();
           });
         });
-        this._observeLazyRoThumbs(bgGrid, { slotKey: 'bulk-ro-bg', cover: true });
+        this._observeLazyRoThumbs(bgGrid, { slotKey: 'bulk-ro-bg', cover: true, root: bgGrid });
       } else {
         this._disconnectLazyRoThumbs('bulk-ro-bg');
         bgBar.hidden = true;
@@ -3221,6 +3270,20 @@ export class HostUI {
 
   // -------------------- Event Wiring --------------------
   _bindEvents() {
+    this._el('#btn-enable-ro-catalog-inline')?.addEventListener('click', async () => {
+      this.store.setRoCatalogEnabled(true);
+      const tgl = this._el('#toggle-ro-catalog');
+      if (tgl) tgl.checked = true;
+      const box = this._el('#ro-catalog-settings-box');
+      if (box) box.hidden = false;
+      this.showToast(t('toastRoCatalogEnabled', this.lang));
+      this._pendingCostumePickerAutoScroll = Boolean(this.editor?.mode === 'edit');
+      this._pendingBgPickerAutoScroll = Boolean(this.editor?.mode === 'edit');
+      this._renderAddModal();
+      await this._syncManifestAndRefreshEditor();
+      this.renderLists();
+    });
+
     this._el('#btn-add-want').addEventListener('click', () => this.openAddModal('want'));
     this._el('#btn-add-offer').addEventListener('click', () => this.openAddModal('offer'));
     this._el('#btn-bulk-want').addEventListener('click', () => this.openBulkModal('want'));

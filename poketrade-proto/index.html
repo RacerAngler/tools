@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.0-proto.21">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.3-proto.1">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -252,6 +252,20 @@
             </article>
 
             <article id="card-settings-media" class="panel-card">
+              <div class="ro-catalog-top-panel">
+                <label class="cloud-sync-toggle-row" style="margin-bottom:4px;">
+                  <input id="toggle-ro-catalog" type="checkbox">
+                  <span data-i18n="toggleRoCatalogLabel"></span>
+                </label>
+                <p class="field-help" data-i18n="toggleRoCatalogHint" style="margin:0 0 8px;"></p>
+                <div id="ro-catalog-settings-box" class="ro-catalog-settings-box" hidden>
+                  <div id="ro-catalog-status" class="ro-catalog-status mono"></div>
+                  <div class="btn-row" style="margin-bottom:0;">
+                    <button id="btn-sync-ro-catalog" class="btn btn-secondary btn-sm" type="button" data-i18n="btnSyncRoCatalog"></button>
+                    <button id="btn-prune-ro-cache" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPruneRoCache"></button>
+                  </div>
+                </div>
+              </div>
               <details id="details-settings-media" class="media-settings-details">
                 <summary>
                   <div>
@@ -302,13 +316,6 @@
                     <button id="btn-clear-media-settings" class="btn btn-secondary btn-sm" type="button" data-i18n="btnClearMediaSettings"></button>
                   </div>
                   <p id="cloud-sync-test-status" class="cloud-sync-test-status" role="status" hidden></p>
-                  <div class="ro-catalog-settings-box">
-                    <div id="ro-catalog-status" class="ro-catalog-status mono"></div>
-                    <div class="btn-row" style="margin-bottom:0;">
-                      <button id="btn-sync-ro-catalog" class="btn btn-secondary btn-sm" type="button" data-i18n="btnSyncRoCatalog"></button>
-                      <button id="btn-prune-ro-cache" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPruneRoCache"></button>
-                    </div>
-                  </div>
                 </div>
               </details>
             </article>
@@ -1181,6 +1188,11 @@
           <span class="field-label" id="lbl-special-picker"></span>
           <p class="field-help" id="special-picker-hint"></p>
           <div id="add-special-picker-grid"></div>
+        </div>
+
+        <div id="add-ro-catalog-off-bar" class="field-group ro-catalog-off-bar" hidden>
+          <span id="lbl-ro-catalog-off-bar" class="ro-catalog-off-bar-text"></span>
+          <button id="btn-enable-ro-catalog-inline" class="btn btn-secondary btn-xs" type="button"></button>
         </div>
 
         <div id="add-ro-costume-picker-wrap" class="field-group ro-costume-picker-card" hidden>
@@ -2184,6 +2196,9 @@
       if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
+      const roOn = Boolean(state.prefs.roCatalogEnabled);
+      if ($('#toggle-ro-catalog')) $('#toggle-ro-catalog').checked = roOn;
+      if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;
       renderRoCatalogStatus(lang);
       const hasFriendCode = Boolean(String(state.profile.friendCode || '').replace(/\D/g, ''));
       if ($('#btn-open-friend-from-settings')) {
@@ -2452,12 +2467,33 @@
       showToast(t('toastMediaSettingsCleared', store.getState().prefs.hostLang));
     });
 
+    $('#toggle-ro-catalog')?.addEventListener('change', async (e) => {
+      const enabled = Boolean(e.target.checked);
+      const lang = store.getState().prefs.hostLang;
+      store.setRoCatalogEnabled(enabled);
+      if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !enabled;
+      if (enabled) {
+        showToast(t('toastRoCatalogEnabled', lang));
+        const baseUrl = resolveCatalogBaseUrl(store.getState().prefs);
+        if (baseUrl) {
+          await syncCatalogManifest(baseUrl, { force: false }).catch(() => {});
+          await hydrateStoreRoAssets(store, { retryPendingStd: true, forceRefreshManifest: false }).catch(() => {});
+        }
+      } else {
+        showToast(t('toastRoCatalogDisabled', lang));
+      }
+      hostUI.renderLists();
+      renderRoCatalogStatus(lang);
+    });
+
     $('#btn-sync-ro-catalog')?.addEventListener('click', async () => {
       const lang = store.getState().prefs.hostLang;
       const btn = $('#btn-sync-ro-catalog');
       const customUrl = ($('#input-catalog-worker-url')?.value || '').trim();
-      const fallbackUrl = ($('#input-media-worker-url')?.value || '').trim();
-      const baseUrl = resolveCatalogBaseUrl({ catalogWorkerUrl: customUrl, mediaWorkerUrl: fallbackUrl });
+      const baseUrl = resolveCatalogBaseUrl({
+        roCatalogEnabled: Boolean(store.getState().prefs.roCatalogEnabled),
+        catalogWorkerUrl: customUrl
+      });
       if (!baseUrl) {
         showToast(t('toastRoCatalogError', lang));
         return;

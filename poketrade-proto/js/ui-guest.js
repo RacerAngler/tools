@@ -22,6 +22,7 @@ import {
 } from './qr.js';
 import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox } from './media-sync.js';
 import { fetchAndApplyCatalogRefToPayload } from './catalog-sync.js';
+import { setGuestRoDisplayOverride } from './store.js';
 import {
   BASE_FORMS,
   escapeHtml,
@@ -351,6 +352,7 @@ export class GuestUI {
       if (showMatchPopup && !isPreview && this.autoMatch?.hasLocalList) {
         this._openMatchResultPopup();
       }
+      setGuestRoDisplayOverride(Boolean(catalogRef));
       if (catalogRef) {
         const currentToken = token;
         fetchAndApplyCatalogRefToPayload(this.hostPayload, catalogRef).then((res) => {

@@ -799,7 +799,7 @@ async function fetchKvQuota({ silent = false } = {}) {
     if (st) {
       st.className = 'status-msg is-err';
       st.textContent = err?.status === 404
-        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.0 をデプロイしてください）'
+        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.1 をデプロイしてください）'
         : `❌ 取得失敗: ${err.message}`;
       st.hidden = false;
     }
@@ -952,6 +952,7 @@ const MUTATION_LABELS = {
   bulk: 'ZIP一括登録',
   single_save: '単体保存（登録／更新）',
   single_delete: 'アセット削除',
+  bulk_delete_costumes: '衣装一括削除',
   import: 'バックアップ復元・移行',
   export: 'バックアップ書き出し'
 };
@@ -976,6 +977,7 @@ function syncMutationLockUi() {
     '#btn-rebuild-packs',
     '#btn-ed-submit',
     '#btn-ed-delete',
+    '#btn-bulk-delete-costumes',
     '#btn-import-bundle',
     '#btn-export-bundle',
     '#btn-bulk-pick',
@@ -1211,7 +1213,7 @@ async function runThumbPackRebuild() {
     const errBase = err?.status === 409
       ? '構築中にカタログが変更されたため安全に中断しました（稼働中パックは無傷です）。再度実行してください。'
       : err?.status === 404
-        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.0 をデプロイしてください）'
+        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.1 をデプロイしてください）'
         : err.message;
     const errText = `${errBase}${orphanNote}${cleanRep.summary}`;
     if (st) {
@@ -1287,6 +1289,16 @@ function renderCatalogList() {
     }
     return true;
   });
+
+  const costumeAllCount = (state.manifest.items || []).filter((x) => x && x.kind === 'costume').length;
+  const delBar = $('#bulk-delete-costumes-bar');
+  const delCostumeBtn = $('#btn-bulk-delete-costumes');
+  if (delBar && delCostumeBtn) {
+    delBar.hidden = costumeAllCount === 0;
+    if (costumeAllCount > 0) {
+      delCostumeBtn.textContent = `🗑️ 衣装を一括削除（全${costumeAllCount}件 · 背景は残す）`;
+    }
+  }
 
   if (!items.length) {
     wrap.innerHTML = `<div class="empty-box">登録アセットがありません（「＋ 登録」または「📦 ZIP一括」から追加できます）</div>`;
@@ -1786,6 +1798,28 @@ function findDuplicateBgInManifest(label, excludeId = '') {
   return null;
 }
 
+function applyBulkItemSelection(it, checked) {
+  if (!it) return;
+  it.selected = Boolean(checked);
+  if (it.kind === 'bg') {
+    const dupBg = findDuplicateBgInManifest(it.label);
+    if (dupBg) {
+      if (!it.selected) {
+        it.dupBgMode = 'skip';
+        it.overwriteId = '';
+      } else {
+        // Default to overwriting the existing background whenever checked ON
+        it.dupBgMode = 'overwrite';
+        it.overwriteId = dupBg.id;
+      }
+      it.opRev = (Number(it.opRev) || 1) + 1;
+    } else {
+      it.dupBgMode = '';
+      it.overwriteId = '';
+    }
+  }
+}
+
 function mergeAliasStrings(a, b) {
   const seen = new Set();
   const list = [];
@@ -1881,8 +1915,13 @@ function toBulkPayloadItem(it) {
   }
   const opRev = Math.max(1, Number(it.opRev) || 1);
   it.opRev = opRev;
+  let targetId = it.overwriteId || '';
+  if (!targetId && it.kind === 'bg' && it.dupBgMode !== 'new') {
+    const dupBg = findDuplicateBgInManifest(it.label);
+    if (dupBg) targetId = dupBg.id;
+  }
   return {
-    ...(it.overwriteId ? { id: it.overwriteId } : {}),
+    ...(targetId ? { id: targetId } : {}),
     opId: it.opId,
     opRev,
     kind: it.kind,
@@ -1909,14 +1948,14 @@ function renderBulkItemCard(it, idx) {
     : (!hasNorm && hasSh ? '<span class="bulk-shiny-tag is-only">✨色違いのみ</span>' : '');
   const dupBg = it.kind === 'bg' ? findDuplicateBgInManifest(it.label) : null;
   const dupMode = dupBg
-    ? (it.dupBgMode || (!it.selected ? 'skip' : (it.overwriteId === dupBg.id ? 'overwrite' : 'new')))
+    ? (!it.selected ? 'skip' : (it.dupBgMode === 'new' ? 'new' : 'overwrite'))
     : '';
   const dupBgHtml = dupBg
     ? `<div class="bulk-dup-bg-box">
         <span class="bulk-dup-bg-tag">⚠️ 既存背景と重複: ${escapeHtml(dupBg.label)} (id:${escapeHtml(dupBg.id)})</span>
         <select class="input bulk-dup-bg-select" data-b-dup-mode="${idx}" data-dup-bg-id="${escapeHtml(dupBg.id)}"${lockAttr}>
-          <option value="skip" ${dupMode === 'skip' ? 'selected' : ''}>スキップ（登録しない・既定）</option>
-          <option value="overwrite" ${dupMode === 'overwrite' ? 'selected' : ''}>既存を上書き更新 (id:${escapeHtml(dupBg.id)})</option>
+          <option value="skip" ${dupMode === 'skip' ? 'selected' : ''}>スキップ（登録しない）</option>
+          <option value="overwrite" ${dupMode === 'overwrite' ? 'selected' : ''}>既存を上書き更新（ON時既定 · id:${escapeHtml(dupBg.id)}）</option>
           <option value="new" ${dupMode === 'new' ? 'selected' : ''}>別背景として新規登録</option>
         </select>
       </div>`
@@ -2218,6 +2257,100 @@ function bindEvents() {
       releaseMutationLock(lockToken);
     }
   });
+  // Bulk Delete Costumes Only (preserves all background items)
+  $('#btn-bulk-delete-costumes')?.addEventListener('click', async () => {
+    if (isAnyCatalogMutationInFlight()) {
+      showToast(`${getActiveMutationLabel()}の実行中は一括削除できません`);
+      return;
+    }
+    if (!state.workerUrl || !state.adminKey) {
+      showToast('先に Worker へ接続してください');
+      return;
+    }
+    const costumeItems = (state.manifest.items || []).filter((x) => x && x.kind === 'costume');
+    const bgItemsCount = (state.manifest.items || []).filter((x) => x && x.kind === 'bg').length;
+    if (!costumeItems.length) {
+      showToast('削除対象の衣装ポケモンがありません');
+      return;
+    }
+    const msg1 = `背景画像（${bgItemsCount}件）は残し、登録済みの衣装ポケモン（全${costumeItems.length}件）と関連アセットを KV から削除しますか？`;
+    if (!confirm(msg1)) return;
+    const msg2 = `【最終確認】衣装ポケモン ${costumeItems.length}件 を一括削除します。
+※KV の Delete / Write 枠を消費します。よろしいですか？`;
+    if (!confirm(msg2)) return;
+
+    const lockToken = acquireMutationLock('bulk_delete_costumes');
+    if (!lockToken) return;
+    const stEl = $('#bulk-delete-costumes-status');
+    if (stEl) {
+      stEl.className = 'status-msg';
+      stEl.textContent = `衣装を一括削除中…（対象 ${costumeItems.length}件）`;
+      stEl.hidden = false;
+    }
+
+    let totalDeleted = 0;
+    let totalAssetsDeleted = 0;
+    let stepGuard = 0;
+    const warnNotes = [];
+
+    try {
+      while (stepGuard < 200) {
+        stepGuard++;
+        const res = await adminFetch('/catalog/admin/delete-by-kind', {
+          method: 'POST',
+          timeoutMs: TIMEOUT_UPSERT_BATCH_MS,
+          body: { kind: 'costume', maxChunk: 6 }
+        });
+        const delStep = Number(res?.deletedCount) || 0;
+        const assetStep = Number(res?.deletedAssetCount) || 0;
+        totalDeleted += delStep;
+        totalAssetsDeleted += assetStep;
+        const cleanRep = await handleMutationCleanupReports(res);
+        if (cleanRep.hasWarnings) warnNotes.push(...cleanRep.notes);
+
+        const remCostume = Number(res?.remainingCostumeCount) || 0;
+        if (stEl) {
+          stEl.textContent = `衣装を一括削除中…（削除済 ${totalDeleted}件 / 残り ${remCostume}件）`;
+        }
+        if (remCostume <= 0 || delStep <= 0) break;
+        await sleepMs(450);
+      }
+
+      await loadManifestFromServer({ silent: true });
+      const uniqueWarns = Array.from(new Set(warnNotes));
+      const warnSuffix = uniqueWarns.length ? ` · ${uniqueWarns.join(' / ')}` : '';
+      const summaryMsg = `衣装 ${totalDeleted}件を削除完了（アセット削除 ${totalAssetsDeleted}回 · 背景 ${bgItemsCount}件保持）${warnSuffix}`;
+      if (stEl) {
+        stEl.className = uniqueWarns.length ? 'status-msg is-err' : 'status-msg is-ok';
+        stEl.textContent = `${uniqueWarns.length ? '⚠️' : '✅'} ${summaryMsg}`;
+      }
+      recordOpLog({
+        action: 'delete',
+        target: `衣装一括削除 (${totalDeleted}件)`,
+        status: uniqueWarns.length ? 'partial' : 'ok',
+        detail: summaryMsg
+      });
+      showToast(`衣装 ${totalDeleted}件を削除しました（背景は保持されています）`, 3600);
+    } catch (err) {
+      const cleanRep = await handleMutationCleanupReports(err?.data);
+      const errDetail = `${err.message}${cleanRep.summary}`;
+      if (stEl) {
+        stEl.className = 'status-msg is-err';
+        stEl.textContent = `❌ 衣装一括削除中断（削除済 ${totalDeleted}件）: ${errDetail}`;
+      }
+      recordOpLog({
+        action: 'delete',
+        target: `衣装一括削除 (削除済 ${totalDeleted}件)`,
+        status: 'error',
+        detail: errDetail
+      });
+      await loadManifestFromServer({ silent: true });
+      showToast(`衣装一括削除エラー: ${errDetail}`, 4200);
+    } finally {
+      releaseMutationLock(lockToken);
+    }
+  });
+
   $('#btn-kind-costume').addEventListener('click', () => {
     state.editor.kind = 'costume';
     renderEditorState();
@@ -2745,23 +2878,11 @@ function bindEvents() {
     if (t.dataset.bChunkSel !== undefined) {
       const cIdx = Number(t.dataset.bChunkSel);
       const chunk = state.bulkChunks[cIdx] || [];
-      for (const it of chunk) it.selected = t.checked;
+      for (const it of chunk) applyBulkItemSelection(it, t.checked);
       renderBulkQueue();
     } else if (t.dataset.bSel !== undefined) {
       const it = state.bulkItems[Number(t.dataset.bSel)];
-      it.selected = t.checked;
-      if (it.kind === 'bg') {
-        const dupBg = findDuplicateBgInManifest(it.label);
-        if (dupBg) {
-          if (!t.checked) {
-            it.dupBgMode = 'skip';
-            it.overwriteId = '';
-          } else if (it.dupBgMode === 'skip' || !it.dupBgMode) {
-            it.dupBgMode = 'overwrite';
-            it.overwriteId = dupBg.id;
-          }
-        }
-      }
+      applyBulkItemSelection(it, t.checked);
       renderBulkQueue();
     } else if (t.dataset.bDupMode !== undefined) {
       const it = state.bulkItems[Number(t.dataset.bDupMode)];
@@ -2784,12 +2905,33 @@ function bindEvents() {
       const it = state.bulkItems[Number(t.dataset.bKind)];
       if (t.value === 'costume') {
         it.kind = 'costume';
+        it.dupBgMode = '';
+        it.overwriteId = '';
       } else {
         it.kind = 'bg';
         it.bgKind = t.value;
+        applyBulkItemSelection(it, it.selected);
       }
       it.opRev = (Number(it.opRev) || 1) + 1;
       renderBulkQueue();
+    } else if (t.dataset.bLabel !== undefined) {
+      const it = state.bulkItems[Number(t.dataset.bLabel)];
+      if (it && it.kind === 'bg') {
+        const dupBg = findDuplicateBgInManifest(it.label);
+        if (dupBg) {
+          if (it.selected && it.dupBgMode !== 'new') {
+            it.dupBgMode = 'overwrite';
+            it.overwriteId = dupBg.id;
+          } else if (!it.selected) {
+            it.dupBgMode = 'skip';
+            it.overwriteId = '';
+          }
+        } else {
+          it.dupBgMode = '';
+          it.overwriteId = '';
+        }
+        renderBulkQueue();
+      }
     }
   });
   $('#bulk-queue-wrap').addEventListener('input', (e) => {
@@ -2949,7 +3091,7 @@ function bindEvents() {
       } catch (err) {
         if (err?.status === 404) {
           abortedUnsupported = true;
-          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.0 をデプロイしてください）';
+          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.1 をデプロイしてください）';
           for (let rem = i; rem < activeChunks.length; rem++) {
             for (const it of activeChunks[rem].items) {
               const { cur } = ensureRunBatch(it);

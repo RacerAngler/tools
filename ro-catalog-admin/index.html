@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.1">
+  <link rel="stylesheet" href="./admin.css?v=1.5.3">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.1</span>
+          <span class="pill-ver mono">v1.5.3</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -79,6 +79,10 @@
             </div>
           </div>
           <div id="catalog-list-wrap" class="catalog-list"></div>
+          <div id="bulk-delete-costumes-bar" class="bulk-delete-bar" hidden>
+            <button id="btn-bulk-delete-costumes" class="btn btn-danger-outline btn-sm btn-block" type="button">🗑️ 衣装を一括削除（背景は残す）</button>
+            <p id="bulk-delete-costumes-status" class="status-msg" hidden></p>
+          </div>
         </div>
       </section>
 
@@ -282,6 +286,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.1"></script>
+  <script type="module" src="./admin.js?v=1.5.3"></script>
 </body>
 </html>

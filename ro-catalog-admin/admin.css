@@ -1053,3 +1053,13 @@ body.is-modal-open {
   font-size: 0.76rem !important;
   padding: 4px 7px !important;
 }
+
+/* v1.5.3: Bulk Delete Costumes Bar in List Tab */
+.bulk-delete-bar {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

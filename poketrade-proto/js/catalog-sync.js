@@ -534,6 +534,15 @@ export function resolveCostumeVariantForShiny(manifest, { dex, currentItemId = '
   };
 }
 
+function compareCatalogLabelAsc(aLabel, bLabel, aId = '', bId = '') {
+  const cmp = String(aLabel || '').localeCompare(String(bLabel || ''), undefined, {
+    numeric: true,
+    sensitivity: 'base'
+  });
+  if (cmp !== 0) return cmp;
+  return String(aId || '').localeCompare(String(bId || ''));
+}
+
 export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, query = '', shinyOnly = false } = {}) {
   const groups = pairCostumeCatalogItemsForDex(manifest, dex);
   if (!groups.length) {
@@ -562,16 +571,18 @@ export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, q
   const shinyRegisteredCount = groups.filter((g) => Boolean(g.shinyItem)).length;
   const normalFallbackCount = groups.filter((g) => !g.shinyItem && Boolean(g.normalItem)).length;
 
+  const sortGroupsByName = (arr) =>
+    [...arr].sort((a, b) => compareCatalogLabelAsc(a.label, b.label, a.key, b.key));
+
   let modeGroups;
   if (shiny) {
-    // Spec 4.2: When Shiny is ON, default shows all costumes (shiny image if registered, else normal image fallback);
-    // when shinyOnly is ON, restrict strictly to costumes with a registered shiny image.
-    const withShiny = groups.filter((g) => Boolean(g.shinyItem));
-    const normalOnly = groups.filter((g) => !g.shinyItem && Boolean(g.normalItem));
+    // Spec 4.2: When Shiny is ON, keep shiny-registered group before normal-fallback group, each sorted by name.
+    const withShiny = sortGroupsByName(groups.filter((g) => Boolean(g.shinyItem)));
+    const normalOnly = sortGroupsByName(groups.filter((g) => !g.shinyItem && Boolean(g.normalItem)));
     modeGroups = shinyOnly ? withShiny : [...withShiny, ...normalOnly];
   } else {
-    // Spec 4.2: When Shiny is OFF, show costumes that have a normal image.
-    modeGroups = groups.filter((g) => Boolean(g.normalItem));
+    // Spec 4.2: When Shiny is OFF, show costumes that have a normal image, sorted by name.
+    modeGroups = sortGroupsByName(groups.filter((g) => Boolean(g.normalItem)));
   }
 
   const resolvedItems = modeGroups
@@ -611,7 +622,9 @@ export function filterCatalogBgsForPicker(manifest, { bgKind = 'none', query = '
   const byKind = (bgKind === 'location' || bgKind === 'special')
     ? allRoBgs.filter((it) => !it.bgKind || it.bgKind === bgKind)
     : allRoBgs;
-  const baseList = byKind.length > 0 ? byKind : allRoBgs;
+  const baseList = [...(byKind.length > 0 ? byKind : allRoBgs)].sort((a, b) =>
+    compareCatalogLabelAsc(a?.label, b?.label, a?.id, b?.id)
+  );
 
   const qRaw = String(query || '').trim();
   if (!qRaw) {

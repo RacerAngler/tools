@@ -2175,7 +2175,14 @@ export class HostUI {
     if (bgBar && bgGrid) {
       const savedBgs = this.store.getBgImagesList();
       const manifest = getCachedManifest();
-      const roBgs = manifest?.items?.length ? manifest.items.filter((it) => it.kind === 'bg') : [];
+      const roBgs = this.store.getState().prefs?.roCatalogEnabled === true && manifest?.items?.length
+        ? manifest.items
+            .filter((it) => it.kind === 'bg')
+            .sort((a, b) => {
+              const cmp = String(a?.label || '').localeCompare(String(b?.label || ''), undefined, { numeric: true, sensitivity: 'base' });
+              return cmp !== 0 ? cmp : String(a?.id || '').localeCompare(String(b?.id || ''));
+            })
+        : [];
       if (savedBgs.length > 0 || roBgs.length > 0) {
         bgBar.hidden = false;
         if (bgLbl) bgLbl.textContent = t('labelBulkBgApply', lang);

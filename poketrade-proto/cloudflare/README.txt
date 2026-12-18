@@ -170,3 +170,12 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 【v1.5.0 正式リリース（プロダクト版）】
 - v1.5.0-proto.1〜proto.16 で検証した Read-Only 共有アセットカタログ・固定バケット型サムネパック・非破壊インポート・SHA-256 コンテンツ整合性検証・コンテンツハッシュ ETag・ロールバック自動デタッチ復旧をすべて統合した正式リリース版です。
 - ルートアクセス応答: `PokéTrade Worker v1.5.0 OK`
+
+【v1.5.1 更新内容（worker.js）】
+- 都市名辞書を単一KVキー（cat_city_aliases_v1）へ格納し、manifest.aliasesVersion 連動で更新時のみ配信する API を追加：
+  - GET  /catalog/city-aliases        （公開・X-Catalog-Key・3分メモリキャッシュ・ETag / 304）
+  - GET  /catalog/admin/city-aliases  （管理・X-Admin-Key）
+  - POST /catalog/admin/city-aliases  （管理・merge/replace・2 KV Write: 辞書本体 + manifest.aliasesVersion）
+- 孤児サムネイルパック掃除 API を追加：
+  - POST /catalog/admin/cleanup-orphan-packs （kv.list prefix='cat_tp_'、dryRun 対応・稼働中パック除外・エラー詳細返却）
+- 既存の削除処理（deletePackKeysTracked / deleteAssetKeysTracked / step='cleanup' / step='commit'）で kv.delete 例外メッセージを返却するように改善。

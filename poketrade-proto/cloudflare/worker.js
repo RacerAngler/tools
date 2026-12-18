@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.0
+// PokéTrade Board — Cloudflare Worker v1.5.1
 // Modules:
 //   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,7 +20,7 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.5.0';
+const WORKER_VERSION = 'v1.5.1';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -48,6 +48,10 @@ const MAX_TTL_SECONDS = 1209600; // 14 days
 
 const CATALOG_MANIFEST_KEY = 'cat_manifest_v1';
 const CATALOG_CLEANUP_EPOCH_KEY = 'cat_cleanup_epoch_v1';
+const CATALOG_CITY_ALIASES_KEY = 'cat_city_aliases_v1';
+const MAX_CITY_ALIASES_BYTES = 250_000;
+const MAX_CITY_ALIAS_ENTRIES = 2000;
+const MAX_CITY_ALIAS_TERMS_PER_ENTRY = 16;
 const DEFAULT_CATALOG_KEY_V1 = 'v1:ptb_cat_pub_v1_9k4m2x8p1q';
 
 // Asset key format: cat_{c|b}_{slug}_{8-12 char random alnum}_{t|s}[_sh]
@@ -251,11 +255,13 @@ const MEM_THUMB_MAX_BYTES = 120_000;         // Never hold large std assets in i
 const MEM_PACK_TTL_MS = 3 * 60 * 1000;       // 3 minutes max cross-isolate retention for bundled thumbnail packs
 const MEM_PACK_MAX_ENTRIES = 20;             // Up to 20 packs (~5-8MB max)
 const MEM_PACK_MAX_BYTES = 3_000_000;        // 3MB safety cap per pack in isolate RAM
+const MEM_CITY_ALIASES_TTL_MS = 3 * 60 * 1000; // 3 minutes for public city-alias dictionary reads
 
-const memManifestCache = new Map(); // kvMode -> { manifest, expiresAt }
-const memThumbCache = new Map();    // `${kvMode}:${assetKey}` -> { raw, expiresAt }
-const memPackCache = new Map();     // `${kvMode}:${packKey}` -> { raw, expiresAt }
-const memCacheEpoch = new Map();    // kvMode -> integer generation counter (prevents stale concurrent re-caching)
+const memManifestCache = new Map();    // kvMode -> { manifest, expiresAt }
+const memCityAliasesCache = new Map(); // kvMode -> { doc, rawJson, etag, expiresAt }
+const memThumbCache = new Map();       // `${kvMode}:${assetKey}` -> { raw, expiresAt }
+const memPackCache = new Map();        // `${kvMode}:${packKey}` -> { raw, expiresAt }
+const memCacheEpoch = new Map();       // kvMode -> integer generation counter (prevents stale concurrent re-caching)
 
 function getMemEpoch(kvMode = 'DEFAULT') {
   return memCacheEpoch.get(kvMode) || 0;
@@ -290,10 +296,12 @@ function cloneManifestForCache(manifest) {
         ? { ...it, aliases: Array.isArray(it.aliases) ? [...it.aliases] : [] }
         : it))
     : [];
+  const aliasesVersion = typeof manifest?.aliasesVersion === 'string' ? manifest.aliasesVersion.trim() : '';
   return {
     schema: 1,
     version: String(manifest?.version || '0'),
     updatedAt: String(manifest?.updatedAt || ''),
+    ...(aliasesVersion ? { aliasesVersion } : {}),
     items: clonedItems,
     ...(Object.keys(cleanPacks).length > 0 ? { thumbPacks: cleanPacks } : {})
   };
@@ -376,6 +384,7 @@ function clearMemCatalogCache(kvMode = '') {
   bumpMemEpoch(kvMode);
   if (kvMode) {
     memManifestCache.delete(kvMode);
+    memCityAliasesCache.delete(kvMode);
     const prefix = `${kvMode}:`;
     for (const mk of Array.from(memThumbCache.keys())) {
       if (mk.startsWith(prefix)) memThumbCache.delete(mk);
@@ -385,6 +394,7 @@ function clearMemCatalogCache(kvMode = '') {
     }
   } else {
     memManifestCache.clear();
+    memCityAliasesCache.clear();
     memThumbCache.clear();
     memPackCache.clear();
   }
@@ -654,7 +664,7 @@ async function rollbackThumbPackPatches(kv, thumbPacks, rollbackEntries, { kvMod
   return { errors, failedPackIds, failedPackKeys, ops };
 }
 
-async function detachDesyncedPacksFromManifest(kv, liveItems, liveThumbPacks, desyncPackIds, { kvMode = 'DEFAULT' } = {}) {
+async function detachDesyncedPacksFromManifest(kv, liveItems, liveThumbPacks, desyncPackIds, { kvMode = 'DEFAULT', aliasesVersion = '' } = {}) {
   const ids = Array.from(new Set((Array.isArray(desyncPackIds) ? desyncPackIds : []).filter((pid) => TPACK_ID_RE.test(pid))));
   if (!ids.length) return { detached: false, detachedPackIds: [], remainingOrphanPackKeys: [] };
   const nextPacks = { ...sanitizeThumbPacksMap(liveThumbPacks) };
@@ -672,7 +682,7 @@ async function detachDesyncedPacksFromManifest(kv, liveItems, liveThumbPacks, de
     }
   }
   try {
-    const saved = await saveManifest(kv, nextItems, { kvMode, thumbPacks: nextPacks });
+    const saved = await saveManifest(kv, nextItems, { kvMode, thumbPacks: nextPacks, aliasesVersion });
     const delRes = await deletePackKeysTracked(kv, keysToDrop, { kvMode, maxDeletes: 6 });
     return {
       detached: true,
@@ -752,13 +762,14 @@ function generateFreshImportAssetKeys(cleanItem, forbiddenKeys) {
 async function deleteAssetKeysTracked(kv, keys, { kvMode = 'DEFAULT', maxDeletes = 35 } = {}) {
   const unique = Array.from(new Set((Array.isArray(keys) ? keys : []).filter((k) => k && ASSET_KEY_RE.test(k))));
   if (!unique.length) {
-    return { deletedCount: 0, failedKeys: [], skippedKeys: [], remainingKeys: [], ops: 0 };
+    return { deletedCount: 0, failedKeys: [], errors: [], skippedKeys: [], remainingKeys: [], ops: 0 };
   }
   invalidateMemAssetKeys(unique, kvMode);
   const budget = Math.max(0, Number(maxDeletes) || 0);
   const toDelete = unique.slice(0, budget);
   const skippedKeys = unique.slice(budget);
   const failedKeys = [];
+  const errors = [];
   let deletedCount = 0;
   let ops = 0;
   for (const dk of toDelete) {
@@ -766,14 +777,16 @@ async function deleteAssetKeysTracked(kv, keys, { kvMode = 'DEFAULT', maxDeletes
       await kv.delete(dk);
       deletedCount++;
       ops++;
-    } catch {
+    } catch (err) {
       failedKeys.push(dk);
+      errors.push({ key: dk, error: String(err?.message || err || 'kv_delete_failed').slice(0, 120) });
       ops++;
     }
   }
   return {
     deletedCount,
     failedKeys,
+    errors,
     skippedKeys,
     remainingKeys: [...failedKeys, ...skippedKeys],
     ops
@@ -783,13 +796,14 @@ async function deleteAssetKeysTracked(kv, keys, { kvMode = 'DEFAULT', maxDeletes
 async function deletePackKeysTracked(kv, keys, { kvMode = 'DEFAULT', maxDeletes = 20 } = {}) {
   const unique = Array.from(new Set((Array.isArray(keys) ? keys : []).filter((k) => k && TPACK_KEY_RE.test(k))));
   if (!unique.length) {
-    return { deletedCount: 0, failedKeys: [], skippedKeys: [], remainingKeys: [], ops: 0 };
+    return { deletedCount: 0, failedKeys: [], errors: [], skippedKeys: [], remainingKeys: [], ops: 0 };
   }
   invalidateMemPackKeys(unique, kvMode);
   const budget = Math.max(0, Number(maxDeletes) || 0);
   const toDelete = unique.slice(0, budget);
   const skippedKeys = unique.slice(budget);
   const failedKeys = [];
+  const errors = [];
   let deletedCount = 0;
   let ops = 0;
   for (const dk of toDelete) {
@@ -797,14 +811,16 @@ async function deletePackKeysTracked(kv, keys, { kvMode = 'DEFAULT', maxDeletes 
       await kv.delete(dk);
       deletedCount++;
       ops++;
-    } catch {
+    } catch (err) {
       failedKeys.push(dk);
+      errors.push({ key: dk, error: String(err?.message || err || 'kv_delete_failed').slice(0, 120) });
       ops++;
     }
   }
   return {
     deletedCount,
     failedKeys,
+    errors,
     skippedKeys,
     remainingKeys: [...failedKeys, ...skippedKeys],
     ops
@@ -945,7 +961,7 @@ async function loadManifest(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
   const raw = await kv.get(CATALOG_MANIFEST_KEY);
   let manifest;
   if (!raw) {
-    manifest = { schema: 1, version: '0', updatedAt: '', items: [], thumbPacks: {} };
+    manifest = { schema: 1, version: '0', updatedAt: '', aliasesVersion: '', items: [], thumbPacks: {} };
   } else {
     try {
       const parsed = JSON.parse(raw);
@@ -953,11 +969,12 @@ async function loadManifest(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
         schema: 1,
         version: String(parsed.version || '1'),
         updatedAt: String(parsed.updatedAt || ''),
+        aliasesVersion: typeof parsed.aliasesVersion === 'string' ? parsed.aliasesVersion.trim() : '',
         items: Array.isArray(parsed.items) ? parsed.items : [],
         thumbPacks: sanitizeThumbPacksMap(parsed.thumbPacks)
       };
     } catch {
-      manifest = { schema: 1, version: '0', updatedAt: '', items: [], thumbPacks: {} };
+      manifest = { schema: 1, version: '0', updatedAt: '', aliasesVersion: '', items: [], thumbPacks: {} };
     }
   }
   // Only public cache-enabled loads may populate memManifestCache, using a deep clone
@@ -971,22 +988,181 @@ async function loadManifest(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
   return manifest;
 }
 
-async function saveManifest(kv, items, { kvMode = 'DEFAULT', thumbPacks = null } = {}) {
+async function saveManifest(kv, items, { kvMode = 'DEFAULT', thumbPacks = null, aliasesVersion = '' } = {}) {
   const cleanPacks = sanitizeThumbPacksMap(thumbPacks);
+  const cleanAliasesVer = typeof aliasesVersion === 'string' ? aliasesVersion.trim() : '';
   const manifest = {
     schema: 1,
     version: buildManifestVersion(),
     updatedAt: new Date().toISOString(),
+    ...(cleanAliasesVer ? { aliasesVersion: cleanAliasesVer } : {}),
     items,
     ...(Object.keys(cleanPacks).length > 0 ? { thumbPacks: cleanPacks } : {})
   };
   await kv.put(CATALOG_MANIFEST_KEY, JSON.stringify(manifest));
   bumpMemEpoch(kvMode);
   memManifestCache.set(kvMode, {
-    manifest: cloneManifestForCache({ ...manifest, thumbPacks: cleanPacks }),
+    manifest: cloneManifestForCache({ ...manifest, thumbPacks: cleanPacks, aliasesVersion: cleanAliasesVer }),
     expiresAt: Date.now() + MEM_MANIFEST_TTL_MS
   });
   return manifest;
+}
+
+const WORKER_THAI_PUA_MAP = {
+  '\uf700': '\u0e10', '\uf701': '\u0e34', '\uf702': '\u0e35', '\uf703': '\u0e36', '\uf704': '\u0e37',
+  '\uf705': '\u0e48', '\uf706': '\u0e49', '\uf707': '\u0e4a', '\uf708': '\u0e4b', '\uf709': '\u0e4c',
+  '\uf70a': '\u0e48', '\uf70b': '\u0e49', '\uf70c': '\u0e4a', '\uf70d': '\u0e4b', '\uf70e': '\u0e4c',
+  '\uf70f': '\u0e0d', '\uf710': '\u0e31', '\uf711': '\u0e4d', '\uf712': '\u0e47',
+  '\uf713': '\u0e48', '\uf714': '\u0e49', '\uf715': '\u0e4a', '\uf716': '\u0e4b', '\uf717': '\u0e4c',
+  '\uf718': '\u0e38', '\uf719': '\u0e39', '\uf71a': '\u0e3a'
+};
+
+function normalizeThaiPuaWorker(raw) {
+  return String(raw || '').replace(/[\uf700-\uf71a]/g, (ch) => WORKER_THAI_PUA_MAP[ch] || ch);
+}
+
+function sanitizeCityAliasTerm(raw) {
+  return normalizeThaiPuaWorker(raw)
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, 48);
+}
+
+function sanitizeCityAliasEntries(rawEntries) {
+  if (!Array.isArray(rawEntries)) return [];
+  const out = [];
+  const seenPrimary = new Map();
+  for (const row of rawEntries) {
+    if (!Array.isArray(row)) continue;
+    const cleaned = [];
+    const seenLow = new Set();
+    for (let i = 0; i < row.length && cleaned.length < MAX_CITY_ALIAS_TERMS_PER_ENTRY; i++) {
+      const term = sanitizeCityAliasTerm(row[i]);
+      if (!term) continue;
+      const low = term.toLowerCase();
+      // Preserve positional slots 0..5 for [en, ja, zh-TW, ko, th, de], deduplicate extras (>=6)
+      if (cleaned.length >= 6 && seenLow.has(low)) continue;
+      seenLow.add(low);
+      cleaned.push(term);
+    }
+    if (seenLow.size < 2) continue;
+    const primaryKey = cleaned[0].toLowerCase();
+    if (!primaryKey) continue;
+    if (seenPrimary.has(primaryKey)) {
+      const prev = out[seenPrimary.get(primaryKey)];
+      const prevSet = new Set(prev.map((x) => x.toLowerCase()));
+      for (const t of cleaned) {
+        if (prev.length >= MAX_CITY_ALIAS_TERMS_PER_ENTRY) break;
+        if (!prevSet.has(t.toLowerCase())) {
+          prevSet.add(t.toLowerCase());
+          prev.push(t);
+        }
+      }
+      continue;
+    }
+    seenPrimary.set(primaryKey, out.length);
+    out.push(cleaned);
+    if (out.length >= MAX_CITY_ALIAS_ENTRIES) break;
+  }
+  return out;
+}
+
+function mergeCityAliasEntries(existingEntries, incomingEntries) {
+  const result = existingEntries.map((row) => [...row]);
+  const indexByKey = new Map();
+  result.forEach((row, idx) => {
+    const k = String(row[0] || '').trim().toLowerCase();
+    if (k && !indexByKey.has(k)) indexByKey.set(k, idx);
+  });
+  for (const row of incomingEntries) {
+    const k = String(row[0] || '').trim().toLowerCase();
+    if (!k) continue;
+    if (!indexByKey.has(k)) {
+      if (result.length >= MAX_CITY_ALIAS_ENTRIES) break;
+      indexByKey.set(k, result.length);
+      result.push([...row]);
+    } else {
+      const target = result[indexByKey.get(k)];
+      const existingSet = new Set(target.map((x) => x.toLowerCase()));
+      for (const term of row) {
+        if (target.length >= MAX_CITY_ALIAS_TERMS_PER_ENTRY) break;
+        const low = term.toLowerCase();
+        if (!existingSet.has(low)) {
+          existingSet.add(low);
+          target.push(term);
+        }
+      }
+    }
+  }
+  result.sort((a, b) => String(a[0] || '').toLowerCase().localeCompare(String(b[0] || '').toLowerCase()));
+  return result;
+}
+
+async function loadCityAliases(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
+  const now = Date.now();
+  if (useCache) {
+    const hit = memCityAliasesCache.get(kvMode);
+    if (hit && hit.expiresAt > now) {
+      return { doc: hit.doc, rawJson: hit.rawJson, etag: hit.etag };
+    }
+    if (hit) memCityAliasesCache.delete(kvMode);
+  }
+  const epochBefore = getMemEpoch(kvMode);
+  const raw = await kv.get(CATALOG_CITY_ALIASES_KEY);
+  let doc;
+  if (!raw) {
+    doc = { schema: 1, version: '0', updatedAt: '', entries: [] };
+  } else {
+    try {
+      const parsed = JSON.parse(raw);
+      doc = {
+        schema: 1,
+        version: String(parsed?.version || '1'),
+        updatedAt: String(parsed?.updatedAt || ''),
+        entries: Array.isArray(parsed?.entries) ? sanitizeCityAliasEntries(parsed.entries) : []
+      };
+    } catch {
+      doc = { schema: 1, version: '0', updatedAt: '', entries: [] };
+    }
+  }
+  const rawJson = JSON.stringify(doc);
+  const etag = `"${doc.version}"`;
+  if (useCache && getMemEpoch(kvMode) === epochBefore) {
+    memCityAliasesCache.set(kvMode, {
+      doc,
+      rawJson,
+      etag,
+      expiresAt: Date.now() + MEM_CITY_ALIASES_TTL_MS
+    });
+  }
+  return { doc, rawJson, etag };
+}
+
+async function saveCityAliases(kv, entries, { kvMode = 'DEFAULT' } = {}) {
+  const cleanEntries = sanitizeCityAliasEntries(entries);
+  const doc = {
+    schema: 1,
+    version: buildManifestVersion(),
+    updatedAt: new Date().toISOString(),
+    entries: cleanEntries
+  };
+  const rawJson = JSON.stringify(doc);
+  const byteLength = new TextEncoder().encode(rawJson).length;
+  if (byteLength > MAX_CITY_ALIASES_BYTES) {
+    const err = new Error(`City aliases payload exceeds ${MAX_CITY_ALIASES_BYTES} bytes (got ${byteLength})`);
+    err.status = 413;
+    throw err;
+  }
+  await kv.put(CATALOG_CITY_ALIASES_KEY, rawJson);
+  bumpMemEpoch(kvMode);
+  const etag = `"${doc.version}"`;
+  memCityAliasesCache.set(kvMode, {
+    doc,
+    rawJson,
+    etag,
+    expiresAt: Date.now() + MEM_CITY_ALIASES_TTL_MS
+  });
+  return { doc, rawJson, etag, byteLength };
 }
 
 function sanitizeAliases(raw) {
@@ -1236,6 +1412,27 @@ export default {
         });
       }
 
+      // 1.5 GET /catalog/city-aliases (single KV key multilingual city dictionary; ETag + 3-min isolate cache)
+      if (request.method === 'GET' && parts[1] === 'city-aliases' && !parts[2]) {
+        const bypassMemCache = url.searchParams.has('_t');
+        const { rawJson, etag } = await loadCityAliases(kv, { kvMode, useCache: !bypassMemCache });
+        if (etagMatchesHeader(request.headers.get('If-None-Match'), etag)) {
+          return new Response(null, {
+            status: 304,
+            headers: { ...CORS_HEADERS, ETag: etag, 'Cache-Control': 'public, max-age=120' }
+          });
+        }
+        return new Response(rawJson, {
+          status: 200,
+          headers: {
+            ...CORS_HEADERS,
+            'Content-Type': 'application/json; charset=utf-8',
+            ETag: etag,
+            'Cache-Control': 'public, max-age=120'
+          }
+        });
+      }
+
       // 2. GET /catalog/asset/:assetKey (single asset only; strict random suffix format + SHA-256 content ETag)
       if (request.method === 'GET' && parts[1] === 'asset' && parts[2] && !parts[3]) {
         const assetKey = parts[2];
@@ -1388,8 +1585,10 @@ export default {
         const manifest = await loadManifest(kv, { kvMode, useCache: false });
         return jsonResp({
           ok: true,
+          workerVersion: WORKER_VERSION,
           kvMode,
           manifestVersion: manifest.version,
+          aliasesVersion: manifest.aliasesVersion || '',
           itemCount: manifest.items.length,
           updatedAt: manifest.updatedAt
         });
@@ -1460,6 +1659,186 @@ export default {
         });
       }
 
+      // GET /catalog/admin/city-aliases : Fresh read of KV 1-key city alias dictionary
+      if (request.method === 'GET' && parts[2] === 'city-aliases' && !parts[3]) {
+        const { doc, rawJson } = await loadCityAliases(kv, { kvMode, useCache: false });
+        const byteLength = new TextEncoder().encode(rawJson).length;
+        return jsonResp({
+          ok: true,
+          ...doc,
+          entryCount: doc.entries.length,
+          byteLength,
+          kvMode
+        }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      // POST /catalog/admin/city-aliases : Save/merge KV 1-key city alias dictionary (2 KV writes: dict + manifest.aliasesVersion)
+      if (request.method === 'POST' && parts[2] === 'city-aliases' && !parts[3]) {
+        const rawText = await request.text();
+        if (new TextEncoder().encode(rawText).length > MAX_CITY_ALIASES_BYTES * 2) {
+          return jsonResp({ error: 'Payload too large' }, 413);
+        }
+        let body;
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          return jsonResp({ error: 'Invalid JSON' }, 400);
+        }
+        const mode = body?.mode === 'replace' ? 'replace' : 'merge';
+        const incoming = sanitizeCityAliasEntries(body?.entries);
+        if (mode === 'merge' && incoming.length === 0) {
+          return jsonResp({ error: 'No valid city alias entries (each row needs >= 2 distinct terms)' }, 400);
+        }
+        let nextEntries = incoming;
+        if (mode === 'merge') {
+          const cur = await loadCityAliases(kv, { kvMode, useCache: false });
+          nextEntries = mergeCityAliasEntries(cur.doc.entries, incoming);
+        }
+        let savedDict;
+        try {
+          savedDict = await saveCityAliases(kv, nextEntries, { kvMode });
+        } catch (err) {
+          return jsonResp({
+            error: String(err?.message || 'Failed to save city aliases'),
+            code: 'city_aliases_save_failed'
+          }, err?.status || 500, { 'Cache-Control': 'no-store' });
+        }
+        let savedManifest;
+        try {
+          const manifest = await loadManifest(kv, { kvMode, useCache: false });
+          savedManifest = await saveManifest(kv, manifest.items, {
+            kvMode,
+            thumbPacks: manifest.thumbPacks,
+            aliasesVersion: savedDict.doc.version
+          });
+        } catch (err) {
+          return jsonResp({
+            error: `City aliases saved (v${savedDict.doc.version}), but manifest.aliasesVersion sync failed: ${String(err?.message || 'kv_put_failed')}`,
+            code: 'manifest_aliases_version_sync_failed',
+            aliasesVersion: savedDict.doc.version,
+            entryCount: savedDict.doc.entries.length
+          }, 500, { 'Cache-Control': 'no-store' });
+        }
+        return jsonResp({
+          ok: true,
+          mode,
+          version: savedDict.doc.version,
+          updatedAt: savedDict.doc.updatedAt,
+          manifestVersion: savedManifest.version,
+          entryCount: savedDict.doc.entries.length,
+          byteLength: savedDict.byteLength,
+          kvWrites: 2,
+          kvMode
+        }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      // POST /catalog/admin/cleanup-orphan-packs : Scan via kv.list(prefix='cat_tp_') with dryRun & safe tracked delete
+      if (request.method === 'POST' && parts[2] === 'cleanup-orphan-packs' && !parts[3]) {
+        const rawText = await request.text();
+        if (new TextEncoder().encode(rawText).length > MAX_BATCH_REQ_BYTES) {
+          return jsonResp({ error: 'Payload too large' }, 413);
+        }
+        let body = {};
+        if (rawText.trim()) {
+          try {
+            body = JSON.parse(rawText);
+          } catch {
+            return jsonResp({ error: 'Invalid JSON' }, 400);
+          }
+        }
+        const dryRun = body?.dryRun !== false;
+        const maxDeletes = Math.max(1, Math.min(35, parseInt(body?.maxDeletes, 10) || 20));
+        const maxListPages = Math.max(1, Math.min(10, parseInt(body?.maxListPages, 10) || 5));
+        const manifest = await loadManifest(kv, { kvMode, useCache: false });
+        let subreqUsed = 1;
+        const livePackKeys = new Set(Object.values(sanitizeThumbPacksMap(manifest.thumbPacks)).map((p) => p.key));
+
+        let orphanKeys = [];
+        let scannedCount = 0;
+        let unknownPrefixCount = 0;
+        let listComplete = true;
+        let nextCursor = '';
+
+        if (Array.isArray(body?.keys)) {
+          const supplied = Array.from(new Set(body.keys.map((k) => String(k || '').trim()).filter(Boolean)));
+          scannedCount = supplied.length;
+          orphanKeys = supplied.filter((k) => TPACK_KEY_RE.test(k) && !livePackKeys.has(k));
+          unknownPrefixCount = supplied.filter((k) => !TPACK_KEY_RE.test(k)).length;
+        } else {
+          if (typeof kv.list !== 'function') {
+            return jsonResp({ error: 'KV namespace does not support list()', code: 'kv_list_unsupported' }, 500, { 'Cache-Control': 'no-store' });
+          }
+          let cursor = typeof body?.cursor === 'string' && body.cursor.trim() ? body.cursor.trim() : undefined;
+          listComplete = false;
+          const foundSet = new Set();
+          for (let page = 0; page < maxListPages && subreqUsed < WORKER_SUBREQ_SAFE_CAP - 2; page++) {
+            let listRes;
+            try {
+              listRes = await kv.list({ prefix: 'cat_tp_', limit: 1000, ...(cursor ? { cursor } : {}) });
+              subreqUsed++;
+            } catch (err) {
+              return jsonResp({
+                error: `KV list failed: ${String(err?.message || err || 'kv_list_failed').slice(0, 140)}`,
+                code: 'kv_list_failed'
+              }, 500, { 'Cache-Control': 'no-store' });
+            }
+            const pageKeys = Array.isArray(listRes?.keys) ? listRes.keys : [];
+            scannedCount += pageKeys.length;
+            for (const entry of pageKeys) {
+              const name = String(entry?.name || '').trim();
+              if (!name) continue;
+              if (!TPACK_KEY_RE.test(name)) {
+                unknownPrefixCount++;
+                continue;
+              }
+              if (!livePackKeys.has(name)) foundSet.add(name);
+            }
+            if (listRes?.list_complete || !listRes?.cursor) {
+              listComplete = true;
+              nextCursor = '';
+              break;
+            }
+            cursor = String(listRes.cursor);
+            nextCursor = cursor;
+          }
+          orphanKeys = Array.from(foundSet).sort();
+        }
+
+        if (dryRun) {
+          return jsonResp({
+            ok: true,
+            dryRun: true,
+            livePackCount: livePackKeys.size,
+            scannedCount,
+            orphanKeys,
+            orphanCount: orphanKeys.length,
+            unknownPrefixCount,
+            listComplete,
+            nextCursor,
+            kvMode
+          }, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        const budget = Math.min(maxDeletes, Math.max(0, WORKER_SUBREQ_SAFE_CAP - subreqUsed));
+        const delRes = await deletePackKeysTracked(kv, orphanKeys, { kvMode, maxDeletes: budget });
+        return jsonResp({
+          ok: true,
+          dryRun: false,
+          livePackCount: livePackKeys.size,
+          scannedCount,
+          orphanCount: orphanKeys.length,
+          unknownPrefixCount,
+          deletedCount: delRes.deletedCount,
+          failedKeys: delRes.failedKeys,
+          failedDeleteCount: delRes.failedKeys.length,
+          errors: delRes.errors,
+          remainingKeys: delRes.remainingKeys,
+          listComplete,
+          nextCursor,
+          kvMode
+        }, 200, { 'Cache-Control': 'no-store' });
+      }
+
       // POST /catalog/admin/cleanup-assets : Safe orphan asset cleanup (never deletes keys referenced by live manifest)
       if (request.method === 'POST' && parts[2] === 'cleanup-assets' && !parts[3]) {
         const rawText = await request.text();
@@ -1492,6 +1871,7 @@ export default {
           ok: true,
           deletedCount: delRes.deletedCount,
           failedDeleteCount: delRes.failedKeys.length,
+          ...(delRes.errors.length ? { errors: delRes.errors } : {}),
           remainingKeys: delRes.remainingKeys
         }, 200, { 'Cache-Control': 'no-store' });
       }
@@ -1998,7 +2378,7 @@ export default {
 
           let savedManifest;
           try {
-            savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks: incomingPacks });
+            savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks: incomingPacks, aliasesVersion: manifest.aliasesVersion });
             subreqUsed++;
           } catch (err) {
             subreqUsed++;
@@ -2023,6 +2403,7 @@ export default {
             totalItems: savedManifest.items.length,
             deletedStalePacks: staleDel.deletedCount,
             failedDeleteCount: staleDel.failedKeys.length,
+            ...(staleDel.errors.length ? { errors: staleDel.errors } : {}),
             remainingStaleKeys: staleDel.remainingKeys,
             kvMode
           }, 200, { 'Cache-Control': 'no-store' });
@@ -2037,14 +2418,16 @@ export default {
           );
           const toDelete = validStale.slice(0, 20);
           const failedDeletes = [];
+          const errors = [];
           invalidateMemPackKeys(toDelete, kvMode);
           let deletedCount = 0;
           for (const dk of toDelete) {
             try {
               await kv.delete(dk);
               deletedCount++;
-            } catch {
+            } catch (err) {
               failedDeletes.push(dk);
+              errors.push({ key: dk, error: String(err?.message || err || 'kv_delete_failed').slice(0, 120) });
             }
           }
           const remainingKeys = [...failedDeletes, ...validStale.slice(20)];
@@ -2053,6 +2436,7 @@ export default {
             step: 'cleanup',
             deletedCount,
             failedDeleteCount: failedDeletes.length,
+            ...(errors.length ? { errors } : {}),
             remainingKeys
           }, 200, { 'Cache-Control': 'no-store' });
         }
@@ -2212,7 +2596,7 @@ export default {
             const cleanRes = await deleteAssetKeysTracked(kv, newlyWrittenKeys, { kvMode, maxDeletes: 10 });
             let detachRes = null;
             if (rb.failedPackIds.length > 0) {
-              detachRes = await detachDesyncedPacksFromManifest(kv, origLiveItems, origLivePacks, rb.failedPackIds, { kvMode });
+              detachRes = await detachDesyncedPacksFromManifest(kv, origLiveItems, origLivePacks, rb.failedPackIds, { kvMode, aliasesVersion: manifest.aliasesVersion });
             }
             const packDesyncDetected = rb.failedPackIds.length > 0 && !detachRes?.detached;
             const orphanPacks = Array.from(new Set([
@@ -2268,7 +2652,7 @@ export default {
 
         let savedManifest;
         try {
-          savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks });
+          savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks, aliasesVersion: manifest.aliasesVersion });
         } catch (err) {
           const rb = await rollbackThumbPackPatches(kv, thumbPacks, rollbackEntries, { kvMode });
           const cleanRes = await deleteAssetKeysTracked(kv, newlyWrittenKeys, { kvMode, maxDeletes: 10 });
@@ -2603,7 +2987,7 @@ export default {
           }
           let savedManifest;
           try {
-            savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks });
+            savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks, aliasesVersion: manifest.aliasesVersion });
             subreqUsed++;
           } catch (err) {
             subreqUsed++;
@@ -2698,7 +3082,7 @@ export default {
             const rb = await rollbackThumbPackPatches(kv, thumbPacks, delRollbackEntries, { kvMode });
             let detachRes = null;
             if (rb.failedPackIds.length > 0) {
-              detachRes = await detachDesyncedPacksFromManifest(kv, origLiveItems, origLivePacks, rb.failedPackIds, { kvMode });
+              detachRes = await detachDesyncedPacksFromManifest(kv, origLiveItems, origLivePacks, rb.failedPackIds, { kvMode, aliasesVersion: manifest.aliasesVersion });
             }
             const packDesyncDetected = rb.failedPackIds.length > 0 && !detachRes?.detached;
             const orphanPacks = Array.from(new Set([
@@ -2720,7 +3104,7 @@ export default {
         }
         let savedManifest;
         try {
-          savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks });
+          savedManifest = await saveManifest(kv, manifest.items, { kvMode, thumbPacks, aliasesVersion: manifest.aliasesVersion });
         } catch (err) {
           const rb = await rollbackThumbPackPatches(kv, thumbPacks, delRollbackEntries, { kvMode });
           const packDesyncDetected = rb.failedPackIds.length > 0;
@@ -3246,7 +3630,7 @@ export default {
           const nextItems = Array.from(existingMap.values());
           let savedManifest;
           try {
-            savedManifest = await saveManifest(kv, nextItems, { kvMode, thumbPacks: {} });
+            savedManifest = await saveManifest(kv, nextItems, { kvMode, thumbPacks: {}, aliasesVersion: currentManifest.aliasesVersion });
             subreqUsed++;
           } catch (err) {
             return jsonResp({

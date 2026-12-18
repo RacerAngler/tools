@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.5.5';
-export const APP_PROTO_TAG = 'proto.2';
+export const APP_PROTO_TAG = 'proto.3';
 export const APP_BUILD_DATE = '2026-12-18';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO

@@ -1826,7 +1826,7 @@ export class HostUI {
 
     const roEnabled = this.store.getState().prefs?.roCatalogEnabled === true;
     if (offBar) {
-      const showOffBar = !roEnabled && Boolean(ed.selectedDex);
+      const showOffBar = !roEnabled && (Boolean(ed.selectedDex) || ed.bg !== 'none');
       offBar.hidden = !showOffBar;
       if (showOffBar) {
         if (offLbl) offLbl.textContent = t('roCatalogOffBarText', lang);

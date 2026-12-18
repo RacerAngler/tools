@@ -82,7 +82,7 @@ const HELP_SECTIONS_JA = [
         <li data-help-item="two-modes"><strong>場面に合わせて3つの動線を使い分け（おすすめ順）：</strong>
           <ul class="help-sublist">
             <li><strong>① 📖 交換カタログ（普段の1対1・主流）</strong>：自分のスマホ画面をそのまま見せて選んでもらいます。相手の操作不要・完全オフラインで最速スタートできます。</li>
-            <li><strong>② 🖨️ 紙ボード印刷（大型イベント・待ち時間）</strong>：リスト画面の「🖨️ 印刷」からA4紙ボード（PDF / PNG）を作成できます。人混みでも複数人に同時に見てもらい、QRから返送してもらえます。</li>
+            <li><strong>② 🖨️ 紙ボード印刷（大型イベント・待ち時間）</strong>：リスト画面の「🖨️ PDF/画像」からA4紙ボード（PDF / PNG）を作成できます。人混みでも複数人に同時に見てもらい、QRから返送してもらえます。</li>
             <li><strong>③ 📱 声掛けQR（紙がない日・別言語の相手）</strong>：スマホにQRを表示し、相手のスマホでじっくり選んでもらいます。返送QRを読み取ると条件が合う順に自動で並びます。</li>
           </ul>
         </li>
@@ -110,7 +110,7 @@ const HELP_SECTIONS_JA = [
             <li><strong>幻ポケモンの自動除外</strong>：交換できない幻のポケモンは自動で除外されます（メルタン・メルメタルを除く）。</li>
           </ul>
         </li>
-        <li data-help-item="qr-limit"><strong>QR掲載上限と「一時OFF」：</strong>1枚のポケモン一覧QRに安定して入る目安は<strong>合計65体（最大80体）</strong>です。今回出さないポケモンは削除せず「一時OFF」にすると、リストに残したままQR掲載から外せます（「出せる」の在庫0も自動で対象外）。登録後は右詰めの「🖨️ 印刷」からA4 PDFや1枚PNGを作成できます。</li>
+        <li data-help-item="qr-limit"><strong>QR掲載上限と「一時OFF」：</strong>1枚のポケモン一覧QRに安定して入る目安は<strong>合計65体（最大80体）</strong>です。今回出さないポケモンは削除せず「一時OFF」にすると、リストに残したままQR掲載から外せます（「出せる」の在庫0も自動で対象外）。登録後は右詰めの「🖨️ PDF/画像」からA4 PDFや1枚PNGを作成できます。</li>
       
         <li data-help-item="asset-zip"><strong>アセットZIPと背景画像：</strong>一括登録は「<strong>アセットZIP（衣装・背景＋CSV）</strong>」と「<strong>テキスト貼り付け（CSVのみ）</strong>」に対応しています。ZIP内に衣装PNG・背景画像（<code>bg_*.jpg</code>等）とCSVを入れて取り込むと、画像とエイリアスをまとめて登録できます。</li>
       
@@ -124,7 +124,7 @@ const HELP_SECTIONS_JA = [
     title: 'イベント前の準備（紙ボード・オフライン対策・練習）',
     html: `
       <ol class="help-ol">
-        <li data-help-item="paper-board"><strong>紙ボード（PDF / PNG）を作成する</strong><br>リスト画面の「🖨️ 印刷」または設定タブから作成できます。A4印刷・画像保存の両方に対応し、フリーワードや表示言語も選べます。</li>
+        <li data-help-item="paper-board"><strong>紙ボード（PDF / PNG）を作成する</strong><br>リスト画面の「🖨️ PDF/画像」または設定タブから作成できます。A4印刷・画像保存の両方に対応し、フリーワードや表示言語も選べます。</li>
         <li data-help-item="install"><strong>通常ブラウザで開き「ホーム画面に追加」する</strong><br>LINEやCampfireのアプリ内ブラウザやシークレットモードはデータが消えやすいため、iPhoneは<strong>Safari</strong>、Androidは<strong>Chrome</strong>で開いてホーム画面に追加しておきます。</li>
         <li data-help-item="backup"><strong>「JSON書き出し」で控えを保存する</strong><br>データは端末内だけに保存されるため、登録が増えたら設定タブ →「JSON書き出し」でバックアップを保存しておきます（※トレーナー名やフレンドコードも含まれるため他人と共有しないでください）。</li>
         <li data-help-item="precache"><strong>Wi-Fiでポケモン画像を事前保存する</strong><br>設定タブ →「📦 登録ポケモンの画像を事前保存」を押しておくと、会場が圏外でも画像付きで表示されます。</li>
@@ -236,7 +236,7 @@ const HELP_EN_BUILTIN = {
       "id": "sec3",
       "num": "03",
       "title": "Pre-Event Prep (Paper Board, Offline, Practice)",
-      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>Create a Paper Board (PDF / PNG)</strong><br>Open from \"🖨️ Print\" next to the QR count meter on the list screen. Includes your Pokémon List QR code, auto-scaled cards, and optional notes.</li>\n        <li data-help-item=\"install\"><strong>Open in Standard Browser & \"Add to Home Screen\"</strong><br>In-app browsers (LINE, Campfire) or Private mode may clear data. Open in <strong>Safari</strong> (iPhone) or <strong>Chrome</strong> (Android) and add to Home Screen.</li>\n        <li data-help-item=\"backup\"><strong>Save a Backup via \"Export JSON\"</strong><br>Data lives only on your device. Back it up from Settings → \"Export JSON\" (*contains Trainer Name & Friend Code; do not share).</li>\n        <li data-help-item=\"precache\"><strong>Pre-cache Images on Wi-Fi</strong><br>Tap Settings → \"📦 Pre-cache Registered Pokémon Images\" so icons load even with zero signal.</li>\n        <li data-help-item=\"test-mode\"><strong>Practice with Test / Rehearsal Mode</strong><br>Enable \"Test / Rehearsal Controls\" in Settings to try Guest Preview and sample data before the event. Turn it OFF at the venue for a cleaner screen.</li>\n        <li data-help-item=\"update\"><strong>Check for Updates</strong><br>Use Settings → \"🔍 Check for Updates\". Updating or Force Refreshing Cache never deletes your lists, history, or cached images.</li>\n      \n        <li data-help-item=\"board-media-ttl\"><strong>Custom Image Retention for Boards (Optional):</strong> When Cloudflare Worker sharing is enabled, custom costume/background images linked to exported/printed boards stay available for <strong>14 days</strong>, and older boards remain accessible until their natural expiry (reused if unchanged with 7+ days remaining; on-screen Host QR stays for <strong>24 hours</strong>). Text lists remain usable even after images expire.</li>\n      </ol>\n                "
+      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>Create a Paper Board (PDF / PNG)</strong><br>Open from \"🖨️ PDF/PNG\" next to the QR count meter on the list screen. Includes your Pokémon List QR code, auto-scaled cards, and optional notes.</li>\n        <li data-help-item=\"install\"><strong>Open in Standard Browser & \"Add to Home Screen\"</strong><br>In-app browsers (LINE, Campfire) or Private mode may clear data. Open in <strong>Safari</strong> (iPhone) or <strong>Chrome</strong> (Android) and add to Home Screen.</li>\n        <li data-help-item=\"backup\"><strong>Save a Backup via \"Export JSON\"</strong><br>Data lives only on your device. Back it up from Settings → \"Export JSON\" (*contains Trainer Name & Friend Code; do not share).</li>\n        <li data-help-item=\"precache\"><strong>Pre-cache Images on Wi-Fi</strong><br>Tap Settings → \"📦 Pre-cache Registered Pokémon Images\" so icons load even with zero signal.</li>\n        <li data-help-item=\"test-mode\"><strong>Practice with Test / Rehearsal Mode</strong><br>Enable \"Test / Rehearsal Controls\" in Settings to try Guest Preview and sample data before the event. Turn it OFF at the venue for a cleaner screen.</li>\n        <li data-help-item=\"update\"><strong>Check for Updates</strong><br>Use Settings → \"🔍 Check for Updates\". Updating or Force Refreshing Cache never deletes your lists, history, or cached images.</li>\n      \n        <li data-help-item=\"board-media-ttl\"><strong>Custom Image Retention for Boards (Optional):</strong> When Cloudflare Worker sharing is enabled, custom costume/background images linked to exported/printed boards stay available for <strong>14 days</strong>, and older boards remain accessible until their natural expiry (reused if unchanged with 7+ days remaining; on-screen Host QR stays for <strong>24 hours</strong>). Text lists remain usable even after images expire.</li>\n      </ol>\n                "
     },
     {
       "id": "sec4",

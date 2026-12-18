@@ -1063,3 +1063,54 @@ body.is-modal-open {
   flex-direction: column;
   gap: 8px;
 }
+
+/* v1.5.7: Orphan Pack Cleanup & KV 1-Key City Aliases Dictionary */
+.btn-row-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.pack-orphan-box {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--amber-soft);
+  border: 1.5px solid var(--amber);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+.pack-orphan-summary {
+  font-weight: 800;
+  color: var(--ink);
+}
+.orphan-keys-pre {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  max-height: 120px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.68rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.pack-orphan-errors {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(225, 29, 72, 0.10);
+  border: 1px solid var(--red);
+  color: var(--red);
+  font-size: 0.69rem;
+  word-break: break-word;
+}
+.city-dict-raw-box > summary {
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--ink-sub);
+  padding: 4px 0;
+}

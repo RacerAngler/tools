@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.5">
+  <link rel="stylesheet" href="./admin.css?v=1.5.7">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.5</span>
+          <span class="pill-ver mono">v1.5.7</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -136,8 +136,46 @@
             <button id="btn-rebuild-packs" class="btn btn-secondary btn-xs" type="button">📦 パック構築 / 再構築</button>
           </div>
           <p id="pack-summary-text" class="help-text" style="margin-top:6px;">背景・衣装（通常／色違い分離）を36件ごとの固定パックにまとめ、初回ピッカー表示やゲストQRの KV Read を大幅に削減します。</p>
+          <div class="btn-row-wrap" style="margin-top:8px;">
+            <button id="btn-scan-orphan-packs" class="btn btn-secondary btn-xs" type="button">🔍 孤児パックをスキャン</button>
+            <button id="btn-cleanup-orphan-packs" class="btn btn-danger-outline btn-xs" type="button" hidden>🧹 未削除パックを掃除</button>
+          </div>
+          <div id="pack-orphan-box" class="pack-orphan-box" role="note" hidden>
+            <div id="pack-orphan-summary" class="pack-orphan-summary"></div>
+            <pre id="pack-orphan-keys" class="orphan-keys-pre mono" hidden></pre>
+            <div id="pack-orphan-errors" class="pack-orphan-errors mono" hidden></div>
+            <div class="btn-row-wrap" style="margin-top:6px;">
+              <button id="btn-copy-orphan-keys" class="btn btn-secondary btn-xs" type="button">📋 キーをコピー</button>
+              <button id="btn-clear-orphan-keys" class="btn btn-secondary btn-xs" type="button">記録クリア</button>
+            </div>
+          </div>
           <div id="pack-unpacked-guide" class="trouble-guide-box is-soft" role="note" hidden></div>
           <p id="pack-rebuild-status" class="status-msg" hidden></p>
+        </div>
+
+        <!-- KV 1-Key City Aliases Dictionary Card -->
+        <div class="card">
+          <div class="sec-head-row">
+            <h2 class="sec-title" style="margin:0;">🌐 都市名辞書（KV 1キー方式）</h2>
+            <button id="btn-city-dict-load" class="btn btn-accent btn-xs" type="button">📥 KVから読込</button>
+          </div>
+          <p id="city-dict-summary" class="help-text" style="margin-top:6px;">多言語の都市名辞書を単一KVキー（<code>cat_city_aliases_v1</code>）へ保存し、<code>aliasesVersion</code> 更新時のみ PokéTrade 本体が取得します（平常時の追加 KV Read は 0 回）。</p>
+          <div class="btn-row-wrap" style="margin-top:8px;">
+            <button id="btn-city-dict-seed-merge" class="btn btn-primary btn-xs" type="button">🚀 内蔵577件をKVへマージ反映</button>
+            <button id="btn-city-dict-export" class="btn btn-secondary btn-xs" type="button">📤 JSON書出</button>
+          </div>
+          <label class="field" style="margin-top:10px;margin-bottom:6px;">
+            <span class="field-lbl">都市を簡易追加（1行1都市・カンマ区切り、マージ保存で既存を保護）</span>
+            <textarea id="inp-city-dict-add" class="textarea mono" rows="2" placeholder="例: Milwaukee, ミルウォーキー, 密爾瓦基, 밀워키, มิลวอกี"></textarea>
+          </label>
+          <button id="btn-city-dict-add" class="btn btn-secondary btn-sm btn-block" type="button">➕ 行を追加してKVへマージ保存</button>
+          <details id="details-city-dict-raw" class="city-dict-raw-box" style="margin-top:10px;">
+            <summary>JSON全文編集・置換保存（上級者向け）</summary>
+            <p class="help-text" style="margin:6px 0;">配列形式 <code>[["City","都市名",...], ...]</code> で全件を置き換え保存できます（KV書込 2回：辞書本体 + <code>manifest.aliasesVersion</code>）。</p>
+            <textarea id="inp-city-dict-raw" class="textarea mono" rows="6" placeholder="先に「📥 KVから読込」を実行するかJSONを貼り付けてください"></textarea>
+            <button id="btn-city-dict-replace" class="btn btn-danger-outline btn-sm btn-block" type="button" style="margin-top:6px;">💾 全文置換保存 (replace)</button>
+          </details>
+          <p id="city-dict-status" class="status-msg" hidden></p>
         </div>
 
         <!-- Operation History Logs Card (10 entries, localStorage) -->
@@ -290,6 +328,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.5"></script>
+  <script type="module" src="./admin.js?v=1.5.7"></script>
 </body>
 </html>

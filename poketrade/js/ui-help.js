@@ -4,6 +4,7 @@
 // ==========================================================================
 
 import { t } from './i18n.js';
+import { APP_VERSION, APP_PROTO_TAG } from './store.js';
 
 function getTutorialSvg(step, lang) {
   const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -93,7 +94,7 @@ const HELP_SECTIONS_JA = [
   {
     id: 'sec2',
     num: '02',
-    title: 'リスト登録と一括追加のコツ',
+    title: 'リスト登録と一括登録のコツ',
     html: `
       <ul class="help-list">
         <li data-help-item="reg-methods"><strong>3つの登録方法：</strong>
@@ -224,31 +225,31 @@ const HELP_EN_BUILTIN = {
       "id": "sec1",
       "num": "01",
       "title": "How It Works (Basic Flow)",
-      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"shop-guest\"><strong>Role Labels:</strong> The person showing the list is <strong>HOST (you)</strong>, and the person choosing is <strong>GUEST (partner)</strong>.</li>\n        <li data-help-item=\"two-modes\"><strong>Choose from 3 Flows (Recommended Order):</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>1. 📖 Trade Catalog (1-on-1 / Everyday Main)</strong>: Show your own phone screen directly. No action needed from your partner; works 100% offline.</li>\n            <li><strong>2. 🖨️ Paper Board Print (Big Events / Queues)</strong>: Create an A4 paper board (PDF / PNG) from \"🖨️ QR Target\" on the list screen. Reach multiple trainers at once and let them scan the QR.</li>\n            <li><strong>3. 📱 Approach QR (No Paper / Other Languages)</strong>: Show a QR on your phone so your partner can browse in their own language. Scan their Return QR to auto-rank by mutual matches.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"no-login\"><strong>No Login & Auto 7 Languages:</strong> No accounts or servers. On first launch or when a guest scans a QR, each phone's system language (7 supported languages) is applied automatically.</li>\n      </ul>\n                "
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"shop-guest\"><strong>Role Labels:</strong> The person showing the list is <strong>HOST (you)</strong>, and the person choosing is <strong>GUEST (partner)</strong>.</li>\n        <li data-help-item=\"two-modes\"><strong>Choose from 3 Flows (Recommended Order):</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>1. 📖 Trade Catalog (1-on-1 / Everyday Main)</strong>: Show your own phone screen directly. No action needed from your partner; works 100% offline.</li>\n            <li><strong>2. 🖨️ Paper Board Print (Big Events / Queues)</strong>: Create an A4 paper board (PDF / PNG) from \"🖨️ PDF/PNG\" on the list screen. Reach multiple trainers at once and let them scan the QR.</li>\n            <li><strong>3. 📱 Approach QR (No Paper / Other Languages)</strong>: Show a QR on your phone so your partner can browse in their own language. Scan their Return QR to auto-rank by mutual matches.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"no-login\"><strong>No Login & Auto 7 Languages:</strong> No accounts or servers. On first launch or when a guest scans a QR, each phone's system language (7 supported languages) is applied automatically.</li>\n      </ul>\n                "
     },
     {
       "id": "sec2",
       "num": "02",
       "title": "Adding Lists & Bulk Import Tips",
-      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"reg-methods\"><strong>3 Ways to Add:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>+ Add</strong>: Add one by one with Shiny, Background, Gigantamax, Legacy Move, stock count, and short note. You can also use \"Other / Ask Me\" with a 1-line note.</li>\n            <li><strong>Quick Tap Add (in Bulk Add)</strong>: Tap popular trade picks or search results to add multiple Pokémon at once.</li>\n            <li><strong>Text / CSV Import (in Bulk Add)</strong>: Copy the built-in prompt, send it with box screenshots to your own AI app (Gemini, etc.) to generate CSV, then paste it here (*hide personal info/location).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"bulk-spec\"><strong>Bulk Import Rules:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Append (Default)</strong>: Identical Pokémon are merged by adding to stock count instead of duplicating.</li>\n            <li><strong>Replace (Overwrite)</strong>: Clears existing items in the target list before importing.</li>\n            <li><strong>Auto-Exclude Mythicals</strong>: Untradable Mythical Pokémon are automatically skipped (except Meltan & Melmetal).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"qr-limit\"><strong>QR Limit & \"Pause\":</strong> Up to <strong>65 recommended (80 max)</strong> total Pokémon per QR. Use \"Pause\" to exclude items from QR without deleting them (0-stock Offers are also auto-excluded). Tap <strong>\"🖨️ QR Target\"</strong> in the toolbar to jump straight to paper board printing.</li>\n      \n        <li data-help-item=\"asset-zip\"><strong>Asset ZIP &amp; Card Backgrounds (v1.3.4):</strong> AI Bulk Import offers <strong>Asset ZIP (Images + CSV)</strong> and <strong>Paste Text (CSV Only)</strong>. Bundling costume PNGs, background images (<code>bg_*.jpg</code>), and a CSV in one ZIP auto-fills everything in one tap. Saved backgrounds render across the full card on lists, tiles, catalog, guest view, and deal board.</li>\n      \n        <li data-help-item=\"bulk-wizard-v138\"><strong>Step-by-Step Bulk Wizards:</strong> “📷 GO Screenshot” guides you through <strong>1. Pick → 2. Crop → 3. Save</strong> (grid columns and Offer/Want target remain adjustable after picking). “🤖 AI Bulk” guides you through <strong>1. Copy → 🤖 2. AI App → 3. Load → 4. Import</strong> with a post-copy banner and a target-mismatch confirmation when CSV columns differ.</li>\n      </ul>\n                "
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"reg-methods\"><strong>3 Ways to Add:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>+ Add</strong>: Add one by one with Shiny, Background, Gigantamax, Legacy Move, stock count, and short note. You can also use \"Other / Ask Me\" with a 1-line note.</li>\n            <li><strong>Quick Tap Add (in Bulk Add)</strong>: Tap popular trade picks or search results to add multiple Pokémon at once.</li>\n            <li><strong>Text / CSV Import (in Bulk Add)</strong>: Copy the built-in prompt, send it with box screenshots to your own AI app (Gemini, etc.) to generate CSV, then paste it here (*hide personal info/location).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"bulk-spec\"><strong>Bulk Import Rules:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Append (Default)</strong>: Identical Pokémon are merged by adding to stock count instead of duplicating.</li>\n            <li><strong>Replace (Overwrite)</strong>: Clears existing items in the target list before importing.</li>\n            <li><strong>Auto-Exclude Mythicals</strong>: Untradable Mythical Pokémon are automatically skipped (except Meltan & Melmetal).</li>\n          </ul>\n        </li>\n        <li data-help-item=\"qr-limit\"><strong>QR Limit & \"Pause\":</strong> Up to <strong>65 recommended (80 max)</strong> total Pokémon per QR. Use \"Pause\" to exclude items from QR without deleting them (0-stock Offers are also auto-excluded). Tap <strong>\"🖨️ PDF/PNG\"</strong> in the toolbar to jump straight to paper board printing.</li>\n      \n        <li data-help-item=\"asset-zip\"><strong>Asset ZIP &amp; Card Backgrounds (v1.3.4):</strong> AI Bulk Import offers <strong>Asset ZIP (Images + CSV)</strong> and <strong>Paste Text (CSV Only)</strong>. Bundling costume PNGs, background images (<code>bg_*.jpg</code>), and a CSV in one ZIP auto-fills everything in one tap. Saved backgrounds render across the full card on lists, tiles, catalog, guest view, and deal board.</li>\n      \n        <li data-help-item=\"bulk-wizard-v138\"><strong>Step-by-Step Bulk Wizards:</strong> “📷 GO Screenshot” guides you through <strong>1. Pick → 2. Crop → 3. Save</strong> (grid columns and Offer/Want target remain adjustable after picking). “🤖 AI Bulk” guides you through <strong>1. Copy → 🤖 2. AI App → 3. Load → 4. Import</strong> with a post-copy banner and a target-mismatch confirmation when CSV columns differ.</li>\n      </ul>\n                "
     },
     {
       "id": "sec3",
       "num": "03",
       "title": "Pre-Event Prep (Paper Board, Offline, Practice)",
-      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>Create a Paper Board (PDF / PNG)</strong><br>Open from \"🖨️ PDF/PNG\" next to the QR count meter on the list screen. Includes your Pokémon List QR code, auto-scaled cards, and optional notes.</li>\n        <li data-help-item=\"install\"><strong>Open in Standard Browser & \"Add to Home Screen\"</strong><br>In-app browsers (LINE, Campfire) or Private mode may clear data. Open in <strong>Safari</strong> (iPhone) or <strong>Chrome</strong> (Android) and add to Home Screen.</li>\n        <li data-help-item=\"backup\"><strong>Save a Backup via \"Export JSON\"</strong><br>Data lives only on your device. Back it up from Settings → \"Export JSON\" (*contains Trainer Name & Friend Code; do not share).</li>\n        <li data-help-item=\"precache\"><strong>Pre-cache Images on Wi-Fi</strong><br>Tap Settings → \"📦 Pre-cache Registered Pokémon Images\" so icons load even with zero signal.</li>\n        <li data-help-item=\"test-mode\"><strong>Practice with Test / Rehearsal Mode</strong><br>Enable \"Test / Rehearsal Controls\" in Settings to try Guest Preview and sample data before the event. Turn it OFF at the venue for a cleaner screen.</li>\n        <li data-help-item=\"update\"><strong>Check for Updates</strong><br>Use Settings → \"🔍 Check for Updates\". Updating or Force Refreshing Cache never deletes your lists, history, or cached images.</li>\n      \n        <li data-help-item=\"board-media-ttl\"><strong>Custom Image Retention for Boards (Optional):</strong> When Cloudflare sharing is enabled, custom costume/background images linked to exported/printed boards stay available for <strong>14 days</strong>, and older boards remain accessible until their natural expiry (reused if unchanged with 7+ days remaining; on-screen Host QR stays for <strong>24 hours</strong>). Text lists remain usable even after images expire.</li>\n      </ol>\n                "
+      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>Create a Paper Board (PDF / PNG)</strong><br>Open from \"🖨️ PDF/PNG\" next to the QR count meter on the list screen. Includes your Pokémon List QR code, auto-scaled cards, and optional notes.</li>\n        <li data-help-item=\"install\"><strong>Open in Standard Browser & \"Add to Home Screen\"</strong><br>In-app browsers (LINE, Campfire) or Private mode may clear data. Open in <strong>Safari</strong> (iPhone) or <strong>Chrome</strong> (Android) and add to Home Screen.</li>\n        <li data-help-item=\"backup\"><strong>Save a Backup via \"Export JSON\"</strong><br>Data lives only on your device. Back it up from Settings → \"Export JSON\" (*contains Trainer Name & Friend Code; do not share).</li>\n        <li data-help-item=\"precache\"><strong>Pre-cache Images on Wi-Fi</strong><br>Tap Settings → \"📦 Pre-cache Registered Pokémon Images\" so icons load even with zero signal.</li>\n        <li data-help-item=\"test-mode\"><strong>Practice with Test / Rehearsal Mode</strong><br>Enable \"Test / Rehearsal Controls\" in Settings to try Guest Preview and sample data before the event. Turn it OFF at the venue for a cleaner screen.</li>\n        <li data-help-item=\"update\"><strong>Check for Updates</strong><br>Use Settings → \"🔍 Check for Updates\". Updating or Force Refreshing Cache never deletes your lists, history, or cached images.</li>\n      \n        <li data-help-item=\"board-media-ttl\"><strong>Custom Image Retention for Boards (Optional):</strong> When Cloudflare sharing is enabled, custom costume/background images linked to exported/printed boards stay available for <strong>14 days</strong>, and older boards remain accessible until their natural expiry (reused if unchanged with 7+ days remaining; on-screen Pokémon List QR stays for <strong>24 hours</strong>). Text lists remain usable even after images expire.</li>\n      </ol>\n                "
     },
     {
       "id": "sec4",
       "num": "04",
       "title": "At the Venue (Show → Negotiate → Deal)",
-      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"catalog\"><strong>1. 📖 Trade Catalog (1 Phone / Main):</strong> Open \"📖 Trade Catalog\" in the header to show your list in your partner's language. Host language defaults to system language in Settings; partner language can be switched in Settings, Negotiation, Trade Catalog, and QR Approach. Tap cards to review and check, then tap \"🤝 Trade Board\" at the bottom.</li>\n        <li data-help-item=\"qr-approach\"><strong>2. 🖨️ Paper Board & 📱 Approach QR (Events / Multi-Partner):</strong> When a partner scans your QR, your list opens in their phone's language (guests can switch multiple hosts via tabs). Scan their Return QR in the Requests tab (\"📷 Scan Guest QR\") to rank by mutual matches, then tap \"🤝 Open Trade Board\" at the bottom.</li>\n        <li data-help-item=\"board-lock\"><strong>3. Trade Board & Accidental-Tap Lock:</strong> Tap \"↻ 180°\" at the top to flip for your partner. In GUEST view, deal confirmation and host-side edits are automatically locked.</li>\n        <li data-help-item=\"after-deal\"><strong>4. After a Deal:</strong> Tapping \"🤝 Agree & Complete Trade\" reduces Offer stock by 1 and opens the private Friend Exchange screen (Code & QR) plus Pokémon GO search copy. You can undo mistakes from History (\"↩ Undo (Stock +1)\").</li>\n      \n        <li data-help-item=\"host-to-guest-v138\"><strong>Scan Another Host QR In-App (Auto-Match):</strong> Tap “📷 Scan Host QR” in the Requests tab to switch into Guest mode inside the same PWA and auto-match with your local list via a result popup (with Undo). After closing back to Host mode, tap “👤 Host Lists (N)” to resume without rescanning.</li>\n      </ul>\n                "
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"catalog\"><strong>1. 📖 Trade Catalog (1 Phone / Main):</strong> Open \"📖 Trade Catalog\" in the header to show your list in your partner's language. Host language defaults to system language in Settings; partner language can be switched in Settings, Negotiation, Trade Catalog, and QR Approach. Tap cards to review and check, then tap \"🤝 Trade Board\" at the bottom.</li>\n        <li data-help-item=\"qr-approach\"><strong>2. 🖨️ Paper Board & 📱 Approach QR (Events / Multi-Partner):</strong> When a partner scans your QR, your list opens in their phone's language (guests can switch multiple hosts via tabs). Scan their Return QR in the Requests tab (\"📷 Scan Guest QR\") to rank by mutual matches, then tap \"🤝 Open Trade Board\" at the bottom.</li>\n        <li data-help-item=\"board-lock\"><strong>3. Trade Board & Accidental-Tap Lock:</strong> Tap \"↻ 180°\" at the top to flip for your partner. In GUEST view, deal confirmation and host-side edits are automatically locked.</li>\n        <li data-help-item=\"after-deal\"><strong>4. After a Deal:</strong> Tapping \"🤝 Agree & Complete Trade\" reduces Offer stock by 1 and opens the private Friend Exchange screen (Code & QR) plus Pokémon GO search copy. You can undo mistakes from History (\"↩ Undo (Stock +1)\").</li>\n      \n        <li data-help-item=\"host-to-guest-v138\"><strong>Scan Another Host QR In-App (Auto-Match):</strong> Tap “📷 Scan List QR” in the Requests tab to switch into Guest mode inside the same PWA and auto-match with your local list via a result popup (with Undo). After closing back to Host mode, tap “👤 Host Lists (N)” to resume without rescanning.</li>\n      </ul>\n                "
     },
     {
       "id": "sec5",
       "num": "05",
       "title": "🔒 Data Privacy & Safety",
-      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"local-only\"><strong>Local-Only Storage (No Server):</strong> Lists, profile, and history are stored solely in your phone's browser. No server uploads or analytics. QRs contain only Pokémon data—never your Trainer Name or Friend Code. Trainer Name and Friend Code are optional (if left blank, the code display screen is hidden).</li>\n        <li data-help-item=\"host-id\"><strong>Preventing Mix-ups in Crowds:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>HostID</strong>: A random 8-character ID at the bottom of Settings (not personal info). Prevents scanning another host's Return QR by mistake.</li>\n            <li><strong>Snapshot Protection</strong>: Keeps your last 10 QR list snapshots locally so later edits never misalign incoming Return QRs.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"mic-cam\"><strong>Microphone & Camera:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Voice Input</strong>: Uses your OS's built-in dictation only; no audio is recorded or uploaded.</li>\n            <li><strong>Camera</strong>: Used solely for QR scanning; video is never saved or transmitted.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"external-comm\"><strong>When External Network Is Used:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>\"Translate\" Button</strong>: Sends only the typed phrase to MyMemory free translation API. Do not enter personal info (preset phrases work offline).</li>\n            <li><strong>\"Open in Google Translate\"</strong>: Opens Google Translate in a new tab.</li>\n            <li><strong>Images / Update Check</strong>: Fetches Pokémon sprites and version info only (your list is never sent).</li>\n          </ul>\n        </li>\n      \n        <li data-help-item=\"cloudflare-privacy\"><strong>Shared Catalog, Cloud Sync &amp; Privacy:</strong> Zero external requests while both Shared Catalog (OFF by default) and Cloud Sync are OFF. Enabling Shared Catalog loads registered costumes, backgrounds, and the multilingual city dictionary with no personal server required, and partner screens opening a Pokémon List QR with image references display them too. Thai Pokémon names (1,008 species) are available offline. Personal Cloud Sync (Cloudflare) is only needed for One-Way QR Inbox or your own original images not in the catalog (24h screen QR / 14d printed board).</li>\n      \n        <li data-help-item=\"inbox-privacy-v140\"><strong>Host Inbox (When Cloud Sync is ON):</strong> The on-screen “Show QR” embeds a temporary token so anyone who scans it can send a request (up to 30 items, auto-deleted in 24h). Avoid posting that screen publicly on social media (exported/printed PDF & PNG trade boards do NOT include the inbox token, so they are safe to share publicly).</li>\n      </ul>\n                "
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"local-only\"><strong>Local-Only Storage (No Server):</strong> Lists, profile, and history are stored solely in your phone's browser. No server uploads or analytics. QRs contain only Pokémon data—never your Trainer Name or Friend Code. Trainer Name and Friend Code are optional (if left blank, the code display screen is hidden).</li>\n        <li data-help-item=\"host-id\"><strong>Preventing Mix-ups in Crowds:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>HostID</strong>: A random 8-character ID at the bottom of Settings (not personal info). Prevents scanning another host's Return QR by mistake.</li>\n            <li><strong>Snapshot Protection</strong>: Keeps your last 10 QR list snapshots locally so later edits never misalign incoming Return QRs.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"mic-cam\"><strong>Microphone & Camera:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>Voice Input</strong>: Uses your OS's built-in dictation only; no audio is recorded or uploaded.</li>\n            <li><strong>Camera</strong>: Used solely for QR scanning; video is never saved or transmitted.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"external-comm\"><strong>When External Network Is Used:</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>\"Translate\" Button</strong>: Sends only the typed phrase to MyMemory free translation API. Do not enter personal info (preset phrases work offline).</li>\n            <li><strong>\"Open in Google Translate\"</strong>: Opens Google Translate in a new tab.</li>\n            <li><strong>Images / Update Check</strong>: Fetches Pokémon sprites and version info only (your list is never sent).</li>\n          </ul>\n        </li>\n      \n        <li data-help-item=\"cloudflare-privacy\"><strong>Shared Catalog, Cloud Sync &amp; Privacy:</strong> Zero external requests while both Shared Catalog (OFF by default) and Cloud Sync are OFF. Enabling Shared Catalog loads registered costumes, backgrounds, and the multilingual city dictionary with no personal server required, and partner screens opening a Pokémon List QR with image references display them too. Thai Pokémon names (1,008 species) are available offline. Personal Cloud Sync (Cloudflare) is only needed for One-Way QR Inbox or your own original images not in the catalog (24h screen QR / 14d printed board). API keys are excluded from QRs and JSON backups; you can change your <code>*.workers.dev</code> subdomain anytime in Cloudflare settings.</li>\n      \n        <li data-help-item=\"inbox-privacy-v140\"><strong>Host Inbox (When Cloud Sync is ON):</strong> The on-screen “Show QR” embeds a temporary token so anyone who scans it can send a request (up to 30 items, auto-deleted in 24h). Avoid posting that screen publicly on social media (exported/printed PDF & PNG trade boards do NOT include the inbox token, so they are safe to share publicly).</li>\n      </ul>\n                "
     },
     {
       "id": "sec6",
@@ -259,7 +260,9 @@ const HELP_EN_BUILTIN = {
   ]
 };
 
-const HELP_CACHE_NAME = 'poketrade-help-v1.5.6';
+const HELP_CACHE_PREFIX = 'poketrade-help-';
+const HELP_VERSION_TAG = APP_PROTO_TAG ? `${APP_VERSION}-${APP_PROTO_TAG}` : APP_VERSION;
+const HELP_CACHE_NAME = `${HELP_CACHE_PREFIX}v${HELP_VERSION_TAG}`;
 
 export class HelpUI {
   constructor({ store, onOpenHostMode, syncModalLock }) {
@@ -271,8 +274,10 @@ export class HelpUI {
     this.tutStep = 0;
     this._guideLang = null;
     this._helpMemCache = new Map();
+    this._helpCachePruned = false;
     this._focusTimer = null;
     this._bindEvents();
+    this._pruneOldHelpCaches();
   }
 
   _el(sel) {
@@ -416,7 +421,8 @@ export class HelpUI {
     }
     const url = `./data/help/${encodeURIComponent(lang)}.json`;
     try {
-      const verTag = encodeURIComponent(this.store?.getState?.()?.meta?.version || '1.5.6');
+      const verTag = encodeURIComponent(HELP_VERSION_TAG);
+      this._pruneOldHelpCaches();
       const cacheUrl = `${url}?v=${verTag}`;
       const revalidateInBg = async () => {
         try {
@@ -459,6 +465,51 @@ export class HelpUI {
     } catch {
       return { data: HELP_EN_BUILTIN, fallback: true };
     }
+  }
+
+  _pruneOldHelpCaches() {
+    if (this._helpCachePruned || !('caches' in window)) return;
+    this._helpCachePruned = true;
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys
+          .filter((k) => k.startsWith(HELP_CACHE_PREFIX) && k !== HELP_CACHE_NAME)
+          .map((k) => caches.delete(k).catch(() => {}))
+      ))
+      .catch(() => {});
+  }
+
+  _onHelpUpdated(lang) {
+    if (!lang) return;
+    const modal = this._el('#modal-help');
+    const isVisibleGuide = Boolean(modal && !modal.hidden && this.activeTab === 'guide' && this.lang === lang);
+    if (!isVisibleGuide) {
+      if (this._guideLang === lang) this._guideLang = null;
+      return;
+    }
+    const fresh = this._helpMemCache.get(lang);
+    if (!fresh) return;
+    const scrollBox = this._el('#help-body-scroll');
+    const prevScrollTop = scrollBox ? scrollBox.scrollTop : 0;
+    const openSecs = new Set(
+      Array.from(document.querySelectorAll('#help-accordion-list .help-acc[open]'))
+        .map((el) => el.dataset.helpSec)
+        .filter(Boolean)
+    );
+    this._renderGuideData(fresh);
+    if (openSecs.size > 0) {
+      document.querySelectorAll('#help-accordion-list .help-acc').forEach((el) => {
+        if (openSecs.has(el.dataset.helpSec)) el.open = true;
+      });
+    }
+    if (scrollBox) scrollBox.scrollTop = prevScrollTop;
+    this._guideLang = lang;
+    const notice = this._el('#help-ja-preview-notice');
+    if (notice) notice.hidden = true;
+  }
+
+  _ensureGuideRendered() {
+    return this._loadAndRenderGuide();
   }
 
   _renderGuideData(data) {

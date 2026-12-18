@@ -7023,22 +7023,18 @@ html[data-theme="dark"] .guest-nick-chip {
   .action-toolbar-tight {
     gap: 4px;
   }
+  .action-toolbar-tight .toolbar-right-group {
+    gap: 4px;
+  }
   .action-toolbar-tight .btn-sm {
-    padding: 5px 7px;
-    font-size: 0.76rem;
+    padding: 0 7px;
+    font-size: 0.75rem;
   }
-  .action-toolbar-tight .qr-meter-btn {
-    padding: 4px 8px;
+  .action-toolbar-tight .qr-meter-compact-label {
+    font-size: 0.65rem;
   }
-  .action-toolbar-tight .qr-meter-btn-label {
-    font-size: 0.8rem;
-  }
-  .action-toolbar-tight .qr-meter-btn-count {
-    font-size: 0.64rem;
-  }
-  .action-toolbar-tight .qr-meter-btn .qr-meter-track {
-    min-width: 24px;
-    width: auto;
+  .action-toolbar-tight .qr-meter-compact .qr-meter-track {
+    width: 44px;
     height: 4px;
   }
 }
@@ -10131,4 +10127,30 @@ html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay 
   min-height: 36px;
   padding: 2px 6px;
   max-width: 170px;
+}
+
+/* v1.5.3: Compact right-edge QR target meter beside unified Print button */
+.qr-meter-compact {
+  margin-left: 0;
+  gap: 3px;
+  align-items: flex-end;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.qr-meter-compact-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--ink-secondary);
+}
+.qr-meter-compact .qr-meter-track {
+  width: 56px;
+  height: 5px;
+}
+.qr-meter-compact.is-warn .qr-meter-compact-label {
+  color: var(--warn-amber);
+}
+.qr-meter-compact.is-danger .qr-meter-compact-label {
+  color: var(--signal-red-dark);
 }

@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.3-proto.13">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.5-proto.1">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -80,10 +80,11 @@
           <div class="panel-pinned-controls">
             <div id="qr-alert-want" class="qr-alert" hidden></div>
             <div class="action-toolbar action-toolbar-tight">
-              <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
+              <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAddPokemon"></button>
               <button id="btn-bulk-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
               <div class="toolbar-right-group">
-                <button id="btn-print-want" class="btn btn-sm qr-meter-btn" type="button" aria-label="Print / PDF"></button>
+                <button id="btn-print-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPrintShort"></button>
+                <div id="qr-meter-want" class="qr-meter qr-meter-compact" aria-live="polite"></div>
               </div>
             </div>
             <div id="filter-bar-want" class="filter-strip filter-strip-tight">
@@ -116,10 +117,11 @@
           <div class="panel-pinned-controls">
             <div id="qr-alert-offer" class="qr-alert" hidden></div>
             <div class="action-toolbar action-toolbar-tight">
-              <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
+              <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAddPokemon"></button>
               <button id="btn-bulk-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
               <div class="toolbar-right-group">
-                <button id="btn-print-offer" class="btn btn-sm qr-meter-btn" type="button" aria-label="Print / PDF"></button>
+                <button id="btn-print-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPrintShort"></button>
+                <div id="qr-meter-offer" class="qr-meter qr-meter-compact" aria-live="polite"></div>
               </div>
             </div>
             <div id="filter-bar-offer" class="filter-strip filter-strip-tight">

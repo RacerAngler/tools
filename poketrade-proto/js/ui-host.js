@@ -616,8 +616,8 @@ export class HostUI {
     this._renderNextStepBanner(state, lang);
     const stats = this.store.getQrTargetStats();
 
-    this._renderQrMeter('#btn-print-want', '#qr-alert-want', stats, lang);
-    this._renderQrMeter('#btn-print-offer', '#qr-alert-offer', stats, lang);
+    this._renderQrMeter('#qr-meter-want', '#qr-alert-want', stats, lang);
+    this._renderQrMeter('#qr-meter-offer', '#qr-alert-offer', stats, lang);
 
     this._renderFilterBar('want', lang);
     this._renderFilterBar('offer', lang);
@@ -633,15 +633,11 @@ export class HostUI {
 
     const ratio = Math.min(100, Math.round((stats.total / stats.max) * 100));
     const level = stats.isOverMax ? 'is-danger' : stats.isWarn ? 'is-warn' : '';
-    const printLabel = t('btnPrintPdfShort', lang);
-    el.className = `btn btn-sm qr-meter-btn${level ? ` ${level}` : ''}`;
-    el.setAttribute('aria-label', `${printLabel.replace(/^🖨️\s*/, '')} (${t('qrTargetLabel', lang)} ${stats.total}/${stats.max})`);
+    el.className = `qr-meter qr-meter-compact${level ? ` ${level}` : ''}`;
+    el.setAttribute('aria-label', `${t('qrTargetLabel', lang)} ${stats.total}/${stats.max}`);
     el.innerHTML = `
-      <span class="qr-meter-btn-label">${escapeHtml(printLabel)}</span>
-      <span class="qr-meter-btn-meta mono">
-        <span class="qr-meter-btn-count">QR ${stats.total}/${stats.max}</span>
-        <span class="qr-meter-track"><span class="qr-meter-fill" style="width:${ratio}%"></span></span>
-      </span>
+      <span class="qr-meter-compact-label mono">QR ${stats.total}/${stats.max}</span>
+      <span class="qr-meter-track"><span class="qr-meter-fill" style="width:${ratio}%"></span></span>
     `;
 
     if (alertEl) {

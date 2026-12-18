@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.5.3-proto.13';
+const SW_VERSION = 'v1.5.5-proto.1';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -16,7 +16,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.5.3-proto.13',
+  './css/design.css?v=1.5.5-proto.1',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -42,7 +42,8 @@ const CORE_ASSETS = [
 const OPTIONAL_ASSETS = [
   './lib/qrcode.min.js',
   './lib/jsQR.min.js',
-  './data/pokedex-bundle.json'
+  './data/pokedex-bundle.json',
+  './data/pokedex-th.json'
 ];
 
 self.addEventListener('install', (event) => {

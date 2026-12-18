@@ -189,3 +189,16 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 - POST /catalog/admin/city-aliases に mode: 'add_new'（既存都市をスキップして新規都市のみ追加）を追加。
   - 全件重複時は KV Write 0 回で応答（addedCount: 0, skippedCount, kvWrites: 0）。
   - 既存の公式由来都市エントリを外部AI由来の表記揺れで上書き・追記せずに新規都市だけ安全に追加可能。
+
+【v1.5.4 安全強化（worker.js）】
+- cleanup-assets および rebuild-thumb-packs (step='cleanup') に loadManifestWithStatus() ガードを追加し、manifest の欠落・破損・空（items:[]）・稼働アセット/パック0件時の誤削除を 409/500 で遮断。
+- POST /catalog/admin/city-aliases で辞書保存直後に最新 manifest を再読込し、並行更新された items / thumbPacks を巻き戻さず aliasesVersion のみ反映するよう修正（破損辞書への merge/add_new も 409 で遮断）。
+- inspectThumbPacksIntegrity() を追加し、thumbPacks の不正エントリ・参照切れ tpId/stpId・件数不一致・未パック残存・KV欠損を検知して孤児パック削除を 409 で拒否。
+- cleanup-orphan-packs / cleanup-assets のリクエスト上限を 64KB（MAX_BATCH_REQ_BYTES * 8）へ拡大。
+
+【v1.5.5 残存ガード完全閉塞（worker.js）】
+- cleanup-orphan-packs: 非dryRun削除前にも稼働パックキーのKV実在検証を実施（200パック以下は直接kv.list、200超はdryRun発行のHMAC署名付きscanToken必須）。欠損があれば 409 missing_live_packs で削除0。
+- rebuild-thumb-packs (step='cleanup'): partial_pack_coverage_guard（unpackedThumbRefs > 0）を追加。import-bundle commit 発行の短命HMAC署名 cleanupToken（manifestVersion束縛・KV書込0回）以外の例外を廃止。
+- クライアント回避フラグ（allowEmptyManifest / allowZeroLiveAssets / allowDictOnlyWithoutManifest / allowZeroLivePacks / allowPartialPackCoverage）を全廃。
+- cleanup-assets: liveAssetKeys 集計時に ASSET_KEY_RE 形式を厳格検証し、不正キー検出または欠落率25%以上で 409 live_assets_unverifiable を返却。
+- city-aliases: 辞書put前に fresh manifest 再検証を行い409時の部分適用を防止。並行更新時は上書きせず 409 manifest_concurrent_update を返却。同期のみ再試行する mode='sync_manifest' を追加。

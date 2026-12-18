@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.8">
+  <link rel="stylesheet" href="./admin.css?v=1.5.9">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.8</span>
+          <span class="pill-ver mono">v1.5.9</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -97,7 +97,7 @@
               <span class="prompt-box-title">🤖 ROカタログ登録用 AIプロンプト（英語固定・報告のみOS言語）</span>
               <button id="btn-bulk-copy-prompt" class="btn btn-secondary btn-xs" type="button">📋 プロンプトをコピー</button>
             </div>
-            <p class="help-text" style="margin:4px 0 6px;">背景のみスクショ（仙台・定禅寺通など）や衣装スクショをAIへ渡し、UI除去済み画像＋7列 <code>ro_catalog.csv</code> 同梱ZIPを生成します。</p>
+            <p class="help-text" style="margin:4px 0 6px;">背景のみスクショ（仙台・定禅寺通など）や衣装スクショをAIへ渡し、UI除去済み画像＋7列 <code>ro_catalog.csv</code>＋都市名がある背景／衣装用の <code>city_aliases.csv</code> 同梱ZIPを生成します。</p>
             <details class="prompt-details">
               <summary>プロンプト全文を確認</summary>
               <pre id="bulk-prompt-preview" class="prompt-pre"></pre>
@@ -106,7 +106,24 @@
 
           <input id="inp-bulk-files" type="file" accept=".zip,application/zip,.csv,image/*" multiple hidden>
           <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
-          <button id="btn-bulk-city-aliases" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-top:8px;" hidden>🌐 背景アイテムへ都市名6言語を一括補完</button>
+          <button id="btn-bulk-city-aliases" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-top:8px;" hidden>🌐 投入キューへ都市名6言語を一括補完</button>
+          <div id="bulk-city-aliases-box" class="bulk-city-box" hidden>
+            <div class="bulk-city-head">
+              <span id="bulk-city-aliases-summary" class="bulk-city-summary"></span>
+              <button id="btn-bulk-city-clear" class="btn btn-secondary btn-xs" type="button">✕</button>
+            </div>
+            <div id="bulk-city-aliases-list" class="bulk-city-list"></div>
+            <label id="wrap-bulk-city-auto" class="chk-row" style="margin:8px 0 6px;">
+              <input id="chk-bulk-city-auto" type="checkbox" checked>
+              <span>画像の一括登録完了時に、選択した新規都市もKV辞書へ自動追加する（重複スキップ）</span>
+            </label>
+            <button id="btn-bulk-city-save-now" class="btn btn-accent btn-sm btn-block" type="button">🌐 選択した新規都市を今すぐKV辞書へ追加（重複スキップ）</button>
+            <details id="bulk-city-aliases-dups-wrap" class="bulk-city-dups" hidden>
+              <summary id="bulk-city-aliases-dups-summary"></summary>
+              <pre id="bulk-city-aliases-dups" class="orphan-keys-pre mono"></pre>
+            </details>
+            <p id="bulk-city-aliases-status" class="status-msg" hidden></p>
+          </div>
           <div id="bulk-queue-wrap" class="bulk-queue"></div>
           <div id="bulk-plan-summary" class="bulk-plan-summary mono" hidden></div>
           <div id="bulk-progress" class="status-msg" hidden></div>
@@ -256,7 +273,7 @@
           <label class="field">
             <span class="field-lbl" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <span>照合エイリアス（カンマ・改行区切りで日英キーワード登録）</span>
-              <button id="btn-ed-city-aliases" class="btn btn-accent btn-xs" type="button" hidden>🌐 都市名を6言語補完</button>
+              <button id="btn-ed-city-aliases" class="btn btn-accent btn-xs" type="button">🌐 都市名を6言語補完</button>
             </span>
             <textarea id="inp-ed-aliases" class="textarea" rows="3" placeholder="例: saree, サリー, indian, インド, pikachu saree"></textarea>
           </label>
@@ -328,6 +345,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.8"></script>
+  <script type="module" src="./admin.js?v=1.5.9"></script>
 </body>
 </html>

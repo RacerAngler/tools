@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.8 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.9 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -8,8 +8,10 @@ import {
   getActiveCityAliasCount,
   getCityAliasesSource,
   parseCityAliasLine,
-  sanitizeCityAliasEntriesClient
-} from './city-aliases.js?v=1.5.8';
+  sanitizeCityAliasEntriesClient,
+  classifyCityAliasCandidates,
+  normalizeThaiPua
+} from './city-aliases.js?v=1.5.9';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -91,6 +93,8 @@ const state = {
   bulkChunks: [],
   bulkCollapsedChunks: new Set(),
   bulkZipStats: {}, // batchId -> { zipName, totalInitial, okCount, errCount, kvWrites, lastErr }
+  bulkCityAliasRawRows: [],
+  bulkCityAliases: { newItems: [], duplicateItems: [], source: 'builtin', activeCount: CITY_ALIAS_COUNT },
   logs: [],
   packDesync: null,
   orphanPacks: { keys: [], errors: [], scannedAt: '', source: '', listComplete: true, nextCursor: '', manifestStatus: '', manifestVersion: '', manifestItemCount: 0, livePackCount: 0, unsafeToDelete: false },
@@ -284,13 +288,14 @@ async function extractZip(file) {
   const dec = new TextDecoder('utf-8');
   const images = [];
   const csvTexts = [];
+  const cityAliasCsvTexts = [];
   const txtTexts = [];
 
   let eocd = -1;
   for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
     if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   }
-  if (eocd === -1) return { images, csvTexts: [], csvText: '' };
+  if (eocd === -1) return { images, csvTexts: [], csvText: '', cityAliasCsvTexts: [] };
 
   const count = view.getUint16(eocd + 10, true);
   let off = view.getUint32(eocd + 16, true);
@@ -328,12 +333,17 @@ async function extractZip(file) {
     } else if (isCsv) {
       const txt = dec.decode(raw).replace(/^\uFEFF/, '').trim();
       if (!txt) continue;
-      if (/\.csv$/i.test(base)) csvTexts.push(txt);
-      else txtTexts.push(txt);
+      if (/^city[_\-]?alias(?:es)?(?:[_\-].*)?\.(?:csv|txt)$/i.test(base)) {
+        cityAliasCsvTexts.push(txt);
+      } else if (/\.csv$/i.test(base)) {
+        csvTexts.push(txt);
+      } else {
+        txtTexts.push(txt);
+      }
     }
   }
   const effectiveCsvTexts = csvTexts.length ? csvTexts : txtTexts;
-  return { images, csvTexts: effectiveCsvTexts, csvText: effectiveCsvTexts.join('\n') };
+  return { images, csvTexts: effectiveCsvTexts, csvText: effectiveCsvTexts.join('\n'), cityAliasCsvTexts };
 }
 
 // -------------------- Admin API Calls --------------------
@@ -824,7 +834,7 @@ async function fetchKvQuota({ silent = false } = {}) {
     if (st) {
       st.className = 'status-msg is-err';
       st.textContent = err?.status === 404
-        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.2 をデプロイしてください）'
+        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.3 をデプロイしてください）'
         : `❌ 取得失敗: ${err.message}`;
       st.hidden = false;
     }
@@ -1014,7 +1024,8 @@ function syncMutationLockUi() {
     '#btn-city-dict-load',
     '#btn-city-dict-seed-merge',
     '#btn-city-dict-add',
-    '#btn-city-dict-replace'
+    '#btn-city-dict-replace',
+    '#btn-bulk-city-save-now'
   ];
   for (const sel of alwaysLockBtns) {
     const el = $(sel);
@@ -1330,7 +1341,7 @@ async function scanOrphanPacks() {
     }
   } catch (err) {
     const msg = err?.status === 404
-      ? '接続先 Worker が未対応です（worker.js v1.5.2 をデプロイしてください）'
+      ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
       : err.message;
     if (st) {
       st.className = 'status-msg is-err';
@@ -1421,7 +1432,7 @@ async function runOrphanPackCleanup() {
     }
   } catch (err) {
     const msg = err?.status === 404
-      ? '接続先 Worker が未対応です（worker.js v1.5.2 をデプロイしてください）'
+      ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
       : err.message;
     recordOrphanPacks(targetKeys, { errors: [msg], source: 'cleanup' });
     if (st) {
@@ -1483,6 +1494,9 @@ async function loadCityDictFromServer({ silent = false } = {}) {
       rawBox.value = JSON.stringify(entries, null, 2);
     }
     renderCityDictSummary();
+    if (state.bulkCityAliasRawRows.length > 0) {
+      refreshBulkCityAliasClassification();
+    }
     if (!silent) {
       if (st) {
         st.className = 'status-msg is-ok';
@@ -1497,7 +1511,7 @@ async function loadCityDictFromServer({ silent = false } = {}) {
   } catch (err) {
     if (!silent) {
       const msg = err?.status === 404
-        ? '接続先 Worker が未対応です（worker.js v1.5.2 をデプロイしてください）'
+        ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
         : err.message;
       if (st) {
         st.className = 'status-msg is-err';
@@ -1564,7 +1578,7 @@ async function saveCityDictToServer(entries, mode, actionLabel) {
     return true;
   } catch (err) {
     const msg = err?.status === 404
-      ? '接続先 Worker が未対応です（worker.js v1.5.2 をデプロイしてください）'
+      ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
       : err.message;
     if (st) {
       st.className = 'status-msg is-err';
@@ -1586,7 +1600,7 @@ function exportCityDictJson() {
   const payload = {
     schema: 1,
     source: state.cityDict?.loaded ? 'kv' : 'builtin',
-    version: state.cityDict?.version || 'builtin-v1.5.8',
+    version: state.cityDict?.version || 'builtin-v1.5.9',
     count: entries.length,
     exportedAt: new Date().toISOString(),
     entries
@@ -1763,7 +1777,7 @@ async function runThumbPackRebuild() {
     const errBase = err?.status === 409
       ? '構築中にカタログが変更されたため安全に中断しました（稼働中パックは無傷です）。再度実行してください。'
       : err?.status === 404
-        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.2 をデプロイしてください）'
+        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.3 をデプロイしてください）'
         : err.message;
     const errText = `${errBase}${orphanNote}${cleanRep.summary}`;
     if (st) {
@@ -2123,7 +2137,7 @@ function renderEditorState() {
   $('#wrap-bg-fields').hidden = isCostume;
   $('#wrap-shiny-img').hidden = !isCostume;
   const cityBtn = $('#btn-ed-city-aliases');
-  if (cityBtn) cityBtn.hidden = isCostume;
+  if (cityBtn) cityBtn.hidden = false;
   $('#btn-bg-location').classList.toggle('is-active', ed.bgKind === 'location');
   $('#btn-bg-special').classList.toggle('is-active', ed.bgKind === 'special');
 
@@ -2230,7 +2244,7 @@ function getOsReportLanguageName() {
 function getRoCatalogAssetPrompt() {
   const reportLang = getOsReportLanguageName();
   return [
-    'Read the attached Pokémon GO screenshot(s)—including background-only / scenery-only captures (with little or no Pokémon visible), individual detail screens, box lists, or Pokédex screens—and return a SINGLE downloadable ZIP file containing ALL cleaned asset images AND a headerless 7-column CSV file named `ro_catalog.csv` inside the same ZIP (also echo the CSV in a code block in your reply).',
+    'Read the attached Pokémon GO screenshot(s)—including background-only / scenery-only captures (with little or no Pokémon visible), individual detail screens, box lists, or Pokédex screens—and return a SINGLE downloadable ZIP file containing ALL cleaned asset images, a headerless 7-column CSV file named `ro_catalog.csv`, AND (whenever any Location Background or city/region-themed Costume Pokémon appears) a headerless 6-column CSV file named `city_aliases.csv` inside the SAME ZIP (also echo the CSVs in separate code blocks in your reply).',
     '',
     'Language Rule:',
     '- Perform all internal processing, image filenames, Label, and CSV formatting strictly in English.',
@@ -2276,7 +2290,19 @@ function getRoCatalogAssetPrompt() {
     'bg_sendai_jozenji.jpg,bg,location,0,no,Sendai LBG,"Sendai LBG, Sendai, Wild Area Sendai, Wild Area Sendai 2026, Jozenji, 仙台, ワイルドエリア仙台, 仙台WA, 定禅寺通"',
     'bg_wild_area.jpg,bg,special,0,no,Wild Area,"Wild Area, Wild Area BG, GO Wild Area, ワイルドエリア"',
     '01_pikachu_safari_hat.png,costume,,25,no,Safari Hat,"Safari Hat, Safari, サファリ帽, サファリハット"',
-    '02_pikachu_safari_hat_shiny.png,costume,,25,yes,Safari Hat,"Safari Hat, Safari, サファリ帽, サファリハット"'
+    '02_pikachu_safari_hat_shiny.png,costume,,25,yes,Safari Hat,"Safari Hat, Safari, サファリ帽, サファリハット"',
+    '',
+    '3) `city_aliases.csv` Inside the SAME ZIP (Headerless 6 columns — include ONLY when a Location BG or city/prefecture/region-themed Costume appears in this batch):',
+    'English,Japanese,TraditionalChinese,Korean,Thai,German',
+    '- Output 1 row per unique real-world city, prefecture, or region referenced by ANY Location Background (`Kind="bg"`, `BgKind="location"`) OR city/region-themed Costume Pokémon (`Kind="costume"`, e.g. Jeju, Okinawa, Taipei, Bali, Yogyakarta, Surabaya, Singapore, Yokohama, Milwaukee, etc.) in this batch.',
+    '- Do NOT try to check whether a city is already in the existing dictionary; the Admin tool automatically skips duplicates already stored in KV.',
+    '- Omit `city_aliases.csv` if no asset in this batch references a real-world city/prefecture/region.',
+    '- Standard Unicode only (no Thai PUA characters). Wrap a field in quotes only if it contains a comma.',
+    '',
+    'Example `city_aliases.csv`:',
+    'Sendai,仙台,仙台,센다이,เซนได,Sendai',
+    'Milwaukee,ミルウォーキー,密爾瓦基,밀워키,มิลวอกี,Milwaukee',
+    'Okinawa,沖縄,沖繩,오키나와,โอกินาวะ,Okinawa'
   ].join('\n');
 }
 
@@ -2308,6 +2334,217 @@ function parseCsvLine(line) {
   }
   out.push(cur.trim());
   return out;
+}
+
+function isCityAliasCsvFilename(name) {
+  const base = String(name || '').split('/').pop() || '';
+  return /^city[_\-]?alias(?:es)?(?:[_\-].*)?\.(?:csv|txt)$/i.test(base);
+}
+
+function parseCityAliasCsvText(csvText) {
+  if (!csvText) return [];
+  const rows = [];
+  const lines = String(csvText).replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const cols = parseCsvLine(line)
+      .map((c) => normalizeThaiPua(c).trim().slice(0, 48))
+      .filter(Boolean);
+    if (cols.length < 2) continue;
+    const c0 = cols[0].toLowerCase();
+    const c1 = (cols[1] || '').toLowerCase();
+    if (
+      (c0 === 'english' || c0 === 'en' || c0 === 'city') &&
+      (c1 === 'japanese' || c1 === 'ja' || c1 === 'jp' || c1 === '日本語')
+    ) {
+      continue;
+    }
+    if (new Set(cols.map((x) => x.toLowerCase())).size >= 2) {
+      rows.push(cols.slice(0, 16));
+    }
+  }
+  return rows;
+}
+
+function refreshBulkCityAliasClassification({ preserveSelection = true } = {}) {
+  const prevUnchecked = new Set();
+  if (preserveSelection && Array.isArray(state.bulkCityAliases?.newItems)) {
+    for (const it of state.bulkCityAliases.newItems) {
+      if (!it.selected && it.row?.[0]) prevUnchecked.add(it.row[0].toLowerCase());
+    }
+  }
+  const res = classifyCityAliasCandidates(state.bulkCityAliasRawRows || []);
+  state.bulkCityAliases = {
+    newItems: res.newRows.map((row) => ({
+      selected: !prevUnchecked.has(String(row[0] || '').toLowerCase()),
+      row
+    })),
+    duplicateItems: res.duplicateRows,
+    source: res.source,
+    activeCount: res.activeCount
+  };
+  renderBulkCityAliasesBox();
+}
+
+function renderBulkCityAliasesBox() {
+  const box = $('#bulk-city-aliases-box');
+  const sumEl = $('#bulk-city-aliases-summary');
+  const listEl = $('#bulk-city-aliases-list');
+  const autoWrap = $('#wrap-bulk-city-auto');
+  const saveBtn = $('#btn-bulk-city-save-now');
+  const dupsWrap = $('#bulk-city-aliases-dups-wrap');
+  const dupsSum = $('#bulk-city-aliases-dups-summary');
+  const dupsPre = $('#bulk-city-aliases-dups');
+  if (!box) return;
+
+  const newItems = state.bulkCityAliases?.newItems || [];
+  const dupItems = state.bulkCityAliases?.duplicateItems || [];
+  if (!newItems.length && !dupItems.length) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+
+  const srcLbl = state.bulkCityAliases?.source === 'kv' ? 'KV辞書' : '内蔵辞書';
+  const selCount = newItems.filter((x) => x.selected).length;
+  if (sumEl) {
+    sumEl.textContent = newItems.length > 0
+      ? `🌐 city_aliases.csv 検出: 新規 ${newItems.length}件（選択 ${selCount}件） / 既存重複 ${dupItems.length}件スキップ（照合先: ${srcLbl} ${state.bulkCityAliases.activeCount}件）`
+      : `✅ city_aliases.csv の ${dupItems.length}件はすべて登録済みのため自動スキップ（KV書込 0回）`;
+  }
+
+  if (listEl) {
+    if (newItems.length > 0) {
+      listEl.hidden = false;
+      listEl.innerHTML = newItems.map((it, idx) => `
+        <label class="bulk-city-item">
+          <input type="checkbox" data-b-city-sel="${idx}" ${it.selected ? 'checked' : ''} ${isAnyCatalogMutationInFlight() ? 'disabled' : ''}>
+          <span class="bulk-city-item-text mono">${escapeHtml(it.row.join(', '))}</span>
+        </label>
+      `).join('');
+    } else {
+      listEl.hidden = true;
+      listEl.innerHTML = '';
+    }
+  }
+
+  if (autoWrap) {
+    autoWrap.hidden = newItems.length === 0 || state.bulkItems.length === 0;
+  }
+  if (saveBtn) {
+    saveBtn.hidden = newItems.length === 0;
+    saveBtn.textContent = selCount > 0
+      ? `🌐 選択した新規都市 ${selCount}件を今すぐKV辞書へ追加（重複スキップ）`
+      : '🌐 追加する新規都市を選択してください';
+    saveBtn.disabled = selCount === 0 || isAnyCatalogMutationInFlight();
+  }
+  if (dupsWrap && dupsSum && dupsPre) {
+    if (dupItems.length > 0) {
+      dupsWrap.hidden = false;
+      dupsSum.textContent = `スキップ対象の既存・重複都市（${dupItems.length}件）を確認`;
+      dupsPre.textContent = dupItems
+        .map((d) => `${d.row[0]} (${d.row[1] || '-'}) -> ${d.reason === 'batch_dup' ? 'バッチ内重複' : `既存「${d.matchedWith}」と重複`}`)
+        .join('\n');
+    } else {
+      dupsWrap.hidden = true;
+      dupsPre.textContent = '';
+    }
+  }
+}
+
+async function saveSelectedBulkCityAliases({ acquireLock = true } = {}) {
+  const newItems = state.bulkCityAliases?.newItems || [];
+  const selectedRows = newItems.filter((x) => x.selected).map((x) => x.row);
+  if (!selectedRows.length) return { ok: true, skippedAll: true, addedCount: 0, skippedCount: 0, kvWrites: 0 };
+
+  if (!state.workerUrl || !state.adminKey) {
+    showToast('先に Worker へ接続してください');
+    return { ok: false, error: 'not_connected' };
+  }
+  const st = $('#bulk-city-aliases-status');
+  if (!state.manifest?.items || state.manifest.items.length === 0) {
+    const msg = 'カタログ（manifest）が未読込または0件のため都市辞書を保存できません（先にカタログを読み込むか画像を登録してください）';
+    if (st) {
+      st.className = 'status-msg is-err';
+      st.textContent = `❌ ${msg}`;
+      st.hidden = false;
+    }
+    if (acquireLock) showToast(msg, 4200);
+    return { ok: false, error: msg };
+  }
+
+  let lockToken = null;
+  if (acquireLock) {
+    lockToken = acquireMutationLock('city_dict');
+    if (!lockToken) return { ok: false, error: 'locked' };
+  }
+  if (st) {
+    st.className = 'status-msg';
+    st.textContent = `新規都市 ${selectedRows.length}件を KV 辞書へ追加中（重複スキップ）…`;
+    st.hidden = false;
+  }
+  try {
+    const res = await adminFetch('/catalog/admin/city-aliases', {
+      method: 'POST',
+      timeoutMs: TIMEOUT_UPSERT_BATCH_MS,
+      body: {
+        mode: 'add_new',
+        entries: selectedRows,
+        expectedManifestVersion: String(state.manifest.version || '').trim() || undefined
+      }
+    });
+    const addedCount = Number(res?.addedCount) || 0;
+    const skippedCount = Number(res?.skippedCount) || 0;
+    const kvWrites = Number(res?.kvWrites) || 0;
+    if (res?.version) {
+      state.aliasesVersion = String(res.version);
+      state.manifest.aliasesVersion = state.aliasesVersion;
+    }
+    if (res?.manifestVersion) {
+      state.manifest.version = String(res.manifestVersion);
+    }
+    updateConnSummary();
+    await loadCityDictFromServer({ silent: true });
+
+    // Remove processed selected rows from raw queue; re-classify any remaining unchecked rows
+    const processedPrimary = new Set(selectedRows.map((r) => String(r[0] || '').toLowerCase()));
+    state.bulkCityAliasRawRows = (state.bulkCityAliasRawRows || []).filter(
+      (r) => !processedPrimary.has(String(r[0] || '').toLowerCase())
+    );
+    refreshBulkCityAliasClassification({ preserveSelection: true });
+
+    const summary = addedCount > 0
+      ? `都市辞書 +${addedCount}件追加${skippedCount > 0 ? ` / 重複 ${skippedCount}件スキップ` : ''}（合計 ${res.entryCount}件 · KV書込 ${kvWrites}回）`
+      : `すべて既存辞書と重複のためスキップ（${skippedCount}件 · KV書込 0回）`;
+    if (st) {
+      st.className = 'status-msg is-ok';
+      st.textContent = `✅ ${summary}`;
+      st.hidden = false;
+    }
+    if (addedCount > 0) {
+      recordOpLog({
+        action: 'city_dict',
+        target: `city_aliases.csv (+${addedCount}件)`,
+        status: 'ok',
+        detail: summary
+      });
+    }
+    if (acquireLock) showToast(summary, 3800);
+    return { ok: true, addedCount, skippedCount, kvWrites, summary };
+  } catch (err) {
+    const msg = err?.status === 404
+      ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
+      : err.message;
+    if (st) {
+      st.className = 'status-msg is-err';
+      st.textContent = `❌ 都市辞書追加エラー: ${msg}`;
+      st.hidden = false;
+    }
+    if (acquireLock) showToast(`都市辞書追加エラー: ${msg}`, 4200);
+    return { ok: false, error: msg };
+  } finally {
+    if (lockToken) releaseMutationLock(lockToken);
+    renderBulkCityAliasesBox();
+  }
 }
 
 function parseTruthyShiny(val) {
@@ -2595,14 +2832,16 @@ function renderBulkQueue() {
     upBtn.hidden = true;
     if (planEl) planEl.hidden = true;
     if (bulkCityBtn) bulkCityBtn.hidden = true;
+    renderBulkCityAliasesBox();
     return;
   }
-  const bgItemCount = state.bulkItems.filter((x) => x.kind === 'bg').length;
+  const totalQueueCount = state.bulkItems.length;
   if (bulkCityBtn) {
-    bulkCityBtn.hidden = bgItemCount === 0;
-    bulkCityBtn.textContent = `🌐 背景アイテム（${bgItemCount}件）へ都市名6言語を一括補完`;
+    bulkCityBtn.hidden = totalQueueCount === 0;
+    bulkCityBtn.textContent = `🌐 投入キュー（${totalQueueCount}件・背景/衣装）へ都市名6言語を一括補完`;
     bulkCityBtn.disabled = isAnyCatalogMutationInFlight();
   }
+  renderBulkCityAliasesBox();
 
   // Keep chunk boundaries fixed as partitioned on receipt (Option A: display == upload chunks)
   if (!state.bulkChunks.length) {
@@ -2690,7 +2929,7 @@ function bindEvents() {
       state.aliasesVersion = res.aliasesVersion || '';
       updateConnSummary();
       renderCityDictSummary();
-      const wkNote = res.workerVersion ? ` Worker ${res.workerVersion}` : ' (旧Worker: v1.5.2更新推奨)';
+      const wkNote = res.workerVersion ? ` Worker ${res.workerVersion}` : ' (旧Worker: v1.5.3更新推奨)';
       st.className = 'status-msg is-ok';
       st.textContent = `✅ 接続OK [${res.kvMode}]${wkNote} 登録数: ${res.itemCount}件 (v${res.manifestVersion})`;
     } catch (err) {
@@ -3035,7 +3274,6 @@ function bindEvents() {
     let totalAdded = 0;
     let truncItems = 0;
     for (const it of state.bulkItems) {
-      if (it.kind !== 'bg') continue;
       const res = enrichCityAliases(it.label, it.aliases, { maxAliases: 24 });
       if (res.addedCount > 0) {
         it.aliases = res.merged;
@@ -3047,10 +3285,27 @@ function bindEvents() {
     renderBulkQueue();
     if (touched > 0) {
       const tNote = truncItems > 0 ? `（うち上限24件調整 ${truncItems}件）` : '';
-      showToast(`背景 ${touched}件へ計 +${totalAdded}件の都市名エイリアスを補完しました${tNote}`, 3800);
+      showToast(`${touched}件へ計 +${totalAdded}件の都市名エイリアスを補完しました${tNote}`, 3800);
     } else {
-      showToast('新規に補完できる公式都市名はありませんでした（一致なしまたは補完済み）');
+      showToast('新規に補完できる都市名はありませんでした（一致なしまたは補完済み）');
     }
+  });
+  $('#bulk-city-aliases-list')?.addEventListener('change', (e) => {
+    const cb = e.target;
+    if (cb?.dataset?.bCitySel === undefined) return;
+    const idx = Number(cb.dataset.bCitySel);
+    if (state.bulkCityAliases?.newItems?.[idx]) {
+      state.bulkCityAliases.newItems[idx].selected = Boolean(cb.checked);
+      renderBulkCityAliasesBox();
+    }
+  });
+  $('#btn-bulk-city-save-now')?.addEventListener('click', () => saveSelectedBulkCityAliases({ acquireLock: true }));
+  $('#btn-bulk-city-clear')?.addEventListener('click', () => {
+    state.bulkCityAliasRawRows = [];
+    state.bulkCityAliases = { newItems: [], duplicateItems: [], source: getCityAliasesSource(), activeCount: getActiveCityAliasCount() };
+    const stEl = $('#bulk-city-aliases-status');
+    if (stEl) stEl.hidden = true;
+    renderBulkCityAliasesBox();
   });
   $$('[data-quick-dex]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3345,6 +3600,8 @@ function bindEvents() {
     // Support multiple ZIPs + standalone CSVs + loose images without cross-ZIP CSV collisions
     const rawEntries = []; // { name, blob, localCsvByFile, sourceZip, sourceBatchId }
     const globalCsvTexts = [];
+    const extractedCityAliasRows = [];
+    let cityAliasCsvCount = 0;
     let csvFileCount = 0;
     let detectedFormat = '';
     const batchTs = Date.now();
@@ -3357,6 +3614,12 @@ function bindEvents() {
         zipSeq++;
         const zipBatchId = `zip_${batchTs}_${zipSeq}`;
         const res = await extractZip(f);
+        if (res.cityAliasCsvTexts && res.cityAliasCsvTexts.length) {
+          cityAliasCsvCount += res.cityAliasCsvTexts.length;
+          for (const ct of res.cityAliasCsvTexts) {
+            extractedCityAliasRows.push(...parseCityAliasCsvText(ct));
+          }
+        }
         let localCsvByFile = null;
         if (res.csvTexts && res.csvTexts.length) {
           csvFileCount += res.csvTexts.length;
@@ -3380,8 +3643,13 @@ function bindEvents() {
       } else if (/\.csv$/i.test(f.name)) {
         const txt = (await f.text()).replace(/^\uFEFF/, '').trim();
         if (txt) {
-          csvFileCount += 1;
-          globalCsvTexts.push(txt);
+          if (isCityAliasCsvFilename(f.name)) {
+            cityAliasCsvCount += 1;
+            extractedCityAliasRows.push(...parseCityAliasCsvText(txt));
+          } else {
+            csvFileCount += 1;
+            globalCsvTexts.push(txt);
+          }
         }
       } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
         looseImgCount++;
@@ -3533,6 +3801,12 @@ function bindEvents() {
       });
     }
 
+    if (extractedCityAliasRows.length > 0 || cityAliasCsvCount > 0) {
+      state.bulkCityAliasRawRows = extractedCityAliasRows;
+      const cityStEl = $('#bulk-city-aliases-status');
+      if (cityStEl) cityStEl.hidden = true;
+      refreshBulkCityAliasClassification({ preserveSelection: false });
+    }
     prog.hidden = true;
     renderBulkRetryGuide({ hasError: false, hasAmbiguous: false });
     renderBulkQueue();
@@ -3545,7 +3819,16 @@ function bindEvents() {
     const pairTag = pairedCount > 0 ? ` · 通常/色違い ${pairedCount}組を自動統合` : '';
     const bgBatchTag = bgBatchDedupCount > 0 ? ` · 同名背景 ${bgBatchDedupCount}件を統合` : '';
     const bgDupTag = bgExistingDupCount > 0 ? ` · ⚠️既存重複背景 ${bgExistingDupCount}件をスキップ設定` : '';
-    showToast(`${prepared.length}件を ${initPlan.chunks.length}チャンクへ分割しました${fmtTag}${pairTag}${bgBatchTag}${bgDupTag}`, 4400);
+    const cityNewCnt = state.bulkCityAliases?.newItems?.length || 0;
+    const cityDupCnt = state.bulkCityAliases?.duplicateItems?.length || 0;
+    const cityTag = cityAliasCsvCount > 0
+      ? ` · 🌐都市辞書 新規${cityNewCnt}件/重複スキップ${cityDupCnt}件`
+      : '';
+    if (prepared.length === 0 && cityAliasCsvCount > 0) {
+      showToast(`city_aliases.csv を読込: 新規 ${cityNewCnt}件 / 既存重複 ${cityDupCnt}件スキップ`, 4200);
+    } else {
+      showToast(`${prepared.length}件を ${initPlan.chunks.length}チャンクへ分割しました${fmtTag}${pairTag}${bgBatchTag}${bgDupTag}${cityTag}`, 4400);
+    }
   });
 
   $('#bulk-queue-wrap').addEventListener('click', (e) => {
@@ -3776,7 +4059,7 @@ function bindEvents() {
       } catch (err) {
         if (err?.status === 404) {
           abortedUnsupported = true;
-          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.2 をデプロイしてください）';
+          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.3 をデプロイしてください）';
           for (let rem = i; rem < activeChunks.length; rem++) {
             for (const it of activeChunks[rem].items) {
               const { cur } = ensureRunBatch(it);
@@ -3860,6 +4143,16 @@ function bindEvents() {
 
       if (okCount > 0) {
         await loadManifestFromServer({ silent: true });
+      }
+      const autoCity = Boolean($('#chk-bulk-city-auto')?.checked);
+      const pendingCitySel = (state.bulkCityAliases?.newItems || []).filter((x) => x.selected).length;
+      if (!abortedUnsupported && autoCity && pendingCitySel > 0) {
+        const cityRes = await saveSelectedBulkCityAliases({ acquireLock: false });
+        if (cityRes?.ok && cityRes.summary) {
+          prog.textContent = `${prog.textContent} · 🌐 ${cityRes.summary}`;
+        } else if (cityRes && !cityRes.ok && cityRes.error) {
+          prog.textContent = `${prog.textContent} · ⚠️都市辞書保存未完了 (${cityRes.error})`;
+        }
       }
     } finally {
       releaseMutationLock(lockToken);

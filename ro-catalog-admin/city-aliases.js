@@ -1,5 +1,5 @@
 // ==========================================================================
-// Official 6-Language City & Event Aliases Dictionary for RO Catalog Admin (v1.5.8)
+// Official 6-Language City & Event Aliases Dictionary for RO Catalog Admin (v1.5.9)
 // Built-in: 540 verified official cities/prefectures (37 non-city quest/spotlight
 // strings removed; Thai PUA normalized to standard Unicode).
 // Supports dynamic KV 1-key override via setLiveCityTuples() (cat_city_aliases_v1).
@@ -253,4 +253,63 @@ export function enrichCityAliases(label, aliasesStr, { maxAliases = 24 } = {}) {
     hasUntranslatedOnly,
     source: activeSource
   };
+}
+
+/**
+ * Classify incoming city alias rows against active dictionary (KV if loaded, else built-in 540).
+ * Mirrors Worker mode:'add_new' duplicate detection (primary EN match or JA match),
+ * and deduplicates within the incoming batch itself.
+ */
+export function classifyCityAliasCandidates(rawRows) {
+  const existing = activeTuples || [];
+  const existingPrimary = new Map();
+  const existingJa = new Map();
+  for (const row of existing) {
+    const p0 = String(row[0] || '').trim().toLowerCase();
+    if (p0 && !existingPrimary.has(p0)) existingPrimary.set(p0, row[0]);
+    const p1 = String(row[1] || '').trim().toLowerCase();
+    if (p1 && p1.length >= 2 && p1 !== p0 && !existingJa.has(p1)) existingJa.set(p1, row[0]);
+  }
+
+  const sanitized = sanitizeCityAliasEntriesClient(rawRows);
+  const batchPrimary = new Set();
+  const batchJa = new Set();
+  const newRows = [];
+  const duplicateRows = [];
+
+  for (const row of sanitized) {
+    const p0 = String(row[0] || '').trim().toLowerCase();
+    const p1 = String(row[1] || '').trim().toLowerCase();
+    if (!p0) continue;
+
+    let matchedWith = '';
+    if (existingPrimary.has(p0)) {
+      matchedWith = existingPrimary.get(p0);
+    } else {
+      for (const term of row) {
+        const tl = String(term || '').trim().toLowerCase();
+        if (existingPrimary.has(tl)) {
+          matchedWith = existingPrimary.get(tl);
+          break;
+        }
+      }
+    }
+    if (!matchedWith && p1 && p1.length >= 2 && p1 !== p0 && existingJa.has(p1)) {
+      matchedWith = existingJa.get(p1);
+    }
+    if (matchedWith) {
+      duplicateRows.push({ row, matchedWith, reason: 'existing' });
+      continue;
+    }
+
+    if (batchPrimary.has(p0) || (p1 && p1.length >= 2 && p1 !== p0 && batchJa.has(p1))) {
+      duplicateRows.push({ row, matchedWith: row[0], reason: 'batch_dup' });
+      continue;
+    }
+    batchPrimary.add(p0);
+    if (p1 && p1.length >= 2 && p1 !== p0) batchJa.add(p1);
+    newRows.push(row);
+  }
+
+  return { newRows, duplicateRows, source: activeSource, activeCount: existing.length };
 }

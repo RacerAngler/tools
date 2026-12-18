@@ -1114,3 +1114,61 @@ body.is-modal-open {
   color: var(--ink-sub);
   padding: 4px 0;
 }
+
+/* v1.5.9: Bulk city_aliases.csv Detection & Duplicate-Skip Import Box */
+.bulk-city-box {
+  margin-top: 10px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--teal-soft);
+  border: 1.5px solid var(--teal);
+  font-size: 0.76rem;
+}
+.bulk-city-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bulk-city-summary {
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.35;
+}
+.bulk-city-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  max-height: 180px;
+  overflow: auto;
+}
+.bulk-city-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+.bulk-city-item input[type="checkbox"] {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.bulk-city-item-text {
+  word-break: break-word;
+}
+.bulk-city-dups {
+  margin-top: 8px;
+}
+.bulk-city-dups > summary {
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink-sub);
+}

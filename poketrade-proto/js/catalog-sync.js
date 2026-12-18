@@ -42,12 +42,44 @@ let lastManualSyncAt = 0;
 // -------------------- KV 1-Key City Aliases Dictionary (Runtime Search Expansion) --------------------
 const CITY_LATIN_SKIP_LOWER = new Set(['date', 'nice', 'bath', 'split', 'mobile', 'reading', 'sale', 'best', 'orange']);
 const CITY_LATIN_RE = /^[A-Za-zÀ-ÖØ-öø-ÿ'’\-.\s]+$/;
+const CITY_KANJI_RE = /[\u4E00-\u9FFF\u3400-\u4DBF]/;
+const CITY_KATA_ONLY_RE = /^[\u30A1-\u30FA\u30FC・\s]+$/;
+const CITY_HANGUL_RE = /[\uAC00-\uD7A3]/;
 const CITY_JP_SUFFIX_RE = /[都道府県市町村区]$/;
 const CITY_DELIM_L = '(?:^|[\\s,、_\\-/()（）.:：・「」『』【】\\[\\]]|(?:gofest|gotour|safari|gowa|l?bg)(?:20\\d{2})?|20\\d{2})';
 const CITY_DELIM_R = '(?:20\\d{2})?(?:L?BG)?(?:$|[\\s,、_\\-/()（）.:：・「」『』【】\\[\\]])';
 
 function escapeCityRegExp(s) {
   return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildCityBoundaryRegex(rawTerm) {
+  const esc = escapeCityRegExp(rawTerm);
+  if (CITY_LATIN_RE.test(rawTerm)) {
+    return new RegExp(`${CITY_DELIM_L}(${esc})${CITY_DELIM_R}`, 'i');
+  }
+  if (CITY_KATA_ONLY_RE.test(rawTerm)) {
+    return new RegExp(`(?:^|[^\u30A1-\u30FA\u30FC])(${esc})(?:$|[^\u30A1-\u30FA\u30FC])`);
+  }
+  if (CITY_KANJI_RE.test(rawTerm)) {
+    return new RegExp(`(?:^|[^\u4E00-\u9FFF\u3400-\u4DBF]|[都道府県])(${esc})`);
+  }
+  if (CITY_HANGUL_RE.test(rawTerm)) {
+    if (rawTerm.length <= 2) {
+      return new RegExp(`(?:^|[^\uAC00-\uD7A3])(${esc})(?:$|[^\uAC00-\uD7A3]|[시도역])`);
+    }
+    return new RegExp(`(?:^|[^\uAC00-\uD7A3])(${esc})`);
+  }
+  return new RegExp(`(${esc})`, 'i');
+}
+
+function execCitySpan(re, text) {
+  const m = re.exec(text);
+  if (!m || !m[1]) return null;
+  const fullIdx = m.index;
+  const offset = m[0].toLowerCase().indexOf(m[1].toLowerCase());
+  const start = fullIdx + (offset >= 0 ? offset : 0);
+  return { start, end: start + m[1].length };
 }
 
 function buildCityAliasMatchers(entries) {
@@ -57,46 +89,35 @@ function buildCityAliasMatchers(entries) {
     if (!Array.isArray(row) || row.length < 2) continue;
     const checks = [];
     const seen = new Set();
-    const termChecks = [];
-    const normSeen = new Set();
-    const addNormTerm = (rawStr) => {
-      const nt = normalizeCatalogToken(rawStr);
-      if (!nt || nt.length < 2 || normSeen.has(nt)) return;
-      normSeen.add(nt);
-      if (CITY_LATIN_RE.test(nt)) {
-        const tre = new RegExp(`${CITY_DELIM_L}${escapeCityRegExp(nt)}${CITY_DELIM_R}`, 'i');
-        termChecks.push({ type: 'latin', term: nt, re: tre });
-      } else {
-        termChecks.push({ type: 'script', term: nt });
+    const addTerm = (rawStr) => {
+      const name = String(rawStr || '').trim();
+      if (!name) return;
+      const low = name.toLowerCase();
+      if (seen.has(low)) return;
+      if (CITY_LATIN_RE.test(name)) {
+        if (name.length < 2 || CITY_LATIN_SKIP_LOWER.has(low)) return;
+      } else if (name.length < 2) {
+        return;
       }
+      seen.add(low);
+      checks.push({
+        term: name,
+        low,
+        re: buildCityBoundaryRegex(name),
+        norm: normalizeCatalogToken(name)
+      });
     };
     for (let i = 0; i < row.length; i++) {
       const name = String(row[i] || '').trim();
       if (!name) continue;
-      const low = name.toLowerCase();
-      addNormTerm(name);
-      if (seen.has(low)) continue;
-      seen.add(low);
-      if (CITY_LATIN_RE.test(name)) {
-        if (CITY_LATIN_SKIP_LOWER.has(low)) continue;
-        const re = new RegExp(`${CITY_DELIM_L}${escapeCityRegExp(name)}${CITY_DELIM_R}`, 'i');
-        checks.push({ type: 'latin', low, re });
-      } else {
-        if (name.length >= 2) {
-          checks.push({ type: 'script', low });
-        }
-        if ((i === 1 || i >= 6) && CITY_JP_SUFFIX_RE.test(name)) {
-          const stem = name.replace(CITY_JP_SUFFIX_RE, '');
-          if (stem.length >= 2 && !seen.has(stem.toLowerCase())) {
-            seen.add(stem.toLowerCase());
-            checks.push({ type: 'script', low: stem.toLowerCase() });
-            addNormTerm(stem);
-          }
-        }
+      addTerm(name);
+      if ((i === 1 || i >= 6) && CITY_JP_SUFFIX_RE.test(name)) {
+        const stem = name.replace(CITY_JP_SUFFIX_RE, '');
+        if (stem.length >= 2) addTerm(stem);
       }
     }
-    if (checks.length && termChecks.length >= 2) {
-      out.push({ checks, termChecks });
+    if (checks.length >= 2) {
+      out.push({ checks });
     }
   }
   return out;
@@ -157,39 +178,64 @@ function expandQueriesWithCityAliases(rawQueries) {
   const baseList = Array.isArray(rawQueries) ? rawQueries.filter(Boolean) : [rawQueries].filter(Boolean);
   const matchers = getActiveCityAliasMatchers();
   if (!matchers.length || !baseList.length) {
-    return { queries: baseList, extraNormTerms: [], extraTermChecks: [] };
+    return { extraTermChecks: [] };
   }
   const extraTermMap = new Map();
   for (const raw of baseList) {
     const s = String(raw || '').trim();
     if (!s) continue;
-    const sLow = s.toLowerCase();
-    for (const m of matchers) {
-      let hit = false;
+    const sNorm = s.normalize('NFKC').replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+    const hits = [];
+    for (let mi = 0; mi < matchers.length; mi++) {
+      const m = matchers[mi];
+      let bestSpan = null;
       for (const chk of m.checks) {
-        if (chk.type === 'latin') {
-          if (sLow === chk.low || chk.re.test(s)) {
-            hit = true;
-            break;
-          }
-        } else if (sLow.includes(chk.low)) {
-          hit = true;
+        const sp = execCitySpan(chk.re, sNorm);
+        if (sp && (!bestSpan || (sp.end - sp.start) > (bestSpan.end - bestSpan.start))) {
+          bestSpan = sp;
+        }
+      }
+      if (bestSpan) hits.push({ mi, span: bestSpan });
+    }
+    // Longest-span subsumption: e.g. '大津市' suppresses '津市', 'นิวไทเป' suppresses 'ไทเป'
+    for (let i = 0; i < hits.length; i++) {
+      const a = hits[i].span;
+      let subsumed = false;
+      for (let j = 0; j < hits.length; j++) {
+        if (i === j) continue;
+        const b = hits[j].span;
+        if (b.start <= a.start && a.end <= b.end && (b.end - b.start) > (a.end - a.start)) {
+          subsumed = true;
           break;
         }
       }
-      if (!hit) continue;
-      for (const tc of m.termChecks) {
-        if (!extraTermMap.has(tc.term)) extraTermMap.set(tc.term, tc);
+      if (subsumed) continue;
+      for (const chk of matchers[hits[i].mi].checks) {
+        if (!extraTermMap.has(chk.low)) extraTermMap.set(chk.low, chk);
       }
     }
   }
-  const extraTermChecks = Array.from(extraTermMap.values());
-  const extraNormTerms = extraTermChecks.map((tc) => tc.term);
-  return {
-    queries: extraNormTerms.length ? [...baseList, ...extraNormTerms] : baseList,
-    extraNormTerms,
-    extraTermChecks
-  };
+  return { extraTermChecks: Array.from(extraTermMap.values()) };
+}
+
+function matchBgItemWithCityTerms(item, extraTermChecks) {
+  if (!item || !Array.isArray(extraTermChecks) || !extraTermChecks.length) return 0;
+  const labelRaw = String(item.label || '').trim();
+  const aliasRaws = Array.isArray(item.aliases) ? item.aliases.map((a) => String(a || '').trim()).filter(Boolean) : [];
+  const normOne = (s) => s.normalize('NFKC').replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+  if (labelRaw) {
+    const ln = normOne(labelRaw);
+    for (const tc of extraTermChecks) {
+      if (tc.re.test(ln)) return 92;
+    }
+  }
+  for (const al of aliasRaws) {
+    const an = normOne(al);
+    for (const tc of extraTermChecks) {
+      if (tc.re.test(an)) return 88;
+    }
+  }
+  return 0;
 }
 
 export function needsCityAliasesSync(manifest, baseUrlInput) {
@@ -855,18 +901,13 @@ export function filterCatalogBgsForPicker(manifest, { bgKind = 'none', query = '
   }
 
   const qNorm = normalizeCatalogToken(qRaw);
-  const { queries: expQueries, extraTermChecks } = expandQueriesWithCityAliases([qRaw]);
-  const qTokens = new Set();
-  for (const eq of expQueries) {
-    splitTokens(eq, { stripNoise: false }).forEach((tok) => qTokens.add(tok));
-  }
+  const origQTokens = new Set(splitTokens(qRaw, { stripNoise: false }));
+  const { extraTermChecks } = expandQueriesWithCityAliases([qRaw]);
   const matched = baseList.filter((it) => {
     const hay = normalizeCatalogToken([it.label, ...(Array.isArray(it.aliases) ? it.aliases : [])].join(' '));
     if (qNorm && hay.includes(qNorm)) return true;
-    if (extraTermChecks.length && extraTermChecks.some((tc) => (tc.type === 'latin' ? tc.re.test(hay) : hay.includes(tc.term)))) {
-      return true;
-    }
-    const sc = scoreAliasMatch(it, expQueries, qTokens);
+    if (extraTermChecks.length && matchBgItemWithCityTerms(it, extraTermChecks) > 0) return true;
+    const sc = scoreAliasMatch(it, [qRaw], origQTokens);
     return sc >= 55;
   });
 
@@ -989,14 +1030,18 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
         .replace(/^(?:special|location)[_\-\s]+/i, '');
       const speciesQueries = bg === 'special' && Array.isArray(pokemonNames) ? pokemonNames.filter(Boolean) : [];
       const rawQueries = [note, formLabel, bgFileClean, ...speciesQueries].filter(Boolean);
-      const { queries } = expandQueriesWithCityAliases(rawQueries);
+      const { extraTermChecks } = expandQueriesWithCityAliases(rawQueries);
       const qTokens = new Set();
-      queries.forEach((q) => splitTokens(q, { stripNoise: true }).forEach((tok) => qTokens.add(tok)));
+      rawQueries.forEach((q) => splitTokens(q, { stripNoise: true }).forEach((tok) => qTokens.add(tok)));
 
       let matchedByAlias = false;
-      if (queries.length > 0) {
+      if (rawQueries.length > 0) {
         const scored = bgItems
-          .map((item) => ({ item, score: scoreAliasMatch(item, queries, qTokens) }))
+          .map((item) => {
+            const rawScore = scoreAliasMatch(item, rawQueries, qTokens);
+            const dictScore = extraTermChecks.length ? matchBgItemWithCityTerms(item, extraTermChecks) : 0;
+            return { item, score: Math.max(rawScore, dictScore) };
+          })
           .filter((x) => x.score >= 55)
           .sort((a, b) => b.score - a.score);
 

@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.3-proto.11">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.3-proto.12">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -2177,6 +2177,13 @@
       if (!silent) showToast(t('pokedexFetching', lang));
       try {
         const st = await pokedex.fetchAndCacheFromPokeApi();
+        const curState = store.getState();
+        await maybeLoadThaiNames(
+          curState.prefs.hostLang,
+          curState.prefs.partnerLang,
+          isGuestMode ? guestUI.lang : '',
+          dealState.active ? dealState.lang : ''
+        );
         renderPokedexStatus();
         if (isGuestMode) guestUI.render();
         else requestsUI.render();
@@ -2325,11 +2332,16 @@
     };
     $('#select-partner-lang')?.addEventListener('change', onPartnerLangChange);
     $('#select-negotiate-partner-lang')?.addEventListener('change', onPartnerLangChange);
-    window.addEventListener('languagechange', () => {
+    const handleSystemLangRefresh = () => {
       if (store.syncSystemHostLang()) {
         maybeLoadThaiNames(store.getState().prefs.hostLang);
         if (!isGuestMode) renderAll();
       }
+    };
+    window.addEventListener('languagechange', handleSystemLangRefresh);
+    window.addEventListener('pageshow', handleSystemLangRefresh);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') handleSystemLangRefresh();
     });
 
     $('#btn-tutorial').addEventListener('click', () => {
@@ -2616,6 +2628,12 @@
       if (!file) return;
       try {
         store.importBackupJson(await file.text());
+        const impSt = store.getState();
+        maybeLoadThaiNames(
+          impSt.prefs.hostLang,
+          impSt.prefs.partnerLang,
+          ...(impSt.guests || []).map((g) => g?.lang)
+        );
         renderAll();
         showToast(t('toastImported', store.getState().prefs.hostLang));
         if (navigator.onLine) {
@@ -3262,6 +3280,7 @@
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = true;
         $('#deal-shell').hidden = false;
+        maybeLoadThaiNames(dealState.lang, dealState.payload?.hostLang);
         renderDealShell();
         syncModalLock();
       } catch (err) {
@@ -3291,6 +3310,7 @@
     });
     $('#select-deal-lang').addEventListener('change', (e) => {
       dealState.lang = e.target.value;
+      maybeLoadThaiNames(dealState.lang);
       renderDealShell();
     });
     $('#chk-deal-exclude-traded').addEventListener('change', (e) => {
@@ -3359,12 +3379,21 @@
       if (!langs.includes('th')) return;
       const changed = await pokedex.loadThaiNames();
       if (changed) {
-        if (isGuestMode) guestUI.render();
-        else {
+        if (dealState.active) {
+          renderDealShell();
+        } else if (isGuestMode) {
+          guestUI.render();
+        } else {
           hostUI.renderLists();
           requestsUI.render();
           if ($('#modal-catalog') && !$('#modal-catalog').hidden) {
             catalogUI.render();
+          }
+          if ($('#modal-trade-board') && !$('#modal-trade-board').hidden) {
+            boardUI._renderBoard();
+          }
+          if ($('#modal-handshake') && !$('#modal-handshake').hidden) {
+            boardUI._renderHandshakeModal({ celebrate: false });
           }
         }
       }
@@ -3381,11 +3410,18 @@
           requestsUI.render();
         }
       }
-      const initPrefs = store.getState().prefs;
-      if (isGuestMode) {
+      const initState = store.getState();
+      const initPrefs = initState.prefs;
+      if (dealState.active) {
+        maybeLoadThaiNames(dealState.lang, dealState.payload?.hostLang);
+      } else if (isGuestMode) {
         maybeLoadThaiNames(guestUI.lang);
       } else {
-        maybeLoadThaiNames(initPrefs.hostLang, initPrefs.partnerLang);
+        maybeLoadThaiNames(
+          initPrefs.hostLang,
+          initPrefs.partnerLang,
+          ...(initState.guests || []).map((g) => g?.lang)
+        );
       }
       if (pokedex.getStatus().count < 500 && navigator.onLine !== false) {
         refreshPokedex(true);

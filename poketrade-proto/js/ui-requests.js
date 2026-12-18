@@ -392,6 +392,11 @@ export class RequestsUI {
         return false;
       }
       const { guest, restoredFromHistory, unavailableCount = 0 } = res;
+      if (guest?.lang === 'th' && this.pokedex?.loadThaiNames) {
+        this.pokedex.loadThaiNames().then((changed) => {
+          if (changed) this.render();
+        }).catch(() => {});
+      }
       this.closeScanModal();
       this.selectedGuestId = guest.guestId;
       let toastMsg;
@@ -546,6 +551,11 @@ export class RequestsUI {
         }
       }
       if (seenChanged) this._saveSeenInboxIds(seenList);
+      if (this.store.getState().guests.some((g) => g?.lang === 'th') && this.pokedex?.loadThaiNames) {
+        this.pokedex.loadThaiNames().then((changed) => {
+          if (changed) this.render();
+        }).catch(() => {});
+      }
       this.render();
       this.showToast(imported > 0 ? t('toastInboxImported', lang, { count: imported }) : t('toastInboxEmpty', lang));
     } finally {
@@ -1023,7 +1033,13 @@ export class RequestsUI {
     });
 
     this._el('#select-approach-partner-lang').addEventListener('change', async (e) => {
-      this.store.setLanguages({ partnerLang: e.target.value });
+      const nextLang = e.target.value;
+      this.store.setLanguages({ partnerLang: nextLang });
+      if (nextLang === 'th' && this.pokedex?.loadThaiNames) {
+        this.pokedex.loadThaiNames().then((changed) => {
+          if (changed) this.onStateChanged();
+        }).catch(() => {});
+      }
       this.onStateChanged();
       await this._renderApproachModal();
     });

@@ -67,6 +67,11 @@ export class CatalogUI {
     this.detailTarget = null;
     this._el('#input-catalog-search').value = '';
     this._el('#modal-catalog-detail').hidden = true;
+    if ((this.hostLang === 'th' || this.partnerLang === 'th') && this.pokedex?.loadThaiNames) {
+      this.pokedex.loadThaiNames().then((changed) => {
+        if (changed && !this._el('#modal-catalog').hidden) this.render();
+      }).catch(() => {});
+    }
     this._render();
     this._el('#modal-catalog').hidden = false;
     const scroller = this._el('#catalog-scroll-body');

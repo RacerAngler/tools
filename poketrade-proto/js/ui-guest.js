@@ -263,6 +263,7 @@ export class GuestUI {
     this.savedHosts = this._loadSavedHosts();
     if (!this.savedHosts.length) return false;
     this.lang = lang || this.store.getState().prefs.hostLang || 'en';
+    this._ensureThaiNamesForLang(this.lang);
     this.isPreview = false;
     this.canReturnToHost = Boolean(canReturnToHost);
     this._syncHostNicknameToGuest();
@@ -311,6 +312,7 @@ export class GuestUI {
   async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '' } = {}) {
     this.activeInboxRef = String(inboxRef || '');
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
+    this._ensureThaiNamesForLang(this.lang);
     this.activeTab = 'host-offers';
     this.isPreview = isPreview;
     this.canReturnToHost = Boolean(canReturnToHost);
@@ -387,8 +389,16 @@ export class GuestUI {
     }
   }
 
+  _ensureThaiNamesForLang(lang) {
+    if (lang !== 'th' || !this.pokedex?.loadThaiNames) return;
+    this.pokedex.loadThaiNames().then((changed) => {
+      if (changed) this.render();
+    }).catch(() => {});
+  }
+
   setLanguage(lang) {
     this.lang = lang;
+    this._ensureThaiNamesForLang(lang);
     this.render();
   }
 

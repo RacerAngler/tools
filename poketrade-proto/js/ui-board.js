@@ -233,6 +233,11 @@ export class BoardAndToolsUI {
       primarySide
     };
 
+    if ((this.hostLang === 'th' || this.board.partnerLang === 'th') && this.pokedex?.loadThaiNames) {
+      this.pokedex.loadThaiNames().then((changed) => {
+        if (changed && !this._el('#modal-trade-board').hidden) this._renderBoard();
+      }).catch(() => {});
+    }
     this._hideBoardLockNotice();
     this._renderBoard();
     const boardOtherInp = this._el('#input-board-other-note');
@@ -256,6 +261,11 @@ export class BoardAndToolsUI {
     this._el('#modal-trade-confirm').hidden = true;
     this._el('#modal-trade-board').hidden = true;
 
+    if ((this.hostLang === 'th' || this.board.partnerLang === 'th') && this.pokedex?.loadThaiNames) {
+      this.pokedex.loadThaiNames().then((changed) => {
+        if (changed && !this._el('#modal-handshake').hidden) this._renderHandshakeModal({ celebrate: false });
+      }).catch(() => {});
+    }
     this._renderHandshakeModal({ celebrate });
     const modalEl = this._el('#modal-handshake');
     const cardEl = this._el('#handshake-rotatable');

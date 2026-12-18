@@ -179,3 +179,8 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 - 孤児サムネイルパック掃除 API を追加：
   - POST /catalog/admin/cleanup-orphan-packs （kv.list prefix='cat_tp_'、dryRun 対応・稼働中パック除外・エラー詳細返却）
 - 既存の削除処理（deletePackKeysTracked / deleteAssetKeysTracked / step='cleanup' / step='commit'）で kv.delete 例外メッセージを返却するように改善。
+
+【v1.5.2 安全修正（worker.js）】
+- loadManifestWithStatus() を追加し、manifest の欠落（missing）・JSON破損（corrupt）・空（items:[]）を厳密判別。
+- POST /catalog/admin/cleanup-orphan-packs で manifest 欠落・破損・空・稼働中パック0件・バージョン／稼働パック数不一致時は削除を拒否（409/500）。
+- POST /catalog/admin/city-aliases で manifest 欠落・破損・空時は上書きせず 409 拒否。mode='replace' でも空配列・欠落・全無効エントリは 400 拒否して辞書全消去を防止。

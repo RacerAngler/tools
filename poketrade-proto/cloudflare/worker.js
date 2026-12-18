@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.1
+// PokéTrade Board — Cloudflare Worker v1.5.2
 // Modules:
 //   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,7 +20,7 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.5.1';
+const WORKER_VERSION = 'v1.5.2';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -948,43 +948,58 @@ async function verifySignedReceipt(secret, token) {
   return { ok: true, payload };
 }
 
-async function loadManifest(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
+async function loadManifestWithStatus(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
   const now = Date.now();
   if (useCache) {
     const hit = memManifestCache.get(kvMode);
     if (hit && hit.expiresAt > now) {
-      return cloneManifestForCache(hit.manifest);
+      return { manifest: cloneManifestForCache(hit.manifest), status: 'ok', parseError: '' };
     }
     if (hit) memManifestCache.delete(kvMode);
   }
   const epochBefore = getMemEpoch(kvMode);
   const raw = await kv.get(CATALOG_MANIFEST_KEY);
   let manifest;
-  if (!raw) {
+  let status = 'ok';
+  let parseError = '';
+  if (raw === null || raw === undefined || String(raw).trim() === '') {
+    status = 'missing';
     manifest = { schema: 1, version: '0', updatedAt: '', aliasesVersion: '', items: [], thumbPacks: {} };
   } else {
     try {
       const parsed = JSON.parse(raw);
-      manifest = {
-        schema: 1,
-        version: String(parsed.version || '1'),
-        updatedAt: String(parsed.updatedAt || ''),
-        aliasesVersion: typeof parsed.aliasesVersion === 'string' ? parsed.aliasesVersion.trim() : '',
-        items: Array.isArray(parsed.items) ? parsed.items : [],
-        thumbPacks: sanitizeThumbPacksMap(parsed.thumbPacks)
-      };
-    } catch {
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.items)) {
+        status = 'corrupt';
+        parseError = 'manifest_items_not_array';
+        manifest = { schema: 1, version: '0', updatedAt: '', aliasesVersion: '', items: [], thumbPacks: {} };
+      } else {
+        manifest = {
+          schema: 1,
+          version: String(parsed.version || '1'),
+          updatedAt: String(parsed.updatedAt || ''),
+          aliasesVersion: typeof parsed.aliasesVersion === 'string' ? parsed.aliasesVersion.trim() : '',
+          items: parsed.items,
+          thumbPacks: sanitizeThumbPacksMap(parsed.thumbPacks)
+        };
+      }
+    } catch (err) {
+      status = 'corrupt';
+      parseError = String(err?.message || 'json_parse_failed').slice(0, 120);
       manifest = { schema: 1, version: '0', updatedAt: '', aliasesVersion: '', items: [], thumbPacks: {} };
     }
   }
-  // Only public cache-enabled loads may populate memManifestCache, using a deep clone
-  // and only if no admin mutation bumped the epoch while kv.get() was in flight.
-  if (useCache && getMemEpoch(kvMode) === epochBefore) {
+  // Only cache valid parsed manifests
+  if (useCache && status === 'ok' && getMemEpoch(kvMode) === epochBefore) {
     memManifestCache.set(kvMode, {
       manifest: cloneManifestForCache(manifest),
       expiresAt: Date.now() + MEM_MANIFEST_TTL_MS
     });
   }
+  return { manifest, status, parseError };
+}
+
+async function loadManifest(kv, opts = {}) {
+  const { manifest } = await loadManifestWithStatus(kv, opts);
   return manifest;
 }
 
@@ -1685,10 +1700,52 @@ export default {
           return jsonResp({ error: 'Invalid JSON' }, 400);
         }
         const mode = body?.mode === 'replace' ? 'replace' : 'merge';
-        const incoming = sanitizeCityAliasEntries(body?.entries);
-        if (mode === 'merge' && incoming.length === 0) {
-          return jsonResp({ error: 'No valid city alias entries (each row needs >= 2 distinct terms)' }, 400);
+        if (!Array.isArray(body?.entries)) {
+          return jsonResp({
+            error: 'entries must be an array of city alias rows',
+            code: 'invalid_entries'
+          }, 400, { 'Cache-Control': 'no-store' });
         }
+        const rawEntryCount = body.entries.length;
+        const incoming = sanitizeCityAliasEntries(body.entries);
+        // Guard BOTH merge and replace against empty/missing/all-invalid payloads wiping the dictionary
+        if (incoming.length === 0) {
+          return jsonResp({
+            error: 'No valid city alias entries (each row needs >= 2 distinct terms); refusing to overwrite dictionary',
+            code: 'empty_or_invalid_entries',
+            rawEntryCount
+          }, 400, { 'Cache-Control': 'no-store' });
+        }
+
+        // Guard manifest integrity BEFORE writing anything so a missing/corrupt/empty manifest is NEVER overwritten with items:[]
+        const { manifest, status: manifestStatus, parseError } = await loadManifestWithStatus(kv, { kvMode, useCache: false });
+        if (manifestStatus === 'corrupt') {
+          return jsonResp({
+            error: `Catalog manifest is corrupted (${parseError}); aborted city-aliases save to prevent catalog wipe`,
+            code: 'manifest_corrupt'
+          }, 409, { 'Cache-Control': 'no-store' });
+        }
+        const expectedVer = typeof body?.expectedManifestVersion === 'string' ? body.expectedManifestVersion.trim() : '';
+        if (expectedVer && String(manifest.version) !== expectedVer) {
+          return jsonResp({
+            error: `Manifest version mismatch (expected v${expectedVer}, actual v${manifest.version}); reload and retry`,
+            code: 'manifest_conflict',
+            expectedVersion: expectedVer,
+            currentVersion: manifest.version
+          }, 409, { 'Cache-Control': 'no-store' });
+        }
+        const allowDictOnly = body?.allowDictOnlyWithoutManifest === true;
+        if ((manifestStatus !== 'ok' || manifest.items.length === 0) && !allowDictOnly) {
+          return jsonResp({
+            error: manifestStatus === 'missing'
+              ? 'Catalog manifest is missing in KV; aborted to prevent overwriting manifest with empty items:[]'
+              : 'Catalog manifest has 0 items; aborted to prevent overwriting manifest with empty items:[]',
+            code: manifestStatus === 'missing' ? 'manifest_missing' : 'manifest_empty',
+            manifestStatus,
+            manifestItemCount: manifest.items.length
+          }, 409, { 'Cache-Control': 'no-store' });
+        }
+
         let nextEntries = incoming;
         if (mode === 'merge') {
           const cur = await loadCityAliases(kv, { kvMode, useCache: false });
@@ -1703,31 +1760,34 @@ export default {
             code: 'city_aliases_save_failed'
           }, err?.status || 500, { 'Cache-Control': 'no-store' });
         }
-        let savedManifest;
-        try {
-          const manifest = await loadManifest(kv, { kvMode, useCache: false });
-          savedManifest = await saveManifest(kv, manifest.items, {
-            kvMode,
-            thumbPacks: manifest.thumbPacks,
-            aliasesVersion: savedDict.doc.version
-          });
-        } catch (err) {
-          return jsonResp({
-            error: `City aliases saved (v${savedDict.doc.version}), but manifest.aliasesVersion sync failed: ${String(err?.message || 'kv_put_failed')}`,
-            code: 'manifest_aliases_version_sync_failed',
-            aliasesVersion: savedDict.doc.version,
-            entryCount: savedDict.doc.entries.length
-          }, 500, { 'Cache-Control': 'no-store' });
+        let savedManifest = null;
+        if (manifestStatus === 'ok' && manifest.items.length > 0) {
+          try {
+            savedManifest = await saveManifest(kv, manifest.items, {
+              kvMode,
+              thumbPacks: manifest.thumbPacks,
+              aliasesVersion: savedDict.doc.version
+            });
+          } catch (err) {
+            return jsonResp({
+              error: `City aliases saved (v${savedDict.doc.version}), but manifest.aliasesVersion sync failed: ${String(err?.message || 'kv_put_failed')}`,
+              code: 'manifest_aliases_version_sync_failed',
+              aliasesVersion: savedDict.doc.version,
+              entryCount: savedDict.doc.entries.length
+            }, 500, { 'Cache-Control': 'no-store' });
+          }
         }
         return jsonResp({
           ok: true,
           mode,
           version: savedDict.doc.version,
           updatedAt: savedDict.doc.updatedAt,
-          manifestVersion: savedManifest.version,
+          manifestVersion: savedManifest ? savedManifest.version : manifest.version,
+          manifestSynced: Boolean(savedManifest),
           entryCount: savedDict.doc.entries.length,
+          droppedCount: Math.max(0, rawEntryCount - incoming.length),
           byteLength: savedDict.byteLength,
-          kvWrites: 2,
+          kvWrites: savedManifest ? 2 : 1,
           kvMode
         }, 200, { 'Cache-Control': 'no-store' });
       }
@@ -1749,9 +1809,68 @@ export default {
         const dryRun = body?.dryRun !== false;
         const maxDeletes = Math.max(1, Math.min(35, parseInt(body?.maxDeletes, 10) || 20));
         const maxListPages = Math.max(1, Math.min(10, parseInt(body?.maxListPages, 10) || 5));
-        const manifest = await loadManifest(kv, { kvMode, useCache: false });
+        const { manifest, status: manifestStatus, parseError } = await loadManifestWithStatus(kv, { kvMode, useCache: false });
         let subreqUsed = 1;
+        if (manifestStatus === 'corrupt') {
+          return jsonResp({
+            error: `Catalog manifest is corrupted (${parseError}); refusing orphan pack scan/cleanup to protect live packs`,
+            code: 'manifest_corrupt',
+            manifestStatus
+          }, 500, { 'Cache-Control': 'no-store' });
+        }
         const livePackKeys = new Set(Object.values(sanitizeThumbPacksMap(manifest.thumbPacks)).map((p) => p.key));
+        const manifestItemCount = manifest.items.length;
+        const unsafeToDelete = manifestStatus !== 'ok' || manifestItemCount === 0 || livePackKeys.size === 0;
+
+        if (!dryRun) {
+          if (manifestStatus !== 'ok') {
+            return jsonResp({
+              error: 'Catalog manifest is missing in KV; refusing to delete pack keys to protect live packs',
+              code: 'manifest_missing',
+              manifestStatus,
+              livePackCount: livePackKeys.size,
+              manifestItemCount
+            }, 409, { 'Cache-Control': 'no-store' });
+          }
+          if (manifestItemCount === 0) {
+            return jsonResp({
+              error: 'Catalog manifest has 0 items; refusing to delete pack keys',
+              code: 'manifest_empty',
+              manifestStatus,
+              livePackCount: livePackKeys.size,
+              manifestItemCount
+            }, 409, { 'Cache-Control': 'no-store' });
+          }
+          if (livePackKeys.size === 0 && body?.allowZeroLivePacks !== true) {
+            return jsonResp({
+              error: 'Manifest reports 0 live thumbPacks; refusing to delete pack keys unless allowZeroLivePacks=true',
+              code: 'zero_live_packs_guard',
+              manifestStatus,
+              livePackCount: 0,
+              manifestItemCount
+            }, 409, { 'Cache-Control': 'no-store' });
+          }
+          const expectedVer = typeof body?.expectedManifestVersion === 'string' ? body.expectedManifestVersion.trim() : '';
+          if (expectedVer && String(manifest.version) !== expectedVer) {
+            return jsonResp({
+              error: `Manifest changed since scan (expected v${expectedVer}, actual v${manifest.version}); please re-scan`,
+              code: 'manifest_conflict',
+              expectedVersion: expectedVer,
+              currentVersion: manifest.version
+            }, 409, { 'Cache-Control': 'no-store' });
+          }
+          if (body?.expectedLivePackCount !== undefined && body?.expectedLivePackCount !== null) {
+            const expLive = Number(body.expectedLivePackCount);
+            if (!Number.isFinite(expLive) || livePackKeys.size !== expLive) {
+              return jsonResp({
+                error: `Live pack count changed since scan (expected ${expLive}, actual ${livePackKeys.size}); please re-scan`,
+                code: 'live_pack_count_mismatch',
+                expectedLivePackCount: expLive,
+                livePackCount: livePackKeys.size
+              }, 409, { 'Cache-Control': 'no-store' });
+            }
+          }
+        }
 
         let orphanKeys = [];
         let scannedCount = 0;
@@ -1808,7 +1927,11 @@ export default {
           return jsonResp({
             ok: true,
             dryRun: true,
+            manifestStatus,
+            manifestVersion: manifest.version,
+            manifestItemCount,
             livePackCount: livePackKeys.size,
+            unsafeToDelete,
             scannedCount,
             orphanKeys,
             orphanCount: orphanKeys.length,

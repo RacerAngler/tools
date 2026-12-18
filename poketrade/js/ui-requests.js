@@ -158,8 +158,9 @@ export class RequestsUI {
     const appHelpBtn = this._el('#btn-help-approach');
     if (appHelpBtn) appHelpBtn.textContent = `? ${t('btnHelpMore', hLang)}`;
 
-    // Unified Host ⇄ Partner dual language dropdown bar (matches Host Header)
-    this._el('#select-approach-host-lang').value = hLang;
+    // Partner-only language selector (host primary language lives in Settings)
+    const appPartnerLbl = this._el('#approach-partner-lang-label');
+    if (appPartnerLbl) appPartnerLbl.textContent = t('labelPartnerLang', hLang);
     this._el('#select-approach-partner-lang').value = pLang;
 
     // Greeting & guidance shown in Partner's Language (+ Host sub on privacy if different)
@@ -391,6 +392,11 @@ export class RequestsUI {
         return false;
       }
       const { guest, restoredFromHistory, unavailableCount = 0 } = res;
+      if (guest?.lang === 'th' && this.pokedex?.loadThaiNames) {
+        this.pokedex.loadThaiNames().then((changed) => {
+          if (changed) this.render();
+        }).catch(() => {});
+      }
       this.closeScanModal();
       this.selectedGuestId = guest.guestId;
       let toastMsg;
@@ -545,6 +551,11 @@ export class RequestsUI {
         }
       }
       if (seenChanged) this._saveSeenInboxIds(seenList);
+      if (this.store.getState().guests.some((g) => g?.lang === 'th') && this.pokedex?.loadThaiNames) {
+        this.pokedex.loadThaiNames().then((changed) => {
+          if (changed) this.render();
+        }).catch(() => {});
+      }
       this.render();
       this.showToast(imported > 0 ? t('toastInboxImported', lang, { count: imported }) : t('toastInboxEmpty', lang));
     } finally {
@@ -1021,19 +1032,14 @@ export class RequestsUI {
       this.syncModalLock();
     });
 
-    this._el('#select-approach-host-lang').addEventListener('change', async (e) => {
-      this.store.setLanguages({ hostLang: e.target.value });
-      this.onStateChanged();
-      await this._renderApproachModal();
-    });
     this._el('#select-approach-partner-lang').addEventListener('change', async (e) => {
-      this.store.setLanguages({ partnerLang: e.target.value });
-      this.onStateChanged();
-      await this._renderApproachModal();
-    });
-    this._el('#btn-approach-swap-lang').addEventListener('click', async () => {
-      const { hostLang, partnerLang } = this.store.getState().prefs;
-      this.store.setLanguages({ hostLang: partnerLang, partnerLang: hostLang });
+      const nextLang = e.target.value;
+      this.store.setLanguages({ partnerLang: nextLang });
+      if (nextLang === 'th' && this.pokedex?.loadThaiNames) {
+        this.pokedex.loadThaiNames().then((changed) => {
+          if (changed) this.onStateChanged();
+        }).catch(() => {});
+      }
       this.onStateChanged();
       await this._renderApproachModal();
     });

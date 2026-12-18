@@ -1,4 +1,6 @@
-import { detectSystemLang } from './i18n.js';
+import { detectSystemLang, SUPPORTED_LANGS } from './i18n.js';
+
+const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 
 // ==========================================================================
 // PokéTrade Board — Local-Only State, Guest Sync & Trade History (Phase 4)
@@ -9,9 +11,9 @@ import { detectSystemLang } from './i18n.js';
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.5.2';
+export const APP_VERSION = '1.5.5';
 export const APP_PROTO_TAG = '';
-export const APP_BUILD_DATE = '2026-12-17';
+export const APP_BUILD_DATE = '2026-12-18';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
   ? `v${APP_VERSION}${APP_PROTO_TAG ? `-${APP_PROTO_TAG}` : ''}`
@@ -43,6 +45,12 @@ let activeBgImages = {};
 let activeBgImageLabels = {};
 const activeRoAssets = {};
 const activeRoBgLabels = {};
+let activeRoCatalogEnabled = false;
+let guestRoDisplayOverride = false;
+
+export function setGuestRoDisplayOverride(enabled) {
+  guestRoDisplayOverride = Boolean(enabled);
+}
 
 export function setActiveRoBgLabels(labelMap) {
   if (!labelMap || typeof labelMap !== 'object') return;
@@ -124,6 +132,9 @@ export function resolveCustomImage(item) {
   if (item.customImageId && typeof activeCustomImages[item.customImageId] === 'string') {
     return activeCustomImages[item.customImageId];
   }
+  if (!activeRoCatalogEnabled && !guestRoDisplayOverride) {
+    return '';
+  }
   if (!item.roCostumePendingStd && item.roCostumeStdKey && typeof activeRoAssets[item.roCostumeStdKey] === 'string') {
     return activeRoAssets[item.roCostumeStdKey];
   }
@@ -143,6 +154,9 @@ export function resolveBgImage(item) {
   }
   if (item.bgImageId && typeof activeBgImages[item.bgImageId] === 'string') {
     return activeBgImages[item.bgImageId];
+  }
+  if (!activeRoCatalogEnabled && !guestRoDisplayOverride) {
+    return '';
   }
   if (!item.roBgPendingStd && item.roBgStdKey && typeof activeRoAssets[item.roBgStdKey] === 'string') {
     return activeRoAssets[item.roBgStdKey];
@@ -274,6 +288,7 @@ function createEmptyState() {
     version: STATE_SCHEMA_VERSION,
     prefs: {
       hostLang: sysLang,
+      hostLangMode: 'system',
       partnerLang: sysLang === 'en' ? 'ja' : 'en',
       sortWant: 'recent',
       sortOffer: 'recent',
@@ -284,6 +299,7 @@ function createEmptyState() {
       cloudSyncEnabled: false,
       mediaWorkerUrl: '',
       mediaApiKey: '',
+      roCatalogEnabled: false,
       catalogWorkerUrl: ''
     },
     profile: {
@@ -429,6 +445,7 @@ export class Store {
   constructor() {
     this._loadCorruptGuard = false;
     this.state = this._load();
+    activeRoCatalogEnabled = Boolean(this.state.prefs?.roCatalogEnabled);
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
     activeBgImageLabels = this.state.bgImageLabels || {};
@@ -470,7 +487,27 @@ export class Store {
       ...base,
       ...parsed,
       prefs: (() => {
+        const sysLang = detectSystemLang();
         const mergedPrefs = { ...base.prefs, ...(parsed.prefs || {}) };
+        const rawHost = parsed.prefs?.hostLang;
+        const validHost = SUPPORTED_LANG_SET.has(rawHost) ? rawHost : '';
+        const rawMode = parsed.prefs?.hostLangMode;
+        if (rawMode === 'system' || rawMode === 'manual') {
+          mergedPrefs.hostLangMode = rawMode;
+        } else if (validHost && validHost !== sysLang) {
+          mergedPrefs.hostLangMode = 'manual';
+        } else {
+          mergedPrefs.hostLangMode = 'system';
+        }
+        if (mergedPrefs.hostLangMode === 'system' || !validHost) {
+          mergedPrefs.hostLang = sysLang;
+          if (!validHost) mergedPrefs.hostLangMode = 'system';
+        } else {
+          mergedPrefs.hostLang = validHost;
+        }
+        if (!SUPPORTED_LANG_SET.has(mergedPrefs.partnerLang)) {
+          mergedPrefs.partnerLang = sysLang === 'en' ? 'ja' : 'en';
+        }
         if (parsed.prefs?.cloudSyncEnabled === undefined && mergedPrefs.mediaWorkerUrl && mergedPrefs.mediaApiKey) {
           mergedPrefs.cloudSyncEnabled = true;
         }
@@ -505,7 +542,9 @@ export class Store {
         nickname: parsed.guestSession?.nickname || ''
       }
     };
-    return { merged, existingHostUid };
+    const migratedPrefs = parsed.prefs?.hostLangMode !== merged.prefs.hostLangMode
+      || parsed.prefs?.hostLang !== merged.prefs.hostLang;
+    return { merged, existingHostUid, migratedPrefs };
   }
 
   _archiveCorruptRaw(raw) {
@@ -561,10 +600,11 @@ export class Store {
 
     try {
       const parsed = JSON.parse(raw);
-      const { merged, existingHostUid } = this._normalizeLoadedState(parsed);
-      if (!existingHostUid) {
+      const { merged, existingHostUid, migratedPrefs } = this._normalizeLoadedState(parsed);
+      if (!existingHostUid || migratedPrefs) {
         try {
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+          window.localStorage.setItem(BACKUP_LITE_KEY, JSON.stringify(this._buildLiteStateSnapshot(merged)));
         } catch {}
       }
       return merged;
@@ -582,6 +622,7 @@ export class Store {
   }
 
   _save() {
+    activeRoCatalogEnabled = Boolean(this.state.prefs?.roCatalogEnabled);
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
     activeBgImageLabels = this.state.bgImageLabels || {};
@@ -605,10 +646,27 @@ export class Store {
     return this.state;
   }
 
-  setLanguages({ hostLang, partnerLang }) {
-    if (hostLang) this.state.prefs.hostLang = hostLang;
+  setLanguages({ hostLang, hostLangMode, partnerLang }) {
+    if (hostLangMode === 'system' || hostLang === 'system') {
+      this.state.prefs.hostLangMode = 'system';
+      this.state.prefs.hostLang = detectSystemLang();
+    } else if (hostLang) {
+      this.state.prefs.hostLangMode = 'manual';
+      this.state.prefs.hostLang = hostLang;
+    } else if (hostLangMode === 'manual') {
+      this.state.prefs.hostLangMode = 'manual';
+    }
     if (partnerLang) this.state.prefs.partnerLang = partnerLang;
     this._save();
+  }
+
+  syncSystemHostLang() {
+    if (this.state.prefs?.hostLangMode !== 'system') return false;
+    const sysLang = detectSystemLang();
+    if (this.state.prefs.hostLang === sysLang) return false;
+    this.state.prefs.hostLang = sysLang;
+    this._save();
+    return true;
   }
 
   setThemeMode(mode) {
@@ -647,6 +705,11 @@ export class Store {
       trainerName: trainerName ?? this.state.profile.trainerName,
       friendCode: friendCode ?? this.state.profile.friendCode
     };
+    this._save();
+  }
+
+  setRoCatalogEnabled(enabled) {
+    this.state.prefs.roCatalogEnabled = Boolean(enabled);
     this._save();
   }
 
@@ -1699,11 +1762,31 @@ export class Store {
       bgImageLabels: sanitizeImageLabelsMap(payload.bgImageLabels),
       customImageLabels: sanitizeImageLabelsMap(payload.customImageLabels),
       prefs: (() => {
+        const sysLang = detectSystemLang();
         const merged = {
           ...base.prefs,
           ...(payload.prefs || {}),
           mediaApiKey: (payload.prefs && payload.prefs.mediaApiKey) ? String(payload.prefs.mediaApiKey) : String(this.state?.prefs?.mediaApiKey || '')
         };
+        const rawHost = payload.prefs?.hostLang;
+        const validHost = SUPPORTED_LANG_SET.has(rawHost) ? rawHost : '';
+        const rawMode = payload.prefs?.hostLangMode;
+        if (rawMode === 'system' || rawMode === 'manual') {
+          merged.hostLangMode = rawMode;
+        } else if (validHost && validHost !== sysLang) {
+          merged.hostLangMode = 'manual';
+        } else {
+          merged.hostLangMode = 'system';
+        }
+        if (merged.hostLangMode === 'system' || !validHost) {
+          merged.hostLang = sysLang;
+          if (!validHost) merged.hostLangMode = 'system';
+        } else {
+          merged.hostLang = validHost;
+        }
+        if (!SUPPORTED_LANG_SET.has(merged.partnerLang)) {
+          merged.partnerLang = sysLang === 'en' ? 'ja' : 'en';
+        }
         if (payload.prefs?.cloudSyncEnabled === undefined && merged.mediaWorkerUrl && merged.mediaApiKey) {
           merged.cloudSyncEnabled = true;
         }

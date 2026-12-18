@@ -566,9 +566,18 @@ export class ExportUI {
     }
   }
 
+  _ensureThaiNamesIfNeeded() {
+    const { primaryLang, subLang, hLang } = this._getDisplayLangs();
+    if ((primaryLang === 'th' || subLang === 'th' || hLang === 'th') && this.pokedex?.loadThaiNames) {
+      return this.pokedex.loadThaiNames().catch(() => false);
+    }
+    return Promise.resolve(false);
+  }
+
   open() {
     this._clearLastResult();
     this._syncDefaultLangs(false);
+    this._ensureThaiNamesIfNeeded();
     this._renderModal();
     this._el('#modal-export-pdf').hidden = false;
     this.syncModalLock();
@@ -2176,6 +2185,7 @@ export class ExportUI {
     this._renderModal();
 
     try {
+      await this._ensureThaiNamesIfNeeded();
       this._setStatus(t('exportStatusImgs', hLang, { done: 0, total: allItems.length }), true);
       await hydrateStoreRoAssets(this.store, { retryPendingStd: navigator.onLine !== false }).catch(() => {});
       await this._preloadImages(allItems, (done, total) => {
@@ -2280,6 +2290,7 @@ export class ExportUI {
         this.opts.subLang = 'none';
       }
       this.opts.qrLangChoice = 'primary';
+      this._ensureThaiNamesIfNeeded();
       this._clearLastResult();
       this._renderModal();
     });
@@ -2288,6 +2299,7 @@ export class ExportUI {
       const nextSub = e.target.value || 'none';
       this.opts.subLang = nextSub === this.opts.primaryLang ? 'none' : nextSub;
       this.opts.qrLangChoice = 'primary';
+      this._ensureThaiNamesIfNeeded();
       this._clearLastResult();
       this._renderModal();
     });

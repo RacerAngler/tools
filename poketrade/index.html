@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.2">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.5">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -64,13 +64,6 @@
             <button id="btn-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
           </div>
         </div>
-
-        <!-- Slim Single-Row Language Bar -->
-        <div class="lang-bar">
-          <select id="select-host-lang" class="lang-select" aria-label="My Language"></select>
-          <button id="btn-swap-lang" class="btn-swap" type="button" aria-label="Swap languages">⇄</button>
-          <select id="select-partner-lang" class="lang-select lang-select-partner" aria-label="Partner Language"></select>
-        </div>
       </header>
 
       <main class="main-content">
@@ -87,10 +80,11 @@
           <div class="panel-pinned-controls">
             <div id="qr-alert-want" class="qr-alert" hidden></div>
             <div class="action-toolbar action-toolbar-tight">
-              <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
+              <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAddPokemon"></button>
               <button id="btn-bulk-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
               <div class="toolbar-right-group">
-                <button id="btn-print-want" class="btn btn-secondary btn-sm qr-meter-btn" type="button" aria-label="Print Paper Board"></button>
+                <button id="btn-print-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPrintShort"></button>
+                <div id="qr-meter-want" class="qr-meter qr-meter-compact" aria-live="polite"></div>
               </div>
             </div>
             <div id="filter-bar-want" class="filter-strip filter-strip-tight">
@@ -123,10 +117,11 @@
           <div class="panel-pinned-controls">
             <div id="qr-alert-offer" class="qr-alert" hidden></div>
             <div class="action-toolbar action-toolbar-tight">
-              <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAdd"></button>
+              <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAddPokemon"></button>
               <button id="btn-bulk-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
               <div class="toolbar-right-group">
-                <button id="btn-print-offer" class="btn btn-secondary btn-sm qr-meter-btn" type="button" aria-label="Print Paper Board"></button>
+                <button id="btn-print-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPrintShort"></button>
+                <div id="qr-meter-offer" class="qr-meter qr-meter-compact" aria-live="polite"></div>
               </div>
             </div>
             <div id="filter-bar-offer" class="filter-strip filter-strip-tight">
@@ -187,6 +182,10 @@
             <article class="panel-card">
               <h2 class="section-title" id="trans-section-title"></h2>
               <p class="field-help" id="trans-privacy-tip"></p>
+              <label class="inline-partner-lang-row">
+                <span class="inline-partner-lang-lbl" data-i18n="labelPartnerLang"></span>
+                <select id="select-negotiate-partner-lang" class="lang-select lang-select-partner lang-select-inline" aria-label="Partner Language"></select>
+              </label>
               <button id="btn-trans-dir" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:8px;"></button>
               <button id="btn-voice-trans-big" class="btn btn-mic-big" type="button"></button>
               <div class="field-group" style="margin-bottom:8px;">
@@ -252,6 +251,20 @@
             </article>
 
             <article id="card-settings-media" class="panel-card">
+              <div class="ro-catalog-top-panel">
+                <label class="cloud-sync-toggle-row" style="margin-bottom:4px;">
+                  <input id="toggle-ro-catalog" type="checkbox">
+                  <span data-i18n="toggleRoCatalogLabel"></span>
+                </label>
+                <p class="field-help" data-i18n="toggleRoCatalogHint" style="margin:0 0 8px;"></p>
+                <div id="ro-catalog-settings-box" class="ro-catalog-settings-box" hidden>
+                  <div id="ro-catalog-status" class="ro-catalog-status mono"></div>
+                  <div class="btn-row" style="margin-bottom:0;">
+                    <button id="btn-sync-ro-catalog" class="btn btn-secondary btn-sm" type="button" data-i18n="btnSyncRoCatalog"></button>
+                    <button id="btn-prune-ro-cache" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPruneRoCache"></button>
+                  </div>
+                </div>
+              </div>
               <details id="details-settings-media" class="media-settings-details">
                 <summary>
                   <div>
@@ -302,13 +315,6 @@
                     <button id="btn-clear-media-settings" class="btn btn-secondary btn-sm" type="button" data-i18n="btnClearMediaSettings"></button>
                   </div>
                   <p id="cloud-sync-test-status" class="cloud-sync-test-status" role="status" hidden></p>
-                  <div class="ro-catalog-settings-box">
-                    <div id="ro-catalog-status" class="ro-catalog-status mono"></div>
-                    <div class="btn-row" style="margin-bottom:0;">
-                      <button id="btn-sync-ro-catalog" class="btn btn-secondary btn-sm" type="button" data-i18n="btnSyncRoCatalog"></button>
-                      <button id="btn-prune-ro-cache" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPruneRoCache"></button>
-                    </div>
-                  </div>
                 </div>
               </details>
             </article>
@@ -323,6 +329,21 @@
                 <button class="seg-tab" data-theme-mode="dark" type="button" data-i18n="themeModeDark" aria-pressed="false"></button>
                 <button class="seg-tab is-active" data-theme-mode="system" type="button" data-i18n="themeModeSystem" aria-pressed="true"></button>
               </div>
+            </article>
+
+            <article id="card-settings-lang" class="panel-card">
+              <div class="section-title-row">
+                <h2 class="section-title" data-i18n="settingsLangTitle"></h2>
+              </div>
+              <p class="field-help" data-i18n="settingsLangTip"></p>
+              <label class="field-group">
+                <span class="field-label" data-i18n="labelHostLang"></span>
+                <select id="select-host-lang" class="lang-select" aria-label="My Language"></select>
+              </label>
+              <label class="field-group" style="margin-bottom:0;">
+                <span class="field-label" data-i18n="labelPartnerLang"></span>
+                <select id="select-partner-lang" class="lang-select lang-select-partner" aria-label="Partner Language"></select>
+              </label>
             </article>
 
             <article class="panel-card">
@@ -596,8 +617,12 @@
     <div id="modal-catalog" class="catalog-backdrop" data-close-backdrop hidden>
       <div id="catalog-rotatable" class="catalog-shell">
         <header class="catalog-header">
-          <div class="header-badge-row">
+          <div class="header-badge-row catalog-badge-row">
             <span class="guest-role-badge">👤 GUEST</span>
+            <label class="catalog-partner-lang-wrap">
+              <span id="catalog-partner-lang-label" class="inline-partner-lang-lbl catalog-partner-lang-lbl"></span>
+              <select id="select-catalog-partner-lang" class="lang-select lang-select-partner lang-select-inline catalog-partner-lang-select" aria-label="Partner Language"></select>
+            </label>
           </div>
           <div class="header-main-row">
             <h2 class="board-title" id="catalog-title"></h2>
@@ -974,11 +999,10 @@
           </div>
         </div>
 
-        <div class="lang-bar" style="margin:0 0 10px;">
-          <select id="select-approach-host-lang" class="lang-select" aria-label="My Language"></select>
-          <button id="btn-approach-swap-lang" class="btn-swap" type="button" aria-label="Swap languages">⇄</button>
-          <select id="select-approach-partner-lang" class="lang-select lang-select-partner" aria-label="Partner Language"></select>
-        </div>
+        <label class="inline-partner-lang-row" style="margin:0 0 10px;">
+          <span id="approach-partner-lang-label" class="inline-partner-lang-lbl"></span>
+          <select id="select-approach-partner-lang" class="lang-select lang-select-partner lang-select-inline" aria-label="Partner Language"></select>
+        </label>
 
         <div id="approach-nick-wrap" class="approach-nick-box" hidden>
           <div id="approach-nick-hint" class="approach-nick-hint"></div>
@@ -1208,7 +1232,12 @@
           <input id="input-custom-form" class="text-input" type="text" maxlength="24" autocomplete="off">
         </div>
 
-        <div class="field-group bg-priority-card">
+        <div id="add-ro-catalog-off-bar" class="field-group ro-catalog-off-bar" hidden>
+          <span id="lbl-ro-catalog-off-bar" class="ro-catalog-off-bar-text"></span>
+          <button id="btn-enable-ro-catalog-inline" class="btn btn-secondary btn-xs" type="button"></button>
+        </div>
+
+        <div id="add-bg-priority-card" class="field-group bg-priority-card">
           <div class="bg-priority-head">
             <span class="field-label" id="lbl-bg-img" style="margin:0;"></span>
             <button id="btn-add-refresh-bgs" class="btn btn-secondary btn-xs ro-inline-refresh-btn" type="button" hidden></button>
@@ -1218,17 +1247,19 @@
             <button id="bg-location" class="chip" type="button"></button>
             <button id="bg-special" class="chip" type="button"></button>
           </div>
-          <div class="custom-img-row">
-            <img id="add-bg-img-preview" class="custom-img-thumb custom-bg-thumb is-zoomable" src="" alt="" hidden>
-            <input id="input-add-bg-img" type="file" accept="image/*" hidden>
-            <button id="btn-pick-bg-img" class="btn btn-secondary btn-sm" type="button"></button>
-            <button id="btn-clear-bg-img" class="btn btn-secondary btn-sm" type="button" hidden></button>
-          </div>
-          <p id="add-bg-img-keyword" class="img-keyword-active" hidden></p>
-          <p id="lbl-bg-img-hint" class="field-help" style="margin:4px 0 0;"></p>
-          <div id="add-bg-img-library" class="custom-img-lib" hidden>
-            <span id="lbl-reuse-bg-img" class="custom-img-lib-label"></span>
-            <div id="add-bg-img-lib-grid" class="custom-img-lib-grid"></div>
+          <div id="add-bg-img-controls-wrap" hidden>
+            <div class="custom-img-row">
+              <img id="add-bg-img-preview" class="custom-img-thumb custom-bg-thumb is-zoomable" src="" alt="" hidden>
+              <input id="input-add-bg-img" type="file" accept="image/*" hidden>
+              <button id="btn-pick-bg-img" class="btn btn-secondary btn-sm" type="button"></button>
+              <button id="btn-clear-bg-img" class="btn btn-secondary btn-sm" type="button" hidden></button>
+            </div>
+            <p id="add-bg-img-keyword" class="img-keyword-active" hidden></p>
+            <p id="lbl-bg-img-hint" class="field-help" style="margin:4px 0 0;"></p>
+            <div id="add-bg-img-library" class="custom-img-lib" hidden>
+              <span id="lbl-reuse-bg-img" class="custom-img-lib-label"></span>
+              <div id="add-bg-img-lib-grid" class="custom-img-lib-grid"></div>
+            </div>
           </div>
           <div id="add-ro-bg-library" class="custom-img-lib is-ro-lib ro-bg-picker-card" hidden>
             <span id="lbl-ro-bg-lib" class="custom-img-lib-label"></span>
@@ -1700,6 +1731,7 @@
     import {
       resolveCatalogBaseUrl,
       getCachedManifest,
+      getCityAliasesStats,
       syncCatalogManifest,
       getRoCacheStats,
       clearUnusedRoCache,
@@ -2048,6 +2080,7 @@
         renderAll();
         boardUI.openActiveBoard(saved.entry, opts);
       },
+      onPartnerLangChange: (lang) => maybeLoadThaiNames(lang),
       onStateChanged: () => renderAll(),
       syncModalLock
     });
@@ -2097,19 +2130,24 @@
     });
 
     function populateLanguageSelects() {
-      const selects = [
-        '#select-host-lang',
+      const langOptionsHtml = SUPPORTED_LANGS.map(
+        (l) => `<option value="${l.code}">${l.flag} ${l.nativeName}</option>`
+      ).join('');
+      const hostSel = $('#select-host-lang');
+      if (hostSel) {
+        hostSel.innerHTML = `<option value="system"></option>${langOptionsHtml}`;
+      }
+      const partnerSelects = [
         '#select-partner-lang',
+        '#select-negotiate-partner-lang',
+        '#select-catalog-partner-lang',
         '#select-guest-lang',
-        '#select-approach-host-lang',
         '#select-approach-partner-lang',
         '#select-deal-lang'
       ];
-      selects.forEach((selector) => {
+      partnerSelects.forEach((selector) => {
         const sel = $(selector);
-        sel.innerHTML = SUPPORTED_LANGS.map(
-          (l) => `<option value="${l.code}">${l.flag} ${l.nativeName}</option>`
-        ).join('');
+        if (sel) sel.innerHTML = langOptionsHtml;
       });
     }
 
@@ -2141,6 +2179,13 @@
       if (!silent) showToast(t('pokedexFetching', lang));
       try {
         const st = await pokedex.fetchAndCacheFromPokeApi();
+        const curState = store.getState();
+        await maybeLoadThaiNames(
+          curState.prefs.hostLang,
+          curState.prefs.partnerLang,
+          isGuestMode ? guestUI.lang : '',
+          dealState.active ? dealState.lang : ''
+        );
         renderPokedexStatus();
         if (isGuestMode) guestUI.render();
         else requestsUI.render();
@@ -2167,8 +2212,19 @@
       const lang = state.prefs.hostLang;
       document.documentElement.lang = lang;
 
-      $('#select-host-lang').value = state.prefs.hostLang;
-      $('#select-partner-lang').value = state.prefs.partnerLang;
+      const hostSel = $('#select-host-lang');
+      if (hostSel) {
+        const sysCode = detectSystemLang();
+        const sysObj = SUPPORTED_LANGS.find((l) => l.code === sysCode) || SUPPORTED_LANGS[0];
+        const sysOpt = hostSel.querySelector('option[value="system"]');
+        if (sysOpt) {
+          sysOpt.textContent = t('langModeSystem', lang, { lang: `${sysObj.flag} ${sysObj.nativeName}` });
+        }
+        hostSel.value = state.prefs.hostLangMode === 'system' ? 'system' : state.prefs.hostLang;
+      }
+      if ($('#select-partner-lang')) $('#select-partner-lang').value = state.prefs.partnerLang;
+      if ($('#select-negotiate-partner-lang')) $('#select-negotiate-partner-lang').value = state.prefs.partnerLang;
+      if ($('#select-catalog-partner-lang')) $('#select-catalog-partner-lang').value = state.prefs.partnerLang;
       $('#btn-open-catalog').textContent = `📖 ${t('btnCatalog', lang)}`;
       $('#btn-approach').textContent = t('btnApproach', lang);
 
@@ -2184,6 +2240,9 @@
       if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
+      const roOn = Boolean(state.prefs.roCatalogEnabled);
+      if ($('#toggle-ro-catalog')) $('#toggle-ro-catalog').checked = roOn;
+      if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;
       renderRoCatalogStatus(lang);
       const hasFriendCode = Boolean(String(state.profile.friendCode || '').replace(/\D/g, ''));
       if ($('#btn-open-friend-from-settings')) {
@@ -2258,18 +2317,33 @@
 
 
 
-    $('#select-host-lang').addEventListener('change', (e) => {
-      store.setLanguages({ hostLang: e.target.value });
+    $('#select-host-lang')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val === 'system') {
+        store.setLanguages({ hostLangMode: 'system' });
+      } else {
+        store.setLanguages({ hostLang: val, hostLangMode: 'manual' });
+      }
+      maybeLoadThaiNames(store.getState().prefs.hostLang);
       renderAll();
     });
-    $('#select-partner-lang').addEventListener('change', (e) => {
+    const onPartnerLangChange = (e) => {
       store.setLanguages({ partnerLang: e.target.value });
+      maybeLoadThaiNames(e.target.value);
       renderAll();
-    });
-    $('#btn-swap-lang').addEventListener('click', () => {
-      const { hostLang, partnerLang } = store.getState().prefs;
-      store.setLanguages({ hostLang: partnerLang, partnerLang: hostLang });
-      renderAll();
+    };
+    $('#select-partner-lang')?.addEventListener('change', onPartnerLangChange);
+    $('#select-negotiate-partner-lang')?.addEventListener('change', onPartnerLangChange);
+    const handleSystemLangRefresh = () => {
+      if (store.syncSystemHostLang()) {
+        maybeLoadThaiNames(store.getState().prefs.hostLang);
+        if (!isGuestMode) renderAll();
+      }
+    };
+    window.addEventListener('languagechange', handleSystemLangRefresh);
+    window.addEventListener('pageshow', handleSystemLangRefresh);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') handleSystemLangRefresh();
     });
 
     $('#btn-tutorial').addEventListener('click', () => {
@@ -2418,12 +2492,14 @@
       const cacheSt = getRoCacheStats();
       if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0) {
         const mb = (cacheSt.totalBytes / (1024 * 1024)).toFixed(1);
+        const citySt = getCityAliasesStats();
+        const citySuffix = citySt.count > 0 ? t('roCityDictSuffix', lang, { count: citySt.count }) : '';
         el.textContent = t('roCatalogStatusLoaded', lang, {
           items: manifest.items.length,
           ver: manifest.version || '1',
           cache: cacheSt.count,
           mb
-        });
+        }) + citySuffix;
       } else {
         el.textContent = t('roCatalogStatusEmpty', lang);
       }
@@ -2452,12 +2528,33 @@
       showToast(t('toastMediaSettingsCleared', store.getState().prefs.hostLang));
     });
 
+    $('#toggle-ro-catalog')?.addEventListener('change', async (e) => {
+      const enabled = Boolean(e.target.checked);
+      const lang = store.getState().prefs.hostLang;
+      store.setRoCatalogEnabled(enabled);
+      if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !enabled;
+      if (enabled) {
+        showToast(t('toastRoCatalogEnabled', lang));
+        const baseUrl = resolveCatalogBaseUrl(store.getState().prefs);
+        if (baseUrl) {
+          await syncCatalogManifest(baseUrl, { force: false }).catch(() => {});
+          await hydrateStoreRoAssets(store, { retryPendingStd: true, forceRefreshManifest: false }).catch(() => {});
+        }
+      } else {
+        showToast(t('toastRoCatalogDisabled', lang));
+      }
+      hostUI.renderLists();
+      renderRoCatalogStatus(lang);
+    });
+
     $('#btn-sync-ro-catalog')?.addEventListener('click', async () => {
       const lang = store.getState().prefs.hostLang;
       const btn = $('#btn-sync-ro-catalog');
       const customUrl = ($('#input-catalog-worker-url')?.value || '').trim();
-      const fallbackUrl = ($('#input-media-worker-url')?.value || '').trim();
-      const baseUrl = resolveCatalogBaseUrl({ catalogWorkerUrl: customUrl, mediaWorkerUrl: fallbackUrl });
+      const baseUrl = resolveCatalogBaseUrl({
+        roCatalogEnabled: Boolean(store.getState().prefs.roCatalogEnabled),
+        catalogWorkerUrl: customUrl
+      });
       if (!baseUrl) {
         showToast(t('toastRoCatalogError', lang));
         return;
@@ -2533,6 +2630,12 @@
       if (!file) return;
       try {
         store.importBackupJson(await file.text());
+        const impSt = store.getState();
+        maybeLoadThaiNames(
+          impSt.prefs.hostLang,
+          impSt.prefs.partnerLang,
+          ...(impSt.guests || []).map((g) => g?.lang)
+        );
         renderAll();
         showToast(t('toastImported', store.getState().prefs.hostLang));
         if (navigator.onLine) {
@@ -3179,6 +3282,7 @@
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = true;
         $('#deal-shell').hidden = false;
+        maybeLoadThaiNames(dealState.lang, dealState.payload?.hostLang);
         renderDealShell();
         syncModalLock();
       } catch (err) {
@@ -3208,6 +3312,7 @@
     });
     $('#select-deal-lang').addEventListener('change', (e) => {
       dealState.lang = e.target.value;
+      maybeLoadThaiNames(dealState.lang);
       renderDealShell();
     });
     $('#chk-deal-exclude-traded').addEventListener('change', (e) => {
@@ -3271,6 +3376,31 @@
 
     registerPwaServiceWorker();
 
+    // On-demand official 1,008 Thai names (only fetched when Thai is active -> 0 KB for non-Thai users)
+    async function maybeLoadThaiNames(...langs) {
+      if (!langs.includes('th')) return;
+      const changed = await pokedex.loadThaiNames();
+      if (changed) {
+        if (dealState.active) {
+          renderDealShell();
+        } else if (isGuestMode) {
+          guestUI.render();
+        } else {
+          hostUI.renderLists();
+          requestsUI.render();
+          if ($('#modal-catalog') && !$('#modal-catalog').hidden) {
+            catalogUI.render();
+          }
+          if ($('#modal-trade-board') && !$('#modal-trade-board').hidden) {
+            boardUI._renderBoard();
+          }
+          if ($('#modal-handshake') && !$('#modal-handshake').hidden) {
+            boardUI._renderHandshakeModal({ celebrate: false });
+          }
+        }
+      }
+    }
+
     // Hybrid Pokédex boot: load local offline bundle first; only auto-fetch PokeAPI if < 500 species
     (async () => {
       const upgraded = await pokedex.loadBundledJson();
@@ -3281,6 +3411,19 @@
           hostUI.renderLists();
           requestsUI.render();
         }
+      }
+      const initState = store.getState();
+      const initPrefs = initState.prefs;
+      if (dealState.active) {
+        maybeLoadThaiNames(dealState.lang, dealState.payload?.hostLang);
+      } else if (isGuestMode) {
+        maybeLoadThaiNames(guestUI.lang);
+      } else {
+        maybeLoadThaiNames(
+          initPrefs.hostLang,
+          initPrefs.partnerLang,
+          ...(initState.guests || []).map((g) => g?.lang)
+        );
       }
       if (pokedex.getStatus().count < 500 && navigator.onLine !== false) {
         refreshPokedex(true);

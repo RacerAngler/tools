@@ -9,6 +9,7 @@ export const POKEDEX_SCHEMA_VERSION = 2;
 export const SPRITE_CACHE_NAME = 'poketrade-sprites-v1';
 const POKEDEX_CACHE_KEY = `poketrade_board_pokedex_v${POKEDEX_SCHEMA_VERSION}`;
 const BUNDLED_POKEDEX_URL = './data/pokedex-bundle.json';
+const BUNDLED_THAI_NAMES_URL = './data/pokedex-th.json';
 const POKEAPI_CSV_URL =
   'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv';
 const POKEAPI_SPECIES_CSV_URL =
@@ -83,86 +84,86 @@ const BUILTIN_ROWS = [
   [94, 'ゲンガー', 'Gengar', '耿鬼', '耿鬼', '팬텀', 'Gengar', 'เก็งกา'],
   [115, 'ガルーラ', 'Kangaskhan', '袋獸', '袋兽', '캥카', 'Kangama', 'การูรา'],
   [122, 'バリヤード', 'Mr. Mime', '魔牆人偶', '魔墙人偶', '마임맨', 'Pantimos', 'บาร์เรียด'],
-  [128, 'ケンタロス', 'Tauros', '肯泰羅', '肯泰罗', '켄타로스', 'Tauros', 'เคนทารอส'],
+  [128, 'ケンタロス', 'Tauros', '肯泰羅', '肯泰罗', '켄타로스', 'Tauros', 'เคนเทารอส'],
   [130, 'ギャラドス', 'Gyarados', '暴鯉龍', '暴鲤龙', '갸라도스', 'Garados', 'เกียราดอส'],
-  [131, 'ラプラス', 'Lapras', '拉普拉斯', '拉普拉斯', '라프라스', 'Lapras', 'ลาพลาส'],
+  [131, 'ラプラス', 'Lapras', '拉普拉斯', '拉普拉斯', '라프라스', 'Lapras', 'ลาพลาซ'],
   [133, 'イーブイ', 'Eevee', '伊布', '伊布', '이브이', 'Evoli', 'อีวุย'],
   [143, 'カビゴン', 'Snorlax', '卡比獸', '卡比兽', '잠만보', 'Relaxo', 'คาบิกอน'],
-  [144, 'フリーザー', 'Articuno', '急凍鳥', '急冻鸟', '프리져', 'Arktos', 'ฟรีซเซอร์'],
+  [144, 'フリーザー', 'Articuno', '急凍鳥', '急冻鸟', '프리져', 'Arktos', 'ฟรีเซอร์'],
   [145, 'サンダー', 'Zapdos', '閃電鳥', '闪电鸟', '썬더', 'Zapdos', 'ธันเดอร์'],
   [146, 'ファイヤー', 'Moltres', '火焰鳥', '火焰鸟', '파이어', 'Lavados', 'ไฟเยอร์'],
   [149, 'カイリュー', 'Dragonite', '快龍', '快龙', '망나뇽', 'Dragoran', 'ไคริว'],
   [150, 'ミュウツー', 'Mewtwo', '超夢', '超梦', '뮤츠', 'Mewtu', 'มิวทู'],
   [201, 'アンノーン', 'Unown', '未知圖騰', '未知图腾', '안농', 'Icognito', 'อันโนน'],
   [214, 'ヘラクロス', 'Heracross', '赫拉克羅斯', '赫拉克罗斯', '헤라크로스', 'Skaraborn', 'เฮราครอส'],
-  [222, 'サニーゴ', 'Corsola', '太陽珊瑚', '太阳珊瑚', '코산호', 'Corasonn', 'ซานีโก'],
+  [222, 'サニーゴ', 'Corsola', '太陽珊瑚', '太阳珊瑚', '코산호', 'Corasonn', 'ซันนีโก'],
   [243, 'ライコウ', 'Raikou', '雷公', '雷公', '라이코', 'Raikou', 'ไรโค'],
   [244, 'エンテイ', 'Entei', '炎帝', '炎帝', '앤테이', 'Entei', 'เอ็นเต'],
-  [245, 'スイクン', 'Suicune', '水君', '水君', '스이쿤', 'Suicune', 'ซุยคุน'],
-  [248, 'バンギラス', 'Tyranitar', '班基拉斯', '班基拉斯', '마기라스', 'Despotar', 'บันกิรัส'],
+  [245, 'スイクン', 'Suicune', '水君', '水君', '스이쿤', 'Suicune', 'ซุยคูน'],
+  [248, 'バンギラス', 'Tyranitar', '班基拉斯', '班基拉斯', '마기라스', 'Despotar', 'บันกิราส'],
   [249, 'ルギア', 'Lugia', '洛奇亞', '洛奇亚', '루기아', 'Lugia', 'ลูเกีย'],
   [250, 'ホウオウ', 'Ho-Oh', '鳳王', '凤王', '칠색조', 'Ho-Oh', 'โฮโอ'],
   [282, 'サーナイト', 'Gardevoir', '沙奈朵', '沙奈朵', '가디안', 'Guardevoir', 'เซอไนท์'],
-  [324, 'コータス', 'Torkoal', '煤炭龜', '煤炭龟', '코터스', 'Qurtel', 'โคตัส'],
-  [327, 'パッチール', 'Spinda', '晃晃斑', '晃晃斑', '얼루기', 'Pandir', 'พัตชีล'],
-  [357, 'トロピウス', 'Tropius', '熱帶龍', '热带龙', '트로피우스', 'Tropius', 'โทรเปียส'],
-  [369, 'ジーランス', 'Relicanth', '古空棘魚', '古空棘鱼', '시라칸', 'Relicanth', 'จีแรนธ์'],
+  [324, 'コータス', 'Torkoal', '煤炭龜', '煤炭龟', '코터스', 'Qurtel', 'โคทอยซ์'],
+  [327, 'パッチール', 'Spinda', '晃晃斑', '晃晃斑', '얼루기', 'Pandir', 'พัทชีล'],
+  [357, 'トロピウス', 'Tropius', '熱帶龍', '热带龙', '트로피우스', 'Tropius', 'โทรพิอุส'],
+  [369, 'ジーランス', 'Relicanth', '古空棘魚', '古空棘鱼', '시라칸', 'Relicanth', 'จีแลนซ์'],
   [376, 'メタグロス', 'Metagross', '巨金怪', '巨金怪', '메타그로스', 'Metagross', 'เมทากรอส'],
-  [380, 'ラティアス', 'Latias', '拉帝亞斯', '拉帝亚斯', '라티아스', 'Latias', 'ลาติอาส'],
-  [381, 'ラティオス', 'Latios', '拉帝歐斯', '拉帝欧斯', '라티오스', 'Latios', 'ลาติโอส'],
+  [380, 'ラティアス', 'Latias', '拉帝亞斯', '拉帝亚斯', '라티아스', 'Latias', 'ลาทิอาส'],
+  [381, 'ラティオス', 'Latios', '拉帝歐斯', '拉帝欧斯', '라티오스', 'Latios', 'ลาทิโอส'],
   [382, 'カイオーガ', 'Kyogre', '蓋歐卡', '盖欧卡', '가이오가', 'Kyogre', 'ไคออกา'],
   [383, 'グラードン', 'Groudon', '固拉多', '固拉多', '그란돈', 'Groudon', 'กราดอน'],
   [384, 'レックウザ', 'Rayquaza', '烈空坐', '烈空坐', '레쿠쟈', 'Rayquaza', 'เร็คควอซา'],
-  [417, 'パチリス', 'Pachirisu', '帕奇利茲', '帕奇利兹', '파치리스', 'Pachirisu', 'พาจิริสุ'],
-  [441, 'ペラップ', 'Chatot', '聒噪鳥', '聒噪鸟', '페라페', 'Plaudagei', 'เพรัป'],
+  [417, 'パチリス', 'Pachirisu', '帕奇利茲', '帕奇利兹', '파치리스', 'Pachirisu', 'พาจิริซึ'],
+  [441, 'ペラップ', 'Chatot', '聒噪鳥', '聒噪鸟', '페라페', 'Plaudagei', 'เพแรป'],
   [445, 'ガブリアス', 'Garchomp', '烈咬陸鯊', '烈咬陆鲨', '한카리아스', 'Knakrack', 'กาเบรียส'],
   [448, 'ルカリオ', 'Lucario', '路卡利歐', '路卡利欧', '루카리오', 'Lucario', 'ลูคาริโอ'],
-  [455, 'マスキッパ', 'Carnivine', '尖牙籠', '尖牙笼', '무스틈니', 'Venuflibis', 'มาสคิปปา'],
-  [483, 'ディアルガ', 'Dialga', '帝牙盧卡', '帝牙卢卡', '디아루가', 'Dialga', 'ดิอัลกา'],
+  [455, 'マスキッパ', 'Carnivine', '尖牙籠', '尖牙笼', '무스틈니', 'Venuflibis', 'มัสคิปปา'],
+  [483, 'ディアルガ', 'Dialga', '帝牙盧卡', '帝牙卢卡', '디아루가', 'Dialga', 'ดีอัลกา'],
   [484, 'パルキア', 'Palkia', '帕路奇亞', '帕路奇亚', '펄기아', 'Palkia', 'พัลเกีย'],
   [487, 'ギラティナ', 'Giratina', '騎拉帝納', '骑拉帝纳', '기라티나', 'Giratina', 'กิราตินา'],
-  [488, 'クレセリア', 'Cresselia', '克雷色利亞', '克雷色利亚', '크레세리아', 'Cresselia', 'เครสเซเลีย'],
-  [561, 'シンボラー', 'Sigilyph', '象徵鳥', '象征鸟', '심보러', 'Symvolara', 'ซิมโบลาร์'],
+  [488, 'クレセリア', 'Cresselia', '克雷色利亞', '克雷色利亚', '크레세리아', 'Cresselia', 'เครเซเลีย'],
+  [561, 'シンボラー', 'Sigilyph', '象徵鳥', '象征鸟', '심보러', 'Symvolara', 'ซิมโบลา'],
   [626, 'バッフロン', 'Bouffalant', '爆炸頭水牛', '爆炸头水牛', '버프론', 'Bisofank', 'บัฟฟรอน'],
   [643, 'レシラム', 'Reshiram', '萊希拉姆', '莱希拉姆', '레시라무', 'Reshiram', 'เรชิรัม'],
   [644, 'ゼクロム', 'Zekrom', '捷克羅姆', '捷克罗姆', '제크로무', 'Zekrom', 'เซครอม'],
   [646, 'キュレム', 'Kyurem', '酋雷姆', '酋雷姆', '큐레무', 'Kyurem', 'คิวเรม'],
-  [666, 'ビビヨン', 'Vivillon', '彩粉蝶', '彩粉蝶', '비비용', 'Vivillon', 'วิวิยอง'],
+  [666, 'ビビヨン', 'Vivillon', '彩粉蝶', '彩粉蝶', '비비용', 'Vivillon', 'วิวิญอง'],
   [669, 'フラベベ', 'Flabébé', '花蓓蓓', '花蓓蓓', '플라베베', 'Flabébé', 'ฟลาเบเบ'],
-  [676, 'トリミアン', 'Furfrou', '多麗米亞', '多丽米亚', '트리미앙', 'Coiffwaff', 'ทริเมียน'],
-  [701, 'ルチャブル', 'Hawlucha', '摔角鷹人', '摔角鹰人', '루차불', 'Resladero', 'ลูชาบูล'],
+  [676, 'トリミアン', 'Furfrou', '多麗米亞', '多丽米亚', '트리미앙', 'Coiffwaff', 'ทริมเมียน'],
+  [701, 'ルチャブル', 'Hawlucha', '摔角鷹人', '摔角鹰人', '루차불', 'Resladero', 'ลูจาบูล'],
   [707, 'クレッフィ', 'Klefki', '鑰圈兒', '钥圈儿', '클레피', 'Clavion', 'เคลฟฟี'],
-  [716, 'ゼルネアス', 'Xerneas', '哲爾尼亞斯', '哲尔尼亚斯', '제르네아스', 'Xerneas', 'เซอร์เนียส'],
-  [717, 'イベルタル', 'Yveltal', '伊裴爾塔爾', '伊裴尔塔尔', '이벨타르', 'Yveltal', 'อิเวลทอล'],
+  [716, 'ゼルネアス', 'Xerneas', '哲爾尼亞斯', '哲尔尼亚斯', '제르네아스', 'Xerneas', 'เซอเนียส'],
+  [717, 'イベルタル', 'Yveltal', '伊裴爾塔爾', '伊裴尔塔尔', '이벨타르', 'Yveltal', 'อีเวลทอล'],
   [741, 'オドリドリ', 'Oricorio', '花舞鳥', '花舞鸟', '춤추새', 'Choreogel', 'โอโดริโดริ'],
-  [764, 'キュワワー', 'Comfey', '花療環環', '花疗环环', '큐아링', 'Curelei', 'คิววาวา'],
+  [764, 'キュワワー', 'Comfey', '花療環環', '花疗环环', '큐아링', 'Curelei', 'คิววะวา'],
   [791, 'ソルガレオ', 'Solgaleo', '索爾迦雷歐', '索尔迦雷欧', '솔가레오', 'Solgaleo', 'โซลกาเลโอ'],
   [792, 'ルナアーラ', 'Lunala', '露奈雅拉', '露奈雅拉', '루나아라', 'Lunala', 'ลูนาอาลา'],
   [800, 'ネクロズマ', 'Necrozma', '奈克洛茲瑪', '奈克洛兹玛', '네크로즈마', 'Necrozma', 'เนครอสมา'],
-  [812, 'ゴリランダー', 'Rillaboom', '轟擂金剛猩', '轰擂金刚猩', '고릴타', 'Gortrom', 'กอริลแลนเดอร์'],
-  [815, 'エースバーン', 'Cinderace', '閃焰王牌', '闪焰王牌', '에이스번', 'Liberlo', 'เอซเบิร์น'],
-  [818, 'インテレオン', 'Inteleon', '千面避役', '千面避役', '인텔리레온', 'Intelleon', 'อินเทเลออน'],
-  [874, 'イシヘンジン', 'Stonjourner', '巨石丁', '巨石丁', '돌헨진', 'Humanolith', 'อิชิเฮ็นจิน'],
+  [812, 'ゴリランダー', 'Rillaboom', '轟擂金剛猩', '轰擂金刚猩', '고릴타', 'Gortrom', 'กอริลลันดา'],
+  [815, 'エースバーン', 'Cinderace', '閃焰王牌', '闪焰王牌', '에이스번', 'Liberlo', 'เอสเบิร์น'],
+  [818, 'インテレオン', 'Inteleon', '千面避役', '千面避役', '인텔리레온', 'Intelleon', 'อินเทเลียน'],
+  [874, 'イシヘンジン', 'Stonjourner', '巨石丁', '巨石丁', '돌헨진', 'Humanolith', 'อิชิเฮนจิน'],
   [888, 'ザシアン', 'Zacian', '蒼響', '苍响', '자시안', 'Zacian', 'ซาเชียน'],
   [889, 'ザマゼンタ', 'Zamazenta', '藏瑪然特', '藏玛然特', '자마젠타', 'Zamazenta', 'ซามาเซนตา'],
-  [892, 'ウーラオス', 'Urshifu', '武道熊師', '武道熊师', '우라오스', 'Wulaosu', 'อูลาออส'],
+  [892, 'ウーラオス', 'Urshifu', '武道熊師', '武道熊师', '우라오스', 'Wulaosu', 'วูลาโอส'],
   [151, 'ミュウ', 'Mew', '夢幻', '梦幻', '뮤', 'Mew', 'มิว'],
   [251, 'セレビィ', 'Celebi', '時拉比', '时拉比', '세레비', 'Celebi', 'เซเลบี'],
   [491, 'ダークライ', 'Darkrai', '達克萊伊', '达克莱伊', '다크라이', 'Darkrai', 'ดาร์กไร'],
-  [793, 'ウツロイド', 'Nihilego', '虛吾伊德', '虚吾伊德', '텅비드', 'Anego', 'อุสึรอยด์'],
-  [794, 'マッシブーン', 'Buzzwole', '爆肌蚊', '爆肌蚊', '매시붕', 'Masskito', 'มัสซิบูน'],
+  [793, 'ウツロイド', 'Nihilego', '虛吾伊德', '虚吾伊德', '텅비드', 'Anego', 'อุทซึรอยด์'],
+  [794, 'マッシブーン', 'Buzzwole', '爆肌蚊', '爆肌蚊', '매시붕', 'Masskito', 'มัสชิบูน'],
   [795, 'フェローチェ', 'Pheromosa', '費洛美螂', '费洛美螂', '페로코체', 'Schabelle', 'เฟโรเช'],
-  [796, 'デンジュモク', 'Xurkitree', '電束木', '电束木', '전수목', 'Voltriant', 'เดนจูโมคุ'],
-  [797, 'テッカグヤ', 'Celesteela', '鐵火輝夜', '铁火辉夜', '철화구야', 'Kaguron', 'เทคคากุยะ'],
-  [798, 'カミツルギ', 'Kartana', '紙御劍', '纸御剑', '종이신도', 'Katagami', 'คามิสึรุกิ'],
-  [799, 'アクジキング', 'Guzzlord', '惡食大王', '恶食大王', '악식킹', 'Schlingking', 'อาคุจิคิง'],
-  [803, 'ベベノム', 'Poipole', '毒貝比', '毒贝比', '베베놈', 'Venicro', 'เบเบนอม'],
-  [804, 'アーゴヨン', 'Naganadel', '四顎針龍', '四颚针龙', '아고용', 'Agoyon', 'อาร์โกยอน'],
-  [805, 'ツンデツンデ', 'Stakataka', '壘磊石', '垒磊石', '차곡차곡', 'Muramura', 'ซึนเดะซึนเดะ'],
-  [806, 'ズガドーン', 'Blacephalon', '砰頭小丑', '砰头小丑', '두파팡', 'Kopplosio', 'ซึกาโดน'],
+  [796, 'デンジュモク', 'Xurkitree', '電束木', '电束木', '전수목', 'Voltriant', 'เด็นจูโมคุ'],
+  [797, 'テッカグヤ', 'Celesteela', '鐵火輝夜', '铁火辉夜', '철화구야', 'Kaguron', 'เท็คคากูยะ'],
+  [798, 'カミツルギ', 'Kartana', '紙御劍', '纸御剑', '종이신도', 'Katagami', 'คามิทซึรูกิ'],
+  [799, 'アクジキング', 'Guzzlord', '惡食大王', '恶食大王', '악식킹', 'Schlingking', 'อคูจิคิง'],
+  [803, 'ベベノム', 'Poipole', '毒貝比', '毒贝比', '베베놈', 'Venicro', 'เบเวนอม'],
+  [804, 'アーゴヨン', 'Naganadel', '四顎針龍', '四颚针龙', '아고용', 'Agoyon', 'อาโกโยง'],
+  [805, 'ツンデツンデ', 'Stakataka', '壘磊石', '垒磊石', '차곡차곡', 'Muramura', 'สึนเดะสึนเดะ'],
+  [806, 'ズガドーン', 'Blacephalon', '砰頭小丑', '砰头小丑', '두파팡', 'Kopplosio', 'ซุกะโด้ง'],
   [808, 'メルタン', 'Meltan', '美錄坦', '美录坦', '멜탄', 'Meltan', 'เมลตัน'],
   [809, 'メルメタル', 'Melmetal', '美錄梅塔', '美录梅塔', '멜메탈', 'Melmetal', 'เมลเมทัล'],
-  [901, 'ガチグマ', 'Ursaluna', '月月熊', '月月熊', '다투곰', 'Ursaluna', 'กาชิกุมะ']
+  [901, 'ガチグマ', 'Ursaluna', '月月熊', '月月熊', '다투곰', 'Ursaluna', 'กาจิกุมะ']
 ];
 
 const THAI_BY_DEX = new Map(BUILTIN_ROWS.map((r) => [r[0], r[7]]));
@@ -674,6 +675,8 @@ export class PokedexService {
     this.mythicalSet = new Set(FALLBACK_MYTHICAL_DEX);
     this.source = 'builtin';
     this.updatedAt = null;
+    this._thaiLoaded = false;
+    this._thaiPromise = null;
     this._loadInitial();
   }
 
@@ -879,6 +882,54 @@ export class PokedexService {
       if (dex2) return this.getByDex(dex2);
     }
     return null;
+  }
+
+  // On-demand load of official 1,008 Thai Pokémon names (cached via SW DATA_CACHE)
+  async loadThaiNames(url = BUNDLED_THAI_NAMES_URL) {
+    if (this._thaiLoaded) return false;
+    if (this._thaiPromise) return this._thaiPromise;
+    this._thaiPromise = (async () => {
+      try {
+        const res = await fetch(url, { method: 'GET' });
+        if (!res || !res.ok) return false;
+        const data = await res.json();
+        let updated = 0;
+        if (Array.isArray(data)) {
+          for (let dex = 1; dex < data.length; dex++) {
+            const name = data[dex];
+            if (typeof name === 'string' && name) {
+              THAI_BY_DEX.set(dex, name);
+              updated++;
+            }
+          }
+        } else if (data && typeof data === 'object') {
+          for (const [k, name] of Object.entries(data)) {
+            const dex = Number(k);
+            if (dex > 0 && typeof name === 'string' && name) {
+              THAI_BY_DEX.set(dex, name);
+              updated++;
+            }
+          }
+        }
+        if (updated === 0) return false;
+        let changed = false;
+        for (const entry of this.list) {
+          const official = THAI_BY_DEX.get(entry.dex);
+          if (official && entry.names.th !== official) {
+            entry.names.th = official;
+            changed = true;
+          }
+        }
+        this._thaiLoaded = true;
+        if (changed) this._buildIndex(this.list);
+        return changed;
+      } catch {
+        return false;
+      } finally {
+        this._thaiPromise = null;
+      }
+    })();
+    return this._thaiPromise;
   }
 
   // Load bundled offline Pokédex JSON (Priority: newer localStorage API > bundled JSON > built-in seed)

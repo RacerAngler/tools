@@ -170,3 +170,35 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 【v1.5.0 正式リリース（プロダクト版）】
 - v1.5.0-proto.1〜proto.16 で検証した Read-Only 共有アセットカタログ・固定バケット型サムネパック・非破壊インポート・SHA-256 コンテンツ整合性検証・コンテンツハッシュ ETag・ロールバック自動デタッチ復旧をすべて統合した正式リリース版です。
 - ルートアクセス応答: `PokéTrade Worker v1.5.0 OK`
+
+【v1.5.1 更新内容（worker.js）】
+- 都市名辞書を単一KVキー（cat_city_aliases_v1）へ格納し、manifest.aliasesVersion 連動で更新時のみ配信する API を追加：
+  - GET  /catalog/city-aliases        （公開・X-Catalog-Key・3分メモリキャッシュ・ETag / 304）
+  - GET  /catalog/admin/city-aliases  （管理・X-Admin-Key）
+  - POST /catalog/admin/city-aliases  （管理・merge/replace・2 KV Write: 辞書本体 + manifest.aliasesVersion）
+- 孤児サムネイルパック掃除 API を追加：
+  - POST /catalog/admin/cleanup-orphan-packs （kv.list prefix='cat_tp_'、dryRun 対応・稼働中パック除外・エラー詳細返却）
+- 既存の削除処理（deletePackKeysTracked / deleteAssetKeysTracked / step='cleanup' / step='commit'）で kv.delete 例外メッセージを返却するように改善。
+
+【v1.5.2 安全修正（worker.js）】
+- loadManifestWithStatus() を追加し、manifest の欠落（missing）・JSON破損（corrupt）・空（items:[]）を厳密判別。
+- POST /catalog/admin/cleanup-orphan-packs で manifest 欠落・破損・空・稼働中パック0件・バージョン／稼働パック数不一致時は削除を拒否（409/500）。
+- POST /catalog/admin/city-aliases で manifest 欠落・破損・空時は上書きせず 409 拒否。mode='replace' でも空配列・欠落・全無効エントリは 400 拒否して辞書全消去を防止。
+
+【v1.5.3 追加機能（worker.js）】
+- POST /catalog/admin/city-aliases に mode: 'add_new'（既存都市をスキップして新規都市のみ追加）を追加。
+  - 全件重複時は KV Write 0 回で応答（addedCount: 0, skippedCount, kvWrites: 0）。
+  - 既存の公式由来都市エントリを外部AI由来の表記揺れで上書き・追記せずに新規都市だけ安全に追加可能。
+
+【v1.5.4 安全強化（worker.js）】
+- cleanup-assets および rebuild-thumb-packs (step='cleanup') に loadManifestWithStatus() ガードを追加し、manifest の欠落・破損・空（items:[]）・稼働アセット/パック0件時の誤削除を 409/500 で遮断。
+- POST /catalog/admin/city-aliases で辞書保存直後に最新 manifest を再読込し、並行更新された items / thumbPacks を巻き戻さず aliasesVersion のみ反映するよう修正（破損辞書への merge/add_new も 409 で遮断）。
+- inspectThumbPacksIntegrity() を追加し、thumbPacks の不正エントリ・参照切れ tpId/stpId・件数不一致・未パック残存・KV欠損を検知して孤児パック削除を 409 で拒否。
+- cleanup-orphan-packs / cleanup-assets のリクエスト上限を 64KB（MAX_BATCH_REQ_BYTES * 8）へ拡大。
+
+【v1.5.5 残存ガード完全閉塞（worker.js）】
+- cleanup-orphan-packs: 非dryRun削除前にも稼働パックキーのKV実在検証を実施（200パック以下は直接kv.list、200超はdryRun発行のHMAC署名付きscanToken必須）。欠損があれば 409 missing_live_packs で削除0。
+- rebuild-thumb-packs (step='cleanup'): partial_pack_coverage_guard（unpackedThumbRefs > 0）を追加。import-bundle commit 発行の短命HMAC署名 cleanupToken（manifestVersion束縛・KV書込0回）以外の例外を廃止。
+- クライアント回避フラグ（allowEmptyManifest / allowZeroLiveAssets / allowDictOnlyWithoutManifest / allowZeroLivePacks / allowPartialPackCoverage）を全廃。
+- cleanup-assets: liveAssetKeys 集計時に ASSET_KEY_RE 形式を厳格検証し、不正キー検出または欠落率25%以上で 409 live_assets_unverifiable を返却。
+- city-aliases: 辞書put前に fresh manifest 再検証を行い409時の部分適用を防止。並行更新時は上書きせず 409 manifest_concurrent_update を返却。同期のみ再試行する mode='sync_manifest' を追加。

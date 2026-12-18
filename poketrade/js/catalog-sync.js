@@ -22,6 +22,10 @@ const LRU_STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_ro_lru_v1'
   : 'poketrade_ro_lru_v1';
 
+const CITY_ALIASES_STORAGE_KEY = IS_PROTO
+  ? 'poketrade_proto_ro_city_aliases_v1'
+  : 'poketrade_ro_city_aliases_v1';
+
 const LRU_MAX_ENTRIES = 1000;
 const LRU_MAX_BYTES = 60 * 1024 * 1024; // ~60MB soft cap (fits 100+ Pikachu costumes + BGs + std)
 const FETCH_TIMEOUT_MS = 10000;
@@ -30,12 +34,268 @@ const MANUAL_REFRESH_COOLDOWN_MS = 5000; // Shared 5s guard across Settings & Ad
 const HYBRID_PACK_THRESHOLD = 4; // >=4 uncached thumbs in same pack -> 1 pack Read; <=3 -> lightweight batch
 
 let memManifest = null;
+let memCityAliases = null;
+let memCityAliasMatchers = [];
+let memCityAliasMatcherVersion = '';
 let lastManualSyncAt = 0;
+
+// -------------------- KV 1-Key City Aliases Dictionary (Runtime Search Expansion) --------------------
+const CITY_LATIN_SKIP_LOWER = new Set(['date', 'nice', 'bath', 'split', 'mobile', 'reading', 'sale', 'best', 'orange']);
+const CITY_LATIN_RE = /^[A-Za-zÀ-ÖØ-öø-ÿ'’\-.\s]+$/;
+const CITY_KANJI_RE = /[\u4E00-\u9FFF\u3400-\u4DBF]/;
+const CITY_KATA_ONLY_RE = /^[\u30A1-\u30FA\u30FC・\s]+$/;
+const CITY_HANGUL_RE = /[\uAC00-\uD7A3]/;
+const CITY_JP_SUFFIX_RE = /[都道府県市町村区]$/;
+const CITY_DELIM_L = '(?:^|[\\s,、_\\-/()（）.:：・「」『』【】\\[\\]]|(?:gofest|gotour|safari|gowa|l?bg)(?:20\\d{2})?|20\\d{2})';
+const CITY_DELIM_R = '(?:20\\d{2})?(?:L?BG)?(?:$|[\\s,、_\\-/()（）.:：・「」『』【】\\[\\]])';
+
+function escapeCityRegExp(s) {
+  return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildCityBoundaryRegex(rawTerm) {
+  const esc = escapeCityRegExp(rawTerm);
+  if (CITY_LATIN_RE.test(rawTerm)) {
+    return new RegExp(`${CITY_DELIM_L}(${esc})${CITY_DELIM_R}`, 'i');
+  }
+  if (CITY_KATA_ONLY_RE.test(rawTerm)) {
+    return new RegExp(`(?:^|[^\u30A1-\u30FA\u30FC])(${esc})(?:$|[^\u30A1-\u30FA\u30FC])`);
+  }
+  if (CITY_KANJI_RE.test(rawTerm)) {
+    return new RegExp(`(?:^|[^\u4E00-\u9FFF\u3400-\u4DBF]|[都道府県])(${esc})`);
+  }
+  if (CITY_HANGUL_RE.test(rawTerm)) {
+    if (rawTerm.length <= 2) {
+      return new RegExp(`(?:^|[^\uAC00-\uD7A3])(${esc})(?:$|[^\uAC00-\uD7A3]|[시도역])`);
+    }
+    return new RegExp(`(?:^|[^\uAC00-\uD7A3])(${esc})`);
+  }
+  return new RegExp(`(${esc})`, 'i');
+}
+
+function execCitySpan(re, text) {
+  const m = re.exec(text);
+  if (!m || !m[1]) return null;
+  const fullIdx = m.index;
+  const offset = m[0].toLowerCase().indexOf(m[1].toLowerCase());
+  const start = fullIdx + (offset >= 0 ? offset : 0);
+  return { start, end: start + m[1].length };
+}
+
+function buildCityAliasMatchers(entries) {
+  if (!Array.isArray(entries) || !entries.length) return [];
+  const out = [];
+  for (const row of entries) {
+    if (!Array.isArray(row) || row.length < 2) continue;
+    const checks = [];
+    const seen = new Set();
+    const addTerm = (rawStr) => {
+      const name = String(rawStr || '').trim();
+      if (!name) return;
+      const low = name.toLowerCase();
+      if (seen.has(low)) return;
+      if (CITY_LATIN_RE.test(name)) {
+        if (name.length < 2 || CITY_LATIN_SKIP_LOWER.has(low)) return;
+      } else if (name.length < 2) {
+        return;
+      }
+      seen.add(low);
+      checks.push({
+        term: name,
+        low,
+        re: buildCityBoundaryRegex(name),
+        norm: normalizeCatalogToken(name)
+      });
+    };
+    for (let i = 0; i < row.length; i++) {
+      const name = String(row[i] || '').trim();
+      if (!name) continue;
+      addTerm(name);
+      if ((i === 1 || i >= 6) && CITY_JP_SUFFIX_RE.test(name)) {
+        const stem = name.replace(CITY_JP_SUFFIX_RE, '');
+        if (stem.length >= 2) addTerm(stem);
+      }
+    }
+    if (checks.length >= 2) {
+      out.push({ checks });
+    }
+  }
+  return out;
+}
+
+export function getCachedCityAliases() {
+  if (memCityAliases) return memCityAliases;
+  try {
+    const raw = window.localStorage.getItem(CITY_ALIASES_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.entries)) {
+      memCityAliases = parsed;
+      return memCityAliases;
+    }
+  } catch {}
+  return null;
+}
+
+function saveCachedCityAliases(doc, baseUrl) {
+  const record = {
+    baseUrl,
+    version: String(doc?.version || '0'),
+    updatedAt: String(doc?.updatedAt || ''),
+    fetchedAt: Date.now(),
+    entries: Array.isArray(doc?.entries) ? doc.entries : []
+  };
+  memCityAliases = record;
+  memCityAliasMatcherVersion = '';
+  memCityAliasMatchers = [];
+  try {
+    window.localStorage.setItem(CITY_ALIASES_STORAGE_KEY, JSON.stringify(record));
+  } catch {}
+  return record;
+}
+
+export function getCityAliasesStats() {
+  const cached = getCachedCityAliases();
+  return {
+    version: cached?.version || '',
+    count: Array.isArray(cached?.entries) ? cached.entries.length : 0,
+    updatedAt: cached?.updatedAt || ''
+  };
+}
+
+function getActiveCityAliasMatchers() {
+  const cached = getCachedCityAliases();
+  if (!cached || !Array.isArray(cached.entries) || !cached.entries.length) return [];
+  const sig = `${cached.baseUrl}|${cached.version}|${cached.entries.length}`;
+  if (memCityAliasMatcherVersion !== sig) {
+    memCityAliasMatchers = buildCityAliasMatchers(cached.entries);
+    memCityAliasMatcherVersion = sig;
+  }
+  return memCityAliasMatchers;
+}
+
+function expandQueriesWithCityAliases(rawQueries) {
+  const baseList = Array.isArray(rawQueries) ? rawQueries.filter(Boolean) : [rawQueries].filter(Boolean);
+  const matchers = getActiveCityAliasMatchers();
+  if (!matchers.length || !baseList.length) {
+    return { extraTermChecks: [] };
+  }
+  const extraTermMap = new Map();
+  for (const raw of baseList) {
+    const s = String(raw || '').trim();
+    if (!s) continue;
+    const sNorm = s.normalize('NFKC').replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+    const hits = [];
+    for (let mi = 0; mi < matchers.length; mi++) {
+      const m = matchers[mi];
+      let bestSpan = null;
+      for (const chk of m.checks) {
+        const sp = execCitySpan(chk.re, sNorm);
+        if (sp && (!bestSpan || (sp.end - sp.start) > (bestSpan.end - bestSpan.start))) {
+          bestSpan = sp;
+        }
+      }
+      if (bestSpan) hits.push({ mi, span: bestSpan });
+    }
+    // Longest-span subsumption: e.g. '大津市' suppresses '津市', 'นิวไทเป' suppresses 'ไทเป'
+    for (let i = 0; i < hits.length; i++) {
+      const a = hits[i].span;
+      let subsumed = false;
+      for (let j = 0; j < hits.length; j++) {
+        if (i === j) continue;
+        const b = hits[j].span;
+        if (b.start <= a.start && a.end <= b.end && (b.end - b.start) > (a.end - a.start)) {
+          subsumed = true;
+          break;
+        }
+      }
+      if (subsumed) continue;
+      for (const chk of matchers[hits[i].mi].checks) {
+        if (!extraTermMap.has(chk.low)) extraTermMap.set(chk.low, chk);
+      }
+    }
+  }
+  return { extraTermChecks: Array.from(extraTermMap.values()) };
+}
+
+function matchCatalogItemWithCityTerms(item, extraTermChecks) {
+  if (!item || !Array.isArray(extraTermChecks) || !extraTermChecks.length) return 0;
+  const labelRaw = String(item.label || '').trim();
+  const aliasRaws = Array.isArray(item.aliases) ? item.aliases.map((a) => String(a || '').trim()).filter(Boolean) : [];
+  const normOne = (s) => s.normalize('NFKC').replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
+  if (labelRaw) {
+    const ln = normOne(labelRaw);
+    for (const tc of extraTermChecks) {
+      if (tc.re.test(ln)) return 92;
+    }
+  }
+  for (const al of aliasRaws) {
+    const an = normOne(al);
+    for (const tc of extraTermChecks) {
+      if (tc.re.test(an)) return 88;
+    }
+  }
+  return 0;
+}
+
+export function needsCityAliasesSync(manifest, baseUrlInput) {
+  const baseUrl = normalizeWorkerBaseUrl(baseUrlInput);
+  const remoteVer = String(manifest?.aliasesVersion || '').trim();
+  if (!baseUrl || !remoteVer) return false;
+  const cached = getCachedCityAliases();
+  return !(cached && cached.baseUrl === baseUrl && cached.version === remoteVer);
+}
+
+export async function syncCityAliasesIfNeeded(baseUrlInput, manifest, { force = false } = {}) {
+  const baseUrl = normalizeWorkerBaseUrl(baseUrlInput);
+  const remoteVer = String(manifest?.aliasesVersion || '').trim();
+  if (!baseUrl || !remoteVer) {
+    return { ok: true, skipped: true, reason: 'no_remote_version', count: getCityAliasesStats().count };
+  }
+  const cached = getCachedCityAliases();
+  const hasSameBase = Boolean(cached && cached.baseUrl === baseUrl);
+  if (!force && hasSameBase && cached.version === remoteVer) {
+    return { ok: true, fromCache: true, version: cached.version, count: cached.entries.length };
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const headers = { 'X-Catalog-Key': CATALOG_CLIENT_KEY };
+    if (!force && hasSameBase && cached.version) {
+      headers['If-None-Match'] = `"${cached.version}"`;
+    }
+    const reqUrl = force ? `${baseUrl}/catalog/city-aliases?_t=${Date.now()}` : `${baseUrl}/catalog/city-aliases`;
+    const resp = await fetch(reqUrl, {
+      method: 'GET',
+      headers,
+      cache: force ? 'no-store' : 'default',
+      signal: ctrl.signal
+    });
+    if (resp.status === 304 && cached) {
+      const saved = saveCachedCityAliases({ ...cached, version: cached.version || remoteVer }, baseUrl);
+      return { ok: true, notModified: true, version: saved.version, count: saved.entries.length };
+    }
+    if (!resp.ok) {
+      return { ok: false, reason: `http_${resp.status}`, count: getCityAliasesStats().count };
+    }
+    const data = await resp.json();
+    if (!data || !Array.isArray(data.entries)) {
+      return { ok: false, reason: 'bad_response', count: getCityAliasesStats().count };
+    }
+    const saved = saveCachedCityAliases(data, baseUrl);
+    return { ok: true, updated: true, version: saved.version, count: saved.entries.length };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network', count: getCityAliasesStats().count };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 let lastManualSyncBaseUrl = '';
 const inflightAssets = new Map();
 const inflightPacks = new Map();
 
 export function resolveCatalogBaseUrl(prefs = {}) {
+  if (prefs?.roCatalogEnabled !== true) return '';
   const custom = normalizeWorkerBaseUrl(prefs.catalogWorkerUrl || '');
   if (custom) return custom;
   return normalizeWorkerBaseUrl(DEFAULT_CATALOG_BASE_URL);
@@ -217,6 +477,7 @@ function saveCachedManifest(manifest, baseUrl) {
     packSchema: 1,
     version: String(manifest.version || '0'),
     updatedAt: String(manifest.updatedAt || ''),
+    aliasesVersion: typeof manifest.aliasesVersion === 'string' ? manifest.aliasesVersion.trim() : '',
     fetchedAt: Date.now(),
     items: Array.isArray(manifest.items) ? manifest.items : [],
     thumbPacks: manifest?.thumbPacks && typeof manifest.thumbPacks === 'object' ? manifest.thumbPacks : {}
@@ -252,6 +513,9 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
   // Manual-first KV conservation (Plan A): reuse local cached manifest unless force: true
   // OR legacy pre-pack cache requires a one-time migration sync to receive thumbPacks metadata.
   if (!force && hasSameBaseCache && !needsPackMigration) {
+    if (needsCityAliasesSync(cached, baseUrl)) {
+      await syncCityAliasesIfNeeded(baseUrl, cached, { force: false }).catch(() => {});
+    }
     return { ok: true, fromCache: true, manifest: cached };
   }
 
@@ -279,6 +543,9 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
     if (resp.status === 304 && cached) {
       cached.fetchedAt = Date.now();
       saveCachedManifest(cached, baseUrl);
+      if (needsCityAliasesSync(cached, baseUrl)) {
+        await syncCityAliasesIfNeeded(baseUrl, cached, { force: false }).catch(() => {});
+      }
       if (manual) {
         lastManualSyncAt = Date.now();
         lastManualSyncBaseUrl = baseUrl;
@@ -302,6 +569,7 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
       return { ok: false, reason: 'bad_response', manifest: cached };
     }
     const saved = saveCachedManifest(data, baseUrl);
+    const aliasSync = await syncCityAliasesIfNeeded(baseUrl, saved, { force: false }).catch(() => null);
     if (hasSameBaseCache && prevItems.length > 0) {
       purgeRemovedManifestAssets(prevItems, saved.items).catch(() => {});
     }
@@ -332,6 +600,8 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
       newCount,
       addedCount,
       removedCount,
+      cityAliasesUpdated: Boolean(aliasSync?.updated),
+      cityAliasesCount: getCityAliasesStats().count,
       manifest: saved
     };
   } catch (err) {
@@ -533,6 +803,15 @@ export function resolveCostumeVariantForShiny(manifest, { dex, currentItemId = '
   };
 }
 
+function compareCatalogLabelAsc(aLabel, bLabel, aId = '', bId = '') {
+  const cmp = String(aLabel || '').localeCompare(String(bLabel || ''), undefined, {
+    numeric: true,
+    sensitivity: 'base'
+  });
+  if (cmp !== 0) return cmp;
+  return String(aId || '').localeCompare(String(bId || ''));
+}
+
 export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, query = '', shinyOnly = false } = {}) {
   const groups = pairCostumeCatalogItemsForDex(manifest, dex);
   if (!groups.length) {
@@ -548,11 +827,15 @@ export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, q
   const qRaw = String(query || '').trim();
   const qTokens = qRaw ? new Set(splitTokens(qRaw, { stripNoise: true })) : null;
   const qNorm = qRaw ? normalizeCatalogToken(qRaw) : '';
+  const { extraTermChecks } = qRaw ? expandQueriesWithCityAliases([qRaw]) : { extraTermChecks: [] };
 
   const matchesQuery = (grp) => {
     if (!qRaw) return true;
     const hay = normalizeCatalogToken([grp.label, ...(grp.aliases || [])].join(' '));
     if (hay.includes(qNorm)) return true;
+    if (extraTermChecks.length && matchCatalogItemWithCityTerms({ label: grp.label, aliases: grp.aliases }, extraTermChecks) > 0) {
+      return true;
+    }
     const sc = scoreAliasMatch({ label: grp.label, aliases: grp.aliases }, [qRaw], qTokens || new Set());
     return sc >= 55;
   };
@@ -561,16 +844,18 @@ export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, q
   const shinyRegisteredCount = groups.filter((g) => Boolean(g.shinyItem)).length;
   const normalFallbackCount = groups.filter((g) => !g.shinyItem && Boolean(g.normalItem)).length;
 
+  const sortGroupsByName = (arr) =>
+    [...arr].sort((a, b) => compareCatalogLabelAsc(a.label, b.label, a.key, b.key));
+
   let modeGroups;
   if (shiny) {
-    // Spec 4.2: When Shiny is ON, default shows all costumes (shiny image if registered, else normal image fallback);
-    // when shinyOnly is ON, restrict strictly to costumes with a registered shiny image.
-    const withShiny = groups.filter((g) => Boolean(g.shinyItem));
-    const normalOnly = groups.filter((g) => !g.shinyItem && Boolean(g.normalItem));
+    // Spec 4.2: When Shiny is ON, keep shiny-registered group before normal-fallback group, each sorted by name.
+    const withShiny = sortGroupsByName(groups.filter((g) => Boolean(g.shinyItem)));
+    const normalOnly = sortGroupsByName(groups.filter((g) => !g.shinyItem && Boolean(g.normalItem)));
     modeGroups = shinyOnly ? withShiny : [...withShiny, ...normalOnly];
   } else {
-    // Spec 4.2: When Shiny is OFF, show costumes that have a normal image.
-    modeGroups = groups.filter((g) => Boolean(g.normalItem));
+    // Spec 4.2: When Shiny is OFF, show costumes that have a normal image, sorted by name.
+    modeGroups = sortGroupsByName(groups.filter((g) => Boolean(g.normalItem)));
   }
 
   const resolvedItems = modeGroups
@@ -610,7 +895,9 @@ export function filterCatalogBgsForPicker(manifest, { bgKind = 'none', query = '
   const byKind = (bgKind === 'location' || bgKind === 'special')
     ? allRoBgs.filter((it) => !it.bgKind || it.bgKind === bgKind)
     : allRoBgs;
-  const baseList = byKind.length > 0 ? byKind : allRoBgs;
+  const baseList = [...(byKind.length > 0 ? byKind : allRoBgs)].sort((a, b) =>
+    compareCatalogLabelAsc(a?.label, b?.label, a?.id, b?.id)
+  );
 
   const qRaw = String(query || '').trim();
   if (!qRaw) {
@@ -618,11 +905,13 @@ export function filterCatalogBgsForPicker(manifest, { bgKind = 'none', query = '
   }
 
   const qNorm = normalizeCatalogToken(qRaw);
-  const qTokens = new Set(splitTokens(qRaw, { stripNoise: false }));
+  const origQTokens = new Set(splitTokens(qRaw, { stripNoise: false }));
+  const { extraTermChecks } = expandQueriesWithCityAliases([qRaw]);
   const matched = baseList.filter((it) => {
     const hay = normalizeCatalogToken([it.label, ...(Array.isArray(it.aliases) ? it.aliases : [])].join(' '));
     if (qNorm && hay.includes(qNorm)) return true;
-    const sc = scoreAliasMatch(it, [qRaw], qTokens);
+    if (extraTermChecks.length && matchCatalogItemWithCityTerms(it, extraTermChecks) > 0) return true;
+    const sc = scoreAliasMatch(it, [qRaw], origQTokens);
     return sc >= 55;
   });
 
@@ -674,12 +963,17 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
       const minThreshold = isExplicitCostume ? 55 : 74; // Stricter threshold for Form=Normal Note rescue
 
       if (queries.length > 0) {
+        const { extraTermChecks: costumeCityChecks } = isExplicitCostume
+          ? expandQueriesWithCityAliases(queries)
+          : { extraTermChecks: [] };
         const scored = costumeItems
           .map((item) => {
-            const baseScore = scoreAliasMatch(item, queries, qTokens, {
+            const rawScore = scoreAliasMatch(item, queries, qTokens, {
               speciesCompList,
               extraNoise: speciesNoiseSet
             });
+            const dictScore = costumeCityChecks.length ? matchCatalogItemWithCityTerms(item, costumeCityChecks) : 0;
+            const baseScore = Math.max(rawScore, dictScore);
             const hasShinyAsset = Boolean(item.shinyThumbKey || item.shinyStdKey);
             // Shiny boost breaks ties in favor of items that have a real shiny costume asset
             const shinyBonus = shiny && hasShinyAsset && baseScore >= minThreshold ? 6 : 0;
@@ -744,14 +1038,19 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
         .replace(/^bg[_\-\s]+/i, '')
         .replace(/^(?:special|location)[_\-\s]+/i, '');
       const speciesQueries = bg === 'special' && Array.isArray(pokemonNames) ? pokemonNames.filter(Boolean) : [];
-      const queries = [note, formLabel, bgFileClean, ...speciesQueries].filter(Boolean);
+      const rawQueries = [note, formLabel, bgFileClean, ...speciesQueries].filter(Boolean);
+      const { extraTermChecks } = expandQueriesWithCityAliases(rawQueries);
       const qTokens = new Set();
-      queries.forEach((q) => splitTokens(q, { stripNoise: true }).forEach((tok) => qTokens.add(tok)));
+      rawQueries.forEach((q) => splitTokens(q, { stripNoise: true }).forEach((tok) => qTokens.add(tok)));
 
       let matchedByAlias = false;
-      if (queries.length > 0) {
+      if (rawQueries.length > 0) {
         const scored = bgItems
-          .map((item) => ({ item, score: scoreAliasMatch(item, queries, qTokens) }))
+          .map((item) => {
+            const rawScore = scoreAliasMatch(item, rawQueries, qTokens);
+            const dictScore = extraTermChecks.length ? matchCatalogItemWithCityTerms(item, extraTermChecks) : 0;
+            return { item, score: Math.max(rawScore, dictScore) };
+          })
           .filter((x) => x.score >= 55)
           .sort((a, b) => b.score - a.score);
 

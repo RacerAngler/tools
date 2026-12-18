@@ -7023,12 +7023,19 @@ html[data-theme="dark"] .guest-nick-chip {
   .action-toolbar-tight {
     gap: 4px;
   }
-  .action-toolbar-tight .btn-sm {
-    padding: 5px 7px;
-    font-size: 0.76rem;
+  .action-toolbar-tight .toolbar-right-group {
+    gap: 4px;
   }
-  .action-toolbar-tight .qr-meter-track {
-    width: 68px;
+  .action-toolbar-tight .btn-sm {
+    padding: 0 7px;
+    font-size: 0.75rem;
+  }
+  .action-toolbar-tight .qr-meter-compact-label {
+    font-size: 0.65rem;
+  }
+  .action-toolbar-tight .qr-meter-compact .qr-meter-track {
+    width: 44px;
+    height: 4px;
   }
 }
 
@@ -7191,7 +7198,7 @@ html[data-theme="dark"] .guest-nick-chip {
 }
 
 /* ==========================================================================
-   v1.3.1-proto.7: Integrated Print + QR Target Meter Button
+   v1.5.3-proto.10: Emphasized Print / PDF + QR Target Meter Button
    ========================================================================== */
 .qr-meter-btn {
   display: inline-flex;
@@ -7199,30 +7206,91 @@ html[data-theme="dark"] .guest-nick-chip {
   align-items: stretch;
   justify-content: center;
   gap: 3px;
-  padding: 5px 10px;
-  min-height: 36px;
-  line-height: 1.1;
+  padding: 5px 12px;
+  min-height: var(--touch-min);
+  line-height: 1.15;
+  background: var(--confirm-teal-soft);
+  border-color: var(--confirm-teal);
+  color: #064E3B;
 }
 
 .qr-meter-btn-label {
-  font-size: 0.76rem;
+  font-size: 0.86rem;
+  font-weight: 900;
+  white-space: nowrap;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.qr-meter-btn-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.qr-meter-btn-count {
+  font-size: 0.67rem;
   font-weight: 800;
   white-space: nowrap;
+  line-height: 1;
+  opacity: 0.92;
 }
 
 .qr-meter-btn .qr-meter-track {
-  width: 100%;
-  height: 4px;
+  flex: 1 1 auto;
+  min-width: 32px;
+  width: auto;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid currentColor;
+}
+
+.qr-meter-btn .qr-meter-fill {
+  background: var(--confirm-teal);
 }
 
 .qr-meter-btn.is-warn {
-  border-color: var(--accent-warn);
-  color: var(--accent-warn);
+  background: var(--warn-amber-soft);
+  border-color: var(--warn-amber);
+  color: #92400E;
+}
+
+.qr-meter-btn.is-warn .qr-meter-fill {
+  background: var(--warn-amber);
 }
 
 .qr-meter-btn.is-danger {
-  border-color: var(--accent-danger);
-  color: var(--accent-danger);
+  background: #FEE2E2;
+  border-color: var(--signal-red);
+  color: var(--signal-red-dark);
+}
+
+.qr-meter-btn.is-danger .qr-meter-fill {
+  background: var(--signal-red);
+}
+
+html[data-theme="dark"] .qr-meter-btn {
+  background: var(--confirm-teal-soft);
+  border-color: var(--confirm-teal);
+  color: #6EE7B7;
+}
+
+html[data-theme="dark"] .qr-meter-btn .qr-meter-track {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+html[data-theme="dark"] .qr-meter-btn.is-warn {
+  background: var(--warn-amber-soft);
+  border-color: var(--warn-amber);
+  color: #FCD34D;
+}
+
+html[data-theme="dark"] .qr-meter-btn.is-danger {
+  background: #3B1219;
+  border-color: var(--signal-red);
+  color: var(--signal-red-dark);
 }
 
 /* ==========================================================================
@@ -9990,4 +10058,99 @@ html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay 
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* v1.5.3-proto.1: RO Catalog ON/OFF Toggle & Inline Editor Bar */
+.ro-catalog-top-panel {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid var(--border-color);
+}
+.ro-catalog-off-bar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1.5px dashed var(--border-color);
+}
+.bg-priority-card.is-bg-compact .chip-row {
+  margin-bottom: 0 !important;
+}
+.ro-catalog-off-bar-text {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+/* v1.5.3-proto.8: Inline partner language row (Negotiate tab & Approach modal) */
+.inline-partner-lang-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.inline-partner-lang-lbl {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+.lang-select-inline {
+  min-width: 0;
+}
+
+/* v1.5.3-proto.9: Partner language selector in Trade Catalog header badge row */
+.catalog-badge-row {
+  justify-content: space-between;
+  width: 100%;
+  gap: 6px;
+}
+.catalog-partner-lang-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.catalog-partner-lang-lbl {
+  font-size: 0.72rem;
+}
+.catalog-partner-lang-select {
+  width: auto;
+  min-height: 36px;
+  padding: 2px 6px;
+  max-width: 170px;
+}
+
+/* v1.5.3: Compact right-edge QR target meter beside unified Print button */
+.qr-meter-compact {
+  margin-left: 0;
+  gap: 3px;
+  align-items: flex-end;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.qr-meter-compact-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--ink-secondary);
+}
+.qr-meter-compact .qr-meter-track {
+  width: 56px;
+  height: 5px;
+}
+.qr-meter-compact.is-warn .qr-meter-compact-label {
+  color: var(--warn-amber);
+}
+.qr-meter-compact.is-danger .qr-meter-compact-label {
+  color: var(--signal-red-dark);
 }

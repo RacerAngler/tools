@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.9">
+  <link rel="stylesheet" href="./admin.css?v=1.5.11">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.9</span>
+          <span class="pill-ver mono">v1.5.11</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -178,7 +178,8 @@
           </div>
           <p id="city-dict-summary" class="help-text" style="margin-top:6px;">多言語の都市名辞書を単一KVキー（<code>cat_city_aliases_v1</code>）へ保存し、<code>aliasesVersion</code> 更新時のみ PokéTrade 本体が取得します（平常時の追加 KV Read は 0 回）。</p>
           <div class="btn-row-wrap" style="margin-top:8px;">
-            <button id="btn-city-dict-seed-merge" class="btn btn-primary btn-xs" type="button">🚀 内蔵540件をKVへマージ反映</button>
+            <button id="btn-city-dict-seed-merge" class="btn btn-primary btn-xs" type="button">🚀 内蔵540件をマージ反映</button>
+            <button id="btn-city-dict-seed-replace" class="btn btn-danger-outline btn-xs" type="button">♻️ 内蔵540件で完全置換</button>
             <button id="btn-city-dict-export" class="btn btn-secondary btn-xs" type="button">📤 JSON書出</button>
           </div>
           <label class="field" style="margin-top:10px;margin-bottom:6px;">
@@ -188,8 +189,11 @@
           <button id="btn-city-dict-add" class="btn btn-secondary btn-sm btn-block" type="button">➕ 行を追加してKVへマージ保存</button>
           <details id="details-city-dict-raw" class="city-dict-raw-box" style="margin-top:10px;">
             <summary>JSON全文編集・置換保存（上級者向け）</summary>
-            <p class="help-text" style="margin:6px 0;">配列形式 <code>[["City","都市名",...], ...]</code> で全件を置き換え保存できます（KV書込 2回：辞書本体 + <code>manifest.aliasesVersion</code>）。</p>
-            <textarea id="inp-city-dict-raw" class="textarea mono" rows="6" placeholder="先に「📥 KVから読込」を実行するかJSONを貼り付けてください"></textarea>
+            <p class="help-text" style="margin:6px 0;">配列形式 <code>[["City","都市名",...], ...]</code> で全件を置き換え保存できます（KV書込 2回：辞書本体 + <code>manifest.aliasesVersion</code>）。部分辞書や旧不要行を一掃したい場合は「📋 内蔵540件を欄へセット」から編集して置換できます。</p>
+            <div class="btn-row-wrap" style="margin-bottom:6px;">
+              <button id="btn-city-dict-fill-builtin" class="btn btn-secondary btn-xs" type="button">📋 内蔵540件を欄へセット</button>
+            </div>
+            <textarea id="inp-city-dict-raw" class="textarea mono" rows="6" placeholder="先に「📥 KVから読込」または「📋 内蔵540件を欄へセット」を実行してください"></textarea>
             <button id="btn-city-dict-replace" class="btn btn-danger-outline btn-sm btn-block" type="button" style="margin-top:6px;">💾 全文置換保存 (replace)</button>
           </details>
           <p id="city-dict-status" class="status-msg" hidden></p>
@@ -345,6 +349,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.9"></script>
+  <script type="module" src="./admin.js?v=1.5.11"></script>
 </body>
 </html>

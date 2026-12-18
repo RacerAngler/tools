@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.9 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.11 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.9';
+} from './city-aliases.js?v=1.5.11';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -97,8 +97,8 @@ const state = {
   bulkCityAliases: { newItems: [], duplicateItems: [], source: 'builtin', activeCount: CITY_ALIAS_COUNT },
   logs: [],
   packDesync: null,
-  orphanPacks: { keys: [], errors: [], scannedAt: '', source: '', listComplete: true, nextCursor: '', manifestStatus: '', manifestVersion: '', manifestItemCount: 0, livePackCount: 0, unsafeToDelete: false },
-  cityDict: { version: '', updatedAt: '', entries: null, byteLength: 0, loaded: false },
+  orphanPacks: { keys: [], errors: [], scannedAt: '', source: '', listComplete: true, nextCursor: '', manifestStatus: '', manifestVersion: '', manifestItemCount: 0, livePackCount: 0, unsafeToDelete: false, unsafeReasons: [], packIntegrity: null, missingLivePackKeys: [], scanToken: '' },
+  cityDict: { version: '', updatedAt: '', status: '', parseError: '', entries: null, byteLength: 0, loaded: false },
   quota: null,
   quotaLoading: false
 };
@@ -834,7 +834,7 @@ async function fetchKvQuota({ silent = false } = {}) {
     if (st) {
       st.className = 'status-msg is-err';
       st.textContent = err?.status === 404
-        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.3 をデプロイしてください）'
+        ? '❌ 接続先 Worker が残量API未対応です（worker.js v1.5.5 をデプロイしてください）'
         : `❌ 取得失敗: ${err.message}`;
       st.hidden = false;
     }
@@ -1023,6 +1023,7 @@ function syncMutationLockUi() {
     '#btn-cleanup-orphan-packs',
     '#btn-city-dict-load',
     '#btn-city-dict-seed-merge',
+    '#btn-city-dict-seed-replace',
     '#btn-city-dict-add',
     '#btn-city-dict-replace',
     '#btn-bulk-city-save-now'
@@ -1072,7 +1073,11 @@ function loadOrphanPacksState() {
         manifestVersion: typeof p.manifestVersion === 'string' ? p.manifestVersion : '',
         manifestItemCount: Number(p.manifestItemCount) || 0,
         livePackCount: Number(p.livePackCount) || 0,
-        unsafeToDelete: Boolean(p.unsafeToDelete)
+        unsafeToDelete: Boolean(p.unsafeToDelete),
+        unsafeReasons: Array.isArray(p.unsafeReasons) ? p.unsafeReasons : [],
+        packIntegrity: p.packIntegrity && typeof p.packIntegrity === 'object' ? p.packIntegrity : null,
+        missingLivePackKeys: Array.isArray(p.missingLivePackKeys) ? p.missingLivePackKeys : [],
+        scanToken: typeof p.scanToken === 'string' ? p.scanToken : ''
       };
     }
   } catch {}
@@ -1097,7 +1102,11 @@ function recordOrphanPacks(keys, {
   manifestVersion = '',
   manifestItemCount = 0,
   livePackCount = 0,
-  unsafeToDelete = false
+  unsafeToDelete = false,
+  unsafeReasons = [],
+  packIntegrity = null,
+  missingLivePackKeys = [],
+  scanToken = ''
 } = {}) {
   const uniqueKeys = Array.from(new Set((Array.isArray(keys) ? keys : []).filter((k) => typeof k === 'string' && k.trim())));
   state.orphanPacks = {
@@ -1111,7 +1120,11 @@ function recordOrphanPacks(keys, {
     manifestVersion,
     manifestItemCount: Number(manifestItemCount) || 0,
     livePackCount: Number(livePackCount) || 0,
-    unsafeToDelete: Boolean(unsafeToDelete)
+    unsafeToDelete: Boolean(unsafeToDelete),
+    unsafeReasons: Array.isArray(unsafeReasons) ? unsafeReasons : [],
+    packIntegrity: packIntegrity && typeof packIntegrity === 'object' ? packIntegrity : null,
+    missingLivePackKeys: Array.isArray(missingLivePackKeys) ? missingLivePackKeys : [],
+    scanToken: typeof scanToken === 'string' ? scanToken : ''
   };
   saveOrphanPacksState();
   renderOrphanPackBox();
@@ -1129,10 +1142,33 @@ function clearOrphanPacksState() {
     manifestVersion: '',
     manifestItemCount: 0,
     livePackCount: 0,
-    unsafeToDelete: false
+    unsafeToDelete: false,
+    unsafeReasons: [],
+    packIntegrity: null,
+    missingLivePackKeys: [],
+    scanToken: ''
   };
   saveOrphanPacksState();
   renderOrphanPackBox();
+}
+
+function formatUnsafePackReasons(op) {
+  const reasons = Array.isArray(op?.unsafeReasons) ? op.unsafeReasons : [];
+  const pi = op?.packIntegrity;
+  const parts = [];
+  if (reasons.includes('manifest_missing') || op?.manifestStatus === 'missing') parts.push('manifest欠落');
+  if (reasons.includes('manifest_empty')) parts.push('カタログ0件');
+  if (reasons.includes('zero_live_packs')) parts.push('稼働パック0件');
+  if (reasons.includes('thumb_packs_incomplete') || pi?.hasIntegrityError) {
+    parts.push(`thumbPacks不整合(不正=${pi?.invalidThumbPackIds?.length || 0}/参照切れ=${pi?.danglingPackIds?.length || 0}/件数差=${pi?.countMismatchPackIds?.length || 0})`);
+  }
+  if (reasons.includes('partial_pack_coverage') || pi?.hasPartialCoverage) {
+    parts.push(`未パック残存 ${pi?.unpackedThumbRefs || '?'}件（先にパック再構築が必要）`);
+  }
+  if (reasons.includes('live_packs_missing_in_kv') || (op?.missingLivePackKeys?.length || 0) > 0) {
+    parts.push(`KV上に稼働パック欠損 ${op?.missingLivePackKeys?.length || '?'}件`);
+  }
+  return parts.length ? parts.join(' / ') : `manifest=${op?.manifestStatus || 'unknown'}`;
 }
 
 function formatDeleteErrors(errArr) {
@@ -1158,15 +1194,19 @@ function renderOrphanPackBox() {
   const curItemCount = op.source === 'scan'
     ? Number(op.manifestItemCount) || 0
     : (state.manifest?.items || []).length;
+  const pi = op.packIntegrity;
   const isUnsafe = Boolean(op.unsafeToDelete)
     || (op.manifestStatus && op.manifestStatus !== 'ok')
     || curItemCount === 0
-    || curLiveCount === 0;
+    || curLiveCount === 0
+    || Boolean(pi?.hasIntegrityError)
+    || Boolean(pi?.hasPartialCoverage)
+    || (Array.isArray(op.missingLivePackKeys) && op.missingLivePackKeys.length > 0);
 
   if (cleanBtn) {
     cleanBtn.hidden = cnt === 0;
     cleanBtn.textContent = isUnsafe
-      ? '⛔ 削除ロック中（稼働中パック0件/異常）'
+      ? '⛔ 削除ロック中（パック構成異常/未パックあり）'
       : (cnt > 0 ? `🧹 未削除パック ${cnt}件を掃除` : '🧹 未削除パックを掃除');
     cleanBtn.disabled = isAnyCatalogMutationInFlight() || isUnsafe;
   }
@@ -1181,7 +1221,7 @@ function renderOrphanPackBox() {
   const tsNote = op.scannedAt ? ` · ${formatLogTime(op.scannedAt)}` : '';
   const liveNote = `（保護される稼働中パック ${curLiveCount}件 / カタログ ${curItemCount}件）`;
   sum.textContent = isUnsafe
-    ? `🚨 危険な状態を検出（manifest=${op.manifestStatus || 'unknown'}・稼働中パック ${curLiveCount}件・カタログ ${curItemCount}件）: 稼働中パック誤削除防止のため削除を停止しました`
+    ? `🚨 危険な状態を検出（${formatUnsafePackReasons(op)} · 稼働中 ${curLiveCount}件 / カタログ ${curItemCount}件）: 稼働中パック誤削除防止のため削除をロックしました`
     : `⚠️ ${srcNote}: 孤児/未削除パック ${cnt}件${liveNote}${moreNote}${tsNote}`;
   if (pre) {
     if (cnt > 0) {
@@ -1203,32 +1243,45 @@ function renderOrphanPackBox() {
   }
 }
 
-async function cleanupPackKeysLoop(keys, { persistRemaining = true } = {}) {
-  let rem = Array.isArray(keys) ? Array.from(new Set(keys.filter(Boolean))) : [];
+async function cleanupPackKeysLoop(keys, { persistRemaining = true, cleanupToken = '', expectedManifestVersion = '' } = {}) {
+  const pending = Array.isArray(keys) ? Array.from(new Set(keys.filter(Boolean))) : [];
+  const failedKeys = [];
   let deletedCount = 0;
   let errors = [];
+  const BATCH_SIZE = 20;
+  const maxLoops = Math.min(200, Math.ceil(pending.length / BATCH_SIZE) + 5);
   let guard = 0;
-  while (rem.length > 0 && guard < 10) {
+  const expVer = String(expectedManifestVersion || '').trim();
+  const tok = String(cleanupToken || '').trim();
+  while (pending.length > 0 && guard < maxLoops) {
     guard++;
-    const prevLen = rem.length;
+    const batch = pending.splice(0, BATCH_SIZE);
     try {
       const res = await adminFetch('/catalog/admin/rebuild-thumb-packs', {
         method: 'POST',
         timeoutMs: TIMEOUT_DEFAULT_MS,
-        body: { step: 'cleanup', keys: rem }
+        body: {
+          step: 'cleanup',
+          keys: batch,
+          ...(tok ? { cleanupToken: tok } : {}),
+          ...(expVer && expVer !== '0' ? { expectedManifestVersion: expVer } : {})
+        }
       });
       deletedCount += Number(res?.deletedCount) || 0;
       const stepErrs = formatDeleteErrors(res?.errors);
       if (stepErrs.length) errors = stepErrs;
-      rem = Array.isArray(res?.remainingKeys) ? res.remainingKeys : [];
-      if (rem.length >= prevLen) {
-        break;
+      const batchRem = Array.isArray(res?.remainingKeys) ? res.remainingKeys : [];
+      if (batchRem.length > 0) {
+        failedKeys.push(...batchRem);
       }
     } catch (err) {
       errors = [String(err?.message || 'cleanup_request_failed')];
+      failedKeys.push(...batch, ...pending);
+      pending.length = 0;
       break;
     }
   }
+  const rem = Array.from(new Set([...failedKeys, ...pending]));
   if (persistRemaining) {
     if (rem.length > 0) {
       recordOrphanPacks(rem, { errors, source: 'cleanup' });
@@ -1239,30 +1292,40 @@ async function cleanupPackKeysLoop(keys, { persistRemaining = true } = {}) {
   return { remainingKeys: rem, deletedCount, errors };
 }
 
-async function cleanupAssetKeysLoop(keys) {
-  let rem = Array.isArray(keys) ? Array.from(new Set(keys.filter(Boolean))) : [];
+async function cleanupAssetKeysLoop(keys, { expectedManifestVersion = '' } = {}) {
+  const pending = Array.isArray(keys) ? Array.from(new Set(keys.filter(Boolean))) : [];
+  const failedKeys = [];
   let errors = [];
+  const BATCH_SIZE = 25;
+  const maxLoops = Math.min(200, Math.ceil(pending.length / BATCH_SIZE) + 5);
   let guard = 0;
-  while (rem.length > 0 && guard < 10) {
+  const expVer = String(expectedManifestVersion || state.manifest?.version || '').trim();
+  while (pending.length > 0 && guard < maxLoops) {
     guard++;
-    const prevLen = rem.length;
+    const batch = pending.splice(0, BATCH_SIZE);
     try {
       const res = await adminFetch('/catalog/admin/cleanup-assets', {
         method: 'POST',
         timeoutMs: TIMEOUT_DEFAULT_MS,
-        body: { keys: rem }
+        body: {
+          keys: batch,
+          ...(expVer && expVer !== '0' ? { expectedManifestVersion: expVer } : {})
+        }
       });
       const stepErrs = formatDeleteErrors(res?.errors);
       if (stepErrs.length) errors = stepErrs;
-      rem = Array.isArray(res?.remainingKeys) ? res.remainingKeys : [];
-      if (rem.length >= prevLen) {
-        break;
+      const batchRem = Array.isArray(res?.remainingKeys) ? res.remainingKeys : [];
+      if (batchRem.length > 0) {
+        failedKeys.push(...batchRem);
       }
     } catch (err) {
       errors = [String(err?.message || 'cleanup_assets_failed')];
+      failedKeys.push(...batch, ...pending);
+      pending.length = 0;
       break;
     }
   }
+  const rem = Array.from(new Set([...failedKeys, ...pending]));
   return { remainingKeys: rem, errors };
 }
 
@@ -1287,6 +1350,10 @@ async function scanOrphanPacks() {
     let manifestStatus = 'ok';
     let manifestVersion = '';
     let unsafeToDelete = false;
+    let unsafeReasons = [];
+    let packIntegrity = null;
+    let missingLivePackKeys = [];
+    let scanToken = '';
     let unknownCount = 0;
     let cursor = '';
     let listComplete = false;
@@ -1300,7 +1367,21 @@ async function scanOrphanPacks() {
       itemCount = Number(res.manifestItemCount) || (state.manifest?.items?.length || 0);
       manifestStatus = String(res.manifestStatus || 'ok');
       manifestVersion = String(res.manifestVersion || state.manifest?.version || '');
-      unsafeToDelete = Boolean(res.unsafeToDelete) || manifestStatus !== 'ok' || itemCount === 0 || liveCount === 0;
+      if (res.packIntegrity && typeof res.packIntegrity === 'object') packIntegrity = res.packIntegrity;
+      if (Array.isArray(res.unsafeReasons)) unsafeReasons = res.unsafeReasons;
+      if (Array.isArray(res.missingLivePackKeys) && res.missingLivePackKeys.length) {
+        missingLivePackKeys = res.missingLivePackKeys;
+      }
+      if (typeof res.scanToken === 'string' && res.scanToken) {
+        scanToken = res.scanToken;
+      }
+      unsafeToDelete = Boolean(res.unsafeToDelete)
+        || manifestStatus !== 'ok'
+        || itemCount === 0
+        || liveCount === 0
+        || Boolean(packIntegrity?.hasIntegrityError)
+        || Boolean(packIntegrity?.hasPartialCoverage)
+        || missingLivePackKeys.length > 0;
       totalScanned += Number(res.scannedCount) || 0;
       unknownCount += Number(res.unknownPrefixCount) || 0;
       (Array.isArray(res.orphanKeys) ? res.orphanKeys : []).forEach((k) => found.add(k));
@@ -1322,26 +1403,32 @@ async function scanOrphanPacks() {
         manifestVersion,
         manifestItemCount: itemCount,
         livePackCount: liveCount,
-        unsafeToDelete
+        unsafeToDelete,
+        unsafeReasons,
+        packIntegrity,
+        missingLivePackKeys,
+        scanToken
       });
       if (st) {
         st.className = 'status-msg is-err';
         st.textContent = unsafeToDelete
-          ? `🚨 異常検出（manifest=${manifestStatus} / 稼働中 ${liveCount}件 / カタログ ${itemCount}件）: 稼働中パック保護のため削除できません`
+          ? `🚨 異常検出（${formatUnsafePackReasons(state.orphanPacks)} / 稼働中 ${liveCount}件 / カタログ ${itemCount}件）: 稼働中パック保護のため削除をロックしました`
           : `🔍 スキャン完了: 稼働中 ${liveCount}件（保護対象） / カタログ ${itemCount}件 / 走査 ${totalScanned}件 → 孤児パック ${orphanList.length}件${unknownCount ? `（対象外形式 ${unknownCount}件）` : ''}`;
       }
-      showToast(unsafeToDelete ? 'manifest異常または稼働中パック0件のため削除をロックしました' : `孤児パック ${orphanList.length}件を検出（稼働中 ${liveCount}件保護）`);
+      showToast(unsafeToDelete ? 'パック整合性異常または未パック残存のため削除をロックしました' : `孤児パック ${orphanList.length}件を検出（稼働中 ${liveCount}件保護）`);
     } else {
       clearOrphanPacksState();
       if (st) {
-        st.className = 'status-msg is-ok';
-        st.textContent = `✅ 孤児パックは見つかりませんでした（稼働中 ${liveCount}件 / カタログ ${itemCount}件 / 走査 ${totalScanned}件）`;
+        st.className = unsafeToDelete ? 'status-msg is-err' : 'status-msg is-ok';
+        st.textContent = unsafeToDelete
+          ? `⚠️ 孤児パック 0件（但しパック状態に警告あり: ${formatUnsafePackReasons({ manifestStatus, unsafeReasons, packIntegrity, missingLivePackKeys })}）`
+          : `✅ 孤児パックは見つかりませんでした（稼働中 ${liveCount}件 / カタログ ${itemCount}件 / 走査 ${totalScanned}件）`;
       }
       showToast('孤児パックはありませんでした');
     }
   } catch (err) {
     const msg = err?.status === 404
-      ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
+      ? '接続先 Worker が未対応です（worker.js v1.5.5 をデプロイしてください）'
       : err.message;
     if (st) {
       st.className = 'status-msg is-err';
@@ -1372,44 +1459,71 @@ async function runOrphanPackCleanup() {
     ? Number(op.manifestItemCount) || 0
     : (state.manifest?.items || []).length;
   const expVer = String(op.manifestVersion || state.manifest?.version || '').trim();
-  if (op.unsafeToDelete || (op.manifestStatus && op.manifestStatus !== 'ok') || expLiveCount === 0 || expItemCount === 0) {
-    showToast('manifest が空・異常または稼働中パックが0件のため削除できません。先にカタログ状態を確認し再スキャンしてください。', 4800);
+  const hasIntegrityBlock = Boolean(op.packIntegrity?.hasIntegrityError)
+    || Boolean(op.packIntegrity?.hasPartialCoverage)
+    || (Array.isArray(op.missingLivePackKeys) && op.missingLivePackKeys.length > 0);
+  if (op.unsafeToDelete || hasIntegrityBlock || (op.manifestStatus && op.manifestStatus !== 'ok') || expLiveCount === 0 || expItemCount === 0) {
+    showToast(`稼働中パック保護のため削除できません（${formatUnsafePackReasons(op)}）。先にパック再構築・再スキャンを実行してください。`, 4800);
     return;
   }
-  if (!confirm(`未参照の孤児パック ${targetKeys.length}件 を KV から削除しますか？\n\n・保護される稼働中パック数: ${expLiveCount}件\n・カタログ登録数: ${expItemCount}件（v${expVer || '?'}）\n※稼働中パック数が想定通りか確認のうえ実行してください。`)) return;
+  const ORPHAN_DELETE_BATCH = 20;
+  const totalBatches = Math.ceil(targetKeys.length / ORPHAN_DELETE_BATCH);
+  if (!confirm(`未参照の孤児パック ${targetKeys.length}件（${ORPHAN_DELETE_BATCH}件ずつ ${totalBatches}回に分割送信）を KV から削除しますか？\n\n・保護される稼働中パック数: ${expLiveCount}件\n・カタログ登録数: ${expItemCount}件（v${expVer || '?'}）\n※稼働中パック数が想定通りか確認のうえ実行してください。`)) return;
   const st = $('#pack-rebuild-status');
   if (st) {
     st.className = 'status-msg';
-    st.textContent = `孤児パックを削除中… (${targetKeys.length}件)`;
+    st.textContent = `孤児パックを削除中… (0/${targetKeys.length}件)`;
     st.hidden = false;
   }
   const lockToken = acquireMutationLock('orphan_cleanup');
   if (!lockToken) return;
+  const pending = [...targetKeys];
+  const failedKeys = [];
+  let totalDeleted = 0;
+  let lastErrors = [];
   try {
-    let rem = targetKeys;
-    let totalDeleted = 0;
-    let lastErrors = [];
+    const maxLoops = Math.min(200, totalBatches + 5);
     let guard = 0;
-    while (rem.length > 0 && guard < 10) {
+    while (pending.length > 0 && guard < maxLoops) {
       guard++;
-      const prevLen = rem.length;
-      const res = await adminFetch('/catalog/admin/cleanup-orphan-packs', {
-        method: 'POST',
-        timeoutMs: TIMEOUT_DEFAULT_MS,
-        body: {
-          dryRun: false,
-          keys: rem,
-          maxDeletes: 20,
-          expectedManifestVersion: expVer || undefined,
-          expectedLivePackCount: expLiveCount
-        }
-      });
+      const batch = pending.splice(0, ORPHAN_DELETE_BATCH);
+      if (st) {
+        st.textContent = `孤児パックを削除中… (済 ${totalDeleted}件 / 残り ${batch.length + pending.length}件 · バッチ ${guard}/${totalBatches})`;
+      }
+      let res;
+      try {
+        res = await adminFetch('/catalog/admin/cleanup-orphan-packs', {
+          method: 'POST',
+          timeoutMs: TIMEOUT_DEFAULT_MS,
+          body: {
+            dryRun: false,
+            keys: batch,
+            maxDeletes: ORPHAN_DELETE_BATCH,
+            expectedManifestVersion: expVer || undefined,
+            expectedLivePackCount: expLiveCount,
+            ...(op.scanToken ? { scanToken: op.scanToken } : {})
+          }
+        });
+      } catch (batchErr) {
+        failedKeys.push(...batch, ...pending);
+        pending.length = 0;
+        throw batchErr;
+      }
       totalDeleted += Number(res?.deletedCount) || 0;
       const stepErrs = formatDeleteErrors(res?.errors);
       if (stepErrs.length) lastErrors = stepErrs;
-      rem = Array.isArray(res?.remainingKeys) ? res.remainingKeys : [];
-      if (rem.length >= prevLen) break;
+      const batchRem = Array.isArray(res?.remainingKeys) ? res.remainingKeys : [];
+      if (batchRem.length > 0) {
+        failedKeys.push(...batchRem);
+        if (Number(res?.deletedCount) === 0 && batchRem.length >= batch.length) {
+          // Stop early if KV delete quota / error rejects the entire batch
+          failedKeys.push(...pending);
+          pending.length = 0;
+          break;
+        }
+      }
     }
+    const rem = Array.from(new Set([...failedKeys, ...pending]));
     if (rem.length === 0) {
       clearOrphanPacksState();
       const okMsg = `孤児パック ${totalDeleted}件 を削除完了`;
@@ -1420,7 +1534,15 @@ async function runOrphanPackCleanup() {
       recordOpLog({ action: 'pack_cleanup', target: `孤児パック (${totalDeleted}件)`, status: 'ok', detail: okMsg });
       showToast(okMsg);
     } else {
-      recordOrphanPacks(rem, { errors: lastErrors, source: 'cleanup' });
+      recordOrphanPacks(rem, {
+        errors: lastErrors,
+        source: 'cleanup',
+        manifestStatus: op.manifestStatus || 'ok',
+        manifestVersion: expVer,
+        manifestItemCount: expItemCount,
+        livePackCount: expLiveCount,
+        packIntegrity: op.packIntegrity || null
+      });
       const errNote = lastErrors.length ? ` / ${lastErrors[0]}` : '';
       const partMsg = `削除 ${totalDeleted}件 · 未削除 ${rem.length}件${errNote}`;
       if (st) {
@@ -1428,13 +1550,30 @@ async function runOrphanPackCleanup() {
         st.textContent = `⚠️ ${partMsg}`;
       }
       recordOpLog({ action: 'pack_cleanup', target: `孤児パック掃除`, status: 'partial', detail: partMsg });
-      showToast(`一部未削除: 残り ${rem.length}件`, 4200);
+      showToast(`一部未削除: 削除 ${totalDeleted}件 / 残り ${rem.length}件`, 4200);
     }
   } catch (err) {
+    const errCode = String(err?.data?.code || '');
     const msg = err?.status === 404
-      ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
-      : err.message;
-    recordOrphanPacks(targetKeys, { errors: [msg], source: 'cleanup' });
+      ? '接続先 Worker が未対応です（worker.js v1.5.5 をデプロイしてください）'
+      : err?.status === 409
+        ? `安全停止（${errCode || '409'}）: ${err.message} — カタログ状態を確認し「🔍 孤児パックをスキャン」を再実行してください`
+        : err.message;
+    const remOnErr = Array.from(new Set([...failedKeys, ...pending]));
+    const errMissingLive = Array.isArray(err?.data?.missingLivePackKeys) ? err.data.missingLivePackKeys : (op.missingLivePackKeys || []);
+    const errReasons = errCode === 'missing_live_packs' ? ['live_packs_missing_in_kv'] : (op.unsafeReasons || []);
+    recordOrphanPacks(remOnErr.length ? remOnErr : targetKeys, {
+      errors: [msg],
+      source: 'cleanup',
+      manifestStatus: op.manifestStatus || '',
+      manifestVersion: expVer,
+      manifestItemCount: expItemCount,
+      livePackCount: expLiveCount,
+      unsafeToDelete: err?.status === 409,
+      unsafeReasons: errReasons,
+      packIntegrity: err?.data?.packIntegrity || op.packIntegrity || null,
+      missingLivePackKeys: errMissingLive
+    });
     if (st) {
       st.className = 'status-msg is-err';
       st.textContent = `❌ 孤児パック削除エラー: ${msg}`;
@@ -1448,21 +1587,95 @@ async function runOrphanPackCleanup() {
 }
 
 // -------------------- KV 1-Key City Aliases Dictionary --------------------
+const BUILTIN_CITY_BY_KEY = new Map(
+  BUILTIN_CITY_TUPLES
+    .map((r) => [String(r[0] || '').trim().toLowerCase(), r])
+    .filter(([k]) => Boolean(k))
+);
+
+function analyzeKvCityDictCoverage(entries) {
+  const kvByKey = new Map();
+  for (const r of (Array.isArray(entries) ? entries : [])) {
+    if (!Array.isArray(r) || !r.length) continue;
+    const k = String(r[0] || '').trim().toLowerCase();
+    if (k && !kvByKey.has(k)) kvByKey.set(k, r);
+  }
+  let missingBuiltinCount = 0;
+  let incompleteBuiltinCount = 0;
+  for (const [k, btRow] of BUILTIN_CITY_BY_KEY.entries()) {
+    const kvRow = kvByKey.get(k);
+    if (!kvRow) {
+      missingBuiltinCount++;
+      continue;
+    }
+    const kvTermSet = new Set(kvRow.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean));
+    const reqTerms = new Set(btRow.slice(0, 6).map((x) => String(x || '').trim().toLowerCase()).filter(Boolean));
+    let missingAnyLang = false;
+    for (const rt of reqTerms) {
+      if (!kvTermSet.has(rt)) {
+        missingAnyLang = true;
+        break;
+      }
+    }
+    if (missingAnyLang || kvRow.length < Math.min(6, btRow.length)) {
+      incompleteBuiltinCount++;
+    }
+  }
+  let customOnlyCount = 0;
+  let incompleteCustomCount = 0;
+  for (const [k, kvRow] of kvByKey.entries()) {
+    if (!BUILTIN_CITY_BY_KEY.has(k)) {
+      customOnlyCount++;
+      const nonEmptySlots = kvRow.slice(0, 6).filter((x) => String(x || '').trim().length > 0).length;
+      if (nonEmptySlots < 6) incompleteCustomCount++;
+    }
+  }
+  const incompleteLangCount = incompleteBuiltinCount + incompleteCustomCount;
+  const isPartial = missingBuiltinCount > 0 || incompleteBuiltinCount > 0;
+  return {
+    kvCount: kvByKey.size,
+    missingBuiltinCount,
+    incompleteBuiltinCount,
+    incompleteCustomCount,
+    incompleteLangCount,
+    customOnlyCount,
+    isPartial
+  };
+}
+
 function renderCityDictSummary() {
   const el = $('#city-dict-summary');
   if (!el) return;
   const src = getCityAliasesSource();
   const activeCnt = getActiveCityAliasCount();
+  const srcLabel = src === 'kv' ? 'KV辞書' : src === 'kv+builtin' ? `KV+内蔵補完 (${activeCnt}件)` : `内蔵${activeCnt}件`;
   const kvVer = state.cityDict?.version || state.aliasesVersion || '';
   if (state.cityDict?.loaded) {
+    if (state.cityDict.status === 'corrupt') {
+      el.innerHTML = `🚨 <strong>KV辞書JSONが破損しています</strong>（${escapeHtml(state.cityDict.parseError || 'corrupt')}）。下の「♻️ 内蔵${CITY_ALIAS_COUNT}件で完全置換」を実行してクリーン復旧してください。`;
+      return;
+    }
     const kb = (state.cityDict.byteLength / 1024).toFixed(1);
-    const kvCnt = Array.isArray(state.cityDict.entries) ? state.cityDict.entries.length : 0;
+    const entries = Array.isArray(state.cityDict.entries) ? state.cityDict.entries : [];
+    const kvCnt = entries.length;
     const upd = state.cityDict.updatedAt ? ` · ${formatLogTime(state.cityDict.updatedAt)}` : '';
-    el.innerHTML = kvCnt > 0
-      ? `KV辞書: <strong>${kvCnt}件</strong>（${kb} KB · v${escapeHtml(kvVer || '0')}${escapeHtml(upd)}） · 編集モーダル参照中: ${src === 'kv' ? 'KV辞書' : `内蔵${activeCnt}件`}`
-      : `KV辞書は未登録です（0件）。下の「🚀 内蔵${CITY_ALIAS_COUNT}件をKVへマージ反映」を押すと単一キー <code>cat_city_aliases_v1</code> へ保存できます。`;
+    if (kvCnt === 0) {
+      el.innerHTML = `KV辞書は未登録です（0件）。下の「🚀 内蔵${CITY_ALIAS_COUNT}件をマージ反映」または「♻️ 内蔵${CITY_ALIAS_COUNT}件で完全置換」で単一キー <code>cat_city_aliases_v1</code> へ保存できます。`;
+    } else {
+      const cov = analyzeKvCityDictCoverage(entries);
+      const customNote = cov.customOnlyCount > 0 ? ` · 内蔵外 ${cov.customOnlyCount}件` : '';
+      const langWarnParts = [];
+      if (cov.missingBuiltinCount > 0) langWarnParts.push(`内蔵未登録 ${cov.missingBuiltinCount}件`);
+      if (cov.incompleteBuiltinCount > 0) langWarnParts.push(`公式言語列欠け ${cov.incompleteBuiltinCount}件`);
+      if (cov.incompleteCustomCount > 0) langWarnParts.push(`独自行6言語未満 ${cov.incompleteCustomCount}件`);
+      if (langWarnParts.length > 0) {
+        el.innerHTML = `⚠️ <strong>不完全/部分KV辞書を検出</strong>: 現在 <strong>${kvCnt}件</strong>（${langWarnParts.join(' / ')}${customNote} · ${kb} KB · v${escapeHtml(kvVer || '0')}${escapeHtml(upd)}） · 有効辞書: ${escapeHtml(srcLabel)}。「🚀 マージ反映」または「♻️ 内蔵${CITY_ALIAS_COUNT}件で完全置換」で補完できます。`;
+      } else {
+        el.innerHTML = `KV辞書: <strong>${kvCnt}件</strong>（内蔵${CITY_ALIAS_COUNT}件・全言語列充足済${customNote} · ${kb} KB · v${escapeHtml(kvVer || '0')}${escapeHtml(upd)}） · 参照中: ${escapeHtml(srcLabel)}`;
+      }
+    }
   } else if (kvVer) {
-    el.innerHTML = `KV辞書バージョン検出: <code>v${escapeHtml(kvVer)}</code>（「📥 KVから読込」で件数・中身を確認できます）`;
+    el.innerHTML = `KV辞書バージョン検出: <code>v${escapeHtml(kvVer)}</code>（「📥 KVから読込」で件数・言語列充足を確認できます）`;
   } else {
     el.innerHTML = `現在、内蔵辞書（<strong>${CITY_ALIAS_COUNT}件</strong>）を使用中。単一KVキー <code>cat_city_aliases_v1</code> へ保存すると PokéTrade 本体検索にも即時反映されます（平常時の追加 KV Read 0 回）。`;
   }
@@ -1480,12 +1693,16 @@ async function loadCityDictFromServer({ silent = false } = {}) {
     state.cityDict = {
       version: String(res?.version || '0'),
       updatedAt: String(res?.updatedAt || ''),
+      status: String(res?.status || (entries.length ? 'ok' : 'missing')),
+      parseError: String(res?.parseError || ''),
       entries,
       byteLength: Number(res?.byteLength) || 0,
       loaded: true
     };
     if (entries.length > 0) {
-      setLiveCityTuples(entries, { source: 'kv' });
+      const cov = analyzeKvCityDictCoverage(entries);
+      // Never downgrade admin active dictionary to a partial KV dict; merge with built-in 540 automatically
+      setLiveCityTuples(entries, { source: 'kv', mergeWithBuiltin: cov.isPartial });
     } else {
       setLiveCityTuples(null);
     }
@@ -1511,7 +1728,7 @@ async function loadCityDictFromServer({ silent = false } = {}) {
   } catch (err) {
     if (!silent) {
       const msg = err?.status === 404
-        ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
+        ? '接続先 Worker が未対応です（worker.js v1.5.5 をデプロイしてください）'
         : err.message;
       if (st) {
         st.className = 'status-msg is-err';
@@ -1521,6 +1738,42 @@ async function loadCityDictFromServer({ silent = false } = {}) {
       showToast(`都市辞書読込エラー: ${msg}`, 4000);
     }
     return false;
+  }
+}
+
+async function postCityAliasesWithAutoRetry({ mode, entries, onRetryNote = null }) {
+  const sendReq = async (reqMode, reqEntries) => adminFetch('/catalog/admin/city-aliases', {
+    method: 'POST',
+    timeoutMs: TIMEOUT_UPSERT_BATCH_MS,
+    body: {
+      mode: reqMode,
+      ...(reqMode === 'sync_manifest' ? {} : { entries: reqEntries }),
+      expectedManifestVersion: String(state.manifest?.version || '').trim() || undefined
+    }
+  });
+  try {
+    const res = await sendReq(mode, entries);
+    return { ...res, autoRetried: false, syncOnlyRetry: false };
+  } catch (err) {
+    const code = String(err?.data?.code || '');
+    const dictAlreadySaved = err?.data?.dictionarySaved === true && err?.data?.aliasesVersionSynced === false;
+    const isRetryableConflict =
+      (err?.status === 409 && (code === 'manifest_concurrent_update' || code === 'manifest_conflict')) ||
+      dictAlreadySaved;
+    if (!isRetryableConflict) throw err;
+
+    if (typeof onRetryNote === 'function') {
+      onRetryNote(dictAlreadySaved
+        ? '辞書は保存済み — 最新マニフェストを再読込して aliasesVersion 同期のみ自動再試行中…'
+        : '並行更新（409）を検知 — 最新マニフェストを再読込して自動再試行中…');
+    }
+    await loadManifestFromServer({ silent: true });
+    if (!state.manifest?.items || state.manifest.items.length === 0) {
+      throw err;
+    }
+    const retryMode = dictAlreadySaved ? 'sync_manifest' : mode;
+    const retryRes = await sendReq(retryMode, entries);
+    return { ...retryRes, autoRetried: true, syncOnlyRetry: dictAlreadySaved };
   }
 }
 
@@ -1553,14 +1806,10 @@ async function saveCityDictToServer(entries, mode, actionLabel) {
     st.hidden = false;
   }
   try {
-    const res = await adminFetch('/catalog/admin/city-aliases', {
-      method: 'POST',
-      timeoutMs: TIMEOUT_UPSERT_BATCH_MS,
-      body: {
-        mode,
-        entries: validEntries,
-        expectedManifestVersion: String(state.manifest.version || '').trim() || undefined
-      }
+    const res = await postCityAliasesWithAutoRetry({
+      mode,
+      entries: validEntries,
+      onRetryNote: (note) => { if (st) st.textContent = note; }
     });
     state.aliasesVersion = String(res?.version || '');
     state.manifest.aliasesVersion = state.aliasesVersion;
@@ -1568,7 +1817,8 @@ async function saveCityDictToServer(entries, mode, actionLabel) {
     updateConnSummary();
     await loadCityDictFromServer({ silent: true });
     const kb = ((Number(res?.byteLength) || 0) / 1024).toFixed(1);
-    const okMsg = `${actionLabel}完了: ${res.entryCount}件（${kb} KB · v${res.version} · KV書込 2回）`;
+    const retryTag = res.autoRetried ? (res.syncOnlyRetry ? ' · 同期再試行済' : ' · 競合自動再試行済') : '';
+    const okMsg = `${actionLabel}完了: ${res.entryCount}件（${kb} KB · v${res.version}${retryTag}）`;
     if (st) {
       st.className = 'status-msg is-ok';
       st.textContent = `✅ ${okMsg}`;
@@ -1578,7 +1828,7 @@ async function saveCityDictToServer(entries, mode, actionLabel) {
     return true;
   } catch (err) {
     const msg = err?.status === 404
-      ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
+      ? '接続先 Worker が未対応です（worker.js v1.5.5 をデプロイしてください）'
       : err.message;
     if (st) {
       st.className = 'status-msg is-err';
@@ -1600,7 +1850,7 @@ function exportCityDictJson() {
   const payload = {
     schema: 1,
     source: state.cityDict?.loaded ? 'kv' : 'builtin',
-    version: state.cityDict?.version || 'builtin-v1.5.9',
+    version: state.cityDict?.version || 'builtin-v1.5.11',
     count: entries.length,
     exportedAt: new Date().toISOString(),
     entries
@@ -1777,7 +2027,7 @@ async function runThumbPackRebuild() {
     const errBase = err?.status === 409
       ? '構築中にカタログが変更されたため安全に中断しました（稼働中パックは無傷です）。再度実行してください。'
       : err?.status === 404
-        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.3 をデプロイしてください）'
+        ? '接続先 Worker がパックAPI未対応です（worker.js v1.5.5 をデプロイしてください）'
         : err.message;
     const errText = `${errBase}${orphanNote}${cleanRep.summary}`;
     if (st) {
@@ -2483,18 +2733,24 @@ async function saveSelectedBulkCityAliases({ acquireLock = true } = {}) {
     st.hidden = false;
   }
   try {
-    const res = await adminFetch('/catalog/admin/city-aliases', {
-      method: 'POST',
-      timeoutMs: TIMEOUT_UPSERT_BATCH_MS,
-      body: {
-        mode: 'add_new',
-        entries: selectedRows,
-        expectedManifestVersion: String(state.manifest.version || '').trim() || undefined
-      }
+    // Prevent creating a partial KV dictionary when KV is unseeded: ensure KV status is loaded and seed with built-in 540 + new rows
+    if (!state.cityDict?.loaded) {
+      await loadCityDictFromServer({ silent: true });
+    }
+    const isUnseededKv = state.cityDict?.status === 'missing' || !Array.isArray(state.cityDict?.entries) || state.cityDict.entries.length === 0;
+    const payloadEntries = isUnseededKv ? [...BUILTIN_CITY_TUPLES, ...selectedRows] : selectedRows;
+    if (isUnseededKv && st) {
+      st.textContent = `未シードKVを検出 — 内蔵${CITY_ALIAS_COUNT}件＋新規${selectedRows.length}件を一括シード中（部分辞書防止）…`;
+    }
+    const res = await postCityAliasesWithAutoRetry({
+      mode: 'add_new',
+      entries: payloadEntries,
+      onRetryNote: (note) => { if (st) st.textContent = note; }
     });
-    const addedCount = Number(res?.addedCount) || 0;
+    const addedCount = isUnseededKv ? selectedRows.length : (Number(res?.addedCount) || 0);
     const skippedCount = Number(res?.skippedCount) || 0;
     const kvWrites = Number(res?.kvWrites) || 0;
+    const seedNote = isUnseededKv ? `（未シードKVへ内蔵${CITY_ALIAS_COUNT}件を同時シード）` : '';
     if (res?.version) {
       state.aliasesVersion = String(res.version);
       state.manifest.aliasesVersion = state.aliasesVersion;
@@ -2512,8 +2768,9 @@ async function saveSelectedBulkCityAliases({ acquireLock = true } = {}) {
     );
     refreshBulkCityAliasClassification({ preserveSelection: true });
 
+    const retryNote = res.autoRetried ? ' · 自動再試行済' : '';
     const summary = addedCount > 0
-      ? `都市辞書 +${addedCount}件追加${skippedCount > 0 ? ` / 重複 ${skippedCount}件スキップ` : ''}（合計 ${res.entryCount}件 · KV書込 ${kvWrites}回）`
+      ? `都市辞書 +${addedCount}件追加${seedNote}${skippedCount > 0 ? ` / 重複 ${skippedCount}件スキップ` : ''}（合計 ${res.entryCount}件 · KV書込 ${kvWrites}回${retryNote}）`
       : `すべて既存辞書と重複のためスキップ（${skippedCount}件 · KV書込 0回）`;
     if (st) {
       st.className = 'status-msg is-ok';
@@ -2532,7 +2789,7 @@ async function saveSelectedBulkCityAliases({ acquireLock = true } = {}) {
     return { ok: true, addedCount, skippedCount, kvWrites, summary };
   } catch (err) {
     const msg = err?.status === 404
-      ? '接続先 Worker が未対応です（worker.js v1.5.3 をデプロイしてください）'
+      ? '接続先 Worker が未対応です（worker.js v1.5.5 をデプロイしてください）'
       : err.message;
     if (st) {
       st.className = 'status-msg is-err';
@@ -2929,7 +3186,7 @@ function bindEvents() {
       state.aliasesVersion = res.aliasesVersion || '';
       updateConnSummary();
       renderCityDictSummary();
-      const wkNote = res.workerVersion ? ` Worker ${res.workerVersion}` : ' (旧Worker: v1.5.3更新推奨)';
+      const wkNote = res.workerVersion ? ` Worker ${res.workerVersion}` : ' (旧Worker: v1.5.5更新推奨)';
       st.className = 'status-msg is-ok';
       st.textContent = `✅ 接続OK [${res.kvMode}]${wkNote} 登録数: ${res.itemCount}件 (v${res.manifestVersion})`;
     } catch (err) {
@@ -2962,7 +3219,7 @@ function bindEvents() {
     state.manifest = { version: '0', updatedAt: '', aliasesVersion: '', items: [], thumbPacks: {} };
     state.workerVersion = '';
     state.aliasesVersion = '';
-    state.cityDict = { version: '', updatedAt: '', entries: null, byteLength: 0, loaded: false };
+    state.cityDict = { version: '', updatedAt: '', status: '', parseError: '', entries: null, byteLength: 0, loaded: false };
     setLiveCityTuples(null);
     renderCityDictSummary();
     state.thumbCache.clear();
@@ -3040,6 +3297,17 @@ function bindEvents() {
   $('#btn-city-dict-seed-merge')?.addEventListener('click', async () => {
     if (!confirm(`内蔵の公式都市名辞書 ${CITY_ALIAS_COUNT}件 を KV（cat_city_aliases_v1）へマージ反映しますか？\n（既存KV上のカスタム追加都市は保持されます / KV書込 2回）`)) return;
     await saveCityDictToServer(BUILTIN_CITY_TUPLES, 'merge', `内蔵${CITY_ALIAS_COUNT}件マージ反映`);
+  });
+  $('#btn-city-dict-seed-replace')?.addEventListener('click', async () => {
+    if (!confirm(`KV上の都市名辞書（cat_city_aliases_v1）をクリーンな内蔵 ${CITY_ALIAS_COUNT}件 で完全置換（replace）しますか？\n※部分登録・破損・旧不要行を一掃できますが、内蔵外のカスタム都市も上書きされます（独自都市を残す場合は下のJSON編集欄から置換してください / KV書込 2回）。`)) return;
+    await saveCityDictToServer(BUILTIN_CITY_TUPLES, 'replace', `内蔵${CITY_ALIAS_COUNT}件で完全置換`);
+  });
+  $('#btn-city-dict-fill-builtin')?.addEventListener('click', () => {
+    const rawBox = $('#inp-city-dict-raw');
+    if (rawBox) {
+      rawBox.value = JSON.stringify(BUILTIN_CITY_TUPLES, null, 2);
+    }
+    showToast(`内蔵${CITY_ALIAS_COUNT}件をJSON編集欄へセットしました（必要なら独自都市を追記して置換保存できます）`, 3800);
   });
   $('#btn-city-dict-export')?.addEventListener('click', () => exportCityDictJson());
   $('#btn-city-dict-add')?.addEventListener('click', async () => {
@@ -3256,7 +3524,7 @@ function bindEvents() {
     const curAliases = $('#inp-ed-aliases').value.trim();
     const res = enrichCityAliases(label, curAliases, { maxAliases: 24 });
     if (!res.matchedCities.length) {
-      showToast(`一致する都市名が見つかりませんでした（${getCityAliasesSource() === 'kv' ? 'KV辞書' : '内蔵辞書'} ${getActiveCityAliasCount()}件）`);
+      showToast(`一致する都市名が見つかりませんでした（${getCityAliasesSource() === 'kv' ? 'KV辞書' : getCityAliasesSource() === 'kv+builtin' ? 'KV+内蔵補完' : '内蔵辞書'} ${getActiveCityAliasCount()}件）`);
       return;
     }
     $('#inp-ed-aliases').value = res.merged;
@@ -4059,7 +4327,7 @@ function bindEvents() {
       } catch (err) {
         if (err?.status === 404) {
           abortedUnsupported = true;
-          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.3 をデプロイしてください）';
+          lastErrMsg = '接続先 Worker がチャンク一括API未対応です（worker.js v1.5.5 をデプロイしてください）';
           for (let rem = i; rem < activeChunks.length; rem++) {
             for (const it of activeChunks[rem].items) {
               const { cur } = ensureRunBatch(it);
@@ -4375,13 +4643,18 @@ function bindEvents() {
 
         let uncleanedOldPacks = [];
         if (Array.isArray(commitRes?.remainingStalePacks) && commitRes.remainingStalePacks.length > 0) {
-          const pc = await cleanupPackKeysLoop(commitRes.remainingStalePacks);
+          const pc = await cleanupPackKeysLoop(commitRes.remainingStalePacks, {
+            cleanupToken: String(commitRes?.cleanupToken || ''),
+            expectedManifestVersion: String(commitRes?.manifestVersion || '')
+          });
           uncleanedOldPacks = pc.remainingKeys;
         }
         let uncleanedOldAssets = [];
         if (Array.isArray(commitRes?.remainingOldAssetKeys) && commitRes.remainingOldAssetKeys.length > 0) {
           st.textContent = `旧アセット掃除中… (${commitRes.remainingOldAssetKeys.length}件)`;
-          const ac = await cleanupAssetKeysLoop(commitRes.remainingOldAssetKeys);
+          const ac = await cleanupAssetKeysLoop(commitRes.remainingOldAssetKeys, {
+            expectedManifestVersion: String(commitRes?.manifestVersion || '')
+          });
           uncleanedOldAssets = ac.remainingKeys;
         }
         const warnParts = [];

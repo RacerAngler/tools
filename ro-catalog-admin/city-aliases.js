@@ -1,5 +1,5 @@
 // ==========================================================================
-// Official 6-Language City & Event Aliases Dictionary for RO Catalog Admin (v1.5.9)
+// Official 6-Language City & Event Aliases Dictionary for RO Catalog Admin (v1.5.11)
 // Built-in: 540 verified official cities/prefectures (37 non-city quest/spotlight
 // strings removed; Thai PUA normalized to standard Unicode).
 // Supports dynamic KV 1-key override via setLiveCityTuples() (cat_city_aliases_v1).
@@ -156,11 +156,41 @@ export function getCityAliasesSource() {
   return activeSource;
 }
 
-export function setLiveCityTuples(entries, { source = 'kv' } = {}) {
+export function mergeBuiltinWithKvTuples(kvEntries) {
+  const cleanedKv = sanitizeCityAliasEntriesClient(kvEntries);
+  const result = BUILTIN_CITY_TUPLES.map((r) => [...r]);
+  const idxByKey = new Map();
+  result.forEach((row, idx) => {
+    const k = String(row[0] || '').trim().toLowerCase();
+    if (k && !idxByKey.has(k)) idxByKey.set(k, idx);
+  });
+  for (const row of cleanedKv) {
+    const k = String(row[0] || '').trim().toLowerCase();
+    if (!k) continue;
+    if (!idxByKey.has(k)) {
+      idxByKey.set(k, result.length);
+      result.push([...row]);
+    } else {
+      const target = result[idxByKey.get(k)];
+      const existingSet = new Set(target.map((x) => x.toLowerCase()));
+      for (const term of row) {
+        if (target.length >= 16) break;
+        const low = term.toLowerCase();
+        if (!existingSet.has(low)) {
+          existingSet.add(low);
+          target.push(term);
+        }
+      }
+    }
+  }
+  return result;
+}
+
+export function setLiveCityTuples(entries, { source = 'kv', mergeWithBuiltin = false } = {}) {
   const cleaned = sanitizeCityAliasEntriesClient(entries);
   if (cleaned.length > 0) {
-    activeTuples = cleaned;
-    activeSource = source || 'kv';
+    activeTuples = mergeWithBuiltin ? mergeBuiltinWithKvTuples(cleaned) : cleaned;
+    activeSource = mergeWithBuiltin ? 'kv+builtin' : (source || 'kv');
     activeMatchers = buildMatchers(activeTuples);
     return { source: activeSource, count: activeTuples.length };
   }

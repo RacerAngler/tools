@@ -145,3 +145,14 @@ PokéTrade Board — RO Catalog Admin（スマホ専用カタログ管理ツー�
 - 一括投入タブでZIP内（または単体アップロード）の `city_aliases.csv` を自動検出し、KV辞書（未読込時は内蔵540都市）と照合して「新規都市」と「既存重複（自動スキップ）」に自動分類。
 - Worker の `mode: 'add_new'` により、既存都市を汚染・上書きせず新規都市のみを安全に追加（全件重複時は KV Write 0回）。画像の一括登録完了時の自動追加と、即時単独追加ボタンの両方に対応。
 - 単体編集モーダルおよび一括投入キューの「都市名を6言語補完」を衣装ポケモンにも開放。
+
+【v1.5.10 安全強化・413解消・部分KV辞書完全置換（worker.js v1.5.4 対応）】
+- 孤児パック掃除（runOrphanPackCleanup）・自動追掃除（cleanupPackKeysLoop / cleanupAssetKeysLoop）をクライアント側で 20〜25件単位に分割送信するよう変更（340件以上でも 413 Payload too large を回避し確実に全件削除）。
+- スキャン結果の thumbPacks 整合性（不正エントリ・参照切れ tpId/stpId・件数不一致・未パック残存・KV上欠損）を検知・表示し、異常時は削除をロック。
+- 都市名辞書カードに部分登録／破損の自動検知警告と、「♻️ 内蔵540件で完全置換」「📋 内蔵540件を欄へセット」ボタンを追加。
+
+【v1.5.11 残存ガード完全閉塞・自動再試行・部分辞書防止（worker.js v1.5.5 対応）】
+- 孤児パック掃除：dryRunスキャン発行の署名付き scanToken を保持・送信し、非dryRunでの missing_live_packs / scan_token_required 等 409 応答時はスキャン再実行を促す表示へ改善。
+- import-bundle 追掃除：回避フラグ（allowZeroLivePacks）を廃止し、Worker発行の短命HMAC署名 cleanupToken を利用。
+- 都市名辞書保存：manifest_concurrent_update（409）および辞書保存済み・manifest未同期（dictionarySaved=true, aliasesVersionSynced=false）時に、最新manifest再読込のうえ自動で1回再試行（同期のみ時は mode='sync_manifest'）。
+- 部分辞書防止：未シードKVへの add_new 自動追加時は内蔵540件＋新規を自動マージ送信。カバレッジ検査を全言語列（0..5）へ拡張し、部分KV読込時もAdmin有効辞書は内蔵540件と自動マージして検索精度を維持。

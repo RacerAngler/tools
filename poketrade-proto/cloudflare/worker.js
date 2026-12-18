@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.2
+// PokéTrade Board — Cloudflare Worker v1.5.3
 // Modules:
 //   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,7 +20,7 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.5.2';
+const WORKER_VERSION = 'v1.5.3';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -1113,6 +1113,49 @@ function mergeCityAliasEntries(existingEntries, incomingEntries) {
   return result;
 }
 
+function addNewCityAliasEntries(existingEntries, incomingEntries) {
+  const result = existingEntries.map((row) => [...row]);
+  const existingPrimary = new Set();
+  const existingJa = new Set();
+  for (const row of result) {
+    const p0 = String(row[0] || '').trim().toLowerCase();
+    if (p0) existingPrimary.add(p0);
+    const p1 = String(row[1] || '').trim().toLowerCase();
+    if (p1 && p1.length >= 2 && p1 !== p0) existingJa.add(p1);
+  }
+  const addedCities = [];
+  const skippedCities = [];
+  for (const row of incomingEntries) {
+    const p0 = String(row[0] || '').trim().toLowerCase();
+    const p1 = String(row[1] || '').trim().toLowerCase();
+    if (!p0) continue;
+    const dupByPrimary = existingPrimary.has(p0) || row.some((t) => existingPrimary.has(String(t || '').trim().toLowerCase()));
+    const dupByJa = Boolean(p1 && p1.length >= 2 && p1 !== p0 && existingJa.has(p1));
+    if (dupByPrimary || dupByJa) {
+      skippedCities.push(row[0]);
+      continue;
+    }
+    if (result.length >= MAX_CITY_ALIAS_ENTRIES) {
+      skippedCities.push(row[0]);
+      continue;
+    }
+    result.push([...row]);
+    existingPrimary.add(p0);
+    if (p1 && p1.length >= 2 && p1 !== p0) existingJa.add(p1);
+    addedCities.push(row[0]);
+  }
+  if (addedCities.length > 0) {
+    result.sort((a, b) => String(a[0] || '').toLowerCase().localeCompare(String(b[0] || '').toLowerCase()));
+  }
+  return {
+    entries: result,
+    addedCount: addedCities.length,
+    skippedCount: skippedCities.length,
+    addedCities,
+    skippedCities
+  };
+}
+
 async function loadCityAliases(kv, { kvMode = 'DEFAULT', useCache = false } = {}) {
   const now = Date.now();
   if (useCache) {
@@ -1699,7 +1742,9 @@ export default {
         } catch {
           return jsonResp({ error: 'Invalid JSON' }, 400);
         }
-        const mode = body?.mode === 'replace' ? 'replace' : 'merge';
+        const mode = body?.mode === 'replace'
+          ? 'replace'
+          : (body?.mode === 'add_new' ? 'add_new' : 'merge');
         if (!Array.isArray(body?.entries)) {
           return jsonResp({
             error: 'entries must be an array of city alias rows',
@@ -1747,9 +1792,43 @@ export default {
         }
 
         let nextEntries = incoming;
+        let addedCount = incoming.length;
+        let skippedCount = 0;
+        let addedCities = [];
+        let skippedCities = [];
         if (mode === 'merge') {
           const cur = await loadCityAliases(kv, { kvMode, useCache: false });
+          const prevCount = cur.doc.entries.length;
           nextEntries = mergeCityAliasEntries(cur.doc.entries, incoming);
+          addedCount = Math.max(0, nextEntries.length - prevCount);
+        } else if (mode === 'add_new') {
+          const cur = await loadCityAliases(kv, { kvMode, useCache: false });
+          const addRes = addNewCityAliasEntries(cur.doc.entries, incoming);
+          nextEntries = addRes.entries;
+          addedCount = addRes.addedCount;
+          skippedCount = addRes.skippedCount;
+          addedCities = addRes.addedCities;
+          skippedCities = addRes.skippedCities;
+          if (addedCount === 0) {
+            const curBytes = new TextEncoder().encode(cur.rawJson).length;
+            return jsonResp({
+              ok: true,
+              mode,
+              version: cur.doc.version,
+              updatedAt: cur.doc.updatedAt,
+              manifestVersion: manifest.version,
+              manifestSynced: false,
+              entryCount: cur.doc.entries.length,
+              addedCount: 0,
+              skippedCount,
+              addedCities: [],
+              skippedCities,
+              droppedCount: Math.max(0, rawEntryCount - incoming.length),
+              byteLength: curBytes,
+              kvWrites: 0,
+              kvMode
+            }, 200, { 'Cache-Control': 'no-store' });
+          }
         }
         let savedDict;
         try {
@@ -1785,6 +1864,10 @@ export default {
           manifestVersion: savedManifest ? savedManifest.version : manifest.version,
           manifestSynced: Boolean(savedManifest),
           entryCount: savedDict.doc.entries.length,
+          addedCount,
+          skippedCount,
+          ...(addedCities.length ? { addedCities } : {}),
+          ...(skippedCities.length ? { skippedCities } : {}),
           droppedCount: Math.max(0, rawEntryCount - incoming.length),
           byteLength: savedDict.byteLength,
           kvWrites: savedManifest ? 2 : 1,

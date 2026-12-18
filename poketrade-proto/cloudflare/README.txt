@@ -184,3 +184,8 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 - loadManifestWithStatus() を追加し、manifest の欠落（missing）・JSON破損（corrupt）・空（items:[]）を厳密判別。
 - POST /catalog/admin/cleanup-orphan-packs で manifest 欠落・破損・空・稼働中パック0件・バージョン／稼働パック数不一致時は削除を拒否（409/500）。
 - POST /catalog/admin/city-aliases で manifest 欠落・破損・空時は上書きせず 409 拒否。mode='replace' でも空配列・欠落・全無効エントリは 400 拒否して辞書全消去を防止。
+
+【v1.5.3 追加機能（worker.js）】
+- POST /catalog/admin/city-aliases に mode: 'add_new'（既存都市をスキップして新規都市のみ追加）を追加。
+  - 全件重複時は KV Write 0 回で応答（addedCount: 0, skippedCount, kvWrites: 0）。
+  - 既存の公式由来都市エントリを外部AI由来の表記揺れで上書き・追記せずに新規都市だけ安全に追加可能。

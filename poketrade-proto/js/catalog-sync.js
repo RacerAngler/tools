@@ -218,7 +218,7 @@ function expandQueriesWithCityAliases(rawQueries) {
   return { extraTermChecks: Array.from(extraTermMap.values()) };
 }
 
-function matchBgItemWithCityTerms(item, extraTermChecks) {
+function matchCatalogItemWithCityTerms(item, extraTermChecks) {
   if (!item || !Array.isArray(extraTermChecks) || !extraTermChecks.length) return 0;
   const labelRaw = String(item.label || '').trim();
   const aliasRaws = Array.isArray(item.aliases) ? item.aliases.map((a) => String(a || '').trim()).filter(Boolean) : [];
@@ -827,11 +827,15 @@ export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, q
   const qRaw = String(query || '').trim();
   const qTokens = qRaw ? new Set(splitTokens(qRaw, { stripNoise: true })) : null;
   const qNorm = qRaw ? normalizeCatalogToken(qRaw) : '';
+  const { extraTermChecks } = qRaw ? expandQueriesWithCityAliases([qRaw]) : { extraTermChecks: [] };
 
   const matchesQuery = (grp) => {
     if (!qRaw) return true;
     const hay = normalizeCatalogToken([grp.label, ...(grp.aliases || [])].join(' '));
     if (hay.includes(qNorm)) return true;
+    if (extraTermChecks.length && matchCatalogItemWithCityTerms({ label: grp.label, aliases: grp.aliases }, extraTermChecks) > 0) {
+      return true;
+    }
     const sc = scoreAliasMatch({ label: grp.label, aliases: grp.aliases }, [qRaw], qTokens || new Set());
     return sc >= 55;
   };
@@ -906,7 +910,7 @@ export function filterCatalogBgsForPicker(manifest, { bgKind = 'none', query = '
   const matched = baseList.filter((it) => {
     const hay = normalizeCatalogToken([it.label, ...(Array.isArray(it.aliases) ? it.aliases : [])].join(' '));
     if (qNorm && hay.includes(qNorm)) return true;
-    if (extraTermChecks.length && matchBgItemWithCityTerms(it, extraTermChecks) > 0) return true;
+    if (extraTermChecks.length && matchCatalogItemWithCityTerms(it, extraTermChecks) > 0) return true;
     const sc = scoreAliasMatch(it, [qRaw], origQTokens);
     return sc >= 55;
   });
@@ -959,12 +963,17 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
       const minThreshold = isExplicitCostume ? 55 : 74; // Stricter threshold for Form=Normal Note rescue
 
       if (queries.length > 0) {
+        const { extraTermChecks: costumeCityChecks } = isExplicitCostume
+          ? expandQueriesWithCityAliases(queries)
+          : { extraTermChecks: [] };
         const scored = costumeItems
           .map((item) => {
-            const baseScore = scoreAliasMatch(item, queries, qTokens, {
+            const rawScore = scoreAliasMatch(item, queries, qTokens, {
               speciesCompList,
               extraNoise: speciesNoiseSet
             });
+            const dictScore = costumeCityChecks.length ? matchCatalogItemWithCityTerms(item, costumeCityChecks) : 0;
+            const baseScore = Math.max(rawScore, dictScore);
             const hasShinyAsset = Boolean(item.shinyThumbKey || item.shinyStdKey);
             // Shiny boost breaks ties in favor of items that have a real shiny costume asset
             const shinyBonus = shiny && hasShinyAsset && baseScore >= minThreshold ? 6 : 0;
@@ -1039,7 +1048,7 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
         const scored = bgItems
           .map((item) => {
             const rawScore = scoreAliasMatch(item, rawQueries, qTokens);
-            const dictScore = extraTermChecks.length ? matchBgItemWithCityTerms(item, extraTermChecks) : 0;
+            const dictScore = extraTermChecks.length ? matchCatalogItemWithCityTerms(item, extraTermChecks) : 0;
             return { item, score: Math.max(rawScore, dictScore) };
           })
           .filter((x) => x.score >= 55)

@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.8">
+  <link rel="stylesheet" href="./css/design.css?v=1.5.9">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -616,21 +616,16 @@
     <!-- ==================== MODAL: TRADE CATALOG (交換カタログ / Phase C) ==================== -->
     <div id="modal-catalog" class="catalog-backdrop" data-close-backdrop hidden>
       <div id="catalog-rotatable" class="catalog-shell">
-        <header class="catalog-header">
-          <div class="header-badge-row catalog-badge-row">
-            <span class="guest-role-badge">👤 GUEST</span>
-            <label class="catalog-partner-lang-wrap">
-              <span id="catalog-partner-lang-label" class="inline-partner-lang-lbl catalog-partner-lang-lbl"></span>
-              <select id="select-catalog-partner-lang" class="lang-select lang-select-partner lang-select-inline catalog-partner-lang-select" aria-label="Partner Language"></select>
-            </label>
+        <header class="catalog-header catalog-header-single">
+          <h2 class="sr-only" id="catalog-title"></h2>
+          <span class="guest-role-badge catalog-role-badge">👤 GUEST</span>
+          <div class="catalog-lang-group">
+            <select id="select-catalog-partner-lang" class="lang-select lang-select-partner lang-select-inline catalog-partner-lang-select" aria-label="Partner Language"></select>
+            <button id="btn-catalog-lang-toggle" class="btn-lang-pill-mini catalog-lang-swap-btn" type="button" aria-label="Switch Host/Guest language"></button>
           </div>
-          <div class="header-main-row">
-            <h2 class="board-title" id="catalog-title"></h2>
-            <div class="header-actions">
-              <button id="btn-catalog-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
-              <button id="btn-catalog-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
-              <button id="btn-close-catalog" class="btn btn-icon" type="button" aria-label="Close">✕</button>
-            </div>
+          <div class="header-actions catalog-header-actions">
+            <button id="btn-catalog-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
+            <button id="btn-close-catalog" class="btn btn-icon" type="button" aria-label="Close">✕</button>
           </div>
         </header>
 

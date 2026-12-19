@@ -124,7 +124,8 @@ export class CatalogUI {
     }
 
     // Header (Selected language title only + unified top-right EN⇄JP pill)
-    this._el('#catalog-title').textContent = t('catalogTitle', primaryLang);
+    const catTitleEl = this._el('#catalog-title');
+    if (catTitleEl) catTitleEl.textContent = t('catalogTitle', primaryLang);
     this._el('#btn-catalog-qr').textContent = t('catalogBtnQr', primaryLang);
     this._el('#catalog-noqr-banner').textContent = t('catalogNoQrBanner', primaryLang);
     this._el('#catalog-guide').textContent =
@@ -135,7 +136,10 @@ export class CatalogUI {
     const partnerLblEl = this._el('#catalog-partner-lang-label');
     if (partnerLblEl) partnerLblEl.textContent = t('labelPartnerLang', hLang);
     const partnerSel = this._el('#select-catalog-partner-lang');
-    if (partnerSel) partnerSel.value = pLang;
+    if (partnerSel) {
+      partnerSel.value = pLang;
+      partnerSel.setAttribute('aria-label', t('labelPartnerLang', hLang));
+    }
 
     const langBtn = this._el('#btn-catalog-lang-toggle');
     langBtn.hidden = hLang === pLang;

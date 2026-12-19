@@ -10154,3 +10154,72 @@ html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny-card .tile-grad-overlay 
 .qr-meter-compact.is-danger .qr-meter-compact-label {
   color: var(--signal-red-dark);
 }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+
+/* v1.5.9: Single-row Trade Catalog header (Plan C: Role + Language Group + Flip/Close) */
+.catalog-header.catalog-header-single {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 6px 10px;
+}
+.catalog-role-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.catalog-lang-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.catalog-header.catalog-header-single .catalog-partner-lang-select {
+  min-width: 0;
+  max-width: 132px;
+  flex: 0 1 auto;
+  min-height: 34px;
+  padding: 2px 6px;
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+}
+.catalog-lang-swap-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.catalog-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.catalog-header.catalog-header-single .btn-icon {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+@media (max-width: 380px) {
+  .catalog-header.catalog-header-single {
+    gap: 4px;
+    padding: 5px 8px;
+  }
+  .catalog-header.catalog-header-single .catalog-partner-lang-select {
+    max-width: 108px;
+    font-size: 0.76rem;
+  }
+}

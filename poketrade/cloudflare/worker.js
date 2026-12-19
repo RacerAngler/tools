@@ -3241,6 +3241,20 @@ export default {
         return jsonResp({ error: 'Unknown rebuild step' }, 400);
       }
 
+function normalizeCostumeLabelKey(label) {
+  return String(label || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
+  const normLabel = normalizeCostumeLabelKey(label);
+  if (!dex || !normLabel || !Array.isArray(items)) return -1;
+  return items.findIndex((x) => {
+    if (!x || x.kind !== 'costume') return false;
+    if (excludeId && x.id === excludeId) return false;
+    return Number(x.dex) === Number(dex) && normalizeCostumeLabelKey(x.label) === normLabel;
+  });
+}
+
       // POST /catalog/admin/upsert : Create or update one catalog item (thumb + std)
       if (request.method === 'POST' && parts[2] === 'upsert') {
         const rawText = await request.text();
@@ -3272,7 +3286,26 @@ export default {
 
         const manifest = await loadManifest(kv, { kvMode, useCache: false });
         const existingId = typeof body.id === 'string' && ITEM_ID_RE.test(body.id.trim()) ? body.id.trim() : '';
-        const existingIdx = existingId ? manifest.items.findIndex((x) => x.id === existingId) : -1;
+        let existingIdx = existingId ? manifest.items.findIndex((x) => x.id === existingId) : -1;
+        if (existingIdx < 0 && kind === 'costume') {
+          const dupIdx = findDuplicateCostumeByDexLabel(manifest.items, dex, label);
+          if (dupIdx >= 0) {
+            const onDuplicate = String(body.onDuplicate || 'skip').toLowerCase();
+            if (onDuplicate === 'overwrite') {
+              existingIdx = dupIdx;
+            } else if (onDuplicate !== 'allow') {
+              const dupExisting = manifest.items[dupIdx];
+              return jsonResp({
+                ok: true,
+                id: dupExisting.id,
+                item: dupExisting,
+                duplicateSkipped: true,
+                duplicateReason: 'dex_label_match',
+                manifestVersion: manifest.version
+              });
+            }
+          }
+        }
         const prev = existingIdx >= 0 ? manifest.items[existingIdx] : null;
 
         const hasNewThumb = isValidDataUrl(body.thumbDataUrl);
@@ -3566,9 +3599,31 @@ export default {
           }
 
           const existingId = typeof it.id === 'string' && ITEM_ID_RE.test(it.id.trim()) ? it.id.trim() : '';
-          const existingIdx = existingId
+          let existingIdx = existingId
             ? manifest.items.findIndex((x) => x.id === existingId)
             : matchedByOpIdx;
+          if (existingIdx < 0 && kind === 'costume') {
+            const dupIdx = findDuplicateCostumeByDexLabel(manifest.items, dex, label);
+            if (dupIdx >= 0) {
+              const onDuplicate = String(it.onDuplicate || body.onDuplicate || 'skip').toLowerCase();
+              if (onDuplicate === 'overwrite') {
+                existingIdx = dupIdx;
+              } else if (onDuplicate !== 'allow') {
+                const dupExisting = manifest.items[dupIdx];
+                results.push({
+                  index: idx,
+                  ok: true,
+                  id: dupExisting.id,
+                  item: dupExisting,
+                  duplicateSkipped: true,
+                  duplicateReason: 'dex_label_match'
+                });
+                succeededCount++;
+                duplicateSkippedCount++;
+                continue;
+              }
+            }
+          }
           const prev = existingIdx >= 0 ? manifest.items[existingIdx] : null;
 
           const hasNewThumb = isValidDataUrl(it.thumbDataUrl);

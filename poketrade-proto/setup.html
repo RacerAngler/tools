@@ -6,7 +6,7 @@
   <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
   <title>PokéTrade — Cloudflare KV セットアップ</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.10">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.12">
   <script>
     (function () {
       try {
@@ -23,7 +23,15 @@
     })();
   </script>
   <style>
-    html, body { height: auto; overflow: auto; }
+    html, body {
+      height: auto !important;
+      min-height: 100dvh;
+      overflow-y: auto !important;
+      overflow-x: hidden;
+      overscroll-behavior-y: auto !important;
+      -webkit-overflow-scrolling: touch;
+      position: static !important;
+    }
     .setup-shell { max-width: 600px; margin: 0 auto; padding: 14px 12px 48px; }
     .setup-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
     .setup-title { margin: 0; font-size: 1.12rem; font-weight: 900; }

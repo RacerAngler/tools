@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.6.0-proto.9';
+const SW_VERSION = 'v1.6.0-proto.10';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -17,7 +17,7 @@ const CORE_ASSETS = [
   './index.html',
   './setup.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.6.0-proto.9',
+  './css/design.css?v=1.6.0-proto.10',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -27,7 +27,6 @@ const CORE_ASSETS = [
   './js/ui-board.js',
   './js/ui-help.js',
   './js/ui-cards.js',
-  './js/ui-catalog.js',
   './js/ui-guest.js',
   './js/ui-host.js',
   './js/ui-requests.js',

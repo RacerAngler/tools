@@ -31,15 +31,19 @@ import {
 } from './ui-cards.js';
 
 export class GuestUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onOpenPhrases, onExitPreview, onSimulateHostScan, onScanNextHost, onOpenHostMode, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onOpenPhrases, onDirectDealFromCatalog, onLaunchBoardFromCatalog, onExitPreview, onSimulateHostScan, onScanNextHost, onOpenHostMode, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.openFullscreenQr = openFullscreenQr;
     this.onOpenPhrases = typeof onOpenPhrases === 'function' ? onOpenPhrases : (() => {});
+    this.onDirectDealFromCatalog = typeof onDirectDealFromCatalog === 'function' ? onDirectDealFromCatalog : null;
+    this.onLaunchBoardFromCatalog = typeof onLaunchBoardFromCatalog === 'function' ? onLaunchBoardFromCatalog : null;
     this.onExitPreview = onExitPreview;
     this.flipped = false;
     this.primarySide = 'guest';
+    this.isCatalogMode = false;
+    this.catalogReuseGuestId = null;
     this.onSimulateHostScan = onSimulateHostScan;
     this.onScanNextHost = onScanNextHost || (() => {});
     this.onOpenHostMode = onOpenHostMode || (() => {});
@@ -383,7 +387,83 @@ export class GuestUI {
     });
   }
 
+  openCatalogMode({ partnerLang = null, primarySide = 'guest', resetPicks = true, existingGuestId = null } = {}) {
+    const state = this.store.getState();
+    const activeOffers = (state.offers || [])
+      .filter((o) => !o.paused && Number(o.qty) > 0)
+      .map((o, idx) => ({ ...o, idx }));
+    const activeWants = (state.wants || [])
+      .filter((w) => !w.paused)
+      .map((w, idx) => ({ ...w, idx }));
+
+    this.isCatalogMode = true;
+    this.catalogReuseGuestId = existingGuestId || null;
+    this.isPreview = false;
+    this.canReturnToHost = true;
+    this.activeInboxRef = '';
+    this.activeToken = '';
+    this.activeHostKey = '';
+    this.lang = partnerLang || state.prefs.partnerLang || 'en';
+    this._ensureThaiNamesForLang(this.lang);
+    this.primarySide = primarySide === 'host' ? 'host' : 'guest';
+    this.flipped = false;
+    this.activeTab = 'host-offers';
+    this.searchQuery = '';
+    this.filterShiny = false;
+    this.filterBg = false;
+    this.filterGmax = false;
+    this.filterMove = false;
+    if (resetPicks) {
+      this.selectedOfferIdx.clear();
+      this.selectedWantIdx.clear();
+      this.customOffers = [];
+    }
+    this.hostPayload = {
+      nickname: state.profile.nickname || '',
+      hostLang: state.prefs.hostLang || 'ja',
+      wants: activeWants,
+      offers: activeOffers
+    };
+    this.render();
+  }
+
+  _handleCatalogProceed() {
+    const offers = this.hostPayload?.offers || [];
+    const wants = this.hostPayload?.wants || [];
+    const chosenOffers = offers.filter((o) => this.selectedOfferIdx.has(o.idx));
+    const chosenWants = wants.filter((w) => this.selectedWantIdx.has(w.idx));
+    const chosenCustoms = this.customOffers.filter((c) => c && c.selected !== false);
+    const allGuestChosen = [...chosenWants, ...chosenCustoms];
+    const pLang = this.lang || this.store.getState().prefs.partnerLang || 'en';
+    const reuseId = this.catalogReuseGuestId;
+
+    this.isCatalogMode = false;
+    this.catalogReuseGuestId = null;
+    if (typeof this.onExitPreview === 'function') this.onExitPreview();
+
+    if (this.onDirectDealFromCatalog && chosenOffers.length === 1 && allGuestChosen.length === 1) {
+      this.onDirectDealFromCatalog({
+        hostOfferItem: chosenOffers[0],
+        guestOfferItem: allGuestChosen[0],
+        partnerLang: pLang,
+        existingGuestId: reuseId
+      });
+      return;
+    }
+    if (this.onLaunchBoardFromCatalog) {
+      this.onLaunchBoardFromCatalog({
+        requestedOfferIds: chosenOffers.map((o) => o.id).filter(Boolean),
+        matchedWantIds: chosenWants.map((w) => w.id).filter(Boolean),
+        customOffers: chosenCustoms,
+        partnerLang: pLang,
+        existingGuestId: reuseId
+      });
+    }
+  }
+
   async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '' } = {}) {
+    this.isCatalogMode = false;
+    this.catalogReuseGuestId = null;
     this.activeInboxRef = String(inboxRef || '');
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this._ensureThaiNamesForLang(this.lang);
@@ -593,8 +673,8 @@ export class GuestUI {
     }
 
     const savedNick = String(state.guestSession.nickname || '').trim();
-    const showNickChip = Boolean(savedNick && !this.isEditingNick);
-    const showAddNickChip = Boolean(!savedNick && !this.isEditingNick && !this.activeInboxRef);
+    const showNickChip = Boolean(!this.isCatalogMode && savedNick && !this.isEditingNick);
+    const showAddNickChip = Boolean(!this.isCatalogMode && !savedNick && !this.isEditingNick && !this.activeInboxRef);
     const nickChipBtn = this._el('#btn-guest-nick-chip');
     if (nickChipBtn) {
       nickChipBtn.hidden = !(showNickChip || showAddNickChip);
@@ -639,7 +719,7 @@ export class GuestUI {
       scanHostBtn.textContent = '📷';
       scanHostBtn.setAttribute('aria-label', t('btnGuestScanNextHost', lang));
       scanHostBtn.title = t('btnGuestScanNextHost', lang);
-      scanHostBtn.hidden = Boolean(this.isPreview);
+      scanHostBtn.hidden = Boolean(this.isPreview || this.isCatalogMode);
     }
     const guestShell = this._el('#guest-shell');
     if (guestShell) guestShell.classList.toggle('is-flipped', Boolean(this.flipped));
@@ -827,8 +907,16 @@ export class GuestUI {
     const pillHtml = (wCount > 0 || oCount > 0)
       ? `<span class="req-mutual-pill mono">★${wCount} ⇄${oCount}</span>`
       : '';
-    genBtn.innerHTML =
-      `<span>${escapeHtml(t((this.activeInboxRef && !this.isPreview) ? 'btnSendToHostInbox' : 'btnGenerateReturnQr', lang))}</span>${pillHtml}`;
+    if (this.isCatalogMode) {
+      const isDirectPair = Boolean(this.onDirectDealFromCatalog && wCount === 1 && oCount === 1);
+      const ctaKey = isDirectPair ? 'btnDirectDealPair' : 'catalogBtnToBoard';
+      genBtn.disabled = (wCount === 0 && oCount === 0);
+      genBtn.innerHTML = `<span>${escapeHtml(t(ctaKey, lang))}</span>${pillHtml}`;
+    } else {
+      genBtn.disabled = false;
+      genBtn.innerHTML =
+        `<span>${escapeHtml(t((this.activeInboxRef && !this.isPreview) ? 'btnSendToHostInbox' : 'btnGenerateReturnQr', lang))}</span>${pillHtml}`;
+    }
   }
 
   _renderSelectableSlimCard(item, kind, lang, hostLang) {
@@ -1585,7 +1673,13 @@ export class GuestUI {
     });
 
     // Return QR Modal
-    this._el('#btn-generate-return-qr').addEventListener('click', () => this._handleGuestSubmitOrQr());
+    this._el('#btn-generate-return-qr').addEventListener('click', () => {
+      if (this.isCatalogMode) {
+        this._handleCatalogProceed();
+      } else {
+        this._handleGuestSubmitOrQr();
+      }
+    });
     this._el('#btn-close-guest-return').addEventListener('click', () => {
       this._el('#modal-guest-return').hidden = true;
       this.syncModalLock();

@@ -151,6 +151,7 @@ export class RequestsUI {
         workerUrl: state.prefs.mediaWorkerUrl,
         apiKey: state.prefs.mediaApiKey || '',
         payloadToken: encoded.token,
+        catalogRef,
         history: this.store.getCloudBoardHistory(),
         maxHistory: CLOUD_BOARD_HISTORY_LIMIT,
         ttlSeconds: 2592000
@@ -187,7 +188,7 @@ export class RequestsUI {
       wants: activeWants,
       offers: activeOffers,
       mediaRef,
-      catalogRef,
+      catalogRef: boardRef ? '' : catalogRef,
       inboxRef,
       boardRef,
       preEncoded: encoded
@@ -306,10 +307,24 @@ export class RequestsUI {
       emptyWarn.textContent = t('approachEmptyWarn', hLang);
     }
 
-    renderQrToCanvas(this._el('#approach-qr-canvas'), res.url, {
-      ecc: DEFAULT_QR_ECC,
-      targetSize: 270
-    });
+    try {
+      renderQrToCanvas(this._el('#approach-qr-canvas'), res.url, {
+        ecc: DEFAULT_QR_ECC,
+        targetSize: 270
+      });
+    } catch (err) {
+      console.error('QR render error:', err);
+      this.lastApproachUrl = '';
+      if (qrStage) qrStage.hidden = true;
+      if (kvGuard) {
+        kvGuard.hidden = false;
+        this._el('#approach-kv-guard-title').textContent = t('approachCloudErrTitle', hLang);
+        this._el('#approach-kv-guard-desc').textContent = t('approachCloudErrDesc', hLang);
+        this._el('#btn-approach-go-settings').textContent = t('btnOpenKvSettings', hLang);
+      }
+      if (copyBtn) copyBtn.disabled = true;
+      if (appPrevBtn) appPrevBtn.disabled = true;
+    }
   }
 
   // -------------------- Camera Scanner Modal (Guest Return QR) --------------------

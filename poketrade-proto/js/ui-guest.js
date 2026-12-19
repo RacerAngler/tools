@@ -375,7 +375,7 @@ export class GuestUI {
       canReturnToHost,
       showMatchPopup,
       mediaRef,
-      catalogRef,
+      catalogRef: res.catalogRef || catalogRef,
       inboxRef
     });
   }

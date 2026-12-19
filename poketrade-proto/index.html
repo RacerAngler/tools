@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.1">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.3">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -275,6 +275,7 @@
                 <div style="margin-top:12px;">
                   <p class="field-help" data-i18n="settingsMediaTip" style="margin-bottom:6px;"></p>
                   <p style="margin:0 0 8px;">
+                    <a href="./setup.html" class="btn btn-accent btn-sm btn-block" style="margin-bottom:6px;">🛠️ Cloudflare KV 専用セットアップページを開く</a>
                     <button id="btn-media-open-help" class="btn-help-link" type="button" data-help-jump="sec5#cloudflare-privacy" data-i18n="btnMediaOpenHelp"></button>
                   </p>
                   <details class="media-setup-guide">
@@ -2494,6 +2495,9 @@
         return;
       }
       store.setCloudSyncEnabled(checked);
+      if (!checked && $('#toggle-cloud-board-qr')) {
+        $('#toggle-cloud-board-qr').checked = false;
+      }
       hostUI.renderLists();
       requestsUI.render();
     });
@@ -3442,11 +3446,17 @@
         catalogRef: params.get('c') || '',
         inboxRef: params.get('ib') || ''
       };
-      if (params.get('b')) {
-        guestUI.loadFromBoardRef(params.get('b'), gOpts);
-      } else {
-        guestUI.loadFromToken(params.get('d'), gOpts);
-      }
+      const bootGuestPromise = params.get('b')
+        ? guestUI.loadFromBoardRef(params.get('b'), gOpts)
+        : guestUI.loadFromToken(params.get('d'), gOpts);
+      bootGuestPromise.then((ok) => {
+        if (!ok) {
+          isGuestMode = false;
+          $('#guest-shell').hidden = true;
+          $('#host-shell').hidden = false;
+          renderAll();
+        }
+      });
     } else {
       renderAll();
       if (!store.getState().meta.tutorialSeen) {

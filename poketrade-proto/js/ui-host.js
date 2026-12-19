@@ -15,6 +15,7 @@ import {
   sortPokemonItems
 } from './pokedex.js';
 import { makeItemDedupKey, extractImageKeyword, resolveCustomImage, resolveBgImage } from './store.js';
+import { normalizeWorkerBaseUrl } from './media-sync.js';
 import {
   resolveCatalogBaseUrl,
   getCachedManifest,
@@ -632,7 +633,7 @@ export class HostUI {
     if (!el) return;
 
     const prefs = this.store.getState().prefs || {};
-    const hasKv = Boolean(prefs.cloudSyncEnabled && String(prefs.mediaWorkerUrl || '').trim() && String(prefs.mediaApiKey || '').trim());
+    const hasKv = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
     const isCloudMode = hasKv && (stats.isOverMax || Boolean(prefs.useCloudBoardQr));
 
     if (isCloudMode) {

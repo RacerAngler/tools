@@ -541,16 +541,19 @@ export async function publishCloudBoard({
   workerUrl,
   apiKey = '',
   payloadToken = '',
+  catalogRef = '',
   history = [],
   maxHistory = 10,
   ttlSeconds = 2592000
 }) {
   const baseUrl = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
-  const payload = String(payloadToken || '').trim();
+  const rawToken = String(payloadToken || '').trim();
+  const cleanCatRef = String(catalogRef || '').trim();
   if (!baseUrl) return { ok: false, reason: 'no_url' };
   if (!key) return { ok: false, reason: 'no_key' };
-  if (!payload) return { ok: false, reason: 'no_payload' };
+  if (!rawToken) return { ok: false, reason: 'no_payload' };
+  const payload = cleanCatRef ? JSON.stringify({ v: 2, d: rawToken, c: cleanCatRef }) : rawToken;
 
   const hash = computeBoardPayloadHash(baseUrl, payload);
   const now = Date.now();
@@ -653,11 +656,25 @@ export async function fetchCloudBoard(boardRef) {
     } catch {
       return { ok: false, reason: 'bad_response' };
     }
-    const payload = typeof data?.payload === 'string' ? data.payload.trim() : '';
-    if (!payload) return { ok: false, reason: 'bad_response' };
+    const rawPayload = typeof data?.payload === 'string' ? data.payload.trim() : '';
+    if (!rawPayload) return { ok: false, reason: 'bad_response' };
+    let payload = rawPayload;
+    let catalogRef = '';
+    if (rawPayload.startsWith('{')) {
+      try {
+        const inner = JSON.parse(rawPayload);
+        if (inner && typeof inner.d === 'string' && inner.d.trim()) {
+          payload = inner.d.trim();
+          catalogRef = typeof inner.c === 'string' ? inner.c.trim() : '';
+        }
+      } catch {
+        // Fallback to rawPayload
+      }
+    }
     return {
       ok: true,
       payload,
+      catalogRef,
       boardId: parsed.boardId,
       baseUrl: parsed.baseUrl,
       createdAt: Number(data.createdAt || 0),

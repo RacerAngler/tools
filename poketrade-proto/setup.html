@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
+  <title>PokéTrade — Cloudflare KV セットアップ</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.3">
+  <script>
+    (function () {
+      try {
+        var isProto = window.location.pathname.toLowerCase().indexOf('-proto') !== -1;
+        var key = isProto ? 'poketrade_proto_theme_mode' : 'poketrade_theme_mode';
+        var saved = window.localStorage.getItem(key) || 'system';
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
+        document.documentElement.dataset.themeMode = saved;
+        document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+        var m = document.getElementById('meta-theme-color');
+        if (m) m.setAttribute('content', isDark ? '#0B1120' : '#F6F4EE');
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    html, body { height: auto; overflow: auto; }
+    .setup-shell { max-width: 600px; margin: 0 auto; padding: 14px 12px 48px; }
+    .setup-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+    .setup-title { margin: 0; font-size: 1.12rem; font-weight: 900; }
+    .setup-step-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--confirm-teal); color: #fff; font-size: 0.72rem; font-weight: 800; margin-bottom: 6px; }
+    .setup-route-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+    .setup-key-row { display: flex; gap: 6px; align-items: center; }
+    .setup-key-row .text-input { flex: 1; min-width: 0; }
+    .setup-checklist { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; background: var(--warn-amber-soft); border: 1.5px solid var(--warn-amber); font-size: 0.8rem; font-weight: 700; margin-top: 8px; cursor: pointer; }
+    .setup-checklist input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: var(--confirm-teal); }
+    .setup-diag-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+    .setup-diag-item { padding: 7px 10px; border-radius: 8px; border: 1.5px solid var(--border-color); background: var(--bg-canvas); font-size: 0.78rem; font-weight: 700; }
+    .setup-diag-item.is-ok { border-color: var(--confirm-teal); background: var(--confirm-teal-soft); color: #064E3B; }
+    .setup-diag-item.is-err { border-color: var(--signal-red); background: #FEE2E2; color: #991B1B; }
+    html[data-theme="dark"] .setup-diag-item.is-ok { color: #6EE7B7; }
+    html[data-theme="dark"] .setup-diag-item.is-err { background: #3B1219; color: #FCA5A5; }
+    .deploy-btn-link { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 46px; padding: 8px 14px; border-radius: 10px; background: #F38020; color: #FFFFFF; font-weight: 900; font-size: 0.92rem; text-decoration: none; border: 2px solid var(--border-color); box-shadow: var(--shadow-hard); margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="setup-shell">
+    <header class="setup-header">
+      <h1 class="setup-title" id="setup-page-title">☁️ Cloudflare KV セットアップ</h1>
+      <a href="./index.html" class="btn btn-secondary btn-sm" id="btn-back-app">← アプリへ戻る</a>
+    </header>
+
+    <p class="privacy-note" id="setup-intro-note">
+      81体以上のクラウドQR・片道受信箱・オリジナル画像共有を使うための専用セットアップ画面です。データはすべて<strong>あなた自身の Cloudflare 無料枠</strong>に保存され、相手からは読み取り専用になります。
+    </p>
+
+    <!-- STEP 1 -->
+    <article class="panel-card">
+      <span class="setup-step-badge mono">STEP 1</span>
+      <h2 class="section-title" id="s1-title">Worker と KV（MEDIA_KV）を作成する</h2>
+      <div class="setup-route-tabs" role="tablist">
+        <button id="tab-route-deploy" class="seg-tab is-active" type="button">🚀 自動デプロイ（GitHubあり）</button>
+        <button id="tab-route-manual" class="seg-tab" type="button">📋 手動コピペ（GitHub不要）</button>
+      </div>
+
+      <div id="panel-route-deploy">
+        <p class="field-help" id="s1-deploy-desc">
+          下のボタンを押すと、Cloudflare 上に <strong>Worker</strong> と <strong>MEDIA_KV</strong> が自動で作成・紐付けされます（Cloudflare と GitHub の無料アカウントが必要です）。
+        </p>
+        <a id="btn-deploy-cf" class="deploy-btn-link" href="https://deploy.workers.cloudflare.com/?url=https://github.com/Racerangler/poketrade-user-worker" target="_blank" rel="noopener noreferrer">
+          ⚡ Deploy to Cloudflare
+        </a>
+        <p class="field-help" style="margin:0;">
+          ※完了後に表示される Worker URL（<code>https://〇〇.workers.dev</code>）を控えて STEP 2 へ進んでください。
+        </p>
+      </div>
+
+      <div id="panel-route-manual" hidden>
+        <p class="field-help">
+          GitHub アカウントがない場合は、一般ユーザー専用の<strong>超軽量コード（約6KB・約200行）</strong>を貼り付けて作成します。
+        </p>
+        <ol class="media-setup-steps" style="margin-bottom:10px;">
+          <li><a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" class="help-ext-link">Cloudflare</a> にログイン → <strong>Workers KV</strong> で Namespace（例: <code>POKETRADE_MEDIA</code>）を作成。</li>
+          <li><strong>Workers &amp; Pages</strong> →「+ Create」→「Start with Hello World!」で Worker を作成。</li>
+          <li>「Edit code」を開き、既存コードを全削除して下のボタンでコピーしたコードを貼り付けて <strong>Deploy</strong>。</li>
+          <li><strong>Settings → Bindings</strong> →「+ Add binding」→ KV namespace で Variable name に <code>MEDIA_KV</code>、作成した Namespace を選んで保存。</li>
+        </ol>
+        <button id="btn-copy-user-worker" class="btn btn-primary btn-sm btn-block" type="button">📋 軽量 worker-user.js をコピー</button>
+        <p id="copy-worker-status" class="field-help" style="margin:6px 0 0;text-align:center;" hidden></p>
+      </div>
+    </article>
+
+    <!-- STEP 2 -->
+    <article class="panel-card">
+      <span class="setup-step-badge mono">STEP 2</span>
+      <h2 class="section-title">書き込み用合言葉（UPLOAD_KEY）を Secret 登録</h2>
+      <p class="field-help">
+        あなただけが書き込めるようにするための合言葉です。下のボタンで安全なランダム文字列を作れます。
+      </p>
+      <div class="setup-key-row" style="margin-bottom:8px;">
+        <input id="input-gen-key" class="text-input mono" type="text" readonly placeholder="ランダム合言葉を生成...">
+        <button id="btn-gen-key" class="btn btn-secondary btn-sm" type="button">🎲 生成</button>
+        <button id="btn-copy-gen-key" class="btn btn-secondary btn-sm" type="button">📋</button>
+      </div>
+      <ol class="media-setup-steps" style="margin-bottom:6px;">
+        <li>作成した Worker の <strong>Settings → Variables and Secrets</strong> →「Add」を開く。</li>
+        <li>Type を <strong>Secret（暗号化）</strong> にし、Variable name に <code>UPLOAD_KEY</code>、Value に上の合言葉を入れて <strong>Deploy</strong>。</li>
+      </ol>
+      <label class="setup-checklist">
+        <input id="chk-secret-type" type="checkbox">
+        <span>⚠️ 通常変数（Text）ではなく <strong>Secret 型</strong> で登録しました（通常変数だと再デプロイ時に消えてしまいます）</span>
+      </label>
+    </article>
+
+    <!-- STEP 3 -->
+    <article class="panel-card">
+      <span class="setup-step-badge mono">STEP 3</span>
+      <h2 class="section-title">接続テスト ＆ PokéTrade へ反映</h2>
+      <label class="field-group">
+        <span class="field-label">Worker URL</span>
+        <input id="input-setup-url" class="text-input mono" type="url" placeholder="https://poketrade-user.xxxx.workers.dev" autocomplete="off">
+      </label>
+      <label class="field-group">
+        <span class="field-label">書き込み用合言葉（UPLOAD_KEY）</span>
+        <input id="input-setup-key" class="text-input mono" type="password" placeholder="••••••••" autocomplete="off">
+      </label>
+      <button id="btn-run-diag" class="btn btn-accent btn-block" type="button" style="margin-bottom:8px;">🔌 自動接続テストを実行</button>
+      <ul id="diag-list" class="setup-diag-list" hidden>
+        <li id="diag-root" class="setup-diag-item"></li>
+        <li id="diag-auth" class="setup-diag-item"></li>
+      </ul>
+      <div style="margin-top:12px;">
+        <button id="btn-save-and-return" class="btn btn-primary btn-block" type="button" disabled>✅ 設定を保存して PokéTrade に戻る</button>
+      </div>
+    </article>
+  </div>
+
+  <script type="module">
+    import { IS_PROTO, STORAGE_KEY } from './js/store.js';
+    import { normalizeWorkerBaseUrl } from './js/media-sync.js';
+
+    const $ = (s) => document.querySelector(s);
+    let diagPassed = false;
+
+    function loadStateRaw() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    // Pre-fill existing settings if present
+    const st = loadStateRaw();
+    if (st?.prefs?.mediaWorkerUrl) $('#input-setup-url').value = st.prefs.mediaWorkerUrl;
+    if (st?.prefs?.mediaApiKey) $('#input-setup-key').value = st.prefs.mediaApiKey;
+
+    // Route tabs
+    const setRoute = (route) => {
+      const isDeploy = route === 'deploy';
+      $('#tab-route-deploy').classList.toggle('is-active', isDeploy);
+      $('#tab-route-manual').classList.toggle('is-active', !isDeploy);
+      $('#panel-route-deploy').hidden = !isDeploy;
+      $('#panel-route-manual').hidden = isDeploy;
+    };
+    $('#tab-route-deploy').addEventListener('click', () => setRoute('deploy'));
+    $('#tab-route-manual').addEventListener('click', () => setRoute('manual'));
+
+    // Copy lightweight worker-user.js
+    $('#btn-copy-user-worker').addEventListener('click', async () => {
+      const stEl = $('#copy-worker-status');
+      try {
+        const res = await fetch('./cloudflare/worker-user.js', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const code = await res.text();
+        await navigator.clipboard.writeText(code);
+        stEl.textContent = '✅ worker-user.js をコピーしました（Cloudflare の Edit code に貼り付けてください）';
+        stEl.hidden = false;
+      } catch {
+        stEl.textContent = '❌ コピーに失敗しました。ブラウザの権限を確認してください。';
+        stEl.hidden = false;
+      }
+    });
+
+    // Random UPLOAD_KEY generator
+    function generateSecretKey(len = 24) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+      const arr = new Uint8Array(len);
+      crypto.getRandomValues(arr);
+      let out = 'ptb_';
+      for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
+      return out;
+    }
+
+    $('#btn-gen-key').addEventListener('click', () => {
+      const val = generateSecretKey(24);
+      $('#input-gen-key').value = val;
+      if (!$('#input-setup-key').value.trim()) {
+        $('#input-setup-key').value = val;
+      }
+    });
+
+    $('#btn-copy-gen-key').addEventListener('click', async () => {
+      const val = $('#input-gen-key').value.trim();
+      if (!val) return;
+      try {
+        await navigator.clipboard.writeText(val);
+        $('#btn-copy-gen-key').textContent = '✓';
+        setTimeout(() => { $('#btn-copy-gen-key').textContent = '📋'; }, 1200);
+      } catch {}
+    });
+
+    function updateSaveBtn() {
+      const urlOk = Boolean(normalizeWorkerBaseUrl($('#input-setup-url').value));
+      const keyOk = Boolean($('#input-setup-key').value.trim());
+      $('#btn-save-and-return').disabled = !(diagPassed && urlOk && keyOk);
+    }
+
+    $('#input-setup-url').addEventListener('input', () => { diagPassed = false; updateSaveBtn(); });
+    $('#input-setup-key').addEventListener('input', () => { diagPassed = false; updateSaveBtn(); });
+
+    // Live 2-step diagnostics
+    $('#btn-run-diag').addEventListener('click', async () => {
+      const base = normalizeWorkerBaseUrl($('#input-setup-url').value);
+      const key = $('#input-setup-key').value.trim();
+      const list = $('#diag-list');
+      const dRoot = $('#diag-root');
+      const dAuth = $('#diag-auth');
+      list.hidden = false;
+      diagPassed = false;
+      updateSaveBtn();
+
+      if (!base || !key) {
+        dRoot.className = 'setup-diag-item is-err';
+        dRoot.textContent = '❌ Worker URL と合言葉（UPLOAD_KEY）の両方を入力してください。';
+        dAuth.className = 'setup-diag-item';
+        dAuth.textContent = '⏳ 待機中';
+        return;
+      }
+
+      dRoot.className = 'setup-diag-item';
+      dRoot.textContent = '⏳ 1/2 Worker 稼働・バージョンを確認中…';
+      dAuth.className = 'setup-diag-item';
+      dAuth.textContent = '⏳ 2/2 認証・MEDIA_KV・CORS を確認中…';
+
+      let rootOk = false;
+      try {
+        const r1 = await fetch(`${base}/`, { method: 'GET', cache: 'no-store' });
+        const txt = (await r1.text()).trim();
+        const verMatch = txt.match(/v(\d+)\.(\d+)\.(\d+)/i);
+        const isV16 = verMatch && (Number(verMatch[1]) > 1 || (Number(verMatch[1]) === 1 && Number(verMatch[2]) >= 6));
+        if (r1.ok && isV16) {
+          rootOk = true;
+          dRoot.className = 'setup-diag-item is-ok';
+          dRoot.textContent = `✅ 1/2 Worker 稼働OK（${txt}）`;
+        } else if (r1.ok) {
+          dRoot.className = 'setup-diag-item is-err';
+          dRoot.textContent = `❌ 1/2 Worker が旧版です（${txt}）。v1.6.0 以上をデプロイしてください。`;
+        } else {
+          dRoot.className = 'setup-diag-item is-err';
+          dRoot.textContent = `❌ 1/2 Worker 応答エラー（HTTP ${r1.status}）`;
+        }
+      } catch {
+        dRoot.className = 'setup-diag-item is-err';
+        dRoot.textContent = '❌ 1/2 Worker に接続できません（URL または通信状態を確認）';
+      }
+
+      if (!rootOk) return;
+
+      try {
+        const r2 = await fetch(`${base}/inbox/__ping__`, {
+          method: 'GET',
+          headers: { 'X-API-Key': key },
+          cache: 'no-store'
+        });
+        if (r2.status === 401 || r2.status === 403) {
+          dAuth.className = 'setup-diag-item is-err';
+          dAuth.textContent = '❌ 2/2 合言葉（UPLOAD_KEY）が一致しません（401）';
+          return;
+        }
+        if (r2.status === 500) {
+          const j = await r2.json().catch(() => ({}));
+          dAuth.className = 'setup-diag-item is-err';
+          dAuth.textContent = `❌ 2/2 Worker設定不足（500: ${j.error || 'UPLOAD_KEY または MEDIA_KV 未設定'}）`;
+          return;
+        }
+        const j = await r2.json().catch(() => null);
+        if (r2.ok && j && Array.isArray(j.items)) {
+          diagPassed = true;
+          dAuth.className = 'setup-diag-item is-ok';
+          dAuth.textContent = '✅ 2/2 認証・MEDIA_KV・CORS すべて正常です！';
+          updateSaveBtn();
+        } else {
+          dAuth.className = 'setup-diag-item is-err';
+          dAuth.textContent = `❌ 2/2 予期しない応答（HTTP ${r2.status}）`;
+        }
+      } catch {
+        dAuth.className = 'setup-diag-item is-err';
+        dAuth.textContent = '❌ 2/2 認証テスト通信エラー（CORS またはネットワーク）';
+      }
+    });
+
+    // Save directly into PokéTrade localStorage and return
+    $('#btn-save-and-return').addEventListener('click', () => {
+      const base = normalizeWorkerBaseUrl($('#input-setup-url').value);
+      const key = $('#input-setup-key').value.trim();
+      if (!base || !key) return;
+      const cur = loadStateRaw() || { version: 1, prefs: {} };
+      if (!cur.prefs || typeof cur.prefs !== 'object') cur.prefs = {};
+      cur.prefs.mediaWorkerUrl = base;
+      cur.prefs.mediaApiKey = key;
+      cur.prefs.cloudSyncEnabled = true;
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cur));
+      } catch {}
+      window.location.href = './index.html';
+    });
+  </script>
+</body>
+</html>

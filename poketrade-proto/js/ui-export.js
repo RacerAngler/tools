@@ -1244,12 +1244,18 @@ export class ExportUI {
       offers: activeOffers
     });
 
+    const catalogBaseUrl = resolveCatalogBaseUrl(state.prefs);
+    const catalogRef = catalogBaseUrl
+      ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
+      : '';
+
     let boardRef = '';
     if (needsCloudQr) {
       const pub = await publishCloudBoard({
         workerUrl: prefs.mediaWorkerUrl,
         apiKey: prefs.mediaApiKey || '',
         payloadToken: encoded.token,
+        catalogRef,
         history: this.store.getCloudBoardHistory(),
         maxHistory: CLOUD_BOARD_HISTORY_LIMIT,
         ttlSeconds: 2592000
@@ -1316,10 +1322,6 @@ export class ExportUI {
         this.showToast(t(msgKey, state.prefs.hostLang));
       }
     }
-    const catalogBaseUrl = resolveCatalogBaseUrl(state.prefs);
-    const catalogRef = catalogBaseUrl
-      ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
-      : '';
     const res = await buildHostShareUrl({
       baseUrl,
       hostUid,
@@ -1330,7 +1332,7 @@ export class ExportUI {
       wants: activeWants,
       offers: activeOffers,
       mediaRef,
-      catalogRef,
+      catalogRef: boardRef ? '' : catalogRef,
       boardRef,
       preEncoded: encoded
     });

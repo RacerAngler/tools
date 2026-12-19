@@ -10371,3 +10371,90 @@ html[data-theme="dark"] .export-qr-kv-note {
 .is-just-toggled {
   animation: justToggledPulse 0.55s ease-out;
 }
+
+/* ==========================================================================
+   v1.6.0-proto.14: Tablet & PC Wide-Screen Responsive Layout
+   Keeps <=767px smartphone layout intact while expanding container & tile grid
+   ========================================================================== */
+@media (min-width: 768px) {
+  .app-shell,
+  .bottom-nav,
+  .guest-footer,
+  #guest-shell.is-sheet-mode {
+    max-width: 960px;
+  }
+
+  .panel-pinned-controls {
+    padding: 10px 16px;
+  }
+
+  .panel-scroll-body,
+  .catalog-scroll-body {
+    padding: 12px 16px 24px;
+  }
+
+  .slim-list.is-tile-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 10px;
+    row-gap: 12px;
+  }
+
+  .panel-scroll-body:has(.is-tile-grid),
+  .catalog-scroll-body:has(.is-tile-grid),
+  .guest-frame-body:has(.is-tile-grid) {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .modal-sheet,
+  .drawer-sheet {
+    max-width: 680px;
+  }
+
+  .help-modal-sheet {
+    max-width: 720px;
+  }
+
+  .board-shell,
+  .catalog-shell {
+    max-width: 760px;
+  }
+
+  .search-results-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .rapid-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-shell,
+  .bottom-nav,
+  .guest-footer,
+  #guest-shell.is-sheet-mode {
+    max-width: 1080px;
+  }
+
+  .slim-list.is-tile-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 12px;
+    row-gap: 14px;
+  }
+
+  .modal-sheet,
+  .drawer-sheet,
+  .help-modal-sheet {
+    max-width: 760px;
+  }
+
+  .board-shell,
+  .catalog-shell {
+    max-width: 840px;
+  }
+
+  .rapid-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

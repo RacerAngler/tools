@@ -6,7 +6,7 @@
   <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
   <title>PokéTrade — Cloudflare KV セットアップ</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.5">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.7">
   <script>
     (function () {
       try {
@@ -52,6 +52,29 @@
     <p class="privacy-note" id="setup-intro-note">
       81体以上のクラウドQR・片道受信箱・オリジナル画像共有を使うための専用セットアップ画面です。データはすべて<strong>あなた自身の Cloudflare 無料枠</strong>に保存され、相手からは読み取り専用になります。
     </p>
+
+    <!-- STEP 0: Getting Started for Beginners -->
+    <article class="panel-card">
+      <span class="setup-step-badge mono">STEP 0</span>
+      <h2 class="section-title">はじめる前に（アカウントがない方へ）</h2>
+      <ul class="media-setup-steps" style="margin:0 0 10px;list-style:disc;">
+        <li><strong>完全無料・クレジットカード不要</strong>（Cloudflare の無料枠のみ使用。カード未登録なら課金は発生しません）</li>
+        <li><strong>所要時間：約5〜10分</strong>（初回のみ。設定が終われば普段の操作は不要です）</li>
+        <li><strong>おすすめルート：</strong>アカウントが何もない方は <strong>Cloudflare だけ作成 →「📋 手動コピペ（GitHub不要）」</strong>が最短です。GitHub アカウントがある方は<strong>「🚀 自動デプロイ」</strong>が1クリックで完了します。</li>
+      </ul>
+      <div class="btn-row" style="margin-bottom:8px;">
+        <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">☁️ Cloudflare 登録（必須）</a>
+        <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">🐙 GitHub 登録（任意）</a>
+      </div>
+      <details class="media-setup-guide" style="margin:0;">
+        <summary>❓ よくある質問（Cloudflareとは・無料枠・80体以下）</summary>
+        <ul class="media-setup-steps" style="margin:6px 0 0;list-style:disc;">
+          <li><strong>Cloudflare って何？</strong>：世界中で使われている大手インフラサービスです。他人のサーバーに預けず「自分専用の無料ロッカー」を作るイメージです。</li>
+          <li><strong>無料枠は足りる？</strong>：1日あたり読込 100,000回・書込 1,000回まで無料なので、個人の交換ボード用途ではまず上限に達しません。</li>
+          <li><strong>80体以下なら必要？</strong>：不要です。80体以下はオフラインQRのままで完結します。</li>
+        </ul>
+      </details>
+    </article>
 
     <!-- STEP 1: Generate UPLOAD_KEY first -->
     <article class="panel-card">

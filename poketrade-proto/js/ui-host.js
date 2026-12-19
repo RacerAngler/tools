@@ -3261,6 +3261,9 @@ export class HostUI {
       : '';
 
     const previewEl = this._el('#bulk-csv-preview');
+    const prevCsvListScroll = previewEl?.querySelector('.csv-preview-list')?.scrollTop || 0;
+    const bulkSheetEl = this._el('#modal-bulk .modal-sheet');
+    const prevBulkSheetScroll = bulkSheetEl ? bulkSheetEl.scrollTop : 0;
     previewEl.innerHTML = `
       ${mismatchBannerHtml}
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
@@ -3396,6 +3399,14 @@ export class HostUI {
         }
       });
     });
+
+    const nextCsvListEl = previewEl?.querySelector('.csv-preview-list');
+    if (nextCsvListEl && prevCsvListScroll > 0) {
+      nextCsvListEl.scrollTop = prevCsvListScroll;
+    }
+    if (bulkSheetEl && prevBulkSheetScroll > 0) {
+      bulkSheetEl.scrollTop = prevBulkSheetScroll;
+    }
 
     const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;

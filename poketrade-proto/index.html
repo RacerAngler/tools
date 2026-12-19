@@ -43,11 +43,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.5">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.7">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v160p5';
+      var RECOVER_KEY = 'poketrade_boot_recover_v160p7';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -536,7 +536,8 @@
         <div class="guest-header-row-actions">
           <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
           <div class="header-actions guest-actions-right">
-            <button id="btn-guest-scan-host" class="btn btn-accent btn-sm" type="button"></button>
+            <button id="btn-guest-scan-host" class="btn btn-accent btn-icon" type="button" aria-label="Scan Host QR">📷</button>
+            <button id="btn-guest-flip" class="btn btn-icon" type="button" aria-label="Rotate 180" aria-pressed="false">↻</button>
             <button id="btn-guest-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
             <button id="btn-exit-guest-preview" class="btn btn-icon" type="button" aria-label="Close" hidden>✕</button>
           </div>
@@ -618,7 +619,10 @@
         <div id="guest-footer-nick-row" class="guest-footer-nick-row" hidden>
           <input id="input-guest-footer-nick" class="text-input guest-footer-nick-input" type="text" maxlength="20" autocomplete="off">
         </div>
-        <button id="btn-generate-return-qr" class="btn btn-primary btn-block req-board-cta" type="button"></button>
+        <div class="guest-footer-actions">
+          <button id="btn-guest-phrases" class="btn btn-secondary btn-sm guest-phrases-btn" type="button" aria-label="Phrases">💬</button>
+          <button id="btn-generate-return-qr" class="btn btn-primary btn-block req-board-cta" type="button"></button>
+        </div>
       </footer>
     </div>
 
@@ -2137,6 +2141,22 @@
         syncModalLock();
       },
       onOpenTradeBoard: (entry) => boardUI.openActiveBoard(entry),
+      onDirectDealFromRequest: (entry, hostOfferItem, guestOfferItem) => {
+        const g = entry.guest;
+        const src = g.source || (String(g.guestId || '').startsWith('C') ? 'catalog' : 'qr');
+        const gLabel = src === 'catalog'
+          ? (g.nickname || t('catalogSeqBadge', store.getState().prefs.hostLang, { n: g.inPersonSeq || 1 }))
+          : (g.nickname ? `[${g.guestId}] ${g.nickname}` : `[${g.guestId}]`);
+        boardUI.completeDirectDeal({
+          guestId: g.guestId,
+          guestNickname: g.nickname || '',
+          guestLabel: gLabel,
+          guestLang: g.lang || store.getState().prefs.partnerLang,
+          hostOfferItem,
+          guestOfferItem,
+          source: src
+        });
+      },
       onOpenCompletedTrade: (record) => boardUI.openReadOnlyBoard(record),
       onOpenCatalog: (partnerLang, existingGuestId = null) => {
         catalogUI.open({
@@ -2156,6 +2176,21 @@
       pokedex,
       showToast,
       onOpenQrModal: () => requestsUI.openApproachModal(),
+      onDirectDealFromCatalog: ({ hostOfferItem, guestOfferItem, partnerLang, existingGuestId }) => {
+        boardUI.completeDirectDeal({
+          guestId: existingGuestId || 'CAT',
+          guestNickname: '',
+          guestLabel: t('catalogDirectPartner', store.getState().prefs.hostLang),
+          guestLang: partnerLang,
+          hostOfferItem,
+          guestOfferItem,
+          source: 'catalog',
+          catalogSnapshot: {
+            requestedOfferIds: hostOfferItem?.id ? [hostOfferItem.id] : [],
+            matchedWantIds: guestOfferItem?.id ? [guestOfferItem.id] : []
+          }
+        });
+      },
       onLaunchBoardFromCatalog: (payload, opts = {}) => {
         const saved = store.saveCatalogPendingGuest({
           requestedOfferIds: payload.requestedOfferIds,
@@ -2186,6 +2221,7 @@
       pokedex,
       showToast,
       openFullscreenQr,
+      onOpenPhrases: (opts) => boardUI.openExternalPhraseDrawer(opts),
       onExitPreview: () => {
         isGuestMode = false;
         $('#guest-shell').classList.remove('is-sheet-mode');

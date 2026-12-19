@@ -10282,3 +10282,29 @@ html[data-theme="dark"] .export-qr-kv-note {
   word-break: break-all;
   color: var(--ink-primary);
 }
+
+
+/* v1.6.0-proto.7: Guest 180-deg flip, Guest footer phrases button & Direct Deal footer */
+#guest-shell {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#guest-shell.is-flipped {
+  transform: rotate(180deg);
+}
+.guest-footer-actions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.guest-phrases-btn {
+  min-width: 48px;
+  padding: 0 12px;
+  font-size: 1.05rem;
+}
+.req-detail-footer-split {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}

@@ -39,7 +39,7 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onLaunchGuestFromHost, onResumeSavedGuest, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onGoMediaSettings, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onLaunchGuestFromHost, onResumeSavedGuest, onOpenTradeBoard, onDirectDealFromRequest, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onGoMediaSettings, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -50,6 +50,7 @@ export class RequestsUI {
     this.onLaunchGuestFromHost = onLaunchGuestFromHost || (() => {});
     this.onResumeSavedGuest = onResumeSavedGuest || (() => {});
     this.onOpenTradeBoard = onOpenTradeBoard;
+    this.onDirectDealFromRequest = typeof onDirectDealFromRequest === 'function' ? onDirectDealFromRequest : null;
     this.onOpenCompletedTrade = onOpenCompletedTrade;
     this.onOpenCatalog = onOpenCatalog || (() => {});
     this.onOpenExport = onOpenExport || (() => {});
@@ -1077,14 +1078,30 @@ export class RequestsUI {
       ? `<span class="req-mutual-pill">${escapeHtml(t('detailMutualShort', lang, { count: stats.mutualCount }))}</span>`
       : '';
 
+    const availHostList = requestedOffers.filter((r) => r.available);
+    const availGuestList = [
+      ...matchedWants.filter((w) => !w.paused && !w.deleted),
+      ...customOffers
+    ];
+    const canDirectDeal = Boolean(this.onDirectDealFromRequest && availHostList.length === 1 && availGuestList.length === 1);
     if (detailFooter) {
       detailFooter.hidden = false;
-      detailFooter.innerHTML = `
-        <button class="btn btn-primary btn-block req-board-cta" id="btn-open-trade-board" type="button">
-          <span>${escapeHtml(t('btnOpenTradeBoard', lang))}</span>
-          ${mutualBadgeHtml}
-        </button>
-      `;
+      detailFooter.innerHTML = canDirectDeal
+        ? `
+          <div class="req-detail-footer-split">
+            <button class="btn btn-secondary btn-sm" id="btn-open-trade-board" type="button" title="${escapeHtml(t('btnOpenTradeBoard', lang))}">📋</button>
+            <button class="btn btn-primary btn-block req-board-cta" id="btn-direct-deal-pair" type="button">
+              <span>${escapeHtml(t('btnDirectDealPair', lang))}</span>
+              ${mutualBadgeHtml}
+            </button>
+          </div>
+        `
+        : `
+          <button class="btn btn-primary btn-block req-board-cta" id="btn-open-trade-board" type="button">
+            <span>${escapeHtml(t('btnOpenTradeBoard', lang))}</span>
+            ${mutualBadgeHtml}
+          </button>
+        `;
     }
 
     container.innerHTML = `
@@ -1248,6 +1265,22 @@ export class RequestsUI {
     });
 
     this._el('#req-detail-footer')?.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-direct-deal-pair') && this.onDirectDealFromRequest) {
+        const ranked = this.store.getRankedGuests();
+        const entry = ranked.find((r) => r.guest.guestId === this.selectedGuestId);
+        if (!entry) return;
+        const availH = (entry.requestedOffers || []).filter((r) => r.available);
+        const availG = [
+          ...(entry.matchedWants || []).filter((w) => !w.paused && !w.deleted),
+          ...(entry.customOffers || [])
+        ];
+        if (availH.length === 1 && availG.length === 1) {
+          this.onDirectDealFromRequest(entry, availH[0].item, availG[0].item);
+          this.selectedGuestId = null;
+          this.render();
+        }
+        return;
+      }
       if (e.target.closest('#btn-open-trade-board')) {
         const ranked = this.store.getRankedGuests();
         const entry = ranked.find((r) => r.guest.guestId === this.selectedGuestId);

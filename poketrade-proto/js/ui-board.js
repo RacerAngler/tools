@@ -250,6 +250,58 @@ export class BoardAndToolsUI {
     this.openDealSheet(record, { celebrate: false });
   }
 
+  completeDirectDeal({
+    guestId = 'CAT',
+    guestNickname = '',
+    guestLabel = '',
+    guestLang = null,
+    hostOfferItem = null,
+    guestOfferItem = null,
+    source = 'catalog',
+    catalogSnapshot = null
+  } = {}) {
+    this._playHandshakeFeedback();
+    const state = this.store.getState();
+    const hNick = state.profile.nickname || '';
+    const pLang = guestLang || this.partnerLang || 'en';
+    const makeSnap = (it) => {
+      if (!it || it.isOther) return { isOther: true };
+      return {
+        isOther: false,
+        dex: it.dex,
+        name: it.name || this.pokedex.getNames(it.dex),
+        form: it.form || 'normal',
+        formLabel: it.formLabel || '',
+        shiny: Boolean(it.shiny),
+        bg: it.bg || 'none',
+        gmax: Boolean(it.gmax),
+        move: Boolean(it.move),
+        note: it.note || '',
+        ...(it.customImageId ? { customImageId: it.customImageId } : {}),
+        ...(it.customImage ? { customImage: it.customImage } : {}),
+        ...(it.bgImageId ? { bgImageId: it.bgImageId } : {}),
+        ...(it.bgImage ? { bgImage: it.bgImage } : {}),
+        ...(it.roCostumeId ? { roCostumeId: it.roCostumeId, roCostumeThumbKey: it.roCostumeThumbKey, roCostumeStdKey: it.roCostumeStdKey, roCostumeVer: it.roCostumeVer } : {}),
+        ...(it.roBgId ? { roBgId: it.roBgId, roBgThumbKey: it.roBgThumbKey, roBgStdKey: it.roBgStdKey, roBgVer: it.roBgVer } : {})
+      };
+    };
+    const record = this.store.completeTrade({
+      guestId,
+      guestNickname,
+      guestLabel: guestLabel || t('catalogDirectPartner', this.hostLang),
+      guestLang: pLang,
+      hostNickname: hNick,
+      hostOfferId: hostOfferItem?.id || '__other__',
+      hostOfferSnap: makeSnap(hostOfferItem),
+      guestOfferSnap: makeSnap(guestOfferItem),
+      source,
+      catalogSnapshot
+    });
+    this.onStateChanged();
+    this.openDealSheet(record, { celebrate: true });
+    return record;
+  }
+
   openDealSheet(record, { celebrate = false } = {}) {
     if (!record) return;
     this.lastHandshakeRecord = record;
@@ -599,10 +651,20 @@ export class BoardAndToolsUI {
 
   // -------------------- In-Board Negotiation Drawer (3 Categories · Syncs 180° & Lang) --------------------
   _openNegotiationDrawer() {
+    this._externalDrawerCtx = null;
     const { primaryLang, subLang } = this._getBoardLangs();
     const isFlipped = Boolean(this.board.flipped);
+    this._renderAndShowPhraseDrawer({ primaryLang, subLang, flipped: isFlipped });
+  }
+
+  openExternalPhraseDrawer({ primaryLang = 'en', subLang = 'ja', flipped = false } = {}) {
+    this._externalDrawerCtx = { primaryLang, subLang, flipped: Boolean(flipped) };
+    this._renderAndShowPhraseDrawer(this._externalDrawerCtx);
+  }
+
+  _renderAndShowPhraseDrawer({ primaryLang, subLang, flipped = false }) {
     const backdrop = this._el('#board-drawer-backdrop');
-    backdrop.classList.toggle('is-flipped', isFlipped);
+    backdrop.classList.toggle('is-flipped', Boolean(flipped));
 
     this._el('#board-drawer-title').textContent = t('boardDrawerTitle', primaryLang);
     this._el('#board-drawer-list').innerHTML = renderGroupedPhrasesHtml(
@@ -1363,6 +1425,16 @@ export class BoardAndToolsUI {
       const phrase = NEGOTIATION_PHRASES.find((p) => p.id === btn.dataset.drawerPhrase);
       if (!phrase) return;
       this._el('#board-drawer-backdrop').hidden = true;
+      if (this._externalDrawerCtx) {
+        const ctx = this._externalDrawerCtx;
+        this.openPhraseCard({
+          partnerText: phrase.text[ctx.subLang] || phrase.text.en,
+          hostSubText: phrase.text[ctx.primaryLang] || phrase.text.en,
+          targetLang: ctx.subLang,
+          flipped: ctx.flipped
+        });
+        return;
+      }
       this.openPhraseCard({
         partnerText: phrase.text[this.board.partnerLang],
         hostSubText: phrase.text[this.hostLang],

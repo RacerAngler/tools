@@ -31,12 +31,14 @@ import {
 } from './ui-cards.js';
 
 export class GuestUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onExitPreview, onSimulateHostScan, onScanNextHost, onOpenHostMode, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onOpenPhrases, onExitPreview, onSimulateHostScan, onScanNextHost, onOpenHostMode, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.openFullscreenQr = openFullscreenQr;
+    this.onOpenPhrases = typeof onOpenPhrases === 'function' ? onOpenPhrases : (() => {});
     this.onExitPreview = onExitPreview;
+    this.flipped = false;
     this.onSimulateHostScan = onSimulateHostScan;
     this.onScanNextHost = onScanNextHost || (() => {});
     this.onOpenHostMode = onOpenHostMode || (() => {});
@@ -575,7 +577,7 @@ export class GuestUI {
 
     const useFooterNick = Boolean(this.activeInboxRef && !this.isPreview && !showNickChip && !this.isEditingNick);
     const nickBar = this._el('#guest-nick-bar');
-    if (nickBar) nickBar.hidden = showNickChip || useFooterNick;
+    if (nickBar) nickBar.hidden = !this.isEditingNick;
 
     const footerNickRow = this._el('#guest-footer-nick-row');
     const footerNickInput = this._el('#input-guest-footer-nick');
@@ -602,8 +604,17 @@ export class GuestUI {
 
     const scanHostBtn = this._el('#btn-guest-scan-host');
     if (scanHostBtn) {
-      scanHostBtn.textContent = t('btnGuestScanNextHost', lang);
+      scanHostBtn.textContent = '📷';
+      scanHostBtn.setAttribute('aria-label', t('btnGuestScanNextHost', lang));
+      scanHostBtn.title = t('btnGuestScanNextHost', lang);
       scanHostBtn.hidden = Boolean(this.isPreview);
+    }
+    const guestShell = this._el('#guest-shell');
+    if (guestShell) guestShell.classList.toggle('is-flipped', Boolean(this.flipped));
+    const flipBtn = this._el('#btn-guest-flip');
+    if (flipBtn) {
+      flipBtn.classList.toggle('is-rotated', Boolean(this.flipped));
+      flipBtn.setAttribute('aria-pressed', String(Boolean(this.flipped)));
     }
 
     const exitBtn = this._el('#btn-exit-guest-preview');
@@ -649,7 +660,7 @@ export class GuestUI {
 
     const becomeHostCard = this._el('#guest-become-host-card');
     if (becomeHostCard) {
-      becomeHostCard.hidden = Boolean(this.isPreview || this.canReturnToHost);
+      becomeHostCard.hidden = true;
       const tEl = this._el('#guest-become-host-title');
       const dEl = this._el('#guest-become-host-desc');
       const bEl = this._el('#btn-guest-become-host');
@@ -721,8 +732,10 @@ export class GuestUI {
     this._el('#guide-guest-you-offer').textContent = t('guideGuestYouOffer', lang);
 
     this._el('#btn-guest-add-custom').textContent = t('btnAdd', lang);
-    this._el('#btn-guest-select-all').textContent = t('btnSelectAll', lang);
-    this._el('#btn-guest-clear-all').textContent = t('btnClearAll', lang);
+    const selAllBtn = this._el('#btn-guest-select-all');
+    const clrAllBtn = this._el('#btn-guest-clear-all');
+    if (selAllBtn) selAllBtn.hidden = true;
+    if (clrAllBtn) clrAllBtn.hidden = true;
     this._el('#guest-custom-section-title').textContent = t('guestCustomSection', lang);
 
     // Filter + sort both lists
@@ -1095,6 +1108,14 @@ export class GuestUI {
 
     this._el('#btn-guest-scan-host')?.addEventListener('click', () => {
       this.onScanNextHost(this.lang);
+    });
+    this._el('#btn-guest-flip')?.addEventListener('click', () => {
+      this.flipped = !this.flipped;
+      this.render();
+    });
+    this._el('#btn-guest-phrases')?.addEventListener('click', () => {
+      const hostLang = this.hostPayload?.hostLang || this.store.getState().prefs.hostLang || 'ja';
+      this.onOpenPhrases({ primaryLang: this.lang, subLang: hostLang, flipped: this.flipped });
     });
 
     this._el('#btn-close-guest-match-popup')?.addEventListener('click', () => this._closeMatchResultPopup());

@@ -565,7 +565,77 @@ export function resolveArtworkDex(dex, opts = null) {
   return id;
 }
 
+const VIVILLON_FORM_SLUG = {
+  viv_icy: '666-icy-snow',
+  viv_polar: '666-polar',
+  viv_tundra: '666-tundra',
+  viv_continental: '666-continental',
+  viv_garden: '666-garden',
+  viv_elegant: '666-elegant',
+  viv_meadow: '666-meadow',
+  viv_modern: '666-modern',
+  viv_marine: '666-marine',
+  viv_archipelago: '666-archipelago',
+  viv_highplains: '666-high-plains',
+  viv_sandstorm: '666-sandstorm',
+  viv_river: '666-river',
+  viv_monsoon: '666-monsoon',
+  viv_savanna: '666-savanna',
+  viv_sun: '666-sun',
+  viv_ocean: '666-ocean',
+  viv_jungle: '666-jungle'
+};
+
+const FURFROU_FORM_SLUG = {
+  fur_heart: '676-heart',
+  fur_star: '676-star',
+  fur_diamond: '676-diamond',
+  fur_debutante: '676-debutante',
+  fur_matron: '676-matron',
+  fur_dandy: '676-dandy',
+  fur_lareine: '676-la-reine',
+  fur_kabuki: '676-kabuki',
+  fur_pharaoh: '676-pharaoh'
+};
+const FLABEBE_SUFFIX = {
+  fla_red: 'red',
+  fla_yellow: 'yellow',
+  fla_orange: 'orange',
+  fla_blue: 'blue',
+  fla_white: 'white'
+};
+const SHELLOS_SUFFIX = { sh_west: 'west', sh_east: 'east' };
+const DEERLING_SUFFIX = {
+  sea_spring: 'spring',
+  sea_summer: 'summer',
+  sea_autumn: 'autumn',
+  sea_winter: 'winter'
+};
+const BURMY_SUFFIX = { bur_plant: 'plant', bur_sandy: 'sandy', bur_trash: 'trash' };
+const CHERRIM_SUFFIX = { che_overcast: 'overcast', che_sunshine: 'sunshine' };
+
+function resolveVisualFormSlug(dex, opts) {
+  if (!opts || typeof opts !== 'object') return '';
+  const id = Number(dex) || 0;
+  const f = String(opts.form || '').toLowerCase();
+  if (!f || f === 'normal' || f === 'costume') return '';
+  if (id === 666) return VIVILLON_FORM_SLUG[f] || '';
+  if (id === 676) return FURFROU_FORM_SLUG[f] || '';
+  if (id === 669 || id === 670 || id === 671) return FLABEBE_SUFFIX[f] ? `${id}-${FLABEBE_SUFFIX[f]}` : '';
+  if (id === 422 || id === 423) return SHELLOS_SUFFIX[f] ? `${id}-${SHELLOS_SUFFIX[f]}` : '';
+  if (id === 585 || id === 586) return DEERLING_SUFFIX[f] ? `${id}-${DEERLING_SUFFIX[f]}` : '';
+  if (id === 412) return BURMY_SUFFIX[f] ? `412-${BURMY_SUFFIX[f]}` : '';
+  if (id === 421) return CHERRIM_SUFFIX[f] ? `421-${CHERRIM_SUFFIX[f]}` : '';
+  return '';
+}
+
 export function getArtworkUrl(dex, shiny = false, opts = null) {
+  const formSlug = resolveVisualFormSlug(dex, opts);
+  if (formSlug) {
+    return shiny
+      ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/${formSlug}.png`
+      : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${formSlug}.png`;
+  }
   const id = resolveArtworkDex(dex, opts);
   if (!id) return '';
   return shiny
@@ -574,12 +644,22 @@ export function getArtworkUrl(dex, shiny = false, opts = null) {
 }
 
 export function getNormalArtworkUrl(dex, opts = null) {
+  const formSlug = resolveVisualFormSlug(dex, opts);
+  if (formSlug) {
+    return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${formSlug}.png`;
+  }
   const id = resolveArtworkDex(dex, opts);
   if (!id) return '';
   return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 }
 
 export function getSpriteUrl(dex, shiny = false, opts = null) {
+  const formSlug = resolveVisualFormSlug(dex, opts);
+  if (formSlug) {
+    return shiny
+      ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${formSlug}.png`
+      : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${formSlug}.png`;
+  }
   const id = resolveArtworkDex(dex, opts);
   if (!id) return '';
   return shiny

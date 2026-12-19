@@ -8,12 +8,13 @@ import { normalizeQuery, sortPokemonItems } from './pokedex.js';
 import { escapeHtml, renderSlimCard, renderFilterChipLabel, renderDetailSheetHtml } from './ui-cards.js';
 
 export class CatalogUI {
-  constructor({ store, pokedex, showToast, onOpenQrModal, onLaunchBoardFromCatalog, onPartnerLangChange, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, onOpenQrModal, onLaunchBoardFromCatalog, onDirectDealFromCatalog, onPartnerLangChange, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.onOpenQrModal = onOpenQrModal;
     this.onLaunchBoardFromCatalog = onLaunchBoardFromCatalog;
+    this.onDirectDealFromCatalog = typeof onDirectDealFromCatalog === 'function' ? onDirectDealFromCatalog : null;
     this.onPartnerLangChange = onPartnerLangChange || (() => {});
     this.onStateChanged = onStateChanged || (() => {});
     this.syncModalLock = syncModalLock || (() => {});
@@ -282,8 +283,10 @@ export class CatalogUI {
     const pillHtml = (wCount > 0 || oCount > 0)
       ? `<span class="req-mutual-pill mono">★${wCount} ⇄${oCount}</span>`
       : '';
+    const isDirectPair = Boolean(this.onDirectDealFromCatalog && wCount === 1 && oCount === 1);
+    const ctaKey = isDirectPair ? 'btnDirectDealPair' : 'catalogBtnToBoard';
     this._el('#btn-catalog-to-board').innerHTML =
-      `<span>${escapeHtml(t('catalogBtnToBoard', primaryLang))}</span>${pillHtml}`;
+      `<span>${escapeHtml(t(ctaKey, primaryLang))}</span>${pillHtml}`;
   }
 
   _togglePick(tab, itemId, { silent = false } = {}) {
@@ -393,6 +396,15 @@ export class CatalogUI {
     this.existingGuestId = null;
 
     this.close();
+    if (this.onDirectDealFromCatalog && chosenOffers.length === 1 && chosenWants.length === 1) {
+      this.onDirectDealFromCatalog({
+        hostOfferItem: chosenOffers[0],
+        guestOfferItem: chosenWants[0],
+        partnerLang: pLang,
+        existingGuestId: reuseId
+      });
+      return;
+    }
     this.onLaunchBoardFromCatalog(
       {
         requestedOfferIds: chosenOffers.map((o) => o.id),

@@ -6,7 +6,7 @@
   <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
   <title>PokéTrade — Cloudflare KV セットアップ</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.3">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.4">
   <script>
     (function () {
       try {
@@ -53,65 +53,64 @@
       81体以上のクラウドQR・片道受信箱・オリジナル画像共有を使うための専用セットアップ画面です。データはすべて<strong>あなた自身の Cloudflare 無料枠</strong>に保存され、相手からは読み取り専用になります。
     </p>
 
-    <!-- STEP 1 -->
+    <!-- STEP 1: Generate UPLOAD_KEY first -->
     <article class="panel-card">
       <span class="setup-step-badge mono">STEP 1</span>
-      <h2 class="section-title" id="s1-title">Worker と KV（MEDIA_KV）を作成する</h2>
+      <h2 class="section-title">書き込み用合言葉（UPLOAD_KEY）を作ってコピー</h2>
+      <p class="field-help">
+        あなただけが書き込めるようにするための合言葉です。まず「🎲 生成」→「📋 コピー」を押してください（STEP 3 の入力欄にも自動で入ります）。
+      </p>
+      <div class="setup-key-row" style="margin-bottom:4px;">
+        <input id="input-gen-key" class="text-input mono" type="text" readonly placeholder="「🎲 生成」を押してください">
+        <button id="btn-gen-key" class="btn btn-primary btn-sm" type="button">🎲 生成</button>
+        <button id="btn-copy-gen-key" class="btn btn-secondary btn-sm" type="button">📋 コピー</button>
+      </div>
+      <p id="gen-key-status" class="field-help" style="margin:4px 0 0;" hidden></p>
+    </article>
+
+    <!-- STEP 2: Deploy to Cloudflare (or Manual Copy-Paste) -->
+    <article class="panel-card">
+      <span class="setup-step-badge mono">STEP 2</span>
+      <h2 class="section-title" id="s2-title">Cloudflare に Worker と KV を作成する</h2>
       <div class="setup-route-tabs" role="tablist">
         <button id="tab-route-deploy" class="seg-tab is-active" type="button">🚀 自動デプロイ（GitHubあり）</button>
         <button id="tab-route-manual" class="seg-tab" type="button">📋 手動コピペ（GitHub不要）</button>
       </div>
 
       <div id="panel-route-deploy">
-        <p class="field-help" id="s1-deploy-desc">
-          下のボタンを押すと、Cloudflare 上に <strong>Worker</strong> と <strong>MEDIA_KV</strong> が自動で作成・紐付けされます（Cloudflare と GitHub の無料アカウントが必要です）。
+        <p class="field-help" id="s2-deploy-desc">
+          下のボタンを押すと、Cloudflare 上に <strong>Worker</strong> と <strong>MEDIA_KV</strong> が自動で作成されます（Cloudflare と GitHub の無料アカウントが必要です）。
         </p>
-        <a id="btn-deploy-cf" class="deploy-btn-link" href="https://deploy.workers.cloudflare.com/?url=https://github.com/Racerangler/poketrade-user-worker" target="_blank" rel="noopener noreferrer">
+        <a id="btn-deploy-cf" class="deploy-btn-link" href="https://deploy.workers.cloudflare.com/?url=https://github.com/RacerAngler/poketrade-user-worker" target="_blank" rel="noopener noreferrer">
           ⚡ Deploy to Cloudflare
         </a>
-        <p class="field-help" style="margin:0;">
-          ※完了後に表示される Worker URL（<code>https://〇〇.workers.dev</code>）を控えて STEP 2 へ進んでください。
-        </p>
+        <ol class="media-setup-steps" style="margin:6px 0 0;">
+          <li>セットアップ画面に表示される <strong><code>UPLOAD_KEY</code></strong> 欄に、STEP 1 でコピーした合言葉を貼り付けてデプロイします（Secret 型で自動登録されます）。</li>
+          <li>完了後に表示される Worker URL（<code>https://〇〇.workers.dev</code>）を控えて STEP 3 へ進みます。</li>
+        </ol>
       </div>
 
       <div id="panel-route-manual" hidden>
         <p class="field-help">
-          GitHub アカウントがない場合は、一般ユーザー専用の<strong>超軽量コード（約6KB・約200行）</strong>を貼り付けて作成します。
+          GitHub アカウントがない場合は、一般ユーザー専用の<strong>超軽量コード（約14KB）</strong>を貼り付けて作成します。
         </p>
         <ol class="media-setup-steps" style="margin-bottom:10px;">
           <li><a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" class="help-ext-link">Cloudflare</a> にログイン → <strong>Workers KV</strong> で Namespace（例: <code>POKETRADE_MEDIA</code>）を作成。</li>
           <li><strong>Workers &amp; Pages</strong> →「+ Create」→「Start with Hello World!」で Worker を作成。</li>
           <li>「Edit code」を開き、既存コードを全削除して下のボタンでコピーしたコードを貼り付けて <strong>Deploy</strong>。</li>
           <li><strong>Settings → Bindings</strong> →「+ Add binding」→ KV namespace で Variable name に <code>MEDIA_KV</code>、作成した Namespace を選んで保存。</li>
+          <li><strong>Settings → Variables and Secrets</strong> →「Add」で Type を <strong>Secret（暗号化）</strong> にし、Variable name に <code>UPLOAD_KEY</code>、Value に STEP 1 の合言葉を入れて <strong>Deploy</strong>。</li>
         </ol>
         <button id="btn-copy-user-worker" class="btn btn-primary btn-sm btn-block" type="button">📋 軽量 worker-user.js をコピー</button>
         <p id="copy-worker-status" class="field-help" style="margin:6px 0 0;text-align:center;" hidden></p>
+        <label class="setup-checklist">
+          <input id="chk-secret-type" type="checkbox">
+          <span>⚠️ 通常変数（Text）ではなく <strong>Secret 型</strong> で登録しました（通常変数だと再デプロイ時に消えてしまいます）</span>
+        </label>
       </div>
     </article>
 
-    <!-- STEP 2 -->
-    <article class="panel-card">
-      <span class="setup-step-badge mono">STEP 2</span>
-      <h2 class="section-title">書き込み用合言葉（UPLOAD_KEY）を Secret 登録</h2>
-      <p class="field-help">
-        あなただけが書き込めるようにするための合言葉です。下のボタンで安全なランダム文字列を作れます。
-      </p>
-      <div class="setup-key-row" style="margin-bottom:8px;">
-        <input id="input-gen-key" class="text-input mono" type="text" readonly placeholder="ランダム合言葉を生成...">
-        <button id="btn-gen-key" class="btn btn-secondary btn-sm" type="button">🎲 生成</button>
-        <button id="btn-copy-gen-key" class="btn btn-secondary btn-sm" type="button">📋</button>
-      </div>
-      <ol class="media-setup-steps" style="margin-bottom:6px;">
-        <li>作成した Worker の <strong>Settings → Variables and Secrets</strong> →「Add」を開く。</li>
-        <li>Type を <strong>Secret（暗号化）</strong> にし、Variable name に <code>UPLOAD_KEY</code>、Value に上の合言葉を入れて <strong>Deploy</strong>。</li>
-      </ol>
-      <label class="setup-checklist">
-        <input id="chk-secret-type" type="checkbox">
-        <span>⚠️ 通常変数（Text）ではなく <strong>Secret 型</strong> で登録しました（通常変数だと再デプロイ時に消えてしまいます）</span>
-      </label>
-    </article>
-
-    <!-- STEP 3 -->
+    <!-- STEP 3: Connection Test & Save -->
     <article class="panel-card">
       <span class="setup-step-badge mono">STEP 3</span>
       <h2 class="section-title">接続テスト ＆ PokéTrade へ反映</h2>
@@ -195,8 +194,13 @@
     $('#btn-gen-key').addEventListener('click', () => {
       const val = generateSecretKey(24);
       $('#input-gen-key').value = val;
-      if (!$('#input-setup-key').value.trim()) {
-        $('#input-setup-key').value = val;
+      $('#input-setup-key').value = val;
+      diagPassed = false;
+      updateSaveBtn();
+      const gs = $('#gen-key-status');
+      if (gs) {
+        gs.textContent = '✅ 合言葉を生成し、STEP 3 にも反映しました。「📋 コピー」を押して STEP 2 へ進んでください。';
+        gs.hidden = false;
       }
     });
 
@@ -205,8 +209,8 @@
       if (!val) return;
       try {
         await navigator.clipboard.writeText(val);
-        $('#btn-copy-gen-key').textContent = '✓';
-        setTimeout(() => { $('#btn-copy-gen-key').textContent = '📋'; }, 1200);
+        $('#btn-copy-gen-key').textContent = '✓ コピー済';
+        setTimeout(() => { $('#btn-copy-gen-key').textContent = '📋 コピー'; }, 1400);
       } catch {}
     });
 
@@ -281,7 +285,7 @@
         if (r2.status === 500) {
           const j = await r2.json().catch(() => ({}));
           dAuth.className = 'setup-diag-item is-err';
-          dAuth.textContent = `❌ 2/2 Worker設定不足（500: ${j.error || 'UPLOAD_KEY または MEDIA_KV 未設定'}）`;
+          dAuth.textContent = `❌ 2/2 Worker設定不足（500: ${j.error || 'UPLOAD_KEY が空、または MEDIA_KV 未設定'}）`;
           return;
         }
         const j = await r2.json().catch(() => null);

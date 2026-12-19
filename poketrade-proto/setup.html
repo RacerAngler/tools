@@ -6,7 +6,7 @@
   <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
   <title>PokéTrade — Cloudflare KV セットアップ</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.12">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.13">
   <script>
     (function () {
       try {
@@ -36,10 +36,12 @@
     .setup-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
     .setup-title { margin: 0; font-size: 1.12rem; font-weight: 900; }
     .setup-step-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--confirm-teal); color: #fff; font-size: 0.72rem; font-weight: 800; margin-bottom: 6px; }
-    .setup-route-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
     .setup-key-row { display: flex; gap: 6px; align-items: center; }
     .setup-key-row .text-input { flex: 1; min-width: 0; }
-    .setup-checklist { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; background: var(--warn-amber-soft); border: 1.5px solid var(--warn-amber); font-size: 0.8rem; font-weight: 700; margin-top: 8px; cursor: pointer; }
+    .setup-sublist { margin: 6px 0 6px 18px; padding: 0; list-style: disc; }
+    .setup-sublist li { margin-bottom: 4px; }
+    .setup-note-box { padding: 8px 10px; border-radius: 8px; background: var(--bg-canvas); border: 1px solid var(--border-color); font-size: 0.8rem; margin: 8px 0 10px; }
+    .setup-checklist { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; background: var(--warn-amber-soft); border: 1.5px solid var(--warn-amber); font-size: 0.8rem; font-weight: 700; margin-top: 10px; cursor: pointer; }
     .setup-checklist input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: var(--confirm-teal); }
     .setup-diag-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
     .setup-diag-item { padding: 7px 10px; border-radius: 8px; border: 1.5px solid var(--border-color); background: var(--bg-canvas); font-size: 0.78rem; font-weight: 700; }
@@ -47,32 +49,30 @@
     .setup-diag-item.is-err { border-color: var(--signal-red); background: #FEE2E2; color: #991B1B; }
     html[data-theme="dark"] .setup-diag-item.is-ok { color: #6EE7B7; }
     html[data-theme="dark"] .setup-diag-item.is-err { background: #3B1219; color: #FCA5A5; }
-    .deploy-btn-link { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 46px; padding: 8px 14px; border-radius: 10px; background: #F38020; color: #FFFFFF; font-weight: 900; font-size: 0.92rem; text-decoration: none; border: 2px solid var(--border-color); box-shadow: var(--shadow-hard); margin-bottom: 8px; }
   </style>
 </head>
 <body>
   <div class="setup-shell">
     <header class="setup-header">
-      <h1 class="setup-title" id="setup-page-title">☁️ Cloudflare KV セットアップ</h1>
+      <h1 class="setup-title" id="setup-page-title">☁️ クラウド共有セットアップ</h1>
       <a href="./index.html" class="btn btn-secondary btn-sm" id="btn-back-app">← アプリへ戻る</a>
     </header>
 
     <p class="privacy-note" id="setup-intro-note">
-      81体以上のクラウドQR・片道受信箱・オリジナル画像共有を使うための専用セットアップ画面です。データはすべて<strong>あなた自身の Cloudflare 無料枠</strong>に保存され、相手からは読み取り専用になります。
+      <strong>Cloudflare だけ</strong>（無料枠でOK・クレジットカード不要）で進めます。データはすべて<strong>あなた自身の Cloudflare 無料枠</strong>に保存され、相手からは読み取り専用になります。<br>
+      ※ 80体以下のQR共有だけなら不要です。81体以上のリンクQRや受信箱を使う場合だけ進めてください。
     </p>
 
-    <!-- STEP 0: Getting Started for Beginners -->
+    <!-- はじめる前に -->
     <article class="panel-card">
-      <span class="setup-step-badge mono">STEP 0</span>
       <h2 class="section-title">はじめる前に（アカウントがない方へ）</h2>
       <ul class="media-setup-steps" style="margin:0 0 10px;list-style:disc;">
-        <li><strong>完全無料・クレジットカード不要</strong>（Cloudflare の無料枠のみ使用。カード未登録なら課金は発生しません）</li>
+        <li><strong>完全無料・クレジットカード不要</strong>（無料枠のみ使用。カード未登録なら課金は発生しません）</li>
         <li><strong>所要時間：約5〜10分</strong>（初回のみ。設定が終われば普段の操作は不要です）</li>
-        <li><strong>おすすめルート：</strong>アカウントが何もない方は <strong>Cloudflare だけ作成 →「📋 手動コピペ（GitHub不要）」</strong>が最短です。GitHub アカウントがある方は<strong>「🚀 自動デプロイ」</strong>が最短で作成できます。</li>
       </ul>
       <div class="btn-row" style="margin-bottom:8px;">
-        <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">☁️ Cloudflare 登録（必須）</a>
-        <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">🐙 GitHub 登録（任意）</a>
+        <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">☁️ Cloudflare 登録（無料）</a>
+        <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">🔑 Cloudflare ログイン</a>
       </div>
       <details class="media-setup-guide" style="margin:0;">
         <summary>❓ よくある質問（Cloudflareとは・無料枠・80体以下）</summary>
@@ -84,75 +84,135 @@
       </details>
     </article>
 
-    <!-- STEP 1: Generate UPLOAD_KEY first -->
+    <!-- STEP 1 -->
     <article class="panel-card">
       <span class="setup-step-badge mono">STEP 1</span>
-      <h2 class="section-title">書き込み用合言葉（UPLOAD_KEY）を作ってコピー</h2>
+      <h2 class="section-title">Cloudflare に保存箱を作る</h2>
+      <ol class="media-setup-steps" style="margin:0;">
+        <li><a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" class="help-ext-link">Cloudflare</a> にログインし、検索窓に <strong>KV</strong> と入れて <strong>Workers KV</strong> を開きます。</li>
+        <li><strong>Create a KV namespace</strong> をタップします。</li>
+        <li>名前欄に <code>POKETRADE_BOX</code> と入れて作成します。</li>
+        <li><code>KV &gt; POKETRADE_BOX</code> の画面で <code>There are currently no entries.</code> と表示されます。右上の <strong>Connect</strong> は押さず、このまま次へ進みます。</li>
+      </ol>
+    </article>
+
+    <!-- STEP 2 -->
+    <article class="panel-card">
+      <span class="setup-step-badge mono">STEP 2</span>
+      <h2 class="section-title">サブドメインについて（任意）</h2>
       <p class="field-help">
-        あなただけが書き込めるようにするための合言葉です。まず「🎲 生成」→「📋 コピー」を押してください（STEP 3 の入力欄にも自動で入ります）。
+        初期設定では、相手に知らせるURL（<code>https://〇〇.&lt;サブドメイン&gt;.workers.dev</code>）にアカウント名が含まれます。気になる場合は、ここで別の名前を設定することができます。このままで良ければ、そのまま次のステップに進みます。
       </p>
-      <div class="setup-key-row" style="margin-bottom:4px;">
+      <ol class="media-setup-steps" style="margin:0;">
+        <li>左上の <strong>≡</strong> → <strong>Compute</strong> → <strong>Workers &amp; Pages</strong> を開きます。</li>
+        <li>名前を変えたい場合だけ、画面にある <strong>Your subdomain</strong> から好きな英数字を入力します。</li>
+        <li><strong>Confirm update</strong> の画面で「元のURLが使えなくなり、新しいURLの反映に数分かかる」という警告が出ます。これから新しく作る場合は影響ありませんので、そのまま右下の <strong>Update</strong> をタップします。</li>
+        <li>そのまま次の <strong>STEP 3</strong> へ進みます。</li>
+      </ol>
+    </article>
+
+    <!-- STEP 3 -->
+    <article class="panel-card">
+      <span class="setup-step-badge mono">STEP 3</span>
+      <h2 class="section-title">プログラムを入れ替える</h2>
+      <div class="setup-note-box">
+        <strong>何をするか</strong>：最初に用意される「Hello World」はお試し用の見本です。このままでは PokéTrade の共有や受信箱が動かないため、コピーした <code>worker-user.js</code> に丸ごと入れ替えます。<br>
+        ※ 最初の名前（<code>〇〇</code> の部分）は Cloudflare が自動で付けます。そのまま進めて大丈夫です（変えたい場合は、あとで STEP 4 の <strong>Settings</strong> 画面からも変更できます）。
+      </div>
+      <ol class="media-setup-steps" style="margin:0 0 10px;">
+        <li>下の <strong>📋 軽量 worker-user.js をコピー</strong> をタップします。</li>
+        <li><strong>Create application</strong> をタップします。</li>
+        <li><strong>Deploy Hello World</strong> の画面で、右下の <strong>Deploy</strong> をタップします。</li>
+        <li><strong>Overview</strong> 画面が開きます。右下の案内は <strong>×</strong> で閉じます。</li>
+        <li>タブの右端にある <strong>…</strong> をタップし、<strong>Edit code</strong> を開きます。</li>
+        <li>左上のファイルアイコンから <code>worker.js</code> を開きます。</li>
+        <li>スマホやタブレットでは全選択ができないため、見本コードを消す操作に負担がかかります。最終行をタップして <strong>BS（削除キー）</strong> で消せる範囲だけ消すか、消すのがつらい場合は無理をせず、あとで画面の広い端末（PC など）から同じ画面を開いて貼り付け直してください。</li>
+        <li>コピーした <code>worker-user.js</code> を貼り付けます。</li>
+        <li>右側の Preview の更新ボタン（↻）をタップし、<strong>PokéTrade User Worker <em>(バージョン番号)</em> OK</strong> と表示されることを確認します。</li>
+        <li>右上の <strong>Deploy</strong>（デプロイ）をタップして反映します。反映できたら、<strong>左上の <code>&lt;</code>（自分のWorker名）</strong> をタップして前の画面（Overview）に戻ります。</li>
+      </ol>
+      <button id="btn-copy-user-worker" class="btn btn-primary btn-sm btn-block" type="button">📋 軽量 worker-user.js をコピー</button>
+      <p id="copy-worker-status" class="field-help" style="margin:6px 0 0;text-align:center;" hidden></p>
+    </article>
+
+    <!-- STEP 4 -->
+    <article class="panel-card">
+      <span class="setup-step-badge mono">STEP 4</span>
+      <h2 class="section-title">合言葉を作って、保存箱とつなぐ</h2>
+      <p class="field-help">
+        ここで初めて合言葉を作ります。クリップボードが上書きされる心配がなく、そのまま Cloudflare に貼り付けられます。<br>
+        ※ <code>UPLOAD_KEY</code> はあとから画面で確認できないため、<strong>必ず控えておくか、PokéTrade 側で保存</strong>してください。忘れた場合は、このページで作り直して Cloudflare 側も更新・デプロイし直す必要があります。
+      </p>
+
+      <div class="setup-key-row" style="margin:8px 0 4px;">
         <input id="input-gen-key" class="text-input mono" type="text" readonly placeholder="「🎲 生成」を押してください">
         <button id="btn-gen-key" class="btn btn-primary btn-sm" type="button">🎲 生成</button>
         <button id="btn-copy-gen-key" class="btn btn-secondary btn-sm" type="button">📋 コピー</button>
       </div>
-      <p id="gen-key-status" class="field-help" style="margin:4px 0 0;" hidden></p>
+      <p id="gen-key-status" class="field-help" style="margin:4px 0 10px;" hidden></p>
+
+      <ol class="media-setup-steps" style="margin:0;">
+        <li>上の <strong>🎲 生成</strong> → <strong>📋 コピー</strong> の順にタップします。</li>
+        <li>戻った画面（Overview）に並んでいるタブの一番右にある <strong>Settings</strong> を開きます（画面幅によっては隠れているので、タブの並びを左へスワイプ／横スクロールして表示します）。</li>
+        <li><strong>Runtime variables and secrets</strong> の右側にある <strong>+ Add variable</strong> をタップし、表示された画面で次の順に入力します。
+          <ul class="setup-sublist">
+            <li><strong>Key</strong>：<code>UPLOAD_KEY</code></li>
+            <li><strong>Value</strong>：いまコピーした合言葉を貼り付け</li>
+            <li><strong>Secret</strong>：Value の右端にあるチェックをオン（✓）にします</li>
+            <li>右下の <strong>Add 1 variable and deploy</strong> をタップします（デプロイ済みのコード自体が消えたり書き換わったりすることはありません）。</li>
+          </ul>
+        </li>
+        <li><strong>Bindings</strong> の右側にある <strong>+ Add binding</strong> をタップします。
+          <ul class="setup-sublist">
+            <li><strong>Add a binding</strong> の画面が開くので、<strong>左のメニューから <code>KV namespace</code> をタップして選びます</strong>（最初は <code>D1 database</code> が選ばれています）。</li>
+            <li>右側に <code>KV Namespace</code> の説明とサンプルコードが表示されます。<strong>スマホやタブレットでは画面がスクロールできず、その下のボタン（<code>Add Binding</code>）が見えないことがあります。</strong></li>
+            <li>スクロールできない場合は、<strong>画面を2本指でつまむ（ピンチイン）か、ブラウザのメニューから表示を縮小</strong>して下まで表示させます（PC版サイト表示に切り替えるのも有効です）。</li>
+            <li><strong>Add a KV namespace binding</strong> の画面になったら、次の順に入力・選択します。
+              <ul class="setup-sublist">
+                <li><strong>Variable name</strong>：<code>MEDIA_KV</code></li>
+                <li><strong>PRODUCTION</strong> の <strong>KV namespace</strong>：<code>POKETRADE_BOX</code></li>
+                <li><strong>PREVIEWS</strong> の <code>Use production value</code> はチェックが入ったままにします</li>
+              </ul>
+            </li>
+            <li>右下の青い <strong>Add Binding</strong> をタップします。</li>
+          </ul>
+        </li>
+        <li><strong>Bindings</strong> の下に <code>Update your Wrangler configuration...</code> という黄色い案内が出ることがありますが、そのまま無視（<strong>×</strong> で閉じる）して大丈夫です。一覧に次の2つが並んでいれば設定完了です。
+          <ul class="setup-sublist">
+            <li><code>Secret</code> ／ <code>UPLOAD_KEY</code> ／ <code>Value encrypted</code></li>
+            <li><code>KV namespace</code> ／ <code>MEDIA_KV</code> ／ <code>POKETRADE_BOX</code></li>
+          </ul>
+        </li>
+        <li><strong>（任意）</strong> 自動で付いた Worker 名（<code>〇〇</code> の部分）を変えたい場合は、この <strong>Settings</strong> 画面を下へスクロールし、<strong>General</strong> → <strong>Name</strong>（<code>Danger zone</code> のすぐ上）を好きな英数字に書き換えます。画面下に <strong><code>Unsaved changes</code></strong> のバーが出るので、青い <strong>Deploy</strong> をタップして反映します。</li>
+        <li>タブの並びの一番左にある <strong>Overview</strong> に戻ります。画面の上部に <strong><code>〇〇.&lt;サブドメイン&gt;.workers.dev</code></strong> のリンク（<code>https://</code> は付いておらず、コピーボタンもありません）が表示されているので、次のどちらかで URL を取得します。
+          <ul class="setup-sublist">
+            <li><strong>おすすめ（動作確認も同時に完了）</strong>：そのリンクをタップして開き、<strong>PokéTrade User Worker <em>(バージョン番号)</em> OK</strong> と表示されたことを確認したら、<strong>ブラウザのアドレスバーから URL をコピー</strong>します（<code>https://</code> 付きで確実にコピーできます）。そのあとブラウザの「戻る」で Cloudflare の画面に戻ります。</li>
+            <li><strong>直接コピーする場合</strong>：画面下部の <strong>Domains and routes</strong> → <strong>workers.dev</strong> の欄（または上部リンク）からアドレスをコピーし、<strong>STEP 5 で貼り付けるときに先頭へ <code>https://</code> を付けて</strong>ください。</li>
+          </ul>
+        </li>
+      </ol>
+
+      <label class="setup-checklist">
+        <input id="chk-secret-type" type="checkbox">
+        <span><code>MEDIA_KV</code> の紐づけと、<code>UPLOAD_KEY</code> を <strong>Secret 型</strong> で登録しました。</span>
+      </label>
     </article>
 
-    <!-- STEP 2: Deploy to Cloudflare (or Manual Copy-Paste) -->
+    <!-- STEP 5 -->
     <article class="panel-card">
-      <span class="setup-step-badge mono">STEP 2</span>
-      <h2 class="section-title" id="s2-title">Cloudflare に Worker と KV を作成する</h2>
-      <div class="setup-route-tabs" role="tablist">
-        <button id="tab-route-deploy" class="seg-tab is-active" type="button">🚀 自動デプロイ（GitHubあり）</button>
-        <button id="tab-route-manual" class="seg-tab" type="button">📋 手動コピペ（GitHub不要）</button>
-      </div>
-
-      <div id="panel-route-deploy">
-        <p class="field-help" id="s2-deploy-desc">
-          下のボタンを押すと、Cloudflare 上に <strong>Worker</strong> と <strong>MEDIA_KV</strong> が自動で作成されます（Cloudflare と GitHub の無料アカウントが必要です）。
-        </p>
-        <a id="btn-deploy-cf" class="deploy-btn-link" href="https://deploy.workers.cloudflare.com/?url=https://github.com/RacerAngler/poketrade-user-worker" target="_blank" rel="noopener noreferrer">
-          ⚡ Deploy to Cloudflare
-        </a>
-        <ol class="media-setup-steps" style="margin:6px 0 0;">
-          <li>セットアップ画面に表示される <strong><code>UPLOAD_KEY</code></strong> 欄に、STEP 1 でコピーした合言葉を貼り付けてデプロイします（Secret 型で自動登録されます）。</li>
-          <li>完了後に表示される Worker URL（<code>https://〇〇.workers.dev</code>）を控えて STEP 3 へ進みます。</li>
-        </ol>
-      </div>
-
-      <div id="panel-route-manual" hidden>
-        <p class="field-help">
-          GitHub アカウントがない場合は、一般ユーザー専用の<strong>超軽量コード（約14KB）</strong>を貼り付けて作成します。
-        </p>
-        <ol class="media-setup-steps" style="margin-bottom:10px;">
-          <li><a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" class="help-ext-link">Cloudflare</a> にログイン → <strong>Workers KV</strong> で Namespace（例: <code>POKETRADE_MEDIA</code>）を作成。</li>
-          <li><strong>Workers &amp; Pages</strong> →「+ Create」→「Start with Hello World!」で Worker を作成。</li>
-          <li>「Edit code」を開き、既存コードを全削除して下のボタンでコピーしたコードを貼り付けて <strong>Deploy</strong>。</li>
-          <li><strong>Settings → Bindings</strong> →「+ Add binding」→ KV namespace で Variable name に <code>MEDIA_KV</code>、作成した Namespace を選んで保存。</li>
-          <li><strong>Settings → Variables and Secrets</strong> →「Add」で Type を <strong>Secret（暗号化）</strong> にし、Variable name に <code>UPLOAD_KEY</code>、Value に STEP 1 の合言葉を入れて <strong>Deploy</strong>。</li>
-        </ol>
-        <button id="btn-copy-user-worker" class="btn btn-primary btn-sm btn-block" type="button">📋 軽量 worker-user.js をコピー</button>
-        <p id="copy-worker-status" class="field-help" style="margin:6px 0 0;text-align:center;" hidden></p>
-        <label class="setup-checklist">
-          <input id="chk-secret-type" type="checkbox">
-          <span>⚠️ 通常変数（Text）ではなく <strong>Secret 型</strong> で登録しました（通常変数だと再デプロイ時に消えてしまいます）</span>
-        </label>
-      </div>
-    </article>
-
-    <!-- STEP 3: Connection Test & Save -->
-    <article class="panel-card">
-      <span class="setup-step-badge mono">STEP 3</span>
-      <h2 class="section-title">接続テスト ＆ PokéTrade へ反映</h2>
+      <span class="setup-step-badge mono">STEP 5</span>
+      <h2 class="section-title">接続テストして保存する</h2>
       <label class="field-group">
-        <span class="field-label">Worker URL</span>
-        <input id="input-setup-url" class="text-input mono" type="url" placeholder="https://poketrade-user.xxxx.workers.dev" autocomplete="off">
+        <span class="field-label">Worker URL（<code>https://〇〇.&lt;サブドメイン&gt;.workers.dev</code>）</span>
+        <input id="input-setup-url" class="text-input mono" type="url" placeholder="https://poketrade.xxxx.workers.dev" autocomplete="off">
       </label>
       <label class="field-group">
         <span class="field-label">書き込み用合言葉（UPLOAD_KEY）</span>
-        <input id="input-setup-key" class="text-input mono" type="password" placeholder="••••••••" autocomplete="off">
+        <input id="input-setup-key" class="text-input mono" type="password" placeholder="STEP 4 で作ったものが自動入力されます" autocomplete="off">
       </label>
+      <p class="field-help" style="margin-top:-4px;margin-bottom:10px;">
+        ※ PokéTrade で使うため控えておいてください。忘れた場合は STEP 4 で再生成し、Cloudflare 側の <code>UPLOAD_KEY</code> も更新・デプロイし直す必要があります。
+      </p>
       <button id="btn-run-diag" class="btn btn-accent btn-block" type="button" style="margin-bottom:8px;">🔌 自動接続テストを実行</button>
       <ul id="diag-list" class="setup-diag-list" hidden>
         <li id="diag-root" class="setup-diag-item"></li>
@@ -184,17 +244,6 @@
     const st = loadStateRaw();
     if (st?.prefs?.mediaWorkerUrl) $('#input-setup-url').value = st.prefs.mediaWorkerUrl;
     if (st?.prefs?.mediaApiKey) $('#input-setup-key').value = st.prefs.mediaApiKey;
-
-    // Route tabs
-    const setRoute = (route) => {
-      const isDeploy = route === 'deploy';
-      $('#tab-route-deploy').classList.toggle('is-active', isDeploy);
-      $('#tab-route-manual').classList.toggle('is-active', !isDeploy);
-      $('#panel-route-deploy').hidden = !isDeploy;
-      $('#panel-route-manual').hidden = isDeploy;
-    };
-    $('#tab-route-deploy').addEventListener('click', () => setRoute('deploy'));
-    $('#tab-route-manual').addEventListener('click', () => setRoute('manual'));
 
     // Copy lightweight worker-user.js
     $('#btn-copy-user-worker').addEventListener('click', async () => {
@@ -230,7 +279,7 @@
       updateSaveBtn();
       const gs = $('#gen-key-status');
       if (gs) {
-        gs.textContent = '✅ 合言葉を生成し、STEP 3 にも反映しました。「📋 コピー」を押して STEP 2 へ進んでください。';
+        gs.textContent = '✅ 合言葉を生成し、STEP 5 にも自動入力しました。必ず控えておき、「📋 コピー」を押して Cloudflare に貼り付けてください。';
         gs.hidden = false;
       }
     });

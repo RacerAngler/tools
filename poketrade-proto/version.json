@@ -1,6 +1,6 @@
 {
-  "version": "v1.6.0-proto.12",
+  "version": "v1.6.0-proto.13",
   "semver": "1.6.0",
-  "buildDate": "2026-12-19",
+  "buildDate": "2026-12-20",
   "env": "proto"
 }

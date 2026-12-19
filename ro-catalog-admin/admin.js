@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.11 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.12 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -1850,7 +1850,7 @@ function exportCityDictJson() {
   const payload = {
     schema: 1,
     source: state.cityDict?.loaded ? 'kv' : 'builtin',
-    version: state.cityDict?.version || 'builtin-v1.5.11',
+    version: state.cityDict?.version || 'builtin-v1.5.12',
     count: entries.length,
     exportedAt: new Date().toISOString(),
     entries
@@ -2855,25 +2855,43 @@ function findDuplicateBgInManifest(label, excludeId = '') {
   return null;
 }
 
+function findDuplicateCostumeInManifest(dex, label, excludeId = '') {
+  const numDex = Math.max(0, parseInt(dex, 10) || 0);
+  const norm = normalizePairKeyLabel(label);
+  if (!numDex || !norm) return null;
+  const items = state.manifest?.items || [];
+  for (const it of items) {
+    if (!it || it.kind !== 'costume') continue;
+    if (excludeId && it.id === excludeId) continue;
+    if (Number(it.dex) === numDex && normalizePairKeyLabel(it.label) === norm) return it;
+  }
+  return null;
+}
+
+function findDuplicateItemInManifest(it) {
+  if (!it) return null;
+  return it.kind === 'bg'
+    ? findDuplicateBgInManifest(it.label)
+    : findDuplicateCostumeInManifest(it.dex, it.label);
+}
+
 function applyBulkItemSelection(it, checked) {
   if (!it) return;
   it.selected = Boolean(checked);
-  if (it.kind === 'bg') {
-    const dupBg = findDuplicateBgInManifest(it.label);
-    if (dupBg) {
-      if (!it.selected) {
-        it.dupBgMode = 'skip';
-        it.overwriteId = '';
-      } else {
-        // Default to overwriting the existing background whenever checked ON
-        it.dupBgMode = 'overwrite';
-        it.overwriteId = dupBg.id;
-      }
-      it.opRev = (Number(it.opRev) || 1) + 1;
-    } else {
-      it.dupBgMode = '';
+  const dup = findDuplicateItemInManifest(it);
+  if (dup) {
+    if (!it.selected) {
+      it.dupBgMode = 'skip';
       it.overwriteId = '';
+    } else {
+      // Default to overwriting the existing item whenever checked ON
+      it.dupBgMode = 'overwrite';
+      it.overwriteId = dup.id;
     }
+    it.opRev = (Number(it.opRev) || 1) + 1;
+  } else {
+    it.dupBgMode = '';
+    it.overwriteId = '';
   }
 }
 
@@ -2973,12 +2991,14 @@ function toBulkPayloadItem(it) {
   const opRev = Math.max(1, Number(it.opRev) || 1);
   it.opRev = opRev;
   let targetId = it.overwriteId || '';
-  if (!targetId && it.kind === 'bg' && it.dupBgMode !== 'new') {
-    const dupBg = findDuplicateBgInManifest(it.label);
-    if (dupBg) targetId = dupBg.id;
+  if (!targetId && it.dupBgMode !== 'new') {
+    const dup = findDuplicateItemInManifest(it);
+    if (dup) targetId = dup.id;
   }
+  const onDuplicate = it.dupBgMode === 'new' ? 'allow' : (targetId ? 'overwrite' : 'skip');
   return {
     ...(targetId ? { id: targetId } : {}),
+    onDuplicate,
     opId: it.opId,
     opRev,
     kind: it.kind,
@@ -3003,17 +3023,21 @@ function renderBulkItemCard(it, idx) {
   const shinyBadge = hasNorm && hasSh
     ? '<span class="bulk-shiny-tag is-paired">✨通常+色違いペア</span>'
     : (!hasNorm && hasSh ? '<span class="bulk-shiny-tag is-only">✨色違いのみ</span>' : '');
-  const dupBg = it.kind === 'bg' ? findDuplicateBgInManifest(it.label) : null;
-  const dupMode = dupBg
+  const dupExisting = findDuplicateItemInManifest(it);
+  const dupMode = dupExisting
     ? (!it.selected ? 'skip' : (it.dupBgMode === 'new' ? 'new' : 'overwrite'))
     : '';
-  const dupBgHtml = dupBg
+  const dupKindLabel = it.kind === 'bg' ? '背景' : '衣装';
+  const dupTitle = dupExisting
+    ? (it.kind === 'costume' ? `#${dupExisting.dex} ${dupExisting.label}` : dupExisting.label)
+    : '';
+  const dupBgHtml = dupExisting
     ? `<div class="bulk-dup-bg-box">
-        <span class="bulk-dup-bg-tag">⚠️ 既存背景と重複: ${escapeHtml(dupBg.label)} (id:${escapeHtml(dupBg.id)})</span>
-        <select class="input bulk-dup-bg-select" data-b-dup-mode="${idx}" data-dup-bg-id="${escapeHtml(dupBg.id)}"${lockAttr}>
+        <span class="bulk-dup-bg-tag">⚠️ 既存${dupKindLabel}と重複: ${escapeHtml(dupTitle)} (id:${escapeHtml(dupExisting.id)})</span>
+        <select class="input bulk-dup-bg-select" data-b-dup-mode="${idx}" data-dup-bg-id="${escapeHtml(dupExisting.id)}"${lockAttr}>
           <option value="skip" ${dupMode === 'skip' ? 'selected' : ''}>スキップ（登録しない）</option>
-          <option value="overwrite" ${dupMode === 'overwrite' ? 'selected' : ''}>既存を上書き更新（ON時既定 · id:${escapeHtml(dupBg.id)}）</option>
-          <option value="new" ${dupMode === 'new' ? 'selected' : ''}>別背景として新規登録</option>
+          <option value="overwrite" ${dupMode === 'overwrite' ? 'selected' : ''}>既存を上書き更新（ON時既定 · id:${escapeHtml(dupExisting.id)}）</option>
+          <option value="new" ${dupMode === 'new' ? 'selected' : ''}>別${dupKindLabel}として新規登録</option>
         </select>
       </div>`
     : '';
@@ -3674,15 +3698,26 @@ function bindEvents() {
       return;
     }
     let effectiveEditId = ed.editId || '';
-    if (!effectiveEditId && ed.kind === 'bg') {
+    if (!effectiveEditId) {
       const firstAlias = aliases.split(/[,、\n]+/).map((s) => s.trim()).find(Boolean) || '';
-      const dupBg = findDuplicateBgInManifest(label || firstAlias);
-      if (dupBg) {
-        const okOverwrite = confirm(
-          `「${dupBg.label}」(id: ${dupBg.id}) と同名の背景がすでにカタログに登録されています。\n\n・OK：既存アイテム（${dupBg.id}）を上書き更新する\n・キャンセル：登録を中止して戻る`
-        );
-        if (!okOverwrite) return;
-        effectiveEditId = dupBg.id;
+      if (ed.kind === 'bg') {
+        const dupBg = findDuplicateBgInManifest(label || firstAlias);
+        if (dupBg) {
+          const okOverwrite = confirm(
+            `「${dupBg.label}」(id: ${dupBg.id}) と同名の背景がすでにカタログに登録されています。\n\n・OK：既存アイテム（${dupBg.id}）を上書き更新する\n・キャンセル：登録を中止して戻る`
+          );
+          if (!okOverwrite) return;
+          effectiveEditId = dupBg.id;
+        }
+      } else if (ed.kind === 'costume') {
+        const dupCostume = findDuplicateCostumeInManifest(dex, label || firstAlias);
+        if (dupCostume) {
+          const okOverwrite = confirm(
+            `「#${dupCostume.dex} ${dupCostume.label}」(id: ${dupCostume.id}) と同じ図鑑番号・ラベルの衣装がすでにカタログに登録されています。\n\n・OK：既存アイテム（${dupCostume.id}）を上書き更新する\n・キャンセル：登録を中止して戻る`
+          );
+          if (!okOverwrite) return;
+          effectiveEditId = dupCostume.id;
+        }
       }
     }
     const isEdit = Boolean(effectiveEditId);
@@ -3949,6 +3984,7 @@ function bindEvents() {
     let pairedCount = 0;
     let bgBatchDedupCount = 0;
     let bgExistingDupCount = 0;
+    let costumeExistingDupCount = 0;
 
     for (let i = 0; i < rawEntries.length; i++) {
       if (i === 0 || (i + 1) % 6 === 0 || i + 1 === rawEntries.length) {
@@ -3990,8 +4026,12 @@ function bindEvents() {
             continue;
           }
         }
+        const existingManifestCostume = findDuplicateCostumeInManifest(dex, label);
+        if (existingManifestCostume) costumeExistingDupCount++;
         const entry = {
-          selected: true,
+          selected: !existingManifestCostume,
+          overwriteId: '',
+          dupBgMode: existingManifestCostume ? 'skip' : '',
           fileName: baseName,
           sourceZip: ent.sourceZip || '一括投入',
           sourceBatchId: ent.sourceBatchId || looseBatchId,
@@ -4086,7 +4126,7 @@ function bindEvents() {
         : '';
     const pairTag = pairedCount > 0 ? ` · 通常/色違い ${pairedCount}組を自動統合` : '';
     const bgBatchTag = bgBatchDedupCount > 0 ? ` · 同名背景 ${bgBatchDedupCount}件を統合` : '';
-    const bgDupTag = bgExistingDupCount > 0 ? ` · ⚠️既存重複背景 ${bgExistingDupCount}件をスキップ設定` : '';
+    const bgDupTag = (bgExistingDupCount > 0 ? ` · ⚠️既存重複背景 ${bgExistingDupCount}件をスキップ設定` : '') + (costumeExistingDupCount > 0 ? ` · ⚠️既存重複衣装 ${costumeExistingDupCount}件をスキップ設定` : '');
     const cityNewCnt = state.bulkCityAliases?.newItems?.length || 0;
     const cityDupCnt = state.bulkCityAliases?.duplicateItems?.length || 0;
     const cityTag = cityAliasCsvCount > 0
@@ -4141,8 +4181,7 @@ function bindEvents() {
       const it = state.bulkItems[Number(t.dataset.bKind)];
       if (t.value === 'costume') {
         it.kind = 'costume';
-        it.dupBgMode = '';
-        it.overwriteId = '';
+        applyBulkItemSelection(it, it.selected);
       } else {
         it.kind = 'bg';
         it.bgKind = t.value;
@@ -4150,14 +4189,15 @@ function bindEvents() {
       }
       it.opRev = (Number(it.opRev) || 1) + 1;
       renderBulkQueue();
-    } else if (t.dataset.bLabel !== undefined) {
-      const it = state.bulkItems[Number(t.dataset.bLabel)];
-      if (it && it.kind === 'bg') {
-        const dupBg = findDuplicateBgInManifest(it.label);
-        if (dupBg) {
+    } else if (t.dataset.bLabel !== undefined || t.dataset.bDex !== undefined) {
+      const idxKey = t.dataset.bLabel !== undefined ? t.dataset.bLabel : t.dataset.bDex;
+      const it = state.bulkItems[Number(idxKey)];
+      if (it) {
+        const dup = findDuplicateItemInManifest(it);
+        if (dup) {
           if (it.selected && it.dupBgMode !== 'new') {
             it.dupBgMode = 'overwrite';
-            it.overwriteId = dupBg.id;
+            it.overwriteId = dup.id;
           } else if (!it.selected) {
             it.dupBgMode = 'skip';
             it.overwriteId = '';

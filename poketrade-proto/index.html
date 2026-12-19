@@ -43,7 +43,49 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.4">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.5">
+  <script>
+    (function () {
+      window.__ptBootOk = false;
+      var RECOVER_KEY = 'poketrade_boot_recover_v160p5';
+      function tryAutoRecover() {
+        if (window.__ptBootOk) return;
+        try {
+          if (window.sessionStorage.getItem(RECOVER_KEY)) return;
+          window.sessionStorage.setItem(RECOVER_KEY, '1');
+        } catch (e) {}
+        var tasks = [];
+        if ('caches' in window) {
+          var isProto = window.location.pathname.toLowerCase().indexOf('-proto') !== -1;
+          var prefix = isProto ? 'poketrade-proto-' : 'poketrade-prod-';
+          tasks.push(
+            window.caches.keys().then(function (keys) {
+              return Promise.all(
+                keys
+                  .filter(function (k) { return k.indexOf(prefix) === 0; })
+                  .map(function (k) { return window.caches.delete(k); })
+              );
+            }).catch(function () {})
+          );
+        }
+        if ('serviceWorker' in navigator) {
+          tasks.push(
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              return Promise.all(regs.map(function (r) { return r.unregister(); }));
+            }).catch(function () {})
+          );
+        }
+        Promise.all(tasks).finally(function () {
+          window.location.reload();
+        });
+      }
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          if (!window.__ptBootOk) tryAutoRecover();
+        }, 1800);
+      });
+    })();
+  </script>
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -1764,6 +1806,7 @@
     import { ExportUI } from './js/ui-export.js';
     import { renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
+    window.__ptBootOk = true;
     installPokeImgFallback();
     await loadFormsArtworkMap();
 

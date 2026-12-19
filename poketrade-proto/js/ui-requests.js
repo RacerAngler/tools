@@ -1083,7 +1083,15 @@ export class RequestsUI {
       ...matchedWants.filter((w) => !w.paused && !w.deleted),
       ...customOffers
     ];
-    const canDirectDeal = Boolean(this.onDirectDealFromRequest && availHostList.length === 1 && availGuestList.length === 1);
+    const totalHostCandidates = requestedOffers.length;
+    const totalGuestCandidates = matchedWants.length + customOffers.length;
+    const canDirectDeal = Boolean(
+      this.onDirectDealFromRequest &&
+      totalHostCandidates === 1 &&
+      availHostList.length === 1 &&
+      totalGuestCandidates === 1 &&
+      availGuestList.length === 1
+    );
     if (detailFooter) {
       detailFooter.hidden = false;
       detailFooter.innerHTML = canDirectDeal

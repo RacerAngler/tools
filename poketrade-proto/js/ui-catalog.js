@@ -252,7 +252,11 @@ export class CatalogUI {
       listEl.innerHTML = `<div class="empty-card">${escapeHtml(t('emptyList', primaryLang))}</div>`;
     } else {
       const pickedSet = this.activeTab === 'offers' ? this.pickedOfferIds : this.pickedWantIds;
-      listEl.innerHTML = filtered
+      const ordered = [
+        ...filtered.filter((it) => pickedSet.has(it.id)),
+        ...filtered.filter((it) => !pickedSet.has(it.id))
+      ];
+      listEl.innerHTML = ordered
         .map((item) => {
           const isPicked = pickedSet.has(item.id);
           const rightHtml = `
@@ -300,6 +304,15 @@ export class CatalogUI {
       checked = true;
     }
     this._render();
+    requestAnimationFrame(() => {
+      const btn = this._el('#catalog-card-grid')?.querySelector(`[data-cat-quick-pick="${CSS.escape(itemId)}"]`);
+      const card = btn ? btn.closest('article') || btn : null;
+      if (card) {
+        card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        card.classList.add('is-just-toggled');
+        setTimeout(() => card.classList.remove('is-just-toggled'), 550);
+      }
+    });
     if (!silent) {
       this.showToast(
         checked ? t('catalogToastChecked', this.partnerLang) : t('catalogToastUnchecked', this.partnerLang),

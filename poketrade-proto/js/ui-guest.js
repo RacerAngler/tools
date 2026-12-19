@@ -4,7 +4,7 @@
 // Strictly rendered in Partner's Language. Zero personal info collected/sent.
 // ==========================================================================
 
-import { t, getFormLabel } from './i18n.js';
+import { t, getFormLabel, formatLangSwapPill } from './i18n.js';
 import { IS_PROTO } from './store.js';
 import {
   getSpecialPickerForDex,
@@ -39,6 +39,7 @@ export class GuestUI {
     this.onOpenPhrases = typeof onOpenPhrases === 'function' ? onOpenPhrases : (() => {});
     this.onExitPreview = onExitPreview;
     this.flipped = false;
+    this.primarySide = 'guest';
     this.onSimulateHostScan = onSimulateHostScan;
     this.onScanNextHost = onScanNextHost || (() => {});
     this.onOpenHostMode = onOpenHostMode || (() => {});
@@ -387,6 +388,8 @@ export class GuestUI {
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this._ensureThaiNamesForLang(this.lang);
     this.activeTab = 'host-offers';
+    this.flipped = false;
+    this.primarySide = 'guest';
     this.isPreview = isPreview;
     this.canReturnToHost = Boolean(canReturnToHost);
     if (!isPreview) {
@@ -538,18 +541,43 @@ export class GuestUI {
     return this.autoMatch;
   }
 
+  _getDisplayLangs() {
+    const gLang = this.lang || 'en';
+    const hLang = this.hostPayload?.hostLang || this.store.getState().prefs.hostLang || 'ja';
+    const primaryLang = this.primarySide === 'host' ? hLang : gLang;
+    const subLang = this.primarySide === 'host' ? gLang : hLang;
+    return { gLang, hLang, primaryLang, subLang };
+  }
+
+  _scrollAndFlashCard(containerSel, attrSel) {
+    requestAnimationFrame(() => {
+      const box = this._el(containerSel);
+      const btn = box?.querySelector(attrSel);
+      const card = btn ? btn.closest('article') || btn : null;
+      if (card) {
+        card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        card.classList.add('is-just-toggled');
+        setTimeout(() => card.classList.remove('is-just-toggled'), 550);
+      }
+    });
+  }
+
   render() {
-    const lang = this.lang;
+    const { gLang, hLang: hostLang, primaryLang: lang, subLang } = this._getDisplayLangs();
     const state = this.store.getState();
     const hostNick = this.hostPayload?.nickname || t('roleHost', lang);
-    const hostLang = this.hostPayload?.hostLang || state.prefs.hostLang || 'ja';
     const wants = this.hostPayload?.wants || [];
     const offers = this.hostPayload?.offers || [];
 
     document.documentElement.lang = lang;
 
     // Header: Row 1 = Guest ID + Nickname Chip (when set) + Host Badge (single-host only)
-    this._el('#select-guest-lang').value = lang;
+    this._el('#select-guest-lang').value = gLang;
+    const guestLangToggle = this._el('#btn-guest-lang-toggle');
+    if (guestLangToggle) {
+      guestLangToggle.hidden = gLang === hostLang;
+      guestLangToggle.textContent = formatLangSwapPill(lang, subLang);
+    }
     this._el('#guest-id-code').textContent = state.guestSession.id;
 
     const hasMultiHostTabs = !this.isPreview && this.savedHosts.length >= 2;
@@ -566,12 +594,16 @@ export class GuestUI {
 
     const savedNick = String(state.guestSession.nickname || '').trim();
     const showNickChip = Boolean(savedNick && !this.isEditingNick);
+    const showAddNickChip = Boolean(!savedNick && !this.isEditingNick && !this.activeInboxRef);
     const nickChipBtn = this._el('#btn-guest-nick-chip');
     if (nickChipBtn) {
-      nickChipBtn.hidden = !showNickChip;
+      nickChipBtn.hidden = !(showNickChip || showAddNickChip);
       if (showNickChip) {
         nickChipBtn.innerHTML = `<span class="guest-nick-chip-ico" aria-hidden="true">🏷️</span><span class="guest-nick-chip-text">${escapeHtml(savedNick)}</span><span class="guest-nick-chip-edit" aria-hidden="true">✎</span>`;
         nickChipBtn.setAttribute('aria-label', `${t('btnEdit', lang)}: ${savedNick}`);
+      } else if (showAddNickChip) {
+        nickChipBtn.innerHTML = `<span class="guest-nick-chip-ico" aria-hidden="true">🏷️</span><span class="guest-nick-chip-text">+</span>`;
+        nickChipBtn.setAttribute('aria-label', t('guestNickLabel', lang));
       }
     }
 
@@ -670,14 +702,15 @@ export class GuestUI {
     }
 
     // Pinned Tabs
+    const checkedCustomCount = this.customOffers.filter((c) => c && c.selected !== false).length;
     const offerCountLabel = this.selectedOfferIdx.size ? ` ✓${this.selectedOfferIdx.size}` : '';
-    const youOfferTotal = this.selectedWantIdx.size + this.customOffers.length;
+    const youOfferTotal = this.selectedWantIdx.size + checkedCustomCount;
     const youOfferCountLabel = youOfferTotal ? ` ✓${youOfferTotal}` : '';
 
     this._el('#tab-guest-host-offers').textContent =
       `${t('guestTabHostOffers', lang, { host: hostNick })} (${offers.length})${offerCountLabel}`;
     this._el('#tab-guest-you-offer').textContent =
-      `${t('guestTabYouOffer', lang)} (${wants.length})${youOfferCountLabel}`;
+      `${t('guestTabYouOffer', lang)} (${wants.length + this.customOffers.length})${youOfferCountLabel}`;
     const isHostTab = this.activeTab === 'host-offers';
     this._el('#tab-guest-host-offers').classList.toggle('is-active', isHostTab);
     this._el('#tab-guest-host-offers').setAttribute('aria-selected', String(isHostTab));
@@ -748,21 +781,41 @@ export class GuestUI {
     countEl.textContent = `${activeShown}/${activeTotal}`;
     countEl.classList.toggle('is-filtered', activeShown !== activeTotal);
 
-    // Render Tab 1: [Host] Can Offer (Unified Slim Cards / 2-Col Tiles)
+    // Render Tab 1: [Host] Can Offer (Checked items sorted to top)
+    const orderedOffers = [
+      ...filteredOffers.filter((it) => this.selectedOfferIdx.has(it.idx)),
+      ...filteredOffers.filter((it) => !this.selectedOfferIdx.has(it.idx))
+    ];
     const guestHostOffersEl = this._el('#list-guest-host-offers');
-    guestHostOffersEl.classList.toggle('is-tile-grid', this.viewMode === 'tile' && filteredOffers.length > 0);
-    guestHostOffersEl.innerHTML = filteredOffers.length
-      ? filteredOffers.map((item) => this._renderSelectableSlimCard(item, 'offer', lang, hostLang)).join('')
+    guestHostOffersEl.classList.toggle('is-tile-grid', this.viewMode === 'tile' && orderedOffers.length > 0);
+    guestHostOffersEl.innerHTML = orderedOffers.length
+      ? orderedOffers.map((item) => this._renderSelectableSlimCard(item, 'offer', lang, subLang)).join('')
       : `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
 
-    // Render Tab 2: You Can Offer (Host Wants + Custom Proposals)
+    // Render Tab 2: You Can Offer (Host Wants + Custom Proposals unified, checked sorted to top)
+    const customEntries = this.customOffers.map((c, idx) => ({ item: c, cIdx: idx, checked: c?.selected !== false }));
+    const checkedCustomHtml = customEntries
+      .filter((e) => e.checked)
+      .map((e) => this._renderCustomSelectableCard(e.item, e.cIdx, lang, subLang));
+    const checkedWantsHtml = filteredWants
+      .filter((it) => this.selectedWantIdx.has(it.idx))
+      .map((it) => this._renderSelectableSlimCard(it, 'want', lang, subLang));
+    const uncheckedCustomHtml = customEntries
+      .filter((e) => !e.checked)
+      .map((e) => this._renderCustomSelectableCard(e.item, e.cIdx, lang, subLang));
+    const uncheckedWantsHtml = filteredWants
+      .filter((it) => !this.selectedWantIdx.has(it.idx))
+      .map((it) => this._renderSelectableSlimCard(it, 'want', lang, subLang));
+    const tab2Cards = [...checkedCustomHtml, ...checkedWantsHtml, ...uncheckedCustomHtml, ...uncheckedWantsHtml];
+
     const guestYouOfferEl = this._el('#list-guest-you-offer');
-    guestYouOfferEl.classList.toggle('is-tile-grid', this.viewMode === 'tile' && filteredWants.length > 0);
-    guestYouOfferEl.innerHTML = filteredWants.length
-      ? filteredWants.map((item) => this._renderSelectableSlimCard(item, 'want', lang, hostLang)).join('')
+    guestYouOfferEl.classList.toggle('is-tile-grid', this.viewMode === 'tile' && tab2Cards.length > 0);
+    guestYouOfferEl.innerHTML = tab2Cards.length
+      ? tab2Cards.join('')
       : `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
 
-    this._renderCustomOffersList(lang, hostLang);
+    const legacyCustomSec = this._el('.guest-custom-section');
+    if (legacyCustomSec) legacyCustomSec.hidden = true;
 
     this._persistCurrentHostSession();
     this._renderHostTabs(lang);
@@ -812,6 +865,29 @@ export class GuestUI {
     });
   }
 
+  _renderCustomSelectableCard(item, cIdx, lang, subLang) {
+    const isSelected = item?.selected !== false;
+    const rightHtml = `
+      <button class="slim-check-btn ${isSelected ? 'is-on' : ''}"
+              data-guest-pick="custom" data-idx="${cIdx}" type="button"
+              aria-pressed="${isSelected}" aria-label="Toggle">
+        <span class="select-check ${isSelected ? 'is-on' : ''}">${isSelected ? '✓' : ''}</span>
+      </button>
+    `;
+    return renderSlimCard(item, {
+      pokedex: this.pokedex,
+      primaryLang: lang,
+      subLang,
+      showSubName: lang !== subLang,
+      showNoteIcon: true,
+      viewMode: this.viewMode,
+      isSelected,
+      bodyAttrs: `data-guest-detail="custom" data-idx="${cIdx}"`,
+      extraBottomHtml: `<span class="tag tag-custom">${escapeHtml(t('detailTagCustom', lang))}</span>`,
+      rightHtml
+    });
+  }
+
   _renderCustomOffersList(lang, hostLang) {
     const container = this._el('#list-guest-custom-offers');
     container.classList.toggle('is-tile-grid', this.viewMode === 'tile');
@@ -838,23 +914,34 @@ export class GuestUI {
 
   // -------------------- Guest Slim Card -> Shared Detail Sheet --------------------
   _openGuestDetail(kind, idx) {
-    const list = kind === 'offer' ? (this.hostPayload?.offers || []) : (this.hostPayload?.wants || []);
-    const item = list.find((x) => x.idx === idx);
+    let item = null;
+    if (kind === 'custom') {
+      item = this.customOffers[idx] || null;
+    } else {
+      const list = kind === 'offer' ? (this.hostPayload?.offers || []) : (this.hostPayload?.wants || []);
+      item = list.find((x) => x.idx === idx) || null;
+    }
     if (!item) return;
 
     this.detailTarget = { kind, idx };
-    const lang = this.lang;
+    const { primaryLang: lang, subLang } = this._getDisplayLangs();
     const hostNick = this.hostPayload?.nickname || t('roleHost', lang);
-    const isPicked = kind === 'offer' ? this.selectedOfferIdx.has(idx) : this.selectedWantIdx.has(idx);
+    const isPicked = kind === 'custom'
+      ? item.selected !== false
+      : kind === 'offer'
+        ? this.selectedOfferIdx.has(idx)
+        : this.selectedWantIdx.has(idx);
 
     const view = renderDetailSheetHtml(item, {
       pokedex: this.pokedex,
       primaryLang: lang,
-      subLang: lang,
+      subLang,
       ownerLabel:
         kind === 'offer'
           ? t('guestTabHostOffers', lang, { host: hostNick })
-          : t('guestTabYouOffer', lang),
+          : kind === 'custom'
+            ? t('detailTagCustom', lang)
+            : t('guestTabYouOffer', lang),
       showQty: kind === 'offer',
       isPicked
     });
@@ -873,9 +960,16 @@ export class GuestUI {
     const toggleBtn = this._el('#btn-guest-detail-toggle');
     toggleBtn.className = view.toggleClass;
     toggleBtn.textContent = view.toggleText;
+    const delBtn = this._el('#btn-guest-detail-delete');
+    if (delBtn) {
+      delBtn.hidden = kind !== 'custom';
+      delBtn.textContent = `🗑️ ${t('btnDelete', lang)}`;
+    }
     this._el('#btn-guest-detail-close-bottom').textContent = view.closeText;
 
-    this._el('#modal-guest-detail').hidden = false;
+    const detailModal = this._el('#modal-guest-detail');
+    detailModal.classList.toggle('is-flipped', Boolean(this.flipped));
+    detailModal.hidden = false;
     this.syncModalLock();
   }
 
@@ -1038,7 +1132,7 @@ export class GuestUI {
         guestLang: lang,
         wantOfferIndices: Array.from(this.selectedOfferIdx),
         haveWantIndices: Array.from(this.selectedWantIdx),
-        customOffers: this.customOffers
+        customOffers: this.customOffers.filter((c) => c && c.selected !== false)
       });
       this.lastReturnPayload = res.payload;
       const sub = await submitToHostInbox({ inboxRef: this.activeInboxRef, returnPayload: res.payload });
@@ -1067,7 +1161,7 @@ export class GuestUI {
       guestLang: lang,
       wantOfferIndices: Array.from(this.selectedOfferIdx),
       haveWantIndices: Array.from(this.selectedWantIdx),
-      customOffers: this.customOffers
+      customOffers: this.customOffers.filter((c) => c && c.selected !== false)
     });
 
     this.lastReturnPayload = res.payload;
@@ -1109,13 +1203,18 @@ export class GuestUI {
     this._el('#btn-guest-scan-host')?.addEventListener('click', () => {
       this.onScanNextHost(this.lang);
     });
+    this._el('#btn-guest-lang-toggle')?.addEventListener('click', () => {
+      this.primarySide = this.primarySide === 'host' ? 'guest' : 'host';
+      this.render();
+    });
     this._el('#btn-guest-flip')?.addEventListener('click', () => {
       this.flipped = !this.flipped;
+      this.primarySide = this.flipped ? 'host' : 'guest';
       this.render();
     });
     this._el('#btn-guest-phrases')?.addEventListener('click', () => {
-      const hostLang = this.hostPayload?.hostLang || this.store.getState().prefs.hostLang || 'ja';
-      this.onOpenPhrases({ primaryLang: this.lang, subLang: hostLang, flipped: this.flipped });
+      const { primaryLang, subLang } = this._getDisplayLangs();
+      this.onOpenPhrases({ primaryLang, subLang, flipped: this.flipped });
     });
 
     this._el('#btn-close-guest-match-popup')?.addEventListener('click', () => this._closeMatchResultPopup());
@@ -1291,10 +1390,18 @@ export class GuestUI {
       if (pickBtn) {
         const kind = pickBtn.dataset.guestPick;
         const idx = Number(pickBtn.dataset.idx);
-        const set = kind === 'offer' ? this.selectedOfferIdx : this.selectedWantIdx;
-        if (set.has(idx)) set.delete(idx);
-        else set.add(idx);
+        if (kind === 'custom') {
+          if (this.customOffers[idx]) {
+            this.customOffers[idx].selected = this.customOffers[idx].selected === false;
+          }
+        } else {
+          const set = kind === 'offer' ? this.selectedOfferIdx : this.selectedWantIdx;
+          if (set.has(idx)) set.delete(idx);
+          else set.add(idx);
+        }
         this.render();
+        const listSel = kind === 'offer' ? '#list-guest-host-offers' : '#list-guest-you-offer';
+        this._scrollAndFlashCard(listSel, `[data-guest-pick="${kind}"][data-idx="${idx}"]`);
         return;
       }
       const detailBtn = e.target.closest('[data-guest-detail]');
@@ -1315,21 +1422,37 @@ export class GuestUI {
     this._el('#btn-guest-detail-toggle').addEventListener('click', () => {
       if (!this.detailTarget) return;
       const { kind, idx } = this.detailTarget;
-      const set = kind === 'offer' ? this.selectedOfferIdx : this.selectedWantIdx;
       let checked = false;
-      if (set.has(idx)) {
-        set.delete(idx);
-        checked = false;
+      if (kind === 'custom') {
+        if (this.customOffers[idx]) {
+          checked = this.customOffers[idx].selected === false;
+          this.customOffers[idx].selected = checked;
+        }
       } else {
-        set.add(idx);
-        checked = true;
+        const set = kind === 'offer' ? this.selectedOfferIdx : this.selectedWantIdx;
+        if (set.has(idx)) {
+          set.delete(idx);
+          checked = false;
+        } else {
+          set.add(idx);
+          checked = true;
+        }
       }
       this._closeGuestDetail();
       this.render();
+      const listSel = kind === 'offer' ? '#list-guest-host-offers' : '#list-guest-you-offer';
+      this._scrollAndFlashCard(listSel, `[data-guest-pick="${kind}"][data-idx="${idx}"]`);
       this.showToast(
         checked ? t('catalogToastChecked', this.lang) : t('catalogToastUnchecked', this.lang),
         { duration: 1300 }
       );
+    });
+    this._el('#btn-guest-detail-delete')?.addEventListener('click', () => {
+      if (!this.detailTarget || this.detailTarget.kind !== 'custom') return;
+      this.customOffers.splice(this.detailTarget.idx, 1);
+      this._closeGuestDetail();
+      this.render();
+      this.showToast(t('toastDeleted', this.lang));
     });
 
     // Subtle Select All / Clear All with 1-tap Undo Toast
@@ -1453,7 +1576,8 @@ export class GuestUI {
         bg: d.bg,
         gmax: d.gmax,
         move: d.move,
-        note: d.note.trim().slice(0, 18)
+        note: d.note.trim().slice(0, 18),
+        selected: true
       });
       this._el('#modal-guest-add').hidden = true;
       this.syncModalLock();

@@ -572,7 +572,6 @@ const VIVILLON_FORM_SLUG = {
   viv_continental: '666-continental',
   viv_garden: '666-garden',
   viv_elegant: '666-elegant',
-  viv_meadow: '666-meadow',
   viv_modern: '666-modern',
   viv_marine: '666-marine',
   viv_archipelago: '666-archipelago',
@@ -653,9 +652,13 @@ export function getNormalArtworkUrl(dex, opts = null) {
   return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 }
 
+const DEFAULT_SPRITE_SLUGS = new Set([
+  '422-west', '423-west', '585-spring', '586-spring', '412-plant', '421-overcast'
+]);
+
 export function getSpriteUrl(dex, shiny = false, opts = null) {
   const formSlug = resolveVisualFormSlug(dex, opts);
-  if (formSlug) {
+  if (formSlug && !DEFAULT_SPRITE_SLUGS.has(formSlug)) {
     return shiny
       ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${formSlug}.png`
       : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${formSlug}.png`;

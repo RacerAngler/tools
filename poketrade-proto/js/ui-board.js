@@ -103,6 +103,7 @@ export class BoardAndToolsUI {
 
     this.board = {
       mode: 'active',
+      activeTab: 'host',
       guestId: null,
       tradeRecordId: null,
       record: null,
@@ -210,6 +211,7 @@ export class BoardAndToolsUI {
     this.board = {
       ...this.board,
       mode: 'active',
+      activeTab: 'host',
       guestId: g.guestId,
       tradeRecordId: null,
       record: null,
@@ -544,7 +546,17 @@ export class BoardAndToolsUI {
       this._el('#btn-board-sorry-phrase').textContent = t('btnShowAlreadyTradedCard', primaryLang);
     }
 
+    const tabsBar = this._el('#board-tabs-bar');
+    const guestPanelEl = this._el('#board-guest-panel');
+    const dividerEl = this._el('#trade-board-rotatable .board-divider');
+    const pairBar = this._el('#board-pair-summary');
+
     if (isRO) {
+      if (tabsBar) tabsBar.hidden = true;
+      if (hostPanelEl) hostPanelEl.hidden = false;
+      if (guestPanelEl) guestPanelEl.hidden = false;
+      if (dividerEl) dividerEl.hidden = false;
+      if (pairBar) pairBar.hidden = true;
       // Top & Bottom 1-screen-fit unified confirmed cards (ZERO graying-out)
       this._el('#board-host-list').innerHTML = renderConfirmedCard(b.record?.hostOfferSnap, {
         pokedex: this.pokedex,
@@ -567,7 +579,27 @@ export class BoardAndToolsUI {
         confirmed: true
       });
     } else {
-      const hostCards = b.hostItems.map((entry) =>
+      const isHostTab = b.activeTab !== 'guest';
+      if (tabsBar) tabsBar.hidden = false;
+      const tabHostBtn = this._el('#tab-board-host');
+      const tabGuestBtn = this._el('#tab-board-guest');
+      if (tabHostBtn) {
+        tabHostBtn.textContent = `${hostOwnerP} (${b.hostItems.length})${b.selectedHostKey ? ' ✓' : ''}`;
+        tabHostBtn.classList.toggle('is-active', isHostTab);
+        tabHostBtn.setAttribute('aria-selected', String(isHostTab));
+      }
+      if (tabGuestBtn) {
+        tabGuestBtn.textContent = `${guestOwnerP} (${b.guestItems.length})${b.selectedGuestKey ? ' ✓' : ''}`;
+        tabGuestBtn.classList.toggle('is-active', !isHostTab);
+        tabGuestBtn.setAttribute('aria-selected', String(!isHostTab));
+      }
+      if (hostPanelEl) hostPanelEl.hidden = !isHostTab;
+      if (guestPanelEl) guestPanelEl.hidden = isHostTab;
+      if (dividerEl) dividerEl.hidden = true;
+
+      // Sort selected item to top
+      const sortedHost = [...b.hostItems].sort((a, x) => Number(b.selectedHostKey === x.key) - Number(b.selectedHostKey === a.key));
+      const hostCards = sortedHost.map((entry) =>
         this._renderBoardCard(
           entry,
           'host',
@@ -578,12 +610,13 @@ export class BoardAndToolsUI {
           lockHostSelection
         )
       );
-      hostCards.push(
-        this._renderOtherCard('host', b.selectedHostKey === '__other__', primaryLang, subLang, false, lockHostSelection)
-      );
+      const hostOtherHtml = this._renderOtherCard('host', b.selectedHostKey === '__other__', primaryLang, subLang, false, lockHostSelection);
+      if (b.selectedHostKey === '__other__') hostCards.unshift(hostOtherHtml);
+      else hostCards.push(hostOtherHtml);
       this._el('#board-host-list').innerHTML = hostCards.join('');
 
-      const guestCards = b.guestItems.map((entry) =>
+      const sortedGuest = [...b.guestItems].sort((a, x) => Number(b.selectedGuestKey === x.key) - Number(b.selectedGuestKey === a.key));
+      const guestCards = sortedGuest.map((entry) =>
         this._renderBoardCard(
           entry,
           'guest',
@@ -593,21 +626,24 @@ export class BoardAndToolsUI {
           Boolean(entry.paused || entry.deleted)
         )
       );
-      guestCards.push(
-        this._renderOtherCard('guest', b.selectedGuestKey === '__other__', primaryLang, subLang, false)
-      );
+      const guestOtherHtml = this._renderOtherCard('guest', b.selectedGuestKey === '__other__', primaryLang, subLang, false);
+      if (b.selectedGuestKey === '__other__') guestCards.unshift(guestOtherHtml);
+      else guestCards.push(guestOtherHtml);
       this._el('#board-guest-list').innerHTML = guestCards.join('');
-    }
 
-    // Quick Reply 4 buttons (follow primaryLang so partner or host reads effortlessly)
-    const qrWrap = this._el('#board-quick-reply-bar');
-    qrWrap.hidden = isRO;
-    if (!isRO) {
-      this._el('#board-quick-reply-title').textContent = t('boardQuickReplyTitle', primaryLang);
-      this._el('#btn-qreply-ok').textContent = t('qrReplyOk', primaryLang);
-      this._el('#btn-qreply-30day').textContent = t('qrReply30Day', primaryLang);
-      this._el('#btn-qreply-other').textContent = t('qrReplyOther', primaryLang);
-      this._el('#btn-qreply-pass').textContent = t('qrReplyPass', primaryLang);
+      // 1-line pair summary bar above footer
+      if (pairBar) {
+        const hEnt = b.hostItems.find((x) => x.key === b.selectedHostKey);
+        const gEnt = b.guestItems.find((x) => x.key === b.selectedGuestKey);
+        const hLbl = b.selectedHostKey === '__other__'
+          ? t('otherAnyLabel', primaryLang)
+          : hEnt ? `${hEnt.item.shiny ? '✨' : ''}${this._formatItemName(hEnt.item, primaryLang)}` : '—';
+        const gLbl = b.selectedGuestKey === '__other__'
+          ? t('otherAnyLabel', primaryLang)
+          : gEnt ? `${gEnt.item.shiny ? '✨' : ''}${this._formatItemName(gEnt.item, primaryLang)}` : '—';
+        pairBar.hidden = !(b.selectedHostKey || b.selectedGuestKey);
+        pairBar.innerHTML = `<span class="board-pair-item">${escapeHtml(hLbl)}</span><span class="board-pair-arrow">⇄</span><span class="board-pair-item">${escapeHtml(gLbl)}</span>`;
+      }
     }
 
     const otherNoteWrap = this._el('#board-other-note-wrap');
@@ -667,6 +703,15 @@ export class BoardAndToolsUI {
     backdrop.classList.toggle('is-flipped', Boolean(flipped));
 
     this._el('#board-drawer-title').textContent = t('boardDrawerTitle', primaryLang);
+    const qrWrap = this._el('#board-quick-reply-bar');
+    if (qrWrap) {
+      qrWrap.hidden = false;
+      this._el('#board-quick-reply-title').textContent = t('boardQuickReplyTitle', primaryLang);
+      this._el('#btn-qreply-ok').textContent = t('qrReplyOk', primaryLang);
+      this._el('#btn-qreply-30day').textContent = t('qrReply30Day', primaryLang);
+      this._el('#btn-qreply-other').textContent = t('qrReplyOther', primaryLang);
+      this._el('#btn-qreply-pass').textContent = t('qrReplyPass', primaryLang);
+    }
     this._el('#board-drawer-list').innerHTML = renderGroupedPhrasesHtml(
       primaryLang,
       subLang,
@@ -1377,14 +1422,43 @@ export class BoardAndToolsUI {
         this.board.selectedGuestKey = this.board.selectedGuestKey === key ? null : key;
       }
       this._renderBoard();
+      requestAnimationFrame(() => {
+        const listEl = this._el(side === 'host' ? '#board-host-list' : '#board-guest-list');
+        const target = listEl?.querySelector(`[data-board-key="${CSS.escape(key)}"]`);
+        if (target) {
+          target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          target.classList.add('is-just-toggled');
+          setTimeout(() => target.classList.remove('is-just-toggled'), 550);
+        }
+      });
     });
 
-    // Quick Reply 4 buttons inside Trade Board
+    this._el('#board-tabs-bar')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-board-tab]');
+      if (!btn) return;
+      this.board.activeTab = btn.dataset.boardTab === 'guest' ? 'guest' : 'host';
+      this._renderBoard();
+      const body = this._el('#trade-board-rotatable .board-body');
+      if (body) body.scrollTop = 0;
+    });
+
+    // Quick Reply 4 buttons inside Phrase Drawer (supports both Trade Board & Guest Screen)
     this._el('#board-quick-reply-bar').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-qreply]');
       if (!btn) return;
       const entry = QUICK_REPLIES[btn.dataset.qreply];
       if (!entry) return;
+      this._el('#board-drawer-backdrop').hidden = true;
+      if (this._externalDrawerCtx) {
+        const ctx = this._externalDrawerCtx;
+        this.openPhraseCard({
+          partnerText: entry[ctx.subLang] || entry.en,
+          hostSubText: entry[ctx.primaryLang] || entry.en,
+          targetLang: ctx.subLang,
+          flipped: ctx.flipped
+        });
+        return;
+      }
       this.openPhraseCard({
         partnerText: entry[this.board.partnerLang] || entry.en,
         hostSubText: entry[this.hostLang] || entry.en,

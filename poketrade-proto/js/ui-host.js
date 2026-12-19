@@ -631,6 +631,23 @@ export class HostUI {
     const alertEl = this._el(alertSel);
     if (!el) return;
 
+    const prefs = this.store.getState().prefs || {};
+    const hasKv = Boolean(prefs.cloudSyncEnabled && String(prefs.mediaWorkerUrl || '').trim() && String(prefs.mediaApiKey || '').trim());
+    const isCloudMode = hasKv && (stats.isOverMax || Boolean(prefs.useCloudBoardQr));
+
+    if (isCloudMode) {
+      el.className = 'qr-meter qr-meter-compact is-cloud';
+      el.setAttribute('aria-label', `${t('qrTargetLabel', lang)} ${stats.total} Cloud`);
+      el.innerHTML = `
+        <span class="qr-meter-compact-label mono">QR ${stats.total} ☁️</span>
+        <span class="qr-meter-track"><span class="qr-meter-fill" style="width:100%"></span></span>
+      `;
+      if (alertEl) {
+        alertEl.hidden = true;
+      }
+      return;
+    }
+
     const ratio = Math.min(100, Math.round((stats.total / stats.max) * 100));
     const level = stats.isOverMax ? 'is-danger' : stats.isWarn ? 'is-warn' : '';
     el.className = `qr-meter qr-meter-compact${level ? ` ${level}` : ''}`;
@@ -644,7 +661,7 @@ export class HostUI {
       if (stats.isOverMax) {
         alertEl.hidden = false;
         alertEl.className = 'qr-alert is-danger';
-        alertEl.textContent = t('qrOverMsg', lang, { total: stats.total, max: stats.max });
+        alertEl.textContent = t('qrOverNeedKvMsg', lang, { total: stats.total, max: stats.max });
       } else if (stats.isWarn) {
         alertEl.hidden = false;
         alertEl.className = 'qr-alert is-warn';
@@ -1826,7 +1843,7 @@ export class HostUI {
 
     const roEnabled = this.store.getState().prefs?.roCatalogEnabled === true;
     if (offBar) {
-      const showOffBar = !roEnabled && (Boolean(ed.selectedDex) || ed.bg !== 'none');
+      const showOffBar = !roEnabled && (Boolean(ed.selectedDex) || ed.form === 'costume' || ed.bg !== 'none');
       offBar.hidden = !showOffBar;
       if (showOffBar) {
         if (offLbl) offLbl.textContent = t('roCatalogOffBarText', lang);

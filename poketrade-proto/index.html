@@ -43,7 +43,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.5-proto.3">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.1">
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -308,6 +308,10 @@
                   <label class="cloud-sync-toggle-row">
                     <input id="toggle-cloud-sync" type="checkbox">
                     <span data-i18n="toggleCloudSyncLabel"></span>
+                  </label>
+                  <label class="cloud-sync-toggle-row">
+                    <input id="toggle-cloud-board-qr" type="checkbox">
+                    <span data-i18n="toggleCloudBoardQrLabel"></span>
                   </label>
                   <div class="btn-row" style="margin-bottom:0;">
                     <button id="btn-test-cloud-sync" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestCloudSync"></button>
@@ -616,21 +620,16 @@
     <!-- ==================== MODAL: TRADE CATALOG (交換カタログ / Phase C) ==================== -->
     <div id="modal-catalog" class="catalog-backdrop" data-close-backdrop hidden>
       <div id="catalog-rotatable" class="catalog-shell">
-        <header class="catalog-header">
-          <div class="header-badge-row catalog-badge-row">
-            <span class="guest-role-badge">👤 GUEST</span>
-            <label class="catalog-partner-lang-wrap">
-              <span id="catalog-partner-lang-label" class="inline-partner-lang-lbl catalog-partner-lang-lbl"></span>
-              <select id="select-catalog-partner-lang" class="lang-select lang-select-partner lang-select-inline catalog-partner-lang-select" aria-label="Partner Language"></select>
-            </label>
+        <header class="catalog-header catalog-header-single">
+          <h2 class="sr-only" id="catalog-title"></h2>
+          <span class="guest-role-badge catalog-role-badge">👤 GUEST</span>
+          <div class="catalog-lang-group">
+            <select id="select-catalog-partner-lang" class="lang-select lang-select-partner lang-select-inline catalog-partner-lang-select" aria-label="Partner Language"></select>
+            <button id="btn-catalog-lang-toggle" class="btn-lang-pill-mini catalog-lang-swap-btn" type="button" aria-label="Switch Host/Guest language"></button>
           </div>
-          <div class="header-main-row">
-            <h2 class="board-title" id="catalog-title"></h2>
-            <div class="header-actions">
-              <button id="btn-catalog-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language"></button>
-              <button id="btn-catalog-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
-              <button id="btn-close-catalog" class="btn btn-icon" type="button" aria-label="Close">✕</button>
-            </div>
+          <div class="header-actions catalog-header-actions">
+            <button id="btn-catalog-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
+            <button id="btn-close-catalog" class="btn btn-icon" type="button" aria-label="Close">✕</button>
           </div>
         </header>
 
@@ -1019,7 +1018,13 @@
 
         <div id="approach-empty-warn" class="qr-alert is-warn" style="margin:0 0 8px;" hidden></div>
 
-        <div class="qr-stage">
+        <div id="approach-kv-guard" class="cloud-kv-guard-box" hidden>
+          <div id="approach-kv-guard-title" class="cloud-kv-guard-title"></div>
+          <p id="approach-kv-guard-desc" class="cloud-kv-guard-desc"></p>
+          <button id="btn-approach-go-settings" class="btn btn-primary btn-sm btn-block" type="button"></button>
+        </div>
+
+        <div id="approach-qr-stage" class="qr-stage">
           <canvas id="approach-qr-canvas"></canvas>
           <span class="field-help" id="approach-zoom-hint" style="margin:0;"></span>
           <span class="mono-badge" id="approach-stats"></span>
@@ -1113,6 +1118,22 @@
         </div>
 
         <button id="btn-save-guest-add" class="btn btn-primary btn-block" type="button"></button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: GUEST CLOUD BOARD 1-TAP CONFIRM (OPTION 1) ==================== -->
+    <div id="modal-guest-cloud-confirm" class="modal-backdrop is-center is-top-layer" hidden>
+      <div class="modal-sheet guest-match-popup-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="guest-cloud-confirm-title"></h2>
+        </div>
+        <p id="guest-cloud-confirm-desc" class="field-help" style="margin:0 0 8px;"></p>
+        <div id="guest-cloud-confirm-domain" class="cloud-confirm-domain mono"></div>
+        <p id="guest-cloud-confirm-warn" class="qr-alert is-warn" style="margin:0 0 10px;" hidden></p>
+        <div class="btn-row" style="margin-bottom:0;">
+          <button id="btn-guest-cloud-confirm-cancel" class="btn btn-secondary btn-sm" type="button"></button>
+          <button id="btn-guest-cloud-confirm-ok" class="btn btn-primary btn-sm" type="button"></button>
+        </div>
       </div>
     </div>
 
@@ -1604,6 +1625,7 @@
               <button class="seg-tab is-active" data-exp-qr="on" type="button"></button>
               <button class="seg-tab" data-exp-qr="off" type="button"></button>
             </div>
+            <p id="export-qr-kv-note" class="export-qr-kv-note" hidden></p>
           </div>
 
           <div id="export-qr-lang-wrap" class="export-opt-row" hidden>
@@ -2016,18 +2038,33 @@
           exportUI.open();
         });
       },
-      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '', catalogRef = '') => {
+      onGoMediaSettings: () => {
+        switchHostTab('settings');
+        renderAll();
+        requestAnimationFrame(() => {
+          const det = $('#details-settings-media');
+          if (det) {
+            det.open = true;
+            det.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+      },
+      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '', catalogRef = '', boardRef = '') => {
         isGuestMode = true;
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = false;
-        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
+        if (boardRef) {
+          await guestUI.loadFromBoardRef(boardRef, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
+        } else {
+          await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
+        }
         syncModalLock();
       },
-      onLaunchGuestFromHost: async ({ token, mediaRef = '', catalogRef = '', inboxRef = '' }) => {
+      onLaunchGuestFromHost: async ({ token = '', boardRef = '', mediaRef = '', catalogRef = '', inboxRef = '' }) => {
         isGuestMode = true;
         $('#guest-shell').hidden = false;
         $('#guest-shell').classList.add('is-sheet-mode');
-        await guestUI.loadFromToken(token, {
+        const opts = {
           lang: store.getState().prefs.hostLang || detectSystemLang(),
           isPreview: false,
           canReturnToHost: true,
@@ -2035,7 +2072,15 @@
           mediaRef,
           catalogRef,
           inboxRef
-        });
+        };
+        const ok = boardRef
+          ? await guestUI.loadFromBoardRef(boardRef, opts)
+          : await guestUI.loadFromToken(token, opts);
+        if (!ok) {
+          isGuestMode = false;
+          $('#guest-shell').classList.remove('is-sheet-mode');
+          renderAll();
+        }
         syncModalLock();
       },
       onResumeSavedGuest: () => {
@@ -2112,8 +2157,8 @@
         requestsUI.openScanModal({
           mode: 'host-qr',
           lang: guestLang,
-          onHostQrScanned: async ({ token, mediaRef, catalogRef = '', inboxRef = '' }) => {
-            await guestUI.loadFromToken(token, {
+          onHostQrScanned: async ({ token = '', boardRef = '', mediaRef = '', catalogRef = '', inboxRef = '' }) => {
+            const opts = {
               lang: guestUI.lang || guestLang,
               isPreview: guestUI.isPreview,
               canReturnToHost: guestUI.canReturnToHost,
@@ -2121,7 +2166,9 @@
               mediaRef: mediaRef || '',
               catalogRef: catalogRef || '',
               inboxRef: inboxRef || ''
-            });
+            };
+            if (boardRef) await guestUI.loadFromBoardRef(boardRef, opts);
+            else await guestUI.loadFromToken(token, opts);
           }
         });
       },
@@ -2240,6 +2287,7 @@
       if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
+      if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = Boolean(state.prefs.useCloudBoardQr);
       const roOn = Boolean(state.prefs.roCatalogEnabled);
       if ($('#toggle-ro-catalog')) $('#toggle-ro-catalog').checked = roOn;
       if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;
@@ -2446,6 +2494,20 @@
         return;
       }
       store.setCloudSyncEnabled(checked);
+      hostUI.renderLists();
+      requestsUI.render();
+    });
+
+    $('#toggle-cloud-board-qr')?.addEventListener('change', (e) => {
+      const checked = Boolean(e.target.checked);
+      const prefs = store.getState().prefs || {};
+      if (checked && (!prefs.cloudSyncEnabled || !prefs.mediaWorkerUrl || !prefs.mediaApiKey)) {
+        e.target.checked = false;
+        showToast(t('toastCloudBoardNeedCloudSync', prefs.hostLang));
+        return;
+      }
+      store.setUseCloudBoardQr(checked);
+      hostUI.renderLists();
       requestsUI.render();
     });
 
@@ -2511,6 +2573,11 @@
       const catUrlVal = ($('#input-catalog-worker-url')?.value || '').trim();
       const enabledVal = Boolean($('#toggle-cloud-sync')?.checked);
       store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, catalogWorkerUrl: catUrlVal, enabled: enabledVal });
+      if (!enabledVal || !urlVal || !keyVal) {
+        store.setUseCloudBoardQr(false);
+        if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
+      }
+      hostUI.renderLists();
       requestsUI.render();
       renderRoCatalogStatus();
       showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
@@ -2522,7 +2589,9 @@
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
+      if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
+      hostUI.renderLists();
       requestsUI.render();
       renderRoCatalogStatus();
       showToast(t('toastMediaSettingsCleared', store.getState().prefs.hostLang));
@@ -3361,12 +3430,23 @@
       const validLang = detectSystemLang();
       isGuestMode = true;
       openDealSheetMode(params.get('d'), { lang: validLang, isPreview: false });
-    } else if (params.get('mode') === 'guest' && params.get('d')) {
+    } else if (params.get('mode') === 'guest' && (params.get('d') || params.get('b'))) {
       const validLang = detectSystemLang();
       isGuestMode = true;
       $('#host-shell').hidden = true;
       $('#guest-shell').hidden = false;
-      guestUI.loadFromToken(params.get('d'), { lang: validLang, isPreview: false, mediaRef: params.get('m') || '', catalogRef: params.get('c') || '', inboxRef: params.get('ib') || '' });
+      const gOpts = {
+        lang: validLang,
+        isPreview: false,
+        mediaRef: params.get('m') || '',
+        catalogRef: params.get('c') || '',
+        inboxRef: params.get('ib') || ''
+      };
+      if (params.get('b')) {
+        guestUI.loadFromBoardRef(params.get('b'), gOpts);
+      } else {
+        guestUI.loadFromToken(params.get('d'), gOpts);
+      }
     } else {
       renderAll();
       if (!store.getState().meta.tutorialSeen) {

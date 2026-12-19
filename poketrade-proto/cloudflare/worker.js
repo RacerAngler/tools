@@ -1,7 +1,7 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.5.5
+// PokéTrade Board — Cloudflare Worker v1.6.0
 // Modules:
-//   1. Personal Media Relay & One-Way QR Inbox (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
+//   1. Personal Media Relay, One-Way QR Inbox & Cloud Board Share (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
 //      /catalog/ -> 404, versioned X-Catalog-Key, IP rate limit 300 req/min & 15 misses/min,
 //      10-char random alnum asset keys, single GET & batch POST /catalog/assets)
@@ -20,7 +20,7 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.5.5';
+const WORKER_VERSION = 'v1.6.0';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -47,6 +47,11 @@ const MAX_INBOX_ITEMS = 30;
 const MIN_TTL_SECONDS = 60;
 const DEFAULT_TTL_SECONDS = 86400; // 24 hours
 const MAX_TTL_SECONDS = 1209600; // 14 days
+const BOARD_KEY_PREFIX = 'brd_';
+const BOARD_ID_RE = /^[a-zA-Z0-9_-]{8,32}$/;
+const MAX_BOARD_BYTES = 512_000; // 512KB limit for cloud board payload
+const DEFAULT_BOARD_TTL_SECONDS = 2592000; // 30 days
+const MAX_BOARD_TTL_SECONDS = 7776000; // 90 days
 
 const CATALOG_MANIFEST_KEY = 'cat_manifest_v1';
 const CATALOG_CLEANUP_EPOCH_KEY = 'cat_cleanup_epoch_v1';
@@ -3241,6 +3246,20 @@ export default {
         return jsonResp({ error: 'Unknown rebuild step' }, 400);
       }
 
+function normalizeCostumeLabelKey(label) {
+  return String(label || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
+  const normLabel = normalizeCostumeLabelKey(label);
+  if (!dex || !normLabel || !Array.isArray(items)) return -1;
+  return items.findIndex((x) => {
+    if (!x || x.kind !== 'costume') return false;
+    if (excludeId && x.id === excludeId) return false;
+    return Number(x.dex) === Number(dex) && normalizeCostumeLabelKey(x.label) === normLabel;
+  });
+}
+
       // POST /catalog/admin/upsert : Create or update one catalog item (thumb + std)
       if (request.method === 'POST' && parts[2] === 'upsert') {
         const rawText = await request.text();
@@ -3272,7 +3291,26 @@ export default {
 
         const manifest = await loadManifest(kv, { kvMode, useCache: false });
         const existingId = typeof body.id === 'string' && ITEM_ID_RE.test(body.id.trim()) ? body.id.trim() : '';
-        const existingIdx = existingId ? manifest.items.findIndex((x) => x.id === existingId) : -1;
+        let existingIdx = existingId ? manifest.items.findIndex((x) => x.id === existingId) : -1;
+        if (existingIdx < 0 && kind === 'costume') {
+          const dupIdx = findDuplicateCostumeByDexLabel(manifest.items, dex, label);
+          if (dupIdx >= 0) {
+            const onDuplicate = String(body.onDuplicate || 'skip').toLowerCase();
+            if (onDuplicate === 'overwrite') {
+              existingIdx = dupIdx;
+            } else if (onDuplicate !== 'allow') {
+              const dupExisting = manifest.items[dupIdx];
+              return jsonResp({
+                ok: true,
+                id: dupExisting.id,
+                item: dupExisting,
+                duplicateSkipped: true,
+                duplicateReason: 'dex_label_match',
+                manifestVersion: manifest.version
+              });
+            }
+          }
+        }
         const prev = existingIdx >= 0 ? manifest.items[existingIdx] : null;
 
         const hasNewThumb = isValidDataUrl(body.thumbDataUrl);
@@ -3566,9 +3604,31 @@ export default {
           }
 
           const existingId = typeof it.id === 'string' && ITEM_ID_RE.test(it.id.trim()) ? it.id.trim() : '';
-          const existingIdx = existingId
+          let existingIdx = existingId
             ? manifest.items.findIndex((x) => x.id === existingId)
             : matchedByOpIdx;
+          if (existingIdx < 0 && kind === 'costume') {
+            const dupIdx = findDuplicateCostumeByDexLabel(manifest.items, dex, label);
+            if (dupIdx >= 0) {
+              const onDuplicate = String(it.onDuplicate || body.onDuplicate || 'skip').toLowerCase();
+              if (onDuplicate === 'overwrite') {
+                existingIdx = dupIdx;
+              } else if (onDuplicate !== 'allow') {
+                const dupExisting = manifest.items[dupIdx];
+                results.push({
+                  index: idx,
+                  ok: true,
+                  id: dupExisting.id,
+                  item: dupExisting,
+                  duplicateSkipped: true,
+                  duplicateReason: 'dex_label_match'
+                });
+                succeededCount++;
+                duplicateSkippedCount++;
+                continue;
+              }
+            }
+          }
           const prev = existingIdx >= 0 ? manifest.items[existingIdx] : null;
 
           const hasNewThumb = isValidDataUrl(it.thumbDataUrl);
@@ -4517,7 +4577,7 @@ export default {
       const id = randomId(7);
       await env.MEDIA_KV.put(id, JSON.stringify(parsed), { expirationTtl: ttlSeconds });
 
-      if (prevId && prevId !== id && /^[a-zA-Z0-9_-]{4,32}$/.test(prevId) && !prevId.startsWith('cat_') && !prevId.startsWith('ibx_')) {
+      if (prevId && prevId !== id && /^[a-zA-Z0-9_-]{4,32}$/.test(prevId) && !prevId.startsWith('cat_') && !prevId.startsWith('ibx_') && !prevId.startsWith(BOARD_KEY_PREFIX)) {
         try {
           await env.MEDIA_KV.delete(prevId);
         } catch {
@@ -4530,7 +4590,7 @@ export default {
 
     // GET /media/:id : Guest fetches host-cropped personal image bundle asynchronously
     if (request.method === 'GET' && parts[0] === 'media' && parts[1]) {
-      if (parts[1].startsWith('cat_') || parts[1].startsWith('ibx_')) {
+      if (parts[1].startsWith('cat_') || parts[1].startsWith('ibx_') || parts[1].startsWith(BOARD_KEY_PREFIX)) {
         return jsonResp({ error: 'Not found' }, 404);
       }
       const data = await env.MEDIA_KV.get(parts[1]);
@@ -4643,6 +4703,112 @@ export default {
         200,
         { 'Cache-Control': 'no-store' }
       );
+    }
+
+    // ======================================================================
+    // SECTION D: Cloud Board Share (v1.6.0 — 80+ Pokemon / Link QR Mode)
+    //   - POST /board/publish : Host publishes a new immutable boardId (X-API-Key required)
+    //                           Optional evictBoardIds[] deletes oldest evicted boards from KV.
+    //   - GET  /board/:id     : Guest fetches read-only board payload (no auth, rate-limited)
+    // ======================================================================
+    if (parts[0] === 'board') {
+      // POST /board/publish : Host publishes a fresh boardId (immutable snapshot)
+      if (request.method === 'POST' && parts[1] === 'publish' && !parts[2]) {
+        const auth = checkHostAuth(request, env);
+        if (!auth.ok) return auth.resp;
+
+        const rawText = await request.text();
+        const byteLen = new TextEncoder().encode(rawText).length;
+        if (byteLen > MAX_BOARD_BYTES) {
+          return jsonResp({ error: 'Board payload too large' }, 413);
+        }
+
+        let body;
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          return jsonResp({ error: 'Invalid JSON' }, 400);
+        }
+
+        const payload = typeof body?.payload === 'string' ? body.payload.trim() : '';
+        if (!payload) {
+          return jsonResp({ error: 'Missing payload' }, 400);
+        }
+
+        const boardId = randomId(16);
+
+        const rawTtl = Number(body?.ttlSeconds);
+        const ttlSeconds = Number.isFinite(rawTtl)
+          ? Math.max(MIN_TTL_SECONDS, Math.min(MAX_BOARD_TTL_SECONDS, Math.round(rawTtl)))
+          : DEFAULT_BOARD_TTL_SECONDS;
+
+        const createdAt = Date.now();
+        const expiresAt = createdAt + ttlSeconds * 1000;
+        const record = {
+          v: 1,
+          boardId,
+          createdAt,
+          expiresAt,
+          payload
+        };
+
+        await env.MEDIA_KV.put(`${BOARD_KEY_PREFIX}${boardId}`, JSON.stringify(record), {
+          expirationTtl: ttlSeconds
+        });
+
+        let evictedCount = 0;
+        const rawEvict = Array.isArray(body?.evictBoardIds) ? body.evictBoardIds : [];
+        const evictIds = Array.from(
+          new Set(
+            rawEvict
+              .map((id) => String(id || '').trim())
+              .filter((id) => id && id !== boardId && id !== 'publish' && BOARD_ID_RE.test(id))
+          )
+        ).slice(0, 10);
+        for (const oldId of evictIds) {
+          try {
+            await env.MEDIA_KV.delete(`${BOARD_KEY_PREFIX}${oldId}`);
+            evictedCount++;
+          } catch {
+            // Ignore already-expired keys
+          }
+        }
+
+        return jsonResp({ ok: true, boardId, createdAt, expiresAt, ttlSeconds, bytes: byteLen, evictedCount }, 200, {
+          'Cache-Control': 'no-store'
+        });
+      }
+
+      // GET /board/:id : Read-only public fetch for guest devices
+      if (parts[1] && parts[1] !== 'publish' && !parts[2]) {
+        if (request.method !== 'GET') {
+          return jsonResp({ error: 'Method not allowed' }, 405, { Allow: 'GET, OPTIONS' });
+        }
+        const ip = getClientIp(request);
+        if (!checkRateLimit(ip)) {
+          return jsonResp({ error: 'Too many requests' }, 429, { 'Retry-After': '60' });
+        }
+        const boardId = parts[1];
+        if (!BOARD_ID_RE.test(boardId)) {
+          checkRateLimit(ip, { recordMiss: true });
+          return jsonResp({ error: 'Not found' }, 404);
+        }
+        const data = await env.MEDIA_KV.get(`${BOARD_KEY_PREFIX}${boardId}`);
+        if (!data) {
+          checkRateLimit(ip, { recordMiss: true });
+          return jsonResp({ error: 'Board not found or expired' }, 404);
+        }
+        return new Response(data, {
+          status: 200,
+          headers: {
+            ...CORS_HEADERS,
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=60'
+          }
+        });
+      }
+
+      return jsonResp({ error: 'Not found' }, 404);
     }
 
     return new Response(`PokéTrade Worker ${WORKER_VERSION} OK`, {

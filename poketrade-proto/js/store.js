@@ -11,9 +11,9 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.5.5';
-export const APP_PROTO_TAG = 'proto.3';
-export const APP_BUILD_DATE = '2026-12-18';
+export const APP_VERSION = '1.6.0';
+export const APP_PROTO_TAG = 'proto.1';
+export const APP_BUILD_DATE = '2026-12-19';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
   ? `v${APP_VERSION}${APP_PROTO_TAG ? `-${APP_PROTO_TAG}` : ''}`
@@ -214,6 +214,7 @@ function generateGuestId() {
 }
 
 const QR_SNAPSHOT_HISTORY_LIMIT = 10;
+export const CLOUD_BOARD_HISTORY_LIMIT = 10;
 
 function generateHostUid() {
   try {
@@ -297,6 +298,7 @@ function createEmptyState() {
       themeMode: 'system',
       showTestButtons: IS_PROTO,
       cloudSyncEnabled: false,
+      useCloudBoardQr: false,
       mediaWorkerUrl: '',
       mediaApiKey: '',
       roCatalogEnabled: false,
@@ -319,6 +321,7 @@ function createEmptyState() {
       bulkGuideSeen: false,
       lastBoardMediaId: '',
       mediaCache: { qr: null, board: null },
+      cloudBoardHistory: [],
       lastQrSnapshot: {
         snapId: 0,
         wantIds: [],
@@ -481,6 +484,9 @@ export class Store {
     const qrSnapshots = Array.isArray(parsed.meta?.qrSnapshots)
       ? parsed.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
       : [];
+    const cloudBoardHistory = Array.isArray(parsed.meta?.cloudBoardHistory)
+      ? parsed.meta.cloudBoardHistory.slice(0, CLOUD_BOARD_HISTORY_LIMIT)
+      : [];
     const nextSnapId = Math.max(1, Number(parsed.meta?.nextSnapId) || (qrSnapshots.length + 1));
 
     const merged = {
@@ -520,6 +526,7 @@ export class Store {
         hostUid,
         nextSnapId,
         qrSnapshots,
+        cloudBoardHistory,
         lastQrSnapshot: {
           ...base.meta.lastQrSnapshot,
           ...(parsed.meta?.lastQrSnapshot || {})
@@ -724,12 +731,45 @@ export class Store {
     } else if (!this.state.prefs.mediaWorkerUrl || !this.state.prefs.mediaApiKey) {
       this.state.prefs.cloudSyncEnabled = false;
     }
+    if (!this.state.prefs.mediaWorkerUrl || !this.state.prefs.mediaApiKey) {
+      this.state.prefs.useCloudBoardQr = false;
+    }
     this._save();
   }
 
   setCloudSyncEnabled(enabled) {
     this.state.prefs.cloudSyncEnabled = Boolean(enabled);
     this._save();
+  }
+
+  setUseCloudBoardQr(enabled) {
+    this.state.prefs.useCloudBoardQr = Boolean(enabled);
+    this._save();
+  }
+
+  getCloudBoardHistory() {
+    const arr = this.state?.meta?.cloudBoardHistory;
+    return Array.isArray(arr) ? arr : [];
+  }
+
+  recordCloudBoardPublish(entry, maxHistory = CLOUD_BOARD_HISTORY_LIMIT) {
+    if (!entry || !entry.boardId) return [];
+    if (!this.state.meta) this.state.meta = {};
+    const list = Array.isArray(this.state.meta.cloudBoardHistory)
+      ? this.state.meta.cloudBoardHistory.filter((x) => x && x.boardId !== entry.boardId)
+      : [];
+    list.unshift({
+      boardId: String(entry.boardId),
+      hash: String(entry.hash || ''),
+      baseUrl: String(entry.baseUrl || ''),
+      createdAt: Number(entry.createdAt || Date.now()),
+      expiresAt: Number(entry.expiresAt || 0)
+    });
+    const limit = Math.max(1, Number(maxHistory) || CLOUD_BOARD_HISTORY_LIMIT);
+    const evicted = list.slice(limit);
+    this.state.meta.cloudBoardHistory = list.slice(0, limit);
+    this._save();
+    return evicted;
   }
 
   updatePokedexMeta({ count, source, updatedAt }) {

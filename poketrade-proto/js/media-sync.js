@@ -494,3 +494,178 @@ export async function testWorkerConnection({ workerUrl, apiKey }) {
     clearTimeout(timer);
   }
 }
+
+
+// ==========================================================================
+// Cloud Board Share (v1.6.0 — 80+ Pokémon / Immutable Link QR Mode, Plan B)
+//   - POST /board/publish : Host publishes fresh boardId (+ evictBoardIds)
+//   - GET  /board/:id     : Guest fetches read-only board payload
+// ==========================================================================
+const BOARD_FETCH_TIMEOUT_MS = 10000;
+const BOARD_MAX_RESP_BYTES = 1_000_000; // 1MB safety cap on guest fetch
+
+export function encodeBoardRef(workerUrl, boardId) {
+  return encodeMediaRef(workerUrl, boardId);
+}
+
+export function decodeBoardRef(ref) {
+  const parsed = decodeMediaRef(ref);
+  if (!parsed || !/^[a-zA-Z0-9_-]{8,32}$/.test(parsed.id)) return null;
+  return { baseUrl: parsed.baseUrl, boardId: parsed.id };
+}
+
+export function isWorkersDevUrl(baseUrl) {
+  try {
+    const u = new URL(baseUrl);
+    return u.protocol === 'https:' && u.hostname.endsWith('.workers.dev');
+  } catch {
+    return false;
+  }
+}
+
+export function computeBoardPayloadHash(baseUrl, payloadToken) {
+  const raw = `${baseUrl}|${String(payloadToken || '')}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + ((i & 0xff) << 1);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}-${raw.length}`;
+}
+
+export async function publishCloudBoard({
+  workerUrl,
+  apiKey = '',
+  payloadToken = '',
+  history = [],
+  maxHistory = 10,
+  ttlSeconds = 2592000
+}) {
+  const baseUrl = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  const payload = String(payloadToken || '').trim();
+  if (!baseUrl) return { ok: false, reason: 'no_url' };
+  if (!key) return { ok: false, reason: 'no_key' };
+  if (!payload) return { ok: false, reason: 'no_payload' };
+
+  const hash = computeBoardPayloadHash(baseUrl, payload);
+  const now = Date.now();
+  const list = Array.isArray(history) ? history : [];
+
+  // Reuse existing immutable boardId if identical snapshot & still valid (>24h remaining)
+  const existing = list.find(
+    (ent) =>
+      ent &&
+      ent.baseUrl === baseUrl &&
+      ent.hash === hash &&
+      typeof ent.boardId === 'string' &&
+      ent.boardId &&
+      Number(ent.expiresAt) > now + 86400 * 1000
+  );
+  if (existing) {
+    return {
+      ok: true,
+      reused: true,
+      boardId: existing.boardId,
+      boardRef: encodeBoardRef(baseUrl, existing.boardId),
+      hash,
+      baseUrl,
+      createdAt: Number(existing.createdAt || now),
+      expiresAt: Number(existing.expiresAt)
+    };
+  }
+
+  // Compute oldest boardIds that will be evicted once this new board is added
+  const limit = Math.max(1, Number(maxHistory) || 10);
+  const evictBoardIds = list
+    .slice(Math.max(0, limit - 1))
+    .filter((ent) => ent && ent.baseUrl === baseUrl && typeof ent.boardId === 'string' && ent.boardId)
+    .map((ent) => ent.boardId);
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${baseUrl}/board/publish`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': key
+      },
+      body: JSON.stringify({
+        payload,
+        ttlSeconds: Number(ttlSeconds) || 2592000,
+        ...(evictBoardIds.length ? { evictBoardIds } : {})
+      }),
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
+    if (resp.status === 413) return { ok: false, status: 413, reason: 'too_large' };
+    if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
+    const data = await resp.json().catch(() => null);
+    if (!data?.ok || !data?.boardId) return { ok: false, reason: 'bad_response' };
+    const createdAt = Number(data.createdAt) || now;
+    const effectiveTtl = Number(data.ttlSeconds) || Number(ttlSeconds) || 2592000;
+    const expiresAt = Number(data.expiresAt) || (createdAt + effectiveTtl * 1000);
+    return {
+      ok: true,
+      reused: false,
+      boardId: String(data.boardId),
+      boardRef: encodeBoardRef(baseUrl, data.boardId),
+      hash,
+      baseUrl,
+      createdAt,
+      expiresAt
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchCloudBoard(boardRef) {
+  const parsed = decodeBoardRef(boardRef);
+  if (!parsed) return { ok: false, reason: 'invalid_ref' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), BOARD_FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${parsed.baseUrl}/board/${encodeURIComponent(parsed.boardId)}`, {
+      method: 'GET',
+      credentials: 'omit',
+      signal: ctrl.signal
+    });
+    if (resp.status === 404) return { ok: false, status: 404, reason: 'expired' };
+    if (resp.status === 429) return { ok: false, status: 429, reason: 'rate_limit' };
+    if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
+    const rawText = await resp.text();
+    if (rawText.length > BOARD_MAX_RESP_BYTES) {
+      return { ok: false, reason: 'too_large' };
+    }
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      return { ok: false, reason: 'bad_response' };
+    }
+    const payload = typeof data?.payload === 'string' ? data.payload.trim() : '';
+    if (!payload) return { ok: false, reason: 'bad_response' };
+    return {
+      ok: true,
+      payload,
+      boardId: parsed.boardId,
+      baseUrl: parsed.baseUrl,
+      createdAt: Number(data.createdAt || 0),
+      expiresAt: Number(data.expiresAt || 0)
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

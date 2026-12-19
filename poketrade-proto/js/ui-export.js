@@ -10,12 +10,13 @@ import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl, sortPokemonItems } fr
 import { resolveCustomImage, resolveBgImage, resolveBgLabel } from './store.js';
 import {
   DEFAULT_QR_ECC,
+  encodeHostPayload,
   buildHostShareUrl,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle } from './media-sync.js';
+import { uploadMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard } from './media-sync.js';
 import { resolveCatalogBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
-import { IS_PROTO } from './store.js';
+import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
 import {
   resolveDisplayForm,
   stripLeadingEmoji
@@ -1029,6 +1030,23 @@ export class ExportUI {
     syncGroup('data-exp-land-layout', this.opts.landscapeLayout);
     syncGroup('data-exp-list', this.opts.listTarget);
     syncGroup('data-exp-scope', this.opts.scope);
+    const qrStats = this.store.getQrTargetStats();
+    const prefs = this.store.getState().prefs || {};
+    const kvReady = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+    const needsCloudQr = qrStats.isOverMax || Boolean(prefs.useCloudBoardQr);
+    const qrBlockedNoKv = needsCloudQr && !kvReady;
+    if (qrBlockedNoKv && this.opts.includeQr) {
+      this.opts.includeQr = false;
+    }
+    const btnQrOn = this._el('[data-exp-qr="on"]');
+    if (btnQrOn) btnQrOn.disabled = qrBlockedNoKv;
+    const qrKvNote = this._el('#export-qr-kv-note');
+    if (qrKvNote) {
+      qrKvNote.hidden = !qrBlockedNoKv;
+      if (qrBlockedNoKv) {
+        qrKvNote.textContent = t('exportQrNeedKvNote', hLang, { total: qrStats.total, max: qrStats.max });
+      }
+    }
     syncGroup('data-exp-qr-lang', this.opts.qrLangChoice || 'primary');
     syncGroup('data-exp-qr', this.opts.includeQr ? 'on' : 'off');
 
@@ -1210,6 +1228,54 @@ export class ExportUI {
     const { qrLang } = this._getDisplayLangs();
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
+
+    const qrStats = this.store.getQrTargetStats();
+    const prefs = state.prefs || {};
+    const kvReady = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+    const needsCloudQr = qrStats.isOverMax || Boolean(prefs.useCloudBoardQr);
+    if (needsCloudQr && !kvReady) return null;
+
+    const encoded = await encodeHostPayload({
+      hostUid,
+      snapId,
+      nickname: state.profile.nickname || '',
+      hostLang: state.prefs.hostLang,
+      wants: activeWants,
+      offers: activeOffers
+    });
+
+    let boardRef = '';
+    if (needsCloudQr) {
+      const pub = await publishCloudBoard({
+        workerUrl: prefs.mediaWorkerUrl,
+        apiKey: prefs.mediaApiKey || '',
+        payloadToken: encoded.token,
+        history: this.store.getCloudBoardHistory(),
+        maxHistory: CLOUD_BOARD_HISTORY_LIMIT,
+        ttlSeconds: 2592000
+      });
+      if (!pub.ok || !pub.boardRef) {
+        if (this.showToast) {
+          const errKey =
+            pub.reason === 'auth' ? 'toastCloudBoardAuthError' :
+            pub.reason === 'too_large' ? 'toastCloudBoardTooLarge' :
+            pub.reason === 'unsupported' ? 'toastCloudBoardUnsupported' :
+            'toastCloudBoardPublishError';
+          this.showToast(t(errKey, state.prefs.hostLang));
+        }
+        return null;
+      }
+      boardRef = pub.boardRef;
+      if (!pub.reused) {
+        this.store.recordCloudBoardPublish({
+          boardId: pub.boardId,
+          hash: pub.hash,
+          baseUrl: pub.baseUrl,
+          createdAt: pub.createdAt,
+          expiresAt: pub.expiresAt
+        }, CLOUD_BOARD_HISTORY_LIMIT);
+      }
+    }
     let mediaRef = '';
     if (state.prefs.cloudSyncEnabled && state.prefs.mediaWorkerUrl) {
       const cachedBoard = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('board') : null;
@@ -1264,7 +1330,9 @@ export class ExportUI {
       wants: activeWants,
       offers: activeOffers,
       mediaRef,
-      catalogRef
+      catalogRef,
+      boardRef,
+      preEncoded: encoded
     });
     const qrCanvas = document.createElement('canvas');
     renderQrToCanvas(qrCanvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 420, quietModules: 4 });

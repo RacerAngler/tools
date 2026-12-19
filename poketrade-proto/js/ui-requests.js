@@ -4,17 +4,18 @@
 // ==========================================================================
 
 import { SUPPORTED_LANGS, t } from './i18n.js';
-import { IS_PROTO } from './store.js';
+import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
 import { getArtworkUrl } from './pokedex.js';
 import { escapeHtml, resolveDisplayForm, renderSlimCard } from './ui-cards.js';
 import {
   DEFAULT_QR_ECC,
   RETURN_QR_PREFIX,
+  encodeHostPayload,
   buildHostShareUrl,
   decodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef } from './media-sync.js';
+import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef, publishCloudBoard } from './media-sync.js';
 import { resolveCatalogBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
 
 
@@ -38,7 +39,7 @@ function langFlag(code) {
 }
 
 export class RequestsUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onLaunchGuestFromHost, onResumeSavedGuest, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onStateChanged, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onLaunchGuestFromHost, onResumeSavedGuest, onOpenTradeBoard, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onGoMediaSettings, onStateChanged, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -52,6 +53,7 @@ export class RequestsUI {
     this.onOpenCompletedTrade = onOpenCompletedTrade;
     this.onOpenCatalog = onOpenCatalog || (() => {});
     this.onOpenExport = onOpenExport || (() => {});
+    this.onGoMediaSettings = onGoMediaSettings || (() => {});
     this.onStateChanged = onStateChanged;
     this.syncModalLock = syncModalLock || (() => {});
 
@@ -129,6 +131,51 @@ export class RequestsUI {
     const catalogRef = catalogBaseUrl
       ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
       : '';
+    const encoded = await encodeHostPayload({
+      hostUid,
+      snapId,
+      nickname: state.profile.nickname || '',
+      hostLang: state.prefs.hostLang,
+      wants: activeWants,
+      offers: activeOffers
+    });
+
+    const stats = this.store.getQrTargetStats();
+    const needsCloudBoard = stats.isOverMax || Boolean(state.prefs.useCloudBoardQr);
+    let boardRef = '';
+    if (needsCloudBoard) {
+      if (!this._hasKvConfigured()) {
+        return { blockedNoKv: true, stats: encoded.stats };
+      }
+      const pub = await publishCloudBoard({
+        workerUrl: state.prefs.mediaWorkerUrl,
+        apiKey: state.prefs.mediaApiKey || '',
+        payloadToken: encoded.token,
+        history: this.store.getCloudBoardHistory(),
+        maxHistory: CLOUD_BOARD_HISTORY_LIMIT,
+        ttlSeconds: 2592000
+      });
+      if (!pub.ok || !pub.boardRef) {
+        const errKey =
+          pub.reason === 'auth' ? 'toastCloudBoardAuthError' :
+          pub.reason === 'too_large' ? 'toastCloudBoardTooLarge' :
+          pub.reason === 'unsupported' ? 'toastCloudBoardUnsupported' :
+          'toastCloudBoardPublishError';
+        this.showToast(t(errKey, state.prefs.hostLang));
+        return { cloudBoardError: pub.reason || 'error', stats: encoded.stats };
+      }
+      boardRef = pub.boardRef;
+      if (!pub.reused) {
+        this.store.recordCloudBoardPublish({
+          boardId: pub.boardId,
+          hash: pub.hash,
+          baseUrl: pub.baseUrl,
+          createdAt: pub.createdAt,
+          expiresAt: pub.expiresAt
+        }, CLOUD_BOARD_HISTORY_LIMIT);
+      }
+    }
+
     const inboxRef = this._hasKvConfigured() ? await this._ensureHostInbox() : '';
     const res = await buildHostShareUrl({
       baseUrl,
@@ -141,13 +188,16 @@ export class RequestsUI {
       offers: activeOffers,
       mediaRef,
       catalogRef,
-      inboxRef
+      inboxRef,
+      boardRef,
+      preEncoded: encoded
     });
     this.lastApproachUrl = res.url;
     this.lastApproachToken = res.token;
+    this.lastApproachBoardRef = boardRef;
     this.lastApproachMediaRef = mediaRef;
     this.lastApproachCatalogRef = catalogRef;
-    return { ...res, mediaRef, catalogRef };
+    return { ...res, mediaRef, catalogRef, boardRef };
   }
 
   async _renderApproachModal() {
@@ -191,17 +241,66 @@ export class RequestsUI {
       this._el('#btn-approach-nick-apply').textContent = t('approachNickApply', hLang);
     }
 
-    const res = await this._buildCurrentHostQr();
     const stats = this.store.getQrTargetStats();
-    this._el('#approach-stats').textContent = t('approachStats', hLang, {
-      wants: res.stats.wantsCount,
-      offers: res.stats.offersCount,
-      total: res.stats.totalItems,
-      max: stats.max,
-      ecc: DEFAULT_QR_ECC
-    });
-
+    const prefs = this.store.getState().prefs || {};
+    const needsCloudBoard = stats.isOverMax || Boolean(prefs.useCloudBoardQr);
+    const kvGuard = this._el('#approach-kv-guard');
+    const qrStage = this._el('#approach-qr-stage');
+    const copyBtn = this._el('#btn-approach-copy');
     const emptyWarn = this._el('#approach-empty-warn');
+
+    if (needsCloudBoard && !this._hasKvConfigured()) {
+      this.lastApproachUrl = '';
+      this.lastApproachToken = '';
+      this.lastApproachBoardRef = '';
+      if (kvGuard) {
+        kvGuard.hidden = false;
+        this._el('#approach-kv-guard-title').textContent = t('approachKvGuardTitle', hLang);
+        this._el('#approach-kv-guard-desc').textContent = t('approachKvGuardDesc', hLang, { total: stats.total, max: stats.max });
+        this._el('#btn-approach-go-settings').textContent = t('btnOpenKvSettings', hLang);
+      }
+      if (qrStage) qrStage.hidden = true;
+      if (emptyWarn) emptyWarn.hidden = true;
+      if (copyBtn) copyBtn.disabled = true;
+      if (appPrevBtn) appPrevBtn.disabled = true;
+      return;
+    }
+
+    if (kvGuard) kvGuard.hidden = true;
+    if (qrStage) qrStage.hidden = false;
+    if (copyBtn) copyBtn.disabled = false;
+    if (appPrevBtn) appPrevBtn.disabled = false;
+
+    const res = await this._buildCurrentHostQr();
+    if (res.blockedNoKv || res.cloudBoardError || !res.url) {
+      this.lastApproachUrl = '';
+      if (qrStage) qrStage.hidden = true;
+      if (kvGuard) {
+        kvGuard.hidden = false;
+        this._el('#approach-kv-guard-title').textContent = t('approachCloudErrTitle', hLang);
+        this._el('#approach-kv-guard-desc').textContent = t('approachCloudErrDesc', hLang);
+        this._el('#btn-approach-go-settings').textContent = t('btnOpenKvSettings', hLang);
+      }
+      if (copyBtn) copyBtn.disabled = true;
+      if (appPrevBtn) appPrevBtn.disabled = true;
+      return;
+    }
+
+    this._el('#approach-stats').textContent = res.isCloudBoard
+      ? t('approachStatsCloud', hLang, {
+          wants: res.stats.wantsCount,
+          offers: res.stats.offersCount,
+          total: res.stats.totalItems,
+          ecc: DEFAULT_QR_ECC
+        })
+      : t('approachStats', hLang, {
+          wants: res.stats.wantsCount,
+          offers: res.stats.offersCount,
+          total: res.stats.totalItems,
+          max: stats.max,
+          ecc: DEFAULT_QR_ECC
+        });
+
     emptyWarn.hidden = res.stats.totalItems > 0;
     if (res.stats.totalItems === 0) {
       emptyWarn.textContent = t('approachEmptyWarn', hLang);
@@ -330,13 +429,15 @@ export class RequestsUI {
     const trimmed = String(rawText || '').trim();
     const lang = this.scanLang || this.hostLang;
     let token = '';
+    let boardRef = '';
     let mediaRef = '';
     let catalogRef = '';
     let inboxRef = '';
     try {
       const u = new URL(trimmed);
-      if (u.searchParams.get('mode') === 'guest' && u.searchParams.get('d')) {
+      if (u.searchParams.get('mode') === 'guest' && (u.searchParams.get('d') || u.searchParams.get('b'))) {
         token = u.searchParams.get('d') || '';
+        boardRef = u.searchParams.get('b') || '';
         mediaRef = u.searchParams.get('m') || '';
         catalogRef = u.searchParams.get('c') || '';
         inboxRef = u.searchParams.get('ib') || '';
@@ -344,7 +445,7 @@ export class RequestsUI {
     } catch {
       // Not a full URL
     }
-    if (!token) {
+    if (!token && !boardRef) {
       const now = Date.now();
       if (!fromCamera || now - this.lastScanErrorAt > 1800) {
         this.lastScanErrorAt = now;
@@ -354,7 +455,7 @@ export class RequestsUI {
     }
     this.closeScanModal();
     if (this.onHostQrScanned) {
-      await this.onHostQrScanned({ token, mediaRef, catalogRef, inboxRef });
+      await this.onHostQrScanned({ token, boardRef, mediaRef, catalogRef, inboxRef });
     }
     return true;
   }
@@ -1031,6 +1132,11 @@ export class RequestsUI {
       this._el('#modal-approach').hidden = true;
       this.syncModalLock();
     });
+    this._el('#btn-approach-go-settings')?.addEventListener('click', () => {
+      this._el('#modal-approach').hidden = true;
+      this.syncModalLock();
+      this.onGoMediaSettings();
+    });
 
     this._el('#select-approach-partner-lang').addEventListener('change', async (e) => {
       const nextLang = e.target.value;
@@ -1073,8 +1179,9 @@ export class RequestsUI {
 
     this._el('#btn-approach-preview').addEventListener('click', async () => {
       const res = await this._buildCurrentHostQr();
+      if (res.blockedNoKv || res.cloudBoardError || !res.url) return;
       this._el('#modal-approach').hidden = true;
-      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '');
+      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '', res.boardRef || '');
     });
 
     // Requests tab top actions
@@ -1096,7 +1203,12 @@ export class RequestsUI {
     });
     this._el('#btn-preview-guest').addEventListener('click', async () => {
       const res = await this._buildCurrentHostQr();
-      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '');
+      if (res.blockedNoKv) {
+        this.showToast(t('approachKvGuardDesc', this.hostLang, { total: res.stats?.totalItems || 0, max: this.store.getQrTargetStats().max }));
+        return;
+      }
+      if (res.cloudBoardError || !res.url) return;
+      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '', res.boardRef || '');
     });
 
     // Scan Modal Controls

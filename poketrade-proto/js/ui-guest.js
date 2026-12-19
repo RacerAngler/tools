@@ -20,7 +20,7 @@ import {
   encodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox } from './media-sync.js';
+import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox, decodeBoardRef, fetchCloudBoard, isWorkersDevUrl } from './media-sync.js';
 import { fetchAndApplyCatalogRefToPayload } from './catalog-sync.js';
 import { setGuestRoDisplayOverride } from './store.js';
 import {
@@ -307,6 +307,77 @@ export class GuestUI {
     const modal = this._el('#modal-guest-match-popup');
     if (modal) modal.hidden = true;
     this.syncModalLock();
+  }
+
+  _askCloudBoardConfirm(parsed, lang) {
+    return new Promise((resolve) => {
+      const modal = this._el('#modal-guest-cloud-confirm');
+      const okBtn = this._el('#btn-guest-cloud-confirm-ok');
+      const cancelBtn = this._el('#btn-guest-cloud-confirm-cancel');
+      if (!modal || !okBtn || !cancelBtn) {
+        resolve(true);
+        return;
+      }
+      this._el('#guest-cloud-confirm-title').textContent = t('guestCloudConfirmTitle', lang);
+      this._el('#guest-cloud-confirm-desc').textContent = t('guestCloudConfirmDesc', lang);
+      this._el('#guest-cloud-confirm-domain').textContent = parsed.baseUrl;
+      const warnEl = this._el('#guest-cloud-confirm-warn');
+      const nonWorkers = !isWorkersDevUrl(parsed.baseUrl);
+      if (warnEl) {
+        warnEl.hidden = !nonWorkers;
+        if (nonWorkers) warnEl.textContent = t('guestCloudConfirmCustomDomainWarn', lang);
+      }
+      okBtn.textContent = t('btnGuestCloudConfirmOk', lang);
+      cancelBtn.textContent = t('btnCancel', lang);
+
+      const cleanup = (accepted) => {
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        modal.hidden = true;
+        this.syncModalLock();
+        resolve(accepted);
+      };
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+
+      modal.hidden = false;
+      this.syncModalLock();
+    });
+  }
+
+  async loadFromBoardRef(boardRef, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '' } = {}) {
+    const effectiveLang = lang || this.store.getState().prefs.partnerLang || 'en';
+    const parsed = decodeBoardRef(boardRef);
+    if (!parsed) {
+      this.showToast(t('guestDecodeError', effectiveLang));
+      return false;
+    }
+
+    const cloudOn = Boolean(this.store.getState().prefs?.cloudSyncEnabled);
+    if (!isPreview && !cloudOn) {
+      const ok = await this._askCloudBoardConfirm(parsed, effectiveLang);
+      if (!ok) return false;
+    }
+
+    this.showToast(t('toastCloudBoardLoading', effectiveLang));
+    const res = await fetchCloudBoard(boardRef);
+    if (!res.ok || !res.payload) {
+      const errKey = res.reason === 'expired' ? 'toastCloudBoardExpired' : 'toastCloudBoardFetchError';
+      this.showToast(t(errKey, effectiveLang), { duration: 4200 });
+      return false;
+    }
+
+    return this.loadFromToken(res.payload, {
+      lang: effectiveLang,
+      isPreview,
+      canReturnToHost,
+      showMatchPopup,
+      mediaRef,
+      catalogRef,
+      inboxRef
+    });
   }
 
   async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '' } = {}) {

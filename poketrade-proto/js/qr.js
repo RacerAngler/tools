@@ -303,9 +303,11 @@ export async function buildHostShareUrl({
   offers,
   mediaRef = '',
   inboxRef = '',
-  catalogRef = ''
+  catalogRef = '',
+  boardRef = '',
+  preEncoded = null
 }) {
-  const { token, stats } = await encodeHostPayload({
+  const { token, stats } = preEncoded || await encodeHostPayload({
     hostUid,
     snapId,
     nickname,
@@ -317,7 +319,11 @@ export async function buildHostShareUrl({
   url.search = '';
   url.searchParams.set('mode', 'guest');
   url.searchParams.set('l', partnerLang || 'en');
-  url.searchParams.set('d', token);
+  if (boardRef) {
+    url.searchParams.set('b', String(boardRef));
+  } else {
+    url.searchParams.set('d', token);
+  }
   if (mediaRef) url.searchParams.set('m', String(mediaRef));
   if (catalogRef) url.searchParams.set('c', String(catalogRef));
   if (inboxRef) url.searchParams.set('ib', String(inboxRef));
@@ -326,6 +332,8 @@ export async function buildHostShareUrl({
   return {
     url: fullUrl,
     token,
+    boardRef: boardRef ? String(boardRef) : '',
+    isCloudBoard: Boolean(boardRef),
     stats: { ...stats, urlChars: fullUrl.length }
   };
 }

@@ -668,15 +668,13 @@ export class ExportUI {
       const qtyVal = Math.max(1, Number(it.qty) || 1);
       const key = `${it.shiny ? 's' : 'n'}|${it.bg || 'none'}|${it.paused ? 'p' : 'a'}|q${qtyVal}`;
       if (!groups.has(key)) {
-        const g = { ...it, _unownLetters: [], _unownCount: 0, _unownPlus: 0, _unownGrouped: true };
+        const g = { ...it, _unownLetters: [], _unownGrouped: true, _unownQty: qtyVal };
         groups.set(key, g);
         out.push(g);
       }
       const g = groups.get(key);
       const ch = extractLetter(it);
       if (!g._unownLetters.includes(ch)) g._unownLetters.push(ch);
-      g._unownCount += qtyVal;
-      if (qtyVal > 1) g._unownPlus += (qtyVal - 1);
     }
     for (const g of groups.values()) {
       g._unownLetters.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
@@ -686,16 +684,19 @@ export class ExportUI {
       for (let i = 0; i < letters.length; i += cols) {
         rows.push(letters.slice(i, i + cols).join(' '));
       }
-      const multiColText = rows.join(' / ');
-      const plusTag = g._unownPlus > 0 ? `+${g._unownPlus}` : (g._unownCount > 1 ? `+${g._unownCount - 1}` : '');
-      const baseName = g.name?.[lang] || g.name?.en || 'Unown';
+      const baseName =
+        (typeof g.name === 'object' && g.name ? (g.name[lang] || g.name.ja || g.name.en) : g.name) ||
+        (lang === 'ja' ? 'アンノーン' : 'Unown');
+      const cleanBaseName = String(baseName).replace(/\s*\([^)]*\)\s*$/, '').trim() || baseName;
       g.form = letters.join('');
-      g.formLabel = multiColText;
+      g.formLabel = rows.join(' / ');
       g._unownRows = rows;
-      g._unownPlusBadge = plusTag;
-      g.qty = g._unownCount;
-      g.note = plusTag || '';
-      g.name = { ...(g.name || {}), [lang]: plusTag ? `${baseName} ${plusTag}` : baseName };
+      g._unownPlusBadge = '';
+      g.qty = g._unownQty;
+      g.note = '';
+      g.name = typeof g.name === 'object' && g.name
+        ? { ...g.name, [lang]: cleanBaseName }
+        : cleanBaseName;
     }
     return out;
   }
@@ -1884,7 +1885,11 @@ export class ExportUI {
           ctx.font = `900 8px ${FONT_MONO}`;
           const rowH = 10;
           const padX = 5;
-          const boxW = Math.min(iw, Math.max(24, ...item._unownRows.map((r) => ctx.measureText(r).width + padX * 2)));
+          const twoCharExtra = ctx.measureText('MM').width;
+          const boxW = Math.min(
+            iw,
+            Math.max(24, ...item._unownRows.map((r) => ctx.measureText(r).width + padX * 2)) + twoCharExtra
+          );
           const boxH = item._unownRows.length * rowH + 4;
           const bx = rightEdge - boxW;
           const by = Math.max(topY + 1, artBottom - boxH);
@@ -1900,17 +1905,6 @@ export class ExportUI {
           item._unownRows.forEach((rowTxt, idx) => {
             ctx.fillText(rowTxt, bx + boxW / 2, by + 2 + rowH * (idx + 0.5));
           });
-          if (item._unownPlusBadge) {
-            const pTxt = item._unownPlusBadge;
-            const pw = ctx.measureText(pTxt).width + 8;
-            const px = ix;
-            const py = by;
-            rrectPath(ctx, px, py, pw, 13, 3.5);
-            ctx.fillStyle = `rgba(15, 118, 110, ${badgeAlpha})`;
-            ctx.fill();
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillText(pTxt, px + pw / 2, py + 6.5);
-          }
           ctx.textAlign = 'left';
         } else {
           ctx.font = `900 8.5px ${FONT_MONO}`;

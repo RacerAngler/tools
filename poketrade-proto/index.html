@@ -43,11 +43,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.15">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.17">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v160p15';
+      var RECOVER_KEY = 'poketrade_boot_recover_v160p17';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1062,6 +1062,11 @@
             <button id="g-bg-location" class="chip" type="button"></button>
             <button id="g-bg-special" class="chip" type="button"></button>
           </div>
+          <div class="chip-row" style="margin-top:6px;">
+            <button id="g-gender-none" class="chip" type="button"></button>
+            <button id="g-gender-m" class="chip chip-gender-m" type="button"></button>
+            <button id="g-gender-f" class="chip chip-gender-f" type="button"></button>
+          </div>
         </div>
 
         <div class="field-group">
@@ -1166,6 +1171,15 @@
             <button id="toggle-shiny" class="chip is-shiny" type="button"></button>
             <button id="toggle-gmax" class="chip" type="button"></button>
             <button id="toggle-move" class="chip" type="button"></button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" id="lbl-gender"></span>
+          <div class="chip-row">
+            <button id="gender-none" class="chip" type="button"></button>
+            <button id="gender-m" class="chip chip-gender-m" type="button"></button>
+            <button id="gender-f" class="chip chip-gender-f" type="button"></button>
           </div>
         </div>
 

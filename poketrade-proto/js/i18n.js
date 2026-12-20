@@ -195,7 +195,16 @@ export const FORM_LABELS = {
 
   // Gender-Dimorphic Forms (Meowstic, Indeedee, Basculegion, Oinkologne, Combee, Salandit)
   gender_m: { ja: '♂ オス', en: '♂ Male', 'zh-TW': '♂ 雄性', 'zh-CN': '♂ 雄性', ko: '♂ 수컷의 모습', th: '♂ ตัวผู้', de: '♂ Männlich' },
-  gender_f: { ja: '♀ メス', en: '♀ Female', 'zh-TW': '♀ 雌性', 'zh-CN': '♀ 雌性', ko: '♀ 암컷의 모습', th: '♀ ตัวเมีย', de: '♀ Weiblich' }
+  gender_f: { ja: '♀ メス', en: '♀ Female', 'zh-TW': '♀ 雌性', 'zh-CN': '♀ 雌性', ko: '♀ 암컷의 모습', th: '♀ ตัวเมีย', de: '♀ Weiblich' },
+
+  // Minior (7 Core Colors)
+  min_red:    { ja: 'あかいろのコア', en: 'Red Core', 'zh-TW': '紅色核心', 'zh-CN': '红色核心', ko: '빨강 코어', th: 'คอร์สีแดง', de: 'Rotkern' },
+  min_orange: { ja: 'だいだいいろのコア', en: 'Orange Core', 'zh-TW': '橙色核心', 'zh-CN': '橙色核心', ko: '주황 코어', th: 'คอร์สีส้ม', de: 'Orangekern' },
+  min_yellow: { ja: 'きいろのコア', en: 'Yellow Core', 'zh-TW': '黃色核心', 'zh-CN': '黄色核心', ko: '노랑 코어', th: 'คอร์สีเหลือง', de: 'Gelbkern' },
+  min_green:  { ja: 'みどりいろのコア', en: 'Green Core', 'zh-TW': '綠色核心', 'zh-CN': '绿色核心', ko: '초록 코어', th: 'คอร์สีเขียว', de: 'Grünkern' },
+  min_blue:   { ja: 'みずいろのコア', en: 'Blue Core', 'zh-TW': '淺藍色核心', 'zh-CN': '浅蓝色核心', ko: '하늘 코어', th: 'คอร์สีฟ้า', de: 'Hellblaukern' },
+  min_indigo: { ja: 'あおいろのコア', en: 'Indigo Core', 'zh-TW': '藍色核心', 'zh-CN': '蓝色核心', ko: '파랑 코어', th: 'คอร์สีน้ำเงิน', de: 'Blaukern' },
+  min_violet: { ja: 'むらさきいろのコア', en: 'Violet Core', 'zh-TW': '紫色核心', 'zh-CN': '紫色核心', ko: '보라 코어', th: 'คอร์สีม่วง', de: 'Violettkern' }
 };
 
 export const UI_STRINGS = {
@@ -892,7 +901,11 @@ export const UI_STRINGS = {
     toastCloudBoardLoading: 'クラウド交換リストを読み込み中…',
     toastCloudBoardExpired: 'このクラウドQRは期限切れ、または履歴上限により削除されました',
     toastCloudBoardFetchError: 'クラウド交換リストを取得できませんでした（電波状態を確認してください）',
-    btnDirectDealPair: '🤝 この2体で成立'
+    btnDirectDealPair: '🤝 この2体で成立',
+    labelGender: '性別（任意）',
+    genderAny: '未指定',
+    genderMale: '♂ オス',
+    genderFemale: '♀ メス'
   },
   en: {
     btnApproach: 'Show QR',
@@ -1588,7 +1601,11 @@ export const UI_STRINGS = {
     toastCloudBoardLoading: 'Loading cloud trade list…',
     toastCloudBoardExpired: 'This Cloud QR has expired or was evicted from history.',
     toastCloudBoardFetchError: 'Could not fetch the cloud trade list. Check your signal.',
-    btnDirectDealPair: '🤝 Complete This Trade'
+    btnDirectDealPair: '🤝 Complete This Trade',
+    labelGender: 'Gender (Optional)',
+    genderAny: 'Any',
+    genderMale: '♂ Male',
+    genderFemale: '♀ Female'
   },
   'zh-TW': {
 btnApproach: '出示QR', btnAdd: '+新增', btnAddPokemon: '＋寶可夢', btnBulkAdd: '批次登錄', btnPrintShort: '🖨️ PDF/圖片',    btnScanGuest: '📷 掃描回傳QR', btnPreviewGuest: '⚡ 預覽訪客畫面', btnBackToHost: '返回主辦畫面', btnSaveProfile: '儲存個人資料', toastProfileSaved: '已將個人資料儲存至此裝置',
@@ -2203,7 +2220,11 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     toastCloudBoardLoading: '正在讀取雲端交換清單…',
     toastCloudBoardExpired: '此雲端 QR 已過期，或因超過歷史上限而被移除',
     toastCloudBoardFetchError: '無法取得雲端交換清單，請確認網路訊號',
-    btnDirectDealPair: '🤝 以這 2 隻直接成交'
+    btnDirectDealPair: '🤝 以這 2 隻直接成交',
+    labelGender: '性別（選填）',
+    genderAny: '不指定',
+    genderMale: '♂ 雄性',
+    genderFemale: '♀ 雌性'
   },
   'zh-CN': {
 btnApproach: '出示QR', btnAdd: '+添加', btnAddPokemon: '＋宝可梦', btnBulkAdd: '批量添加', btnPrintShort: '🖨️ PDF/图片',    btnScanGuest: '📷 扫描回传QR', btnPreviewGuest: '⚡ 预览访客界面', btnBackToHost: '返回主机界面', btnSaveProfile: '保存个人资料', toastProfileSaved: '已将个人资料保存至此设备',
@@ -2818,7 +2839,11 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     toastCloudBoardLoading: '正在加载云端交换列表…',
     toastCloudBoardExpired: '此云端 QR 已过期，或因超出历史上限已被移除',
     toastCloudBoardFetchError: '无法获取云端交换列表，请检查网络信号',
-    btnDirectDealPair: '🤝 以这 2 只直接成交'
+    btnDirectDealPair: '🤝 以这 2 只直接成交',
+    labelGender: '性别（选填）',
+    genderAny: '不指定',
+    genderMale: '♂ 雄性',
+    genderFemale: '♀ 雌性'
   },
   ko: {
 btnApproach: 'QR 보여주기', btnAdd: '+추가', btnAddPokemon: '＋포켓몬', btnBulkAdd: '일괄 등록', btnPrintShort: '🖨️ PDF/이미지',    btnScanGuest: '📷 응답 QR 스캔', btnPreviewGuest: '⚡ 게스트 미리보기', btnBackToHost: '호스트로 복귀', btnSaveProfile: '프로필 저장', toastProfileSaved: '프로필을 이 기기에 저장했습니다',
@@ -3433,7 +3458,11 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     toastCloudBoardLoading: '클라우드 교환 목록 불러오는 중…',
     toastCloudBoardExpired: '이 클라우드 QR은 만료되었거나 보관 한도 초과로 삭제되었습니다',
     toastCloudBoardFetchError: '클라우드 교환 목록을 가져오지 못했습니다(통신 상태를 확인하세요)',
-    btnDirectDealPair: '🤝 이 2마리로 바로 성사'
+    btnDirectDealPair: '🤝 이 2마리로 바로 성사',
+    labelGender: '성별 (선택)',
+    genderAny: '미지정',
+    genderMale: '♂ 수컷',
+    genderFemale: '♀ 암컷'
   },
   th: {
 btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnAddPokemon: '＋โปเกมอน', btnBulkAdd: 'เพิ่มหลายตัว', btnPrintShort: '🖨️ PDF/ภาพ',    btnScanGuest: '📷 สแกน QR ตอบกลับ', btnPreviewGuest: '⚡ ทดสอบหน้าผู้ร่วมแลก', btnBackToHost: 'กลับหน้าหลัก', btnSaveProfile: 'บันทึกโปรไฟล์', toastProfileSaved: 'บันทึกโปรไฟล์ลงในอุปกรณ์นี้แล้ว',
@@ -4048,7 +4077,11 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     toastCloudBoardLoading: 'กำลังโหลดรายการแลกจากคลาวด์…',
     toastCloudBoardExpired: 'คลาวด์ QR นี้หมดอายุแล้ว หรือถูกลบออกตามจำนวนประวัติสูงสุด',
     toastCloudBoardFetchError: 'ไม่สามารถดึงรายการแลกจากคลาวด์ได้ กรุณาตรวจสอบสัญญาณเน็ต',
-    btnDirectDealPair: '🤝 ตกลงแลกคู่นี้เลย'
+    btnDirectDealPair: '🤝 ตกลงแลกคู่นี้เลย',
+    labelGender: 'เพศ (ไม่บังคับ)',
+    genderAny: 'ไม่ระบุ',
+    genderMale: '♂ ตัวผู้',
+    genderFemale: '♀ ตัวเมีย'
   },
   de: {
 btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnAddPokemon: '＋ Pokémon', btnBulkAdd: 'Stapel', btnPrintShort: '🖨️ PDF/Bild',    btnScanGuest: '📷 Antwort-QR scannen', btnPreviewGuest: '⚡ Gast-Vorschau', btnBackToHost: 'Zurück zum Host', btnSaveProfile: 'Profil speichern', toastProfileSaved: 'Profil auf diesem Gerät gespeichert',
@@ -4663,7 +4696,11 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     toastCloudBoardLoading: 'Lade Cloud-Tauschliste…',
     toastCloudBoardExpired: 'Dieser Cloud-QR ist abgelaufen oder wurde aus dem Verlauf entfernt.',
     toastCloudBoardFetchError: 'Cloud-Tauschliste konnte nicht geladen werden (Empfang prüfen).',
-    btnDirectDealPair: '🤝 Diesen Tausch abschließen'
+    btnDirectDealPair: '🤝 Diesen Tausch abschließen',
+    labelGender: 'Geschlecht (Optional)',
+    genderAny: 'Egal',
+    genderMale: '♂ Männlich',
+    genderFemale: '♀ Weiblich'
   }
 };
 

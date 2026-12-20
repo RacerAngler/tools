@@ -17,6 +17,7 @@ import { resolveCustomImage, resolveBgImage } from './store.js';
 import { renderQrToCanvas, buildDealShareUrl, DEFAULT_QR_ECC } from './qr.js';
 import {
   escapeHtml,
+  renderGenderBadgeHtml,
   resolveDisplayForm,
   formatPokeDisplayName,
   renderConfirmedCard,
@@ -274,6 +275,7 @@ export class BoardAndToolsUI {
         name: it.name || this.pokedex.getNames(it.dex),
         form: it.form || 'normal',
         formLabel: it.formLabel || '',
+        ...(it.gender === 'm' || it.gender === 'f' ? { gender: it.gender } : {}),
         shiny: Boolean(it.shiny),
         bg: it.bg || 'none',
         gmax: Boolean(it.gmax),
@@ -348,7 +350,7 @@ export class BoardAndToolsUI {
     const formP = resolveDisplayForm(item, pLang);
     const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
     const meta = [isUnown ? '' : formP, item.note].filter(Boolean).join(' · ');
-    const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+    const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender });
     const bgUrl = resolveBgImage(item);
     const cls = this.pokedex.getClassification(item.dex);
 
@@ -382,7 +384,7 @@ export class BoardAndToolsUI {
           ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
         </div>
         <div class="board-card-body">
-          <div class="board-card-primary">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</div>
+          <div class="board-card-primary">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}${renderGenderBadgeHtml(item)}</div>
           ${hLang !== pLang ? `<div class="board-card-sub">${escapeHtml(hName)}</div>` : ''}
           ${meta ? `<div class="poke-meta">${escapeHtml(meta)}</div>` : ''}
           <div class="tag-row" style="margin-top:4px;">${badges}</div>
@@ -856,6 +858,7 @@ export class BoardAndToolsUI {
         name: it.name || this.pokedex.getNames(it.dex),
         form: it.form || 'normal',
         formLabel: it.formLabel || '',
+        ...(it.gender === 'm' || it.gender === 'f' ? { gender: it.gender } : {}),
         shiny: Boolean(it.shiny),
         bg: it.bg || 'none',
         gmax: Boolean(it.gmax),

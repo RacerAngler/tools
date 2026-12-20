@@ -73,12 +73,25 @@ function buildCityBoundaryRegex(rawTerm) {
   return new RegExp(`(${esc})`, 'i');
 }
 
+const CITY_FALSE_POSITIVE_WORDS = [
+  '大津波', '大分前', '三重に', '日向ぼっこ', '朝日新聞', '昭和時代',
+  '大和撫子', '伊勢海老', '奈良漬け', '高松宮', '松山千春', '大山椒'
+];
+
+function isCityFalsePositiveAt(text, start, matchedLen) {
+  for (const w of CITY_FALSE_POSITIVE_WORDS) {
+    if (w.length > matchedLen && text.startsWith(w, start)) return true;
+  }
+  return false;
+}
+
 function execCitySpan(re, text) {
   const m = re.exec(text);
   if (!m || !m[1]) return null;
   const fullIdx = m.index;
   const offset = m[0].toLowerCase().indexOf(m[1].toLowerCase());
   const start = fullIdx + (offset >= 0 ? offset : 0);
+  if (isCityFalsePositiveAt(text, start, m[1].length)) return null;
   return { start, end: start + m[1].length };
 }
 

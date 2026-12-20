@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.6.0';
-export const APP_PROTO_TAG = 'proto.15';
+export const APP_PROTO_TAG = 'proto.17';
 export const APP_BUILD_DATE = '2026-12-20';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -192,6 +192,7 @@ export function makeItemDedupKey(item) {
     Number(item?.dex) || 0,
     normalizeTextKey(item?.form || 'normal'),
     normalizeTextKey(item?.formLabel || ''),
+    item?.gender === 'm' || item?.gender === 'f' ? item.gender : '',
     item?.shiny ? '1' : '0',
     item?.bg === 'location' || item?.bg === 'special' ? item.bg : 'none',
     item?.gmax ? '1' : '0',
@@ -250,6 +251,7 @@ function makeLightItemSnap(item) {
     name: item.name ? { ...item.name } : undefined,
     form: item.form || 'normal',
     formLabel: item.formLabel || '',
+    ...(item.gender === 'm' || item.gender === 'f' ? { gender: item.gender } : {}),
     shiny: Boolean(item.shiny),
     bg: item.bg === 'location' || item.bg === 'special' ? item.bg : 'none',
     gmax: Boolean(item.gmax),
@@ -1086,6 +1088,7 @@ export class Store {
       name: data.name,
       form: data.form || 'normal',
       formLabel: String(data.formLabel || '').trim().slice(0, 24),
+      ...(data.gender === 'm' || data.gender === 'f' ? { gender: data.gender } : {}),
       shiny: Boolean(data.shiny),
       bg: data.bg === 'location' || data.bg === 'special' ? data.bg : 'none',
       gmax: Boolean(data.gmax),
@@ -1141,6 +1144,7 @@ export class Store {
         name: data.name,
         form: data.form || 'normal',
         formLabel: String(data.formLabel || '').trim().slice(0, 24),
+        ...(data.gender === 'm' || data.gender === 'f' ? { gender: data.gender } : {}),
         shiny: Boolean(data.shiny),
         bg: data.bg === 'location' || data.bg === 'special' ? data.bg : 'none',
         gmax: Boolean(data.gmax),
@@ -1185,6 +1189,10 @@ export class Store {
     if (patch.name) item.name = patch.name;
     item.form = patch.form ?? item.form;
     item.formLabel = String(patch.formLabel ?? item.formLabel).trim().slice(0, 24);
+    if (patch.gender !== undefined) {
+      if (patch.gender === 'm' || patch.gender === 'f') item.gender = patch.gender;
+      else delete item.gender;
+    }
     item.shiny = Boolean(patch.shiny);
     item.bg = patch.bg === 'location' || patch.bg === 'special' ? patch.bg : 'none';
     item.gmax = Boolean(patch.gmax);
@@ -1350,6 +1358,7 @@ export class Store {
         dex: Number(c.dex),
         form: c.form || 'normal',
         formLabel: c.formLabel || '',
+        ...(c.gender === 'm' || c.gender === 'f' ? { gender: c.gender } : {}),
         shiny: Boolean(c.shiny),
         bg: c.bg || 'none',
         gmax: Boolean(c.gmax),

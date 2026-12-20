@@ -856,7 +856,8 @@ export class RequestsUI {
     const base = names[lang] || names.en || `#${snap.dex}`;
     const shinyMark = snap.shiny ? '✨' : '';
     const formText = resolveDisplayForm(snap, lang);
-    return `${shinyMark}${base}${formText ? ` (${formText})` : ''}`;
+    const gMark = snap.gender === 'm' ? ' ♂' : snap.gender === 'f' ? ' ♀' : '';
+    return `${shinyMark}${base}${gMark}${formText ? ` (${formText})` : ''}`;
   }
 
   _renderHistoryPokeThumb(snap) {
@@ -866,7 +867,7 @@ export class RequestsUI {
     }
     return `
       <span class="history-poke-thumb ${snap.shiny ? 'is-shiny' : ''}">
-        <img class="history-poke-img" src="${getArtworkUrl(dex, Boolean(snap.shiny), { form: snap.form, gmax: snap.gmax })}" alt="" loading="lazy"
+        <img class="history-poke-img" src="${getArtworkUrl(dex, Boolean(snap.shiny), { form: snap.form, gmax: snap.gmax, gender: snap.gender })}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${dex});">
         <span class="sprite-fallback mono" hidden>#${dex}</span>
       </span>

@@ -410,6 +410,21 @@ export const SPECIAL_PICKERS = {
   },
   // Salandit (Gender — Female evolves to Salazzle)
   757: { multi: false, allowCostume: true, items: GENDER_SWATCH_ITEMS },
+  // Minior (7 Core Colors)
+  774: {
+    multi: false,
+    allowCostume: false,
+    defaultCode: 'min_red',
+    items: [
+      { code: 'min_red', swatch: '#EF4444' },
+      { code: 'min_orange', swatch: '#F97316' },
+      { code: 'min_yellow', swatch: '#EAB308' },
+      { code: 'min_green', swatch: '#22C55E' },
+      { code: 'min_blue', swatch: '#38BDF8' },
+      { code: 'min_indigo', swatch: '#4F46E5' },
+      { code: 'min_violet', swatch: '#A855F7' }
+    ]
+  },
   // Toxtricity (Amped / Low Key)
   849: {
     multi: false,
@@ -549,6 +564,8 @@ export function hasGmaxForDex(dex) {
   return Boolean(FORMS_ARTWORK_MAP.gmax?.[key]);
 }
 
+const FEMALE_HOME_ART_DEX = new Set([25, 449, 450, 521, 592, 593, 668]);
+
 export function resolveArtworkDex(dex, opts = null) {
   const id = Number(dex) || 0;
   if (!id) return 0;
@@ -560,6 +577,9 @@ export function resolveArtworkDex(dex, opts = null) {
     const form = String(opts.form || '').toLowerCase();
     if (form && form !== 'normal' && FORMS_ARTWORK_MAP.forms?.[key]?.[form]) {
       return Number(FORMS_ARTWORK_MAP.forms[key][form]);
+    }
+    if ((!form || form === 'normal') && opts.gender === 'f' && FORMS_ARTWORK_MAP.forms?.[key]?.gender_f) {
+      return Number(FORMS_ARTWORK_MAP.forms[key].gender_f);
     }
   }
   return id;
@@ -634,6 +654,13 @@ export function getArtworkUrl(dex, shiny = false, opts = null) {
     return shiny
       ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/${formSlug}.png`
       : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${formSlug}.png`;
+  }
+  const baseId = Number(dex) || 0;
+  const fLower = String(opts?.form || '').toLowerCase();
+  if (opts?.gender === 'f' && (!fLower || fLower === 'normal') && !opts?.gmax && FEMALE_HOME_ART_DEX.has(baseId)) {
+    return shiny
+      ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/female/${baseId}.png`
+      : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/female/${baseId}.png`;
   }
   const id = resolveArtworkDex(dex, opts);
   if (!id) return '';

@@ -1146,11 +1146,11 @@ export class ExportUI {
     const uniqueTargets = [];
     const seen = new Set();
     for (const it of items) {
-      const opts = { form: it.form, gmax: it.gmax };
+      const opts = { form: it.form, gmax: it.gmax, gender: it.gender };
       const url = resolveCustomImage(it) || getArtworkUrl(it.dex, it.shiny, opts);
       if (url && !seen.has(url) && !this.imageCache.get(url)) {
         seen.add(url);
-        uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), form: it.form, gmax: Boolean(it.gmax), url });
+        uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), form: it.form, gmax: Boolean(it.gmax), gender: it.gender || '', url });
       }
       const bgUrl = resolveBgImage(it);
       if (bgUrl && !seen.has(bgUrl) && !this.imageCache.get(bgUrl)) {
@@ -1166,7 +1166,7 @@ export class ExportUI {
     let cursor = 0;
 
     const resolveTarget = async (target, timeoutBase) => {
-      const opts = { form: target.form, gmax: target.gmax };
+      const opts = { form: target.form, gmax: target.gmax, gender: target.gender };
       let img = await fetchImageElement(target.url, timeoutBase);
       if (!img && target.shiny) {
         const fallbackUrl = getNormalArtworkUrl(target.dex, opts);
@@ -1732,7 +1732,7 @@ export class ExportUI {
     const artTop = topY + 2;
     const artBottom = footTop - (showFormPill ? Math.round(formPillH * 0.55) : 1);
     const artH = artBottom - artTop;
-    const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+    const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender });
     const img = this.imageCache.get(artUrl) || null;
 
     if (artH >= 14) {
@@ -1897,13 +1897,21 @@ export class ExportUI {
       }
     }
 
-    // 5. Primary & secondary Pokémon names (full card width)
+    // 5. Primary & secondary Pokémon names (full card width + optional gender symbol)
     const curY = footTop;
     ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
-    ctx.fillStyle = '#14171F';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    ctx.fillText(truncateText(ctx, pName, iw), ix, curY);
+    const gSym = item.gender === 'm' ? '♂' : item.gender === 'f' ? '♀' : '';
+    const gReserve = gSym ? Math.ceil(cfg.nameP * 1.15) : 0;
+    const drawnPName = truncateText(ctx, pName, Math.max(16, iw - gReserve));
+    ctx.fillStyle = '#14171F';
+    ctx.fillText(drawnPName, ix, curY);
+    if (gSym) {
+      const gx = ix + ctx.measureText(drawnPName).width + 2;
+      ctx.fillStyle = item.gender === 'm' ? '#2563EB' : '#DB2777';
+      ctx.fillText(gSym, Math.min(rightEdge - cfg.nameP * 0.9, gx), curY);
+    }
 
     if (showSub) {
       ctx.font = `700 ${cfg.nameS}px ${FONT_UI}`;

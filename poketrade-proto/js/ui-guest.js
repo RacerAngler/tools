@@ -85,6 +85,7 @@ export class GuestUI {
       dex: null,
       form: 'normal',
       customForm: '',
+      gender: '',
       shiny: false,
       bg: 'none',
       gmax: false,
@@ -1073,6 +1074,7 @@ export class GuestUI {
       dex: null,
       form: 'normal',
       customForm: '',
+      gender: '',
       shiny: false,
       bg: 'none',
       gmax: false,
@@ -1174,6 +1176,12 @@ export class GuestUI {
     ['none', 'location', 'special'].forEach((k) => {
       this._el(`#g-bg-${k}`).classList.toggle('is-active', d.bg === k);
     });
+    const ggNone = this._el('#g-gender-none');
+    const ggM = this._el('#g-gender-m');
+    const ggF = this._el('#g-gender-f');
+    if (ggNone) { ggNone.textContent = t('genderAny', lang); ggNone.classList.toggle('is-active', !d.gender); }
+    if (ggM) { ggM.textContent = t('genderMale', lang); ggM.classList.toggle('is-active', d.gender === 'm'); }
+    if (ggF) { ggF.textContent = t('genderFemale', lang); ggF.classList.toggle('is-active', d.gender === 'f'); }
     this._el('#input-guest-add-note').value = d.note;
   }
 
@@ -1638,6 +1646,12 @@ export class GuestUI {
         this._renderCustomAddModal();
       });
     });
+    [['none', ''], ['m', 'm'], ['f', 'f']].forEach(([suffix, val]) => {
+      this._el(`#g-gender-${suffix}`)?.addEventListener('click', () => {
+        this.customDraft.gender = val;
+        this._renderCustomAddModal();
+      });
+    });
 
     this._el('#btn-save-guest-add').addEventListener('click', () => {
       if (!this.customDraft.dex) {
@@ -1660,6 +1674,7 @@ export class GuestUI {
         dex: d.dex,
         form: d.form,
         formLabel,
+        ...(d.gender ? { gender: d.gender } : {}),
         shiny: d.shiny,
         bg: d.bg,
         gmax: d.gmax,

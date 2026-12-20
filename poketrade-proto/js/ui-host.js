@@ -37,6 +37,11 @@ import {
   renderSlimCard, renderFilterChipLabel
 } from './ui-cards.js';
 
+function isFemaleCostumeEntry(item) {
+  const hay = [item?.label || '', ...(Array.isArray(item?.aliases) ? item.aliases : [])].join(' ').toLowerCase();
+  return /\bfemale\b|♀|メス|めす/.test(hay);
+}
+
 function normCsvToken(val) {
   let s = String(val || '').trim().normalize('NFKC');
   s = s.replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
@@ -539,6 +544,7 @@ export class HostUI {
       form: 'normal',
       unownSelected: new Set(['A']),
       customForm: '',
+      gender: '',
       shiny: false,
       bg: 'none',
       gmax: false,
@@ -1206,6 +1212,7 @@ export class HostUI {
       form: 'normal',
       unownSelected: new Set(['A']),
       customForm: '',
+      gender: '',
       shiny: false,
       bg: 'none',
       gmax: false,
@@ -1249,6 +1256,7 @@ export class HostUI {
       form: item.form || 'normal',
       unownSelected: new Set([item.form || 'A']),
       customForm: item.form === 'costume' ? (item.formLabel || '') : '',
+      gender: item.gender === 'm' || item.gender === 'f' ? item.gender : '',
       shiny: Boolean(item.shiny),
       bg: item.bg || 'none',
       gmax: Boolean(item.gmax),
@@ -1660,7 +1668,7 @@ export class HostUI {
       const names = this.pokedex.getNames(ed.selectedDex);
       selBox.hidden = false;
       selBox.innerHTML = `
-        <img class="poke-sprite-sm" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: ed.form, gmax: ed.gmax })}" alt=""
+        <img class="poke-sprite-sm" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: ed.form, gmax: ed.gmax, gender: ed.gender })}" alt=""
              onerror="window.__pokeImgFallback(this, ${ed.selectedDex});">
         <span class="sprite-fallback mono" hidden>#${ed.selectedDex}</span>
         <div>
@@ -1760,6 +1768,15 @@ export class HostUI {
     gmaxBtn.classList.toggle('is-active', ed.gmax);
     this._el('#toggle-move').textContent = t('attrMove', lang);
     this._el('#toggle-move').classList.toggle('is-active', ed.move);
+
+    const lblGen = this._el('#lbl-gender');
+    if (lblGen) lblGen.textContent = t('labelGender', lang);
+    const gNone = this._el('#gender-none');
+    const gM = this._el('#gender-m');
+    const gF = this._el('#gender-f');
+    if (gNone) { gNone.textContent = t('genderAny', lang); gNone.classList.toggle('is-active', !ed.gender); }
+    if (gM) { gM.textContent = t('genderMale', lang); gM.classList.toggle('is-active', ed.gender === 'm'); }
+    if (gF) { gF.textContent = t('genderFemale', lang); gF.classList.toggle('is-active', ed.gender === 'f'); }
 
     this._el('#bg-none').textContent = t('attrBgNone', lang);
     this._el('#bg-location').textContent = t('attrBgLoc', lang);
@@ -1925,8 +1942,12 @@ export class HostUI {
       );
     }
 
+    // Prioritize female-labeled costumes when gender === 'f'
+    const orderedCostumeEntries = ed.gender === 'f'
+      ? [...res.items.filter((e) => isFemaleCostumeEntry(e)), ...res.items.filter((e) => !isFemaleCostumeEntry(e))]
+      : res.items;
     // Spec 5.1: Costume candidate chips (52x52 transparent PNG + clear wrapping label; lazy-loaded on intersect)
-    for (const entry of res.items) {
+    for (const entry of orderedCostumeEntries) {
       const it = entry.item;
       const k = entry.keys;
       const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveCustomImage({ roCostumeThumbKey: k.thumbKey }))) || '';
@@ -2019,6 +2040,9 @@ export class HostUI {
         this.editor.customImageId = '';
         this.editor.pendingCustomImage = '';
         this.editor.pendingCustomImageLabel = '';
+        if (isFemaleCostumeEntry(entry) && !this.editor.gender) {
+          this.editor.gender = 'f';
+        }
         const picker = getSpecialPickerForDex(this.editor.selectedDex);
         if (!picker || picker.allowCostume !== false) {
           this.editor.form = 'costume';
@@ -2248,6 +2272,7 @@ export class HostUI {
         name: names,
         form: formCode,
         formLabel,
+        gender: ed.gender || '',
         shiny: ed.shiny,
         bg: ed.bg,
         gmax: ed.gmax,
@@ -2267,6 +2292,7 @@ export class HostUI {
           name: names,
           form: letter,
           formLabel: letter,
+          gender: ed.gender || '',
           shiny: ed.shiny,
           bg: ed.bg,
           gmax: ed.gmax,
@@ -2292,6 +2318,7 @@ export class HostUI {
         name: names,
         form: ed.form,
         formLabel,
+        gender: ed.gender || '',
         shiny: ed.shiny,
         bg: ed.bg,
         gmax: ed.gmax,
@@ -3732,6 +3759,12 @@ export class HostUI {
     this._el('#toggle-move').addEventListener('click', () => {
       this.editor.move = !this.editor.move;
       this._renderAddModal();
+    });
+    [['none', ''], ['m', 'm'], ['f', 'f']].forEach(([suffix, val]) => {
+      this._el(`#gender-${suffix}`)?.addEventListener('click', () => {
+        this.editor.gender = val;
+        this._renderAddModal();
+      });
     });
     ['none', 'location', 'special'].forEach((bgKey) => {
       this._el(`#bg-${bgKey}`).addEventListener('click', () => {

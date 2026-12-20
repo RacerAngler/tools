@@ -10458,3 +10458,32 @@ html[data-theme="dark"] .export-qr-kv-note {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   v1.6.0-proto.16: Gender Badges (♂ / ♀) & Selector Chips
+   ========================================================================== */
+.gender-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 3px;
+  font-size: 0.88em;
+  font-weight: 900;
+  line-height: 1;
+  vertical-align: baseline;
+}
+.gender-badge.is-m { color: #2563EB; }
+.gender-badge.is-f { color: #DB2777; }
+html[data-theme="dark"] .gender-badge.is-m { color: #60A5FA; }
+html[data-theme="dark"] .gender-badge.is-f { color: #F472B6; }
+
+.chip.chip-gender-m.is-active {
+  background: #2563EB;
+  border-color: #1D4ED8;
+  color: #FFFFFF;
+}
+.chip.chip-gender-f.is-active {
+  background: #DB2777;
+  border-color: #BE185D;
+  color: #FFFFFF;
+}

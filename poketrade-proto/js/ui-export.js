@@ -35,6 +35,36 @@ const FORM_COLORS = {
   special: '#0F766E'
 };
 
+function shortenExportLabel(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  s = s
+    .replace(/\s*\((?:Male|Female|オス|メス)\)\s*/gi, '')
+    .replace(/\b(?:Flying|Party|Festival|Anniversary|Championship|Safari|Detective|Sunglasses|Glasses|Costume|Cap|Hat|Shirt|Crown|Scarf)\b/gi, (m) => {
+      const map = {
+        flying: 'Fly',
+        party: 'Pty',
+        festival: 'Fest',
+        anniversary: 'Anniv',
+        championship: 'Champ',
+        safari: 'Saf',
+        detective: 'Det',
+        sunglasses: 'Shade',
+        glasses: 'Glass',
+        costume: 'Cost',
+        cap: 'Cap',
+        hat: 'Hat',
+        shirt: 'Sh',
+        crown: 'Crn',
+        scarf: 'Scf'
+      };
+      return map[m.toLowerCase()] || m;
+    })
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return s;
+}
+
 function getFormPillColor(form) {
   const key = String(form || '').toLowerCase();
   if (FORM_COLORS[key]) return FORM_COLORS[key];
@@ -492,6 +522,7 @@ export class ExportUI {
     this.isExporting = false;
     this.groupUnownLetters = false;
     this.heroPokemonPop = true;
+    this.compactLabelMode = false;
     this.imageCache = new Map();
     this.lastResult = null;
 
@@ -1926,7 +1957,8 @@ export class ExportUI {
     let formPillW = 0;
     if (showFormPill) {
       ctx.font = `800 ${Math.max(6.5, cfg.pill - 0.5)}px ${FONT_UI}`;
-      const pillLabel = truncateText(ctx, formP, iw - 8);
+      const effectiveFormP = this.compactLabelMode ? shortenExportLabel(formP) : formP;
+      const pillLabel = truncateText(ctx, effectiveFormP, iw - 8);
       if (pillLabel) {
         formPillW = Math.min(iw, ctx.measureText(pillLabel).width + 8);
         rrectPath(ctx, ix, formPillY, formPillW, formPillH, formPillH / 2);
@@ -2491,6 +2523,15 @@ export class ExportUI {
       heroChk.checked = this.heroPokemonPop !== false;
       heroChk.addEventListener('change', (e) => {
         this.heroPokemonPop = Boolean(e.target.checked);
+        this._renderModal();
+      });
+    }
+    const compactChk = this._el('#chk-export-compact-labels');
+    if (compactChk && !compactChk.dataset.boundCompact) {
+      compactChk.dataset.boundCompact = '1';
+      compactChk.checked = Boolean(this.compactLabelMode);
+      compactChk.addEventListener('change', (e) => {
+        this.compactLabelMode = Boolean(e.target.checked);
         this._renderModal();
       });
     }

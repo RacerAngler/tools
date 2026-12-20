@@ -43,11 +43,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.36">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.37">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v160p36';
+      var RECOVER_KEY = 'poketrade_boot_recover_v160p37';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1632,6 +1632,7 @@
         </div>
 
         <div class="export-actions-stack">
+          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-compact-labels" type="checkbox"><span>衣装・フォルム名を短縮表示（1行維持・印刷向け）</span></label>
           <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-hero-pop" type="checkbox" checked><span>ポケモンを大きく表示（1.22倍・ラベル奥へ拡張）</span></label>
           <label class="cloud-sync-toggle-row" style="margin-bottom:8px;"><input id="chk-export-unown-group" type="checkbox"><span>アンノーンの文字を集約（A–Zソート表示）</span></label>
           <button id="btn-run-export-pdf" class="btn btn-primary btn-block" type="button"></button>

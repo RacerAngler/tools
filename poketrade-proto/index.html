@@ -43,11 +43,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.14">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.15">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v160p14';
+      var RECOVER_KEY = 'poketrade_boot_recover_v160p15';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -320,22 +320,6 @@
                     <a href="./setup.html" class="btn btn-accent btn-sm btn-block" style="margin-bottom:6px;">🛠️ Cloudflare KV 専用セットアップページを開く</a>
                     <button id="btn-media-open-help" class="btn-help-link" type="button" data-help-jump="sec5#cloudflare-privacy" data-i18n="btnMediaOpenHelp"></button>
                   </p>
-                  <details class="media-setup-guide">
-                    <summary data-i18n="settingsMediaGuideTitle"></summary>
-                    <p class="field-help" data-i18n="settingsMediaGuidePcNote" style="margin:6px 0;"></p>
-                    <p class="field-help" style="margin:4px 0 6px;">Cloudflare: <a href="https://www.cloudflare.com/" target="_blank" rel="noopener noreferrer" class="help-ext-link">https://www.cloudflare.com/</a></p>
-                    <ol class="media-setup-steps">
-                      <li data-i18n="settingsMediaStep1"></li>
-                      <li data-i18n="settingsMediaStep2"></li>
-                      <li data-i18n="settingsMediaStep3"></li>
-                      <li data-i18n="settingsMediaStep4"></li>
-                      <li data-i18n="settingsMediaStep5"></li>
-                      <li data-i18n="settingsMediaStep6"></li>
-                      <li data-i18n="settingsMediaStep7"></li>
-                    </ol>
-                    <p class="field-help" data-i18n="settingsMediaPrivacyNote" style="margin:6px 0 8px;"></p>
-                    <button id="btn-copy-worker-js" class="btn btn-secondary btn-sm" type="button" data-i18n="btnCopyWorkerJs"></button>
-                  </details>
                   <label class="field-group">
                     <span class="field-label" data-i18n="fieldMediaWorkerUrl"></span>
                     <input id="input-media-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-media.example.workers.dev" autocomplete="off">
@@ -2675,18 +2659,6 @@
       showToast(t('toastRoCachePruned', lang, { count: res.evicted }));
     });
 
-    $('#btn-copy-worker-js')?.addEventListener('click', async () => {
-      const lang = store.getState().prefs.hostLang;
-      try {
-        const resp = await fetch('./cloudflare/worker.js', { cache: 'no-store' });
-        if (!resp.ok) throw new Error('fetch failed');
-        const code = await resp.text();
-        await navigator.clipboard.writeText(code);
-        showToast(t('toastWorkerJsCopied', lang));
-      } catch {
-        showToast(t('toastWorkerJsCopyError', lang));
-      }
-    });
     $('#btn-open-friend-from-settings').addEventListener('click', () => {
       boardUI.openFriendExchangeScreen({
         primarySide: 'host',

@@ -634,15 +634,11 @@ export class HostUI {
 
     const prefs = this.store.getState().prefs || {};
     const hasKv = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
-    const isCloudMode = hasKv && (stats.isOverMax || Boolean(prefs.useCloudBoardQr));
 
-    if (isCloudMode) {
+    if (hasKv) {
       el.className = 'qr-meter qr-meter-compact is-cloud';
       el.setAttribute('aria-label', `${t('qrTargetLabel', lang)} ${stats.total} Cloud`);
-      el.innerHTML = `
-        <span class="qr-meter-compact-label mono">QR ${stats.total} ☁️</span>
-        <span class="qr-meter-track"><span class="qr-meter-fill" style="width:100%"></span></span>
-      `;
+      el.innerHTML = `<span class="qr-meter-compact-label mono">☁️ QR ${stats.total}</span>`;
       if (alertEl) {
         alertEl.hidden = true;
       }

@@ -6,7 +6,7 @@
   <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
   <title>PokéTrade — Cloudflare KV セットアップ</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.14">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0-proto.15">
   <script>
     (function () {
       try {
@@ -193,10 +193,9 @@
         </li>
       </ol>
 
-      <label class="setup-checklist">
-        <input id="chk-secret-type" type="checkbox">
-        <span><code>MEDIA_KV</code> の紐づけと、<code>UPLOAD_KEY</code> を <strong>Secret 型</strong> で登録しました。</span>
-      </label>
+      <div class="setup-checklist" style="cursor:default;">
+        <span>⚠️ <code>MEDIA_KV</code> の紐づけと、<code>UPLOAD_KEY</code> を <strong>Secret 型</strong> で登録していることを確認して STEP 5 へ進んでください。</span>
+      </div>
     </article>
 
     <!-- STEP 5 -->
@@ -231,6 +230,7 @@
 
     const $ = (s) => document.querySelector(s);
     let diagPassed = false;
+    let diagRunSeq = 0;
 
     function loadStateRaw() {
       try {
@@ -276,6 +276,7 @@
       const val = generateSecretKey(24);
       $('#input-gen-key').value = val;
       $('#input-setup-key').value = val;
+      diagRunSeq++;
       diagPassed = false;
       updateSaveBtn();
       const gs = $('#gen-key-status');
@@ -301,13 +302,19 @@
       $('#btn-save-and-return').disabled = !(diagPassed && urlOk && keyOk);
     }
 
-    $('#input-setup-url').addEventListener('input', () => { diagPassed = false; updateSaveBtn(); });
-    $('#input-setup-key').addEventListener('input', () => { diagPassed = false; updateSaveBtn(); });
+    $('#input-setup-url').addEventListener('input', () => { diagRunSeq++; diagPassed = false; updateSaveBtn(); });
+    $('#input-setup-key').addEventListener('input', () => { diagRunSeq++; diagPassed = false; updateSaveBtn(); });
 
     // Live 2-step diagnostics
     $('#btn-run-diag').addEventListener('click', async () => {
+      const mySeq = ++diagRunSeq;
       const base = normalizeWorkerBaseUrl($('#input-setup-url').value);
       const key = $('#input-setup-key').value.trim();
+      const isStale = () => (
+        mySeq !== diagRunSeq ||
+        normalizeWorkerBaseUrl($('#input-setup-url').value) !== base ||
+        $('#input-setup-key').value.trim() !== key
+      );
       const list = $('#diag-list');
       const dRoot = $('#diag-root');
       const dAuth = $('#diag-auth');
@@ -332,6 +339,7 @@
       try {
         const r1 = await fetch(`${base}/`, { method: 'GET', cache: 'no-store' });
         const txt = (await r1.text()).trim();
+        if (isStale()) return;
         const verMatch = txt.match(/v(\d+)\.(\d+)\.(\d+)/i);
         const isV16 = verMatch && (Number(verMatch[1]) > 1 || (Number(verMatch[1]) === 1 && Number(verMatch[2]) >= 6));
         if (r1.ok && isV16) {
@@ -346,6 +354,7 @@
           dRoot.textContent = `❌ 1/2 Worker 応答エラー（HTTP ${r1.status}）`;
         }
       } catch {
+        if (isStale()) return;
         dRoot.className = 'setup-diag-item is-err';
         dRoot.textContent = '❌ 1/2 Worker に接続できません（URL または通信状態を確認）';
       }
@@ -358,6 +367,7 @@
           headers: { 'X-API-Key': key },
           cache: 'no-store'
         });
+        if (isStale()) return;
         if (r2.status === 401 || r2.status === 403) {
           dAuth.className = 'setup-diag-item is-err';
           dAuth.textContent = '❌ 2/2 合言葉（UPLOAD_KEY）が一致しません（401）';
@@ -370,6 +380,7 @@
           return;
         }
         const j = await r2.json().catch(() => null);
+        if (isStale()) return;
         if (r2.ok && j && Array.isArray(j.items)) {
           diagPassed = true;
           dAuth.className = 'setup-diag-item is-ok';
@@ -380,6 +391,7 @@
           dAuth.textContent = `❌ 2/2 予期しない応答（HTTP ${r2.status}）`;
         }
       } catch {
+        if (isStale()) return;
         dAuth.className = 'setup-diag-item is-err';
         dAuth.textContent = '❌ 2/2 認証テスト通信エラー（CORS またはネットワーク）';
       }

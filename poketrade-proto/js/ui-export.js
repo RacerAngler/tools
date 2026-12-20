@@ -491,6 +491,7 @@ export class ExportUI {
     this._syncedPartnerLang = null;
     this.isExporting = false;
     this.groupUnownLetters = false;
+    this.heroPokemonPop = true;
     this.imageCache = new Map();
     this.lastResult = null;
 
@@ -1779,16 +1780,20 @@ export class ExportUI {
     ctx.setLineDash([]);
 
     // 1. Draw artwork first (full upper space open since Costume/Form pill sits above Pokémon name)
-    const artTop = topY + 2;
-    const artBottom = footTop - (showFormPill ? Math.round(formPillH * 0.55) : 1);
+    const heroPop = this.heroPokemonPop !== false;
+    const artTop = heroPop ? Math.max(y + 1, topY - 2) : (topY + 2);
+    const artBottom = heroPop
+      ? (footTop + (showFormPill ? Math.round(formPillH * 0.45) : 2))
+      : (footTop - (showFormPill ? Math.round(formPillH * 0.55) : 1));
     const artH = artBottom - artTop;
     const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender });
     const img = this.imageCache.get(artUrl) || null;
 
     if (artH >= 14) {
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-        const maxW = iw * 0.96;
-        const maxH = artH;
+        const popMult = heroPop ? 1.22 : 1.0;
+        const maxW = (heroPop ? w * 1.06 : iw * 0.96);
+        const maxH = artH * popMult;
         const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
         const dw = img.naturalWidth * scale;
         const dh = img.naturalHeight * scale;
@@ -1926,9 +1931,12 @@ export class ExportUI {
         formPillW = Math.min(iw, ctx.measureText(pillLabel).width + 8);
         rrectPath(ctx, ix, formPillY, formPillW, formPillH, formPillH / 2);
         const pillAlpha = isMuted ? 0.45 : 0.85;
+        const hex = String(getFormPillColor(item.form) || '#0F766E').replace('#', '');
+        const pr = parseInt(hex.slice(0, 2), 16) || 15;
+        const pg = parseInt(hex.slice(2, 4), 16) || 118;
+        const pb = parseInt(hex.slice(4, 6), 16) || 110;
         ctx.save();
-        ctx.globalAlpha = pillAlpha;
-        ctx.fillStyle = getFormPillColor(item.form);
+        ctx.fillStyle = `rgba(${pr}, ${pg}, ${pb}, ${pillAlpha})`;
         ctx.fill();
         ctx.restore();
         ctx.fillStyle = '#FFFFFF';
@@ -1953,7 +1961,7 @@ export class ExportUI {
             ? Math.max(topY + cfg.ico + 1, formPillY - chH - 2)
             : Math.max(topY + cfg.ico + 1, footTop - chH - 2);
         rrectPath(ctx, cx, cy, chipW, chH, chH / 2);
-        ctx.fillStyle = isShiny ? 'rgba(255, 251, 235, 0.92)' : 'rgba(241, 245, 249, 0.92)';
+        ctx.fillStyle = isMuted ? 'rgba(255, 255, 255, 0.45)' : 'rgba(255, 255, 255, 0.85)';
         ctx.fill();
         ctx.lineWidth = 0.75;
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
@@ -2471,6 +2479,15 @@ export class ExportUI {
       unownChk.checked = Boolean(this.groupUnownLetters);
       unownChk.addEventListener('change', (e) => {
         this.groupUnownLetters = Boolean(e.target.checked);
+        this._renderModal();
+      });
+    }
+    const heroChk = this._el('#chk-export-hero-pop');
+    if (heroChk && !heroChk.dataset.boundHeroPop) {
+      heroChk.dataset.boundHeroPop = '1';
+      heroChk.checked = this.heroPokemonPop !== false;
+      heroChk.addEventListener('change', (e) => {
+        this.heroPokemonPop = Boolean(e.target.checked);
         this._renderModal();
       });
     }

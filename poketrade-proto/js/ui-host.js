@@ -96,7 +96,7 @@ function parseFormToken(val, dex) {
     }
   }
 
-  return { form: 'costume', formLabel: raw.slice(0, 24) };
+  return { form: 'costume', formLabel: raw.slice(0, 64) };
 }
 
 
@@ -2007,7 +2007,7 @@ export class HostUI {
           const picker = getSpecialPickerForDex(this.editor.selectedDex);
           if (!picker || picker.allowCostume !== false) {
             this.editor.form = 'costume';
-            if (prevRoLabel && this.editor.customForm === String(prevRoLabel).slice(0, 24)) {
+            if (prevRoLabel && this.editor.customForm === String(prevRoLabel).slice(0, 64)) {
               this.editor.customForm = '';
             }
           }
@@ -2046,7 +2046,7 @@ export class HostUI {
         const picker = getSpecialPickerForDex(this.editor.selectedDex);
         if (!picker || picker.allowCostume !== false) {
           this.editor.form = 'costume';
-          this.editor.customForm = String(entry.label || '').slice(0, 24);
+          this.editor.customForm = String(entry.label || '').slice(0, 64);
         }
         this._renderAddModal();
       });
@@ -2381,6 +2381,7 @@ export class HostUI {
     this.bulk.images = [];
     this.bulk.roSelections = {};
     this.bulk.roThumbMap = {};
+    this.bulk.roBrowseRow = null;
     const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
     if (roBase && navigator.onLine !== false) {
       syncCatalogManifest(roBase, { ifMissingOnly: true }).catch(() => {});
@@ -3123,15 +3124,19 @@ export class HostUI {
         : { costume: { status: 'none', best: null, candidates: [] }, bg: { status: 'none', best: null, candidates: [] } };
 
       const sel = this.bulk.roSelections[rowKey] || {};
+      const manifestItems = Array.isArray(roManifest?.items) ? roManifest.items : [];
       let roCostumeItem = null;
       let roCostumeStatus = 'none';
       let roCostumeCandidates = [];
-      if (!matchedImg && roMatch.costume.status !== 'none') {
+      if (!matchedImg && (roMatch.costume.status !== 'none' || sel.costumeId)) {
         roCostumeCandidates = roMatch.costume.candidates || [];
         if (sel.costumeId === '__none__') {
           roCostumeStatus = 'cleared';
         } else if (sel.costumeId) {
-          roCostumeItem = roCostumeCandidates.find((c) => c.id === sel.costumeId) || roMatch.costume.best;
+          roCostumeItem =
+            roCostumeCandidates.find((c) => c.id === sel.costumeId) ||
+            manifestItems.find((c) => c.kind === 'costume' && c.id === sel.costumeId) ||
+            roMatch.costume.best;
           roCostumeStatus = roCostumeItem ? 'matched' : roMatch.costume.status;
         } else if (roMatch.costume.status === 'matched') {
           roCostumeItem = roMatch.costume.best;
@@ -3144,12 +3149,15 @@ export class HostUI {
       let roBgItem = null;
       let roBgStatus = 'none';
       let roBgCandidates = [];
-      if (!matchedBgImg && roMatch.bg.status !== 'none') {
+      if (!matchedBgImg && (roMatch.bg.status !== 'none' || sel.bgId)) {
         roBgCandidates = roMatch.bg.candidates || [];
         if (sel.bgId === '__none__') {
           roBgStatus = 'cleared';
         } else if (sel.bgId) {
-          roBgItem = roBgCandidates.find((c) => c.id === sel.bgId) || roMatch.bg.best;
+          roBgItem =
+            roBgCandidates.find((c) => c.id === sel.bgId) ||
+            manifestItems.find((c) => c.kind === 'bg' && c.id === sel.bgId) ||
+            roMatch.bg.best;
           roBgStatus = roBgItem ? 'matched' : roMatch.bg.status;
         } else if (roMatch.bg.status === 'matched') {
           roBgItem = roMatch.bg.best;
@@ -3267,6 +3275,98 @@ export class HostUI {
     }
   }
 
+  _buildBulkRoBrowseResultsHtml(row, kind, queryText = '') {
+    const lang = this.lang;
+    const d = row.data;
+    const manifest = getCachedManifest();
+    const allItems = Array.isArray(manifest?.items) ? manifest.items : [];
+    const pool = allItems.filter((it) => {
+      if (kind === 'costume') {
+        if (it.kind !== 'costume' || Number(it.dex) !== Number(d.dex)) return false;
+        if (!d.shiny && !(it.thumbKey || it.stdKey)) return false;
+        return true;
+      }
+      return it.kind === 'bg';
+    });
+
+    const q = String(queryText || '').trim().toLowerCase();
+    const qParts = q ? q.split(/\s+/).filter(Boolean) : [];
+    const filtered = qParts.length
+      ? pool.filter((it) => {
+          const hay = [it.label || '', ...(Array.isArray(it.aliases) ? it.aliases : [])].join(' ').toLowerCase();
+          return qParts.every((p) => hay.includes(p));
+        })
+      : pool;
+
+    // Deduplicate identical labels
+    const dedup = [];
+    const seen = new Set();
+    for (const it of filtered) {
+      const lk = String(it.label || '').trim().toLowerCase();
+      if (lk && seen.has(lk)) continue;
+      if (lk) seen.add(lk);
+      dedup.push(it);
+    }
+
+    const visible = dedup.slice(0, 30);
+    // Lazy-fetch missing thumbs for visible items
+    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
+    if (roBaseUrl && visible.length) {
+      const missing = [];
+      for (const it of visible) {
+        const k = resolveItemAssetKeys(it, kind === 'costume' ? d.shiny : false);
+        if (k.thumbKey && !this.bulk.roThumbMap[k.thumbKey]) {
+          missing.push([k.thumbKey, k.v]);
+        }
+      }
+      if (missing.length) {
+        fetchCatalogAssetsBatch(roBaseUrl, missing).then((resMap) => {
+          let updated = false;
+          for (const [k, r] of resMap.entries()) {
+            if (r && r.ok && r.dataUrl) {
+              this.bulk.roThumbMap[k] = r.dataUrl;
+              updated = true;
+            }
+          }
+          if (updated && this.bulk.roBrowseRow?.rowKey === row.rowKey && this.bulk.roBrowseRow?.kind === kind) {
+            const box = this._el(`#bulk-csv-preview [data-ro-browse-box="${row.rowKey}:${kind}"] .ro-browse-results`);
+            if (box) {
+              box.innerHTML = this._buildBulkRoBrowseResultsHtml(row, kind, this.bulk.roBrowseRow.query || '');
+              box.querySelectorAll('[data-ro-pick]').forEach((b) => {
+                b.addEventListener('click', () => {
+                  const [rks, kk, id] = String(b.dataset.roPick || '').split(':');
+                  const rkn = Number(rks);
+                  if (!this.bulk.roSelections[rkn]) this.bulk.roSelections[rkn] = {};
+                  if (kk === 'costume') this.bulk.roSelections[rkn].costumeId = id;
+                  else if (kk === 'bg') this.bulk.roSelections[rkn].bgId = id;
+                  this.bulk.roBrowseRow = null;
+                  this._parseAndPreviewCsv();
+                });
+              });
+            }
+          }
+        }).catch(() => {});
+      }
+    }
+
+    if (!visible.length) {
+      return '<div class="ro-browse-empty">該当するカタログ項目が見つかりません</div>';
+    }
+
+    const cards = visible.map((cand) => {
+      const ck = resolveItemAssetKeys(cand, kind === 'costume' ? d.shiny : false);
+      const ts = ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
+      const shTag = kind === 'costume' && d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
+      const rawAl = Array.isArray(cand.aliases) ? cand.aliases : [];
+      const jaHints = rawAl.filter((s) => /[^\x00-\x7F]/.test(s) && !/^(メス|オス|♀|♂|ハート尻尾)$/.test(s)).slice(0, 2);
+      const sub = jaHints.join(' / ');
+      const isBg = kind === 'bg';
+      return `<button class="ro-cand-card${isBg ? ' is-bg-card' : ''}" type="button" data-ro-pick="${row.rowKey}:${kind}:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img${isBg ? ' is-bg' : ''}" src="${ts}" alt="">` : `<span class="ro-cand-img is-empty">${isBg ? '🖼️' : '🎭'}</span>`}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
+    }).join('');
+    const moreHint = dedup.length > visible.length ? `<div class="ro-browse-more">他 ${dedup.length - visible.length}件（キーワードで絞り込み可）</div>` : '';
+    return `<div class="ro-cand-grid">${cards}</div>${moreHint}`;
+  }
+
   _renderCsvPreviewHtml() {
     const lang = this.lang;
     const parsed = this.bulk.csvParsed || [];
@@ -3367,23 +3467,98 @@ export class HostUI {
               roBadges.push(`<span class="ro-unmatched-pill">${escapeHtml(t('roBadgeUnmatched', lang))}</span>`);
             }
 
+            const formatCandSub = (cand) => {
+              const lblLow = String(cand.label || '').trim().toLowerCase();
+              const raw = Array.isArray(cand.aliases) ? cand.aliases : [];
+              const uniq = [];
+              const seen = new Set([lblLow]);
+              for (const a of raw) {
+                const s = String(a || '').trim();
+                if (!s) continue;
+                const low = s.toLowerCase();
+                if (seen.has(low) || /^(female|male|メス|オス|♀|♂|ハート尻尾)$/i.test(s)) continue;
+                seen.add(low);
+                uniq.push(s);
+              }
+              // Prioritize Japanese/CJK hints first, then concise English
+              const jaFirst = uniq.filter((s) => /[^\x00-\x7F]/.test(s));
+              const asciiRest = uniq.filter((s) => !/[^\x00-\x7F]/.test(s));
+              return [...jaFirst, ...asciiRest].slice(0, 3).join(' / ');
+            };
+
+            const renderBrowseDrawer = (kind) => {
+              const br = this.bulk.roBrowseRow;
+              if (!br || br.rowKey !== row.rowKey || br.kind !== kind) return '';
+              const itemsHtml = this._buildBulkRoBrowseResultsHtml(row, kind, br.query || '');
+              return `
+                <div class="ro-browse-box" data-ro-browse-box="${row.rowKey}:${kind}">
+                  <div class="ro-browse-head">
+                    <input class="ro-browse-input" type="search" data-ro-browse-input="${row.rowKey}:${kind}" value="${escapeHtml(br.query || '')}" placeholder="キーワード検索（例: 王冠 / Crown / アフロ / 仙台）">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse-close="1">閉じる</button>
+                  </div>
+                  <div class="ro-browse-results">${itemsHtml}</div>
+                </div>
+              `;
+            };
+
             const ambBlocks = [];
-            if (row.roCostumeStatus === 'ambiguous' && row.roCostumeCandidates?.length) {
-              const chips = row.roCostumeCandidates.map((cand) => {
+            const browseCostumeOpen = this.bulk.roBrowseRow?.rowKey === row.rowKey && this.bulk.roBrowseRow?.kind === 'costume';
+            if ((row.roCostumeStatus === 'ambiguous' && row.roCostumeCandidates?.length) || browseCostumeOpen) {
+              const cards = (row.roCostumeCandidates || []).map((cand) => {
                 const ck = resolveItemAssetKeys(cand, d.shiny);
                 const ts = ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
                 const shTag = d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
-                return `<button class="ro-cand-chip" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img src="${ts}" alt="">` : ''}<span>${escapeHtml(shTag + cand.label)}</span></button>`;
+                const sub = formatCandSub(cand);
+                return `<button class="ro-cand-card" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img" src="${ts}" alt="">` : '<span class="ro-cand-img is-empty">🎭</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
-              ambBlocks.push(`<div class="ro-amb-row"><span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickCostume', lang, { count: row.roCostumeCandidates.length }))}</span><div class="ro-cand-list">${chips}</div></div>`);
+              ambBlocks.push(`
+                <div class="ro-amb-row">
+                  <span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickCostume', lang, { count: (row.roCostumeCandidates || []).length }))}</span>
+                  ${cards ? `<div class="ro-cand-grid">${cards}</div>` : ''}
+                  <div class="ro-amb-actions">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:costume">🔍 カタログから探す</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:costume">✕ ROなし</button>
+                  </div>
+                  ${renderBrowseDrawer('costume')}
+                </div>
+              `);
+            } else if (row.needsCostumeAsset && row.roCostumeStatus === 'none') {
+              ambBlocks.push(`
+                <div class="ro-amb-row is-soft">
+                  <div class="ro-amb-actions">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:costume">🔍 カタログから衣装を探す</button>
+                  </div>
+                </div>
+              `);
             }
-            if (row.roBgStatus === 'ambiguous' && row.roBgCandidates?.length) {
-              const chips = row.roBgCandidates.map((cand) => {
+
+            const browseBgOpen = this.bulk.roBrowseRow?.rowKey === row.rowKey && this.bulk.roBrowseRow?.kind === 'bg';
+            if ((row.roBgStatus === 'ambiguous' && row.roBgCandidates?.length) || browseBgOpen) {
+              const cards = (row.roBgCandidates || []).map((cand) => {
                 const tk = resolveItemAssetKeys(cand, false).thumbKey;
                 const ts = tk ? this.bulk.roThumbMap[tk] || '' : '';
-                return `<button class="ro-cand-chip" type="button" data-ro-pick="${row.rowKey}:bg:${escapeHtml(cand.id)}">${ts ? `<img src="${ts}" alt="">` : ''}<span>${escapeHtml(cand.label)}</span></button>`;
+                const sub = formatCandSub(cand);
+                return `<button class="ro-cand-card is-bg-card" type="button" data-ro-pick="${row.rowKey}:bg:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img is-bg" src="${ts}" alt="">` : '<span class="ro-cand-img is-empty">🖼️</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
-              ambBlocks.push(`<div class="ro-amb-row"><span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickBg', lang, { count: row.roBgCandidates.length }))}</span><div class="ro-cand-list">${chips}</div></div>`);
+              ambBlocks.push(`
+                <div class="ro-amb-row">
+                  <span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickBg', lang, { count: (row.roBgCandidates || []).length }))}</span>
+                  ${cards ? `<div class="ro-cand-grid">${cards}</div>` : ''}
+                  <div class="ro-amb-actions">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:bg">🔍 カタログから探す</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:bg">✕ ROなし</button>
+                  </div>
+                  ${renderBrowseDrawer('bg')}
+                </div>
+              `);
+            } else if (row.needsBgAsset && row.roBgStatus === 'none') {
+              ambBlocks.push(`
+                <div class="ro-amb-row is-soft">
+                  <div class="ro-amb-actions">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:bg">🔍 カタログから背景を探す</button>
+                  </div>
+                </div>
+              `);
             }
 
             return `
@@ -3428,6 +3603,9 @@ export class HostUI {
         if (!this.bulk.roSelections[rk]) this.bulk.roSelections[rk] = {};
         if (kind === 'costume') this.bulk.roSelections[rk].costumeId = id;
         else if (kind === 'bg') this.bulk.roSelections[rk].bgId = id;
+        if (this.bulk.roBrowseRow?.rowKey === rk && this.bulk.roBrowseRow?.kind === kind) {
+          this.bulk.roBrowseRow = null;
+        }
         this._parseAndPreviewCsv();
       });
     });
@@ -3439,7 +3617,57 @@ export class HostUI {
         if (!this.bulk.roSelections[rk]) this.bulk.roSelections[rk] = {};
         if (kind === 'costume') this.bulk.roSelections[rk].costumeId = '__none__';
         else if (kind === 'bg') this.bulk.roSelections[rk].bgId = '__none__';
+        if (this.bulk.roBrowseRow?.rowKey === rk && this.bulk.roBrowseRow?.kind === kind) {
+          this.bulk.roBrowseRow = null;
+        }
         this._parseAndPreviewCsv();
+      });
+    });
+
+    previewEl.querySelectorAll('[data-ro-browse]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [rkStr, kind] = String(btn.dataset.roBrowse || '').split(':');
+        const rk = Number(rkStr);
+        if (this.bulk.roBrowseRow?.rowKey === rk && this.bulk.roBrowseRow?.kind === kind) {
+          this.bulk.roBrowseRow = null;
+        } else {
+          this.bulk.roBrowseRow = { rowKey: rk, kind, query: '' };
+        }
+        this._renderCsvPreviewHtml();
+        const inp = previewEl.querySelector(`[data-ro-browse-input="${rk}:${kind}"]`);
+        if (inp) inp.focus();
+      });
+    });
+
+    previewEl.querySelectorAll('[data-ro-browse-close]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.bulk.roBrowseRow = null;
+        this._renderCsvPreviewHtml();
+      });
+    });
+
+    previewEl.querySelectorAll('[data-ro-browse-input]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const [rkStr, kind] = String(inp.dataset.roBrowseInput || '').split(':');
+        const rk = Number(rkStr);
+        const q = inp.value || '';
+        this.bulk.roBrowseRow = { rowKey: rk, kind, query: q };
+        const row = (this.bulk.csvParsed || []).find((r) => r.ok && r.rowKey === rk);
+        const box = previewEl.querySelector(`[data-ro-browse-box="${rk}:${kind}"] .ro-browse-results`);
+        if (row && box) {
+          box.innerHTML = this._buildBulkRoBrowseResultsHtml(row, kind, q);
+          box.querySelectorAll('[data-ro-pick]').forEach((b) => {
+            b.addEventListener('click', () => {
+              const [rks, k, id] = String(b.dataset.roPick || '').split(':');
+              const rkn = Number(rks);
+              if (!this.bulk.roSelections[rkn]) this.bulk.roSelections[rkn] = {};
+              if (k === 'costume') this.bulk.roSelections[rkn].costumeId = id;
+              else if (k === 'bg') this.bulk.roSelections[rkn].bgId = id;
+              this.bulk.roBrowseRow = null;
+              this._parseAndPreviewCsv();
+            });
+          });
+        }
       });
     });
 
@@ -4437,7 +4665,7 @@ export class HostUI {
               cleanData.roCostumeVer = k.v;
               if (cleanData.form === 'normal') {
                 cleanData.form = 'costume';
-                if (!cleanData.formLabel) cleanData.formLabel = String(cItem.label || '').slice(0, 24);
+                if (!cleanData.formLabel) cleanData.formLabel = String(cItem.label || '').slice(0, 64);
               }
               if (k.stdKey && stdResultMap.get(k.stdKey) === false) {
                 cleanData.roCostumePendingStd = true;

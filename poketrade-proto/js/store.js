@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.6.0';
-export const APP_PROTO_TAG = 'proto.20';
+export const APP_PROTO_TAG = 'proto.21';
 export const APP_BUILD_DATE = '2026-12-20';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -1087,7 +1087,7 @@ export class Store {
       dex: Number(data.dex),
       name: data.name,
       form: data.form || 'normal',
-      formLabel: String(data.formLabel || '').trim().slice(0, 24),
+      formLabel: String(data.formLabel || '').trim().slice(0, 64),
       ...(data.gender === 'm' || data.gender === 'f' ? { gender: data.gender } : {}),
       shiny: Boolean(data.shiny),
       bg: data.bg === 'location' || data.bg === 'special' ? data.bg : 'none',
@@ -1143,7 +1143,7 @@ export class Store {
         dex: Number(data.dex),
         name: data.name,
         form: data.form || 'normal',
-        formLabel: String(data.formLabel || '').trim().slice(0, 24),
+        formLabel: String(data.formLabel || '').trim().slice(0, 64),
         ...(data.gender === 'm' || data.gender === 'f' ? { gender: data.gender } : {}),
         shiny: Boolean(data.shiny),
         bg: data.bg === 'location' || data.bg === 'special' ? data.bg : 'none',
@@ -1188,7 +1188,7 @@ export class Store {
     item.dex = Number(patch.dex ?? item.dex);
     if (patch.name) item.name = patch.name;
     item.form = patch.form ?? item.form;
-    item.formLabel = String(patch.formLabel ?? item.formLabel).trim().slice(0, 24);
+    item.formLabel = String(patch.formLabel ?? item.formLabel).trim().slice(0, 64);
     if (patch.gender !== undefined) {
       if (patch.gender === 'm' || patch.gender === 'f') item.gender = patch.gender;
       else delete item.gender;

@@ -992,6 +992,19 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
         const { extraTermChecks: costumeCityChecks } = isExplicitCostume
           ? expandQueriesWithCityAliases(queries)
           : { extraTermChecks: [] };
+        // Pre-scan which base labels have a dedicated "(Female)" sibling in this dex
+        const femaleBaseLabelSet = new Set();
+        for (const it of costumeItems) {
+          const lbl = String(it.label || '').trim();
+          if (/\(female\)/i.test(lbl)) {
+            const baseComp = compactToken(lbl.replace(/\s*\(female\)\s*/ig, ''));
+            if (baseComp) femaleBaseLabelSet.add(baseComp);
+          }
+        }
+        const primaryQuery = String(formLabel || '').trim();
+        const pqNorm = normalizeCatalogToken(primaryQuery);
+        const pqComp = compactToken(primaryQuery);
+
         const scored = costumeItems
           .map((item) => {
             const rawScore = scoreAliasMatch(item, queries, qTokens, {
@@ -1003,13 +1016,33 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
             const hasShinyAsset = Boolean(item.shinyThumbKey || item.shinyStdKey);
             // Shiny boost breaks ties in favor of items that have a real shiny costume asset
             const shinyBonus = shiny && hasShinyAsset && baseScore >= minThreshold ? 6 : 0;
-            // Gender preference: boost matching gender, penalize opposite gender when specified
-            const isFemaleItem = /\(female\)/i.test(String(item.label || '')) ||
+
+            const itemLbl = String(item.label || '').trim();
+            const itemLblNorm = normalizeCatalogToken(itemLbl);
+            const itemLblComp = compactToken(itemLbl);
+            const itemBaseComp = compactToken(itemLbl.replace(/\s*\(female\)\s*/ig, ''));
+            const isFemaleItem = /\(female\)/i.test(itemLbl) ||
               (Array.isArray(item.aliases) && item.aliases.some((a) => /^(female|メス|♀)$/i.test(String(a || '').trim())));
+            const hasFemaleCounterpart = !isFemaleItem && femaleBaseLabelSet.has(itemBaseComp);
+
+            const exactLabelMatch = Boolean(pqComp && (itemLblComp === pqComp || itemLblNorm === pqNorm));
+            const exactBaseMatch = Boolean(pqComp && itemBaseComp === pqComp);
+
             let genderAdj = 0;
-            if (gender === 'f') genderAdj = isFemaleItem ? 10 : -14;
-            else if (gender === 'm') genderAdj = isFemaleItem ? -14 : 6;
-            return { item, baseScore, score: baseScore + shinyBonus + genderAdj, hasShinyAsset };
+            if (gender === 'f') {
+              if (isFemaleItem) genderAdj = 14;
+              else if (exactLabelMatch && !hasFemaleCounterpart) genderAdj = 12; // Female-only costume (e.g. Pop Star, Libre)
+              else genderAdj = -14;
+            } else if (gender === 'm') {
+              genderAdj = isFemaleItem ? -14 : 8;
+            } else {
+              // Unspecified gender: strongly favor exact non-female label match over (Female) or substring matches
+              if (exactLabelMatch && !isFemaleItem) genderAdj = 14;
+              else if (isFemaleItem) genderAdj = -4;
+            }
+
+            const exactBonus = (exactLabelMatch || (gender === 'f' && isFemaleItem && exactBaseMatch)) ? 12 : 0;
+            return { item, baseScore, score: baseScore + shinyBonus + genderAdj + exactBonus, hasShinyAsset };
           })
           .filter((x) => x.baseScore >= minThreshold)
           .sort((a, b) => b.score - a.score);

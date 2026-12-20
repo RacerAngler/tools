@@ -10487,3 +10487,118 @@ html[data-theme="dark"] .gender-badge.is-f { color: #F472B6; }
   border-color: #BE185D;
   color: #FFFFFF;
 }
+
+/* v1.6.0-proto.21: Larger RO candidate cards (52x52) + inline catalog browser */
+.ro-amb-row.is-soft {
+  background: transparent;
+  border-style: dashed;
+  padding: 4px 6px;
+}
+.ro-cand-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+.ro-cand-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 64px;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+.ro-cand-card:hover,
+.ro-cand-card:active {
+  border-color: var(--confirm-teal, #0ea5a4);
+}
+.ro-cand-img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+.ro-cand-img.is-bg {
+  width: 44px;
+  height: 58px;
+  object-fit: cover;
+}
+.ro-cand-img.is-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+}
+.ro-cand-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.ro-cand-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.25;
+  word-break: break-word;
+}
+.ro-cand-sub {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ro-amb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.ro-browse-box {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+.ro-browse-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.ro-browse-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 16px;
+}
+.ro-browse-results {
+  max-height: 280px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.ro-browse-empty,
+.ro-browse-more {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  text-align: center;
+  padding: 8px 4px;
+}

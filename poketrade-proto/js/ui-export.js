@@ -1892,7 +1892,7 @@ export class ExportUI {
     if (bgLabelText) {
       ctx.font = `800 ${cfg.bgFont}px ${FONT_UI}`;
       const leftReserve = attrs.length > 0 ? cfg.ico + 4 : 0;
-      const maxBgBoxW = Math.max(36, iw - leftReserve);
+      const maxBgBoxW = Math.max(36, rightEdge - (attrs.length > 0 ? (ix + cfg.ico + 4) : ix));
       const padX = 4;
       const padY = 2.5;
       const bgLines = wrapCanvasTextLines(ctx, bgLabelText, maxBgBoxW - padX * 2, cfg.bgMaxLines);
@@ -1930,11 +1930,14 @@ export class ExportUI {
       if (pillLabel) {
         formPillW = Math.min(iw, ctx.measureText(pillLabel).width + 8);
         rrectPath(ctx, ix, formPillY, formPillW, formPillH, formPillH / 2);
-        const pillAlpha = isMuted ? 0.45 : 0.85;
-        const hex = String(getFormPillColor(item.form) || '#0F766E').replace('#', '');
-        const pr = parseInt(hex.slice(0, 2), 16) || 15;
-        const pg = parseInt(hex.slice(2, 4), 16) || 118;
-        const pb = parseInt(hex.slice(4, 6), 16) || 110;
+        const pillAlpha = isMuted ? 0.35 : 0.58;
+        const baseHex = (item.form === 'costume' || item.formLabel)
+          ? '#E11D48'
+          : (getFormPillColor(item.form) || '#0F766E');
+        const hex = String(baseHex).replace('#', '');
+        const pr = parseInt(hex.slice(0, 2), 16) || 225;
+        const pg = parseInt(hex.slice(2, 4), 16) || 29;
+        const pb = parseInt(hex.slice(4, 6), 16) || 72;
         ctx.save();
         ctx.fillStyle = `rgba(${pr}, ${pg}, ${pb}, ${pillAlpha})`;
         ctx.fill();
@@ -1961,7 +1964,7 @@ export class ExportUI {
             ? Math.max(topY + cfg.ico + 1, formPillY - chH - 2)
             : Math.max(topY + cfg.ico + 1, footTop - chH - 2);
         rrectPath(ctx, cx, cy, chipW, chH, chH / 2);
-        ctx.fillStyle = isMuted ? 'rgba(255, 255, 255, 0.45)' : 'rgba(255, 255, 255, 0.85)';
+        ctx.fillStyle = isMuted ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.58)';
         ctx.fill();
         ctx.lineWidth = 0.75;
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';

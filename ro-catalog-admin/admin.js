@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.15 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.17 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -2058,7 +2058,10 @@ function switchTab(tab) {
   $$('.seg-tabs .seg-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === tab));
   ['list', 'bulk', 'logs', 'migrate'].forEach((t) => {
     const el = $(`#panel-${t}`);
-    if (el) el.hidden = t !== tab;
+    if (el) {
+      el.hidden = t !== tab;
+      el.classList.toggle('is-active', t === tab);
+    }
   });
   if (tab === 'logs') {
     renderLogsList();
@@ -4974,25 +4977,60 @@ if (state.workerUrl && state.adminKey) {
       if (!lock) return;
       const applyBtn = $('#btn-meta-csv-apply');
       if (applyBtn) applyBtn.disabled = true;
+      const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+      const origBtnText = applyBtn ? applyBtn.textContent : '💾 文字情報のみ反映';
+      const totalItems = matchedUpdates.length;
+      const totalChunks = Math.ceil(totalItems / 12);
+      const prevEl = $('#meta-csv-preview');
       try {
         let updated = 0;
         let writes = 0;
-        for (let i = 0; i < matchedUpdates.length; i += 12) {
-          const chunk = matchedUpdates.slice(i, i + 12).map((r) => r.payload);
-          await adminFetch('/catalog/admin/upsert-batch', {
-            method: 'POST',
-            body: { items: chunk },
-            timeoutMs: TIMEOUT_UPSERT_BATCH_MS
-          });
+        for (let ci = 0; ci < totalChunks; ci++) {
+          const chunk = matchedUpdates.slice(ci * 12, (ci + 1) * 12).map((r) => r.payload);
+          if (applyBtn) {
+            applyBtn.textContent = `⏳ 反映中… ${ci + 1}/${totalChunks} (${updated}/${totalItems}件)`;
+          }
+          let attempt = 0;
+          while (true) {
+            try {
+              await adminFetch('/catalog/admin/upsert-batch', {
+                method: 'POST',
+                body: { items: chunk },
+                timeoutMs: TIMEOUT_UPSERT_BATCH_MS
+              });
+              break;
+            } catch (err) {
+              const isRateLimit = err?.status === 429 || err?.status === 503 || /429|Too Many Requests/i.test(String(err?.message || ''));
+              if (isRateLimit && attempt < 4) {
+                attempt += 1;
+                const backoff = 2200 * attempt;
+                if (applyBtn) {
+                  applyBtn.textContent = `⏳ 429待機中 (${Math.round(backoff / 1000)}秒) ${ci + 1}/${totalChunks}`;
+                }
+                await waitMs(backoff);
+                continue;
+              }
+              throw err;
+            }
+          }
           updated += chunk.length;
           writes += 1;
+          // Cloudflare KV allows max 1 write/sec to the same key (cat_manifest_v1)
+          if (ci + 1 < totalChunks) {
+            await waitMs(1350);
+          }
         }
         showToast(`✅ 文字情報のみ ${updated}件 更新しました（書込 ${writes}回・画像書込0回）`, 3800);
+        if (prevEl) {
+          prevEl.hidden = false;
+          prevEl.innerHTML = `<div>✅ 完了：<strong>${updated}件</strong>の文字情報を更新しました（マニフェスト書込 ${writes}回・画像書込0回）</div>`;
+        }
         matchedUpdates = [];
         await loadManifestFromServer({ silent: true });
       } catch (err) {
         showToast(`❌ 文字情報更新エラー: ${err?.message || err}`, 4200);
       } finally {
+        if (applyBtn) applyBtn.textContent = origBtnText;
         releaseMutationLock(lock);
         updateApplyBtnState();
       }

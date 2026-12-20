@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.13 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.15 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -985,6 +985,7 @@ function renderPackDesyncBanner() {
 const MUTATION_LABELS = {
   rebuild: 'サムネイルパック構築',
   bulk: 'ZIP一括登録',
+  'meta-csv': '文字情報一括差替',
   single_save: '単体保存（登録／更新）',
   single_delete: 'アセット削除',
   bulk_delete_costumes: '衣装一括削除',
@@ -1026,7 +1027,9 @@ function syncMutationLockUi() {
     '#btn-city-dict-seed-replace',
     '#btn-city-dict-add',
     '#btn-city-dict-replace',
-    '#btn-bulk-city-save-now'
+    '#btn-bulk-city-save-now',
+    '#btn-meta-csv-open',
+    '#btn-meta-csv-preview'
   ];
   for (const sel of alwaysLockBtns) {
     const el = $(sel);
@@ -2277,7 +2280,7 @@ function renderCatalogList() {
         scheduleKey(el.dataset.thumbKey);
       }
     },
-    { root: null, rootMargin: '120px 0px', threshold: 0.01 }
+    { root: wrap, rootMargin: '120px 0px', threshold: 0.01 }
   );
   state.listLazyObserver = observer;
   for (const el of missingEls) {
@@ -4768,3 +4771,231 @@ if (state.workerUrl && state.adminKey) {
   updateConnSummary();
   renderCatalogList();
 }
+
+// v1.5.15: Metadata-only CSV bulk replacement (no image KV writes/deletes)
+(function initMetadataOnlyCsvUpdater() {
+  let matchedUpdates = [];
+
+  function normKey(s) {
+    return String(s || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function sanitizeMetaAliases(raw) {
+    const arr = Array.isArray(raw)
+      ? raw
+      : String(raw || '').split(/[,、\n]+/).map((s) => s.trim());
+    const out = [];
+    const seen = new Set();
+    for (const a of arr) {
+      const s = String(a || '').trim().slice(0, 48);
+      if (!s) continue;
+      const low = s.toLowerCase();
+      if (seen.has(low)) continue;
+      seen.add(low);
+      out.push(s);
+      if (out.length >= 24) break;
+    }
+    return out;
+  }
+
+  function parseMetaCsvRows(rawText) {
+    const cleaned = String(rawText || '')
+      .replace(/^\uFEFF/, '')
+      .replace(/```[a-zA-Z]*\r?\n?/g, '')
+      .replace(/```/g, '');
+    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const items = Array.isArray(state.manifest?.items) ? state.manifest.items : [];
+    const byId = new Map(items.map((it) => [String(it.id || '').toLowerCase(), it]));
+    const rows = [];
+
+    for (const line of lines) {
+      const cols = parseCsvLine(line).map((c) => String(c || '').trim());
+      if (!cols.length) continue;
+      const c0Low = cols[0].toLowerCase();
+      if (c0Low === 'id' || c0Low === 'filename' || c0Low === 'file_name' || c0Low === 'kind') continue;
+
+      let target = null;
+      let label = '';
+      let aliases = [];
+
+      if (byId.has(c0Low)) {
+        // Format A: id,Label,"Alias1, Alias2"
+        target = byId.get(c0Low);
+        label = cols[1] || target.label || '';
+        aliases = sanitizeMetaAliases(cols.slice(2).join(','));
+      } else if (cols.length >= 5 && (c0Low === 'costume' || c0Low === 'bg')) {
+        // Format B (5-6 cols):
+        //   costume,Dex,Shiny,Label,"Aliases"
+        //   costume,,Dex,Shiny,Label,"Aliases"
+        //   bg,BgKind,0,no,Label,"Aliases"
+        const kind = c0Low;
+        let dex = 0;
+        let shiny = false;
+        let labelIdx = 3;
+        if (cols.length >= 6 && (cols[1] === '' || cols[1] === 'location' || cols[1] === 'special')) {
+          dex = parseInt(cols[2], 10) || 0;
+          shiny = /^(yes|true|1)$/i.test(cols[3] || '');
+          labelIdx = 4;
+        } else {
+          dex = parseInt(cols[1], 10) || 0;
+          shiny = /^(yes|true|1)$/i.test(cols[2] || '');
+          labelIdx = 3;
+        }
+        label = cols[labelIdx] || '';
+        aliases = sanitizeMetaAliases(cols.slice(labelIdx + 1).join(','));
+        if (kind === 'costume') {
+          target =
+            items.find((it) => it.kind === 'costume' && Number(it.dex) === dex && Boolean(it.shinyThumbKey) === shiny && normKey(it.label) === normKey(label)) ||
+            items.find((it) => it.kind === 'costume' && Number(it.dex) === dex && normKey(it.label) === normKey(label));
+        } else {
+          target = items.find((it) => it.kind === 'bg' && normKey(it.label) === normKey(label));
+        }
+      } else if (cols.length >= 7 && /\.(png|jpe?g|webp)$/i.test(cols[0])) {
+        // Format C (7-col ro_catalog.csv): FileName,Kind,BgKind,Dex,Shiny,Label,"Aliases"
+        const kind = (cols[1] || '').toLowerCase();
+        const dex = parseInt(cols[3], 10) || 0;
+        const shiny = /^(yes|true|1)$/i.test(cols[4] || '');
+        label = cols[5] || '';
+        aliases = sanitizeMetaAliases(cols.slice(6).join(','));
+        if (kind === 'costume') {
+          target =
+            items.find((it) => it.kind === 'costume' && Number(it.dex) === dex && Boolean(it.shinyThumbKey) === shiny && normKey(it.label) === normKey(label)) ||
+            items.find((it) => it.kind === 'costume' && Number(it.dex) === dex && normKey(it.label) === normKey(label));
+        } else if (kind === 'bg') {
+          target = items.find((it) => it.kind === 'bg' && normKey(it.label) === normKey(label));
+        }
+      }
+
+      if (!target) {
+        rows.push({ ok: false, raw: line, reason: '既存アイテムに一致なし' });
+        continue;
+      }
+      const nextLabel = String(label || target.label || '').trim().slice(0, 48);
+      const nextAliases = aliases.length ? aliases : sanitizeMetaAliases(target.aliases);
+      if (nextLabel && !nextAliases.some((a) => a.toLowerCase() === nextLabel.toLowerCase())) {
+        nextAliases.unshift(nextLabel);
+      }
+      rows.push({
+        ok: true,
+        id: target.id,
+        label: nextLabel,
+        aliases: nextAliases,
+        payload: {
+          id: target.id,
+          kind: target.kind,
+          ...(target.kind === 'costume' ? { dex: target.dex } : { bgKind: target.bgKind || 'location' }),
+          label: nextLabel,
+          aliases: nextAliases
+        }
+      });
+    }
+
+    // Deduplicate by target item id (last row wins so Normal+Shiny pair updates once cleanly)
+    const dedupOk = new Map();
+    const out = [];
+    for (const r of rows) {
+      if (!r.ok) {
+        out.push(r);
+      } else {
+        dedupOk.set(r.id, r);
+      }
+    }
+    return [...dedupOk.values(), ...out];
+  }
+
+  function updateApplyBtnState() {
+    const applyBtn = $('#btn-meta-csv-apply');
+    if (!applyBtn) return;
+    applyBtn.disabled =
+      isAnyCatalogMutationInFlight() ||
+      matchedUpdates.length === 0 ||
+      !state.workerUrl ||
+      !state.adminKey;
+  }
+
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'meta-csv-input') {
+      matchedUpdates = [];
+      updateApplyBtnState();
+    }
+  });
+
+  document.addEventListener('click', async (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+
+    if (target.closest('#btn-meta-csv-open')) {
+      const panel = $('#meta-csv-panel');
+      if (panel) panel.hidden = !panel.hidden;
+      updateApplyBtnState();
+      return;
+    }
+
+    if (target.closest('#btn-meta-csv-preview')) {
+      if (!Array.isArray(state.manifest?.items) || state.manifest.items.length === 0) {
+        showToast('先に Worker へ接続して一覧を読み込んでください', 3000);
+      }
+      const raw = $('#meta-csv-input')?.value || '';
+      const rows = parseMetaCsvRows(raw);
+      matchedUpdates = rows.filter((r) => r.ok);
+      const okCnt = matchedUpdates.length;
+      const ngRows = rows.filter((r) => !r.ok);
+      const estWrites = Math.ceil(okCnt / 12);
+      const prev = $('#meta-csv-preview');
+      if (prev) {
+        prev.hidden = false;
+        prev.innerHTML =
+          `<div>一致: <strong>${okCnt}件</strong>（推定マニフェスト書込: <strong>${estWrites}回</strong>・画像書込0回） / 未一致: ${ngRows.length}件</div>` +
+          matchedUpdates
+            .slice(0, 30)
+            .map((r) => `<div>✓ <code>${escapeHtml(r.id)}</code> → <strong>${escapeHtml(r.label)}</strong> <span class="mono">(${escapeHtml(r.aliases.join(', '))})</span></div>`)
+            .join('') +
+          (matchedUpdates.length > 30 ? `<div>…ほか ${matchedUpdates.length - 30} 件</div>` : '') +
+          ngRows
+            .slice(0, 10)
+            .map((r) => `<div>✕ ${escapeHtml(r.reason)}: <code>${escapeHtml(r.raw)}</code></div>`)
+            .join('');
+      }
+      updateApplyBtnState();
+      return;
+    }
+
+    if (target.closest('#btn-meta-csv-apply')) {
+      if (!matchedUpdates.length) return;
+      if (isAnyCatalogMutationInFlight()) {
+        showToast(`${getActiveMutationLabel()}の実行中は反映できません`);
+        return;
+      }
+      if (!state.workerUrl || !state.adminKey) {
+        showToast('先に Worker URL と ADMIN_KEY を接続してください');
+        return;
+      }
+      const lock = acquireMutationLock('meta-csv');
+      if (!lock) return;
+      const applyBtn = $('#btn-meta-csv-apply');
+      if (applyBtn) applyBtn.disabled = true;
+      try {
+        let updated = 0;
+        let writes = 0;
+        for (let i = 0; i < matchedUpdates.length; i += 12) {
+          const chunk = matchedUpdates.slice(i, i + 12).map((r) => r.payload);
+          await adminFetch('/catalog/admin/upsert-batch', {
+            method: 'POST',
+            body: { items: chunk },
+            timeoutMs: TIMEOUT_UPSERT_BATCH_MS
+          });
+          updated += chunk.length;
+          writes += 1;
+        }
+        showToast(`✅ 文字情報のみ ${updated}件 更新しました（書込 ${writes}回・画像書込0回）`, 3800);
+        matchedUpdates = [];
+        await loadManifestFromServer({ silent: true });
+      } catch (err) {
+        showToast(`❌ 文字情報更新エラー: ${err?.message || err}`, 4200);
+      } finally {
+        releaseMutationLock(lock);
+        updateApplyBtnState();
+      }
+    }
+  });
+})();

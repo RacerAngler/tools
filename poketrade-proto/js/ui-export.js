@@ -40,7 +40,8 @@ function shortenExportLabel(raw) {
   if (!s) return '';
   s = s
     .replace(/\s*\((?:Male|Female|オス|メス)\)\s*/gi, '')
-    .replace(/\b(?:Flying|Party|Festival|Anniversary|Championship|Safari|Detective|Sunglasses|Glasses|Costume|Cap|Hat|Shirt|Crown|Scarf)\b/gi, (m) => {
+    .replace(/\b(?:Location Background|Special Background|Background)\b/gi, (m) => (m.toLowerCase().startsWith('l') ? 'LBG' : m.toLowerCase().startsWith('s') ? 'SBG' : 'BG'))
+    .replace(/\b(?:Flying|Party|Festival|Anniversary|Championship|Safari|Detective|Sunglasses|Glasses|Costume|Cap|Hat|Shirt|Crown|Scarf|Starry|Lights)\b/gi, (m) => {
       const map = {
         flying: 'Fly',
         party: 'Pty',
@@ -56,7 +57,9 @@ function shortenExportLabel(raw) {
         hat: 'Hat',
         shirt: 'Sh',
         crown: 'Crn',
-        scarf: 'Scf'
+        scarf: 'Scf',
+        starry: 'Star',
+        lights: 'Lts'
       };
       return map[m.toLowerCase()] || m;
     })
@@ -662,26 +665,37 @@ export class ExportUI {
         out.push(it);
         continue;
       }
-      const key = `${it.shiny ? 's' : 'n'}|${it.bg || 'none'}|${it.paused ? 'p' : 'a'}`;
+      const qtyVal = Math.max(1, Number(it.qty) || 1);
+      const key = `${it.shiny ? 's' : 'n'}|${it.bg || 'none'}|${it.paused ? 'p' : 'a'}|q${qtyVal}`;
       if (!groups.has(key)) {
-        const g = { ...it, _unownLetters: [], _unownCount: 0 };
+        const g = { ...it, _unownLetters: [], _unownCount: 0, _unownPlus: 0, _unownGrouped: true };
         groups.set(key, g);
         out.push(g);
       }
       const g = groups.get(key);
       const ch = extractLetter(it);
       if (!g._unownLetters.includes(ch)) g._unownLetters.push(ch);
-      g._unownCount += Math.max(1, Number(it.qty) || 1);
+      g._unownCount += qtyVal;
+      if (qtyVal > 1) g._unownPlus += (qtyVal - 1);
     }
     for (const g of groups.values()) {
       g._unownLetters.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
-      const lettersStr = g._unownLetters.join('');
+      const letters = g._unownLetters;
+      const cols = 3;
+      const rows = [];
+      for (let i = 0; i < letters.length; i += cols) {
+        rows.push(letters.slice(i, i + cols).join(' '));
+      }
+      const multiColText = rows.join(' / ');
+      const plusTag = g._unownPlus > 0 ? `+${g._unownPlus}` : (g._unownCount > 1 ? `+${g._unownCount - 1}` : '');
       const baseName = g.name?.[lang] || g.name?.en || 'Unown';
-      g.form = lettersStr;
-      g.formLabel = lettersStr;
+      g.form = letters.join('');
+      g.formLabel = multiColText;
+      g._unownRows = rows;
+      g._unownPlusBadge = plusTag;
       g.qty = g._unownCount;
-      g.note = lettersStr;
-      g.name = { ...(g.name || {}), [lang]: `${baseName} (${lettersStr})` };
+      g.note = plusTag || '';
+      g.name = { ...(g.name || {}), [lang]: plusTag ? `${baseName} ${plusTag}` : baseName };
     }
     return out;
   }
@@ -1764,7 +1778,8 @@ export class ExportUI {
     const badgeBaseH = Math.max(11, Math.min(cfg.ico, Math.ceil(cfg.pill + 3.5)));
     const formPillH = showFormPill ? badgeBaseH : 0;
 
-    const bgLabelText = resolveBgLabel(item);
+    const rawBgLabel = resolveBgLabel(item);
+    const bgLabelText = this.compactLabelMode ? shortenExportLabel(rawBgLabel) : rawBgLabel;
     const noteText = String(item.note || '').trim();
     const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
     let chipText = '';
@@ -1864,16 +1879,51 @@ export class ExportUI {
       }
 
       if (isUnown) {
-        ctx.font = `900 8.5px ${FONT_MONO}`;
-        const uw = Math.max(14, ctx.measureText(item.form).width + 6);
-        rrectPath(ctx, rightEdge - uw, artBottom - 13, uw, 13, 3.5);
-        ctx.fillStyle = '#14171F';
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(item.form, rightEdge - uw / 2, artBottom - 6.5);
-        ctx.textAlign = 'left';
+        const badgeAlpha = isMuted ? 0.35 : 0.58;
+        if (item._unownGrouped && Array.isArray(item._unownRows) && item._unownRows.length > 0) {
+          ctx.font = `900 8px ${FONT_MONO}`;
+          const rowH = 10;
+          const padX = 5;
+          const boxW = Math.min(iw, Math.max(24, ...item._unownRows.map((r) => ctx.measureText(r).width + padX * 2)));
+          const boxH = item._unownRows.length * rowH + 4;
+          const bx = rightEdge - boxW;
+          const by = Math.max(topY + 1, artBottom - boxH);
+          rrectPath(ctx, bx, by, boxW, boxH, 4);
+          ctx.fillStyle = `rgba(20, 23, 31, ${badgeAlpha})`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.85, badgeAlpha + 0.2)})`;
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          item._unownRows.forEach((rowTxt, idx) => {
+            ctx.fillText(rowTxt, bx + boxW / 2, by + 2 + rowH * (idx + 0.5));
+          });
+          if (item._unownPlusBadge) {
+            const pTxt = item._unownPlusBadge;
+            const pw = ctx.measureText(pTxt).width + 8;
+            const px = ix;
+            const py = by;
+            rrectPath(ctx, px, py, pw, 13, 3.5);
+            ctx.fillStyle = `rgba(15, 118, 110, ${badgeAlpha})`;
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText(pTxt, px + pw / 2, py + 6.5);
+          }
+          ctx.textAlign = 'left';
+        } else {
+          ctx.font = `900 8.5px ${FONT_MONO}`;
+          const uw = Math.max(14, ctx.measureText(item.form).width + 6);
+          rrectPath(ctx, rightEdge - uw, artBottom - 13, uw, 13, 3.5);
+          ctx.fillStyle = `rgba(20, 23, 31, ${badgeAlpha})`;
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(item.form, rightEdge - uw / 2, artBottom - 6.5);
+          ctx.textAlign = 'left';
+        }
       }
     }
 

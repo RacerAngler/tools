@@ -1770,7 +1770,7 @@ export class ExportUI {
     const names = item.name || (this.pokedex ? this.pokedex.getNames(item.dex) : null) || {};
     const pNameBase = names[primaryLang] || names.en || `#${item.dex}`;
     const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
-    const pName = isUnown ? `${pNameBase} (${item.form})` : pNameBase;
+    const pName = (isUnown && !item._unownGrouped) ? `${pNameBase} (${item.form})` : pNameBase;
     const sName = names[subLang] || names.en || '';
     const showSub = Boolean(cfg.nameS > 0 && subLang && subLang !== primaryLang && sName && sName !== pNameBase);
 
@@ -1886,10 +1886,8 @@ export class ExportUI {
           const rowH = 10;
           const padX = 5;
           const twoCharExtra = ctx.measureText('MM').width;
-          const boxW = Math.min(
-            iw,
-            Math.max(24, ...item._unownRows.map((r) => ctx.measureText(r).width + padX * 2)) + twoCharExtra
-          );
+          const baseBoxW = Math.max(24, ...item._unownRows.map((r) => ctx.measureText(r).width + padX * 2));
+          const boxW = Math.min(w - 4, baseBoxW + twoCharExtra);
           const boxH = item._unownRows.length * rowH + 4;
           const bx = rightEdge - boxW;
           const by = Math.max(topY + 1, artBottom - boxH);

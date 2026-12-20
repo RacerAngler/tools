@@ -1265,3 +1265,24 @@ body.is-modal-open {
   overscroll-behavior-y: contain;
   padding-right: 2px;
 }
+
+/* v1.5.19: Metadata CSV export controls */
+.meta-csv-export-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.meta-csv-export-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.meta-csv-select {
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 0.76rem;
+}

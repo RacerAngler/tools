@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.17 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.19 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.11';
+} from './city-aliases.js?v=1.5.19';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -4906,6 +4906,51 @@ if (state.workerUrl && state.adminKey) {
     return [...dedupOk.values(), ...out];
   }
 
+  function csvQuoteField(val) {
+    const s = String(val ?? '');
+    if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+    return s;
+  }
+
+  function buildExportCsv(scope, format) {
+    const items = Array.isArray(state.manifest?.items) ? state.manifest.items : [];
+    const filtered = items.filter((it) => {
+      if (scope === 'bg') return it.kind === 'bg';
+      if (scope === 'costume') return it.kind === 'costume';
+      return true;
+    });
+    const lines = [];
+    for (const it of filtered) {
+      const id = String(it.id || '').trim();
+      const label = String(it.label || '').trim();
+      const aliasesStr = Array.isArray(it.aliases) ? it.aliases.join(', ') : String(it.aliases || '');
+      if (format === '7col') {
+        const isBg = it.kind === 'bg';
+        const ext = isBg ? 'jpg' : 'png';
+        const baseFn = `${id}.${ext}`;
+        const bgKind = isBg ? (it.bgKind || 'location') : '';
+        const dex = isBg ? '0' : String(Number(it.dex) || 0);
+        if (isBg) {
+          lines.push([baseFn, 'bg', bgKind, dex, 'no', label, aliasesStr].map(csvQuoteField).join(','));
+        } else {
+          // Normal row (or shiny-only if normal thumb is absent)
+          const hasNormal = Boolean(it.thumbKey || it.stdKey);
+          const hasShiny = Boolean(it.shinyThumbKey || it.shinyStdKey);
+          if (hasNormal || !hasShiny) {
+            lines.push([baseFn, 'costume', '', dex, 'no', label, aliasesStr].map(csvQuoteField).join(','));
+          }
+          if (hasShiny) {
+            lines.push([`${id}_shiny.png`, 'costume', '', dex, 'yes', label, aliasesStr].map(csvQuoteField).join(','));
+          }
+        }
+      } else {
+        // ID format: id,Label,"Alias1, Alias2"
+        lines.push([id, label, aliasesStr].map(csvQuoteField).join(','));
+      }
+    }
+    return { count: filtered.length, rowCount: lines.length, csv: lines.join('\n') };
+  }
+
   function updateApplyBtnState() {
     const applyBtn = $('#btn-meta-csv-apply');
     if (!applyBtn) return;
@@ -4931,6 +4976,49 @@ if (state.workerUrl && state.adminKey) {
       const panel = $('#meta-csv-panel');
       if (panel) panel.hidden = !panel.hidden;
       updateApplyBtnState();
+      return;
+    }
+
+    if (target.closest('#btn-meta-csv-export-copy') || target.closest('#btn-meta-csv-export-dl')) {
+      const isDl = Boolean(target.closest('#btn-meta-csv-export-dl'));
+      const scope = $('#sel-meta-csv-scope')?.value || 'all';
+      const format = $('#sel-meta-csv-format')?.value || 'id';
+      const items = Array.isArray(state.manifest?.items) ? state.manifest.items : [];
+      if (!items.length) {
+        showToast('先に Worker へ接続して一覧を読み込んでください', 3000);
+        return;
+      }
+      const { count, rowCount, csv } = buildExportCsv(scope, format);
+      if (!rowCount) {
+        showToast('該当するアイテムがありません', 2600);
+        return;
+      }
+      const ta = $('#meta-csv-input');
+      if (ta) {
+        ta.value = csv;
+        matchedUpdates = [];
+        updateApplyBtnState();
+      }
+      if (isDl) {
+        const blob = new Blob([csv + '\n'], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const ts = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `ro_catalog_${scope}_${format}_${ts}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`💾 ${count}件（${rowCount}行）をCSVダウンロードしました`, 3200);
+      } else {
+        try {
+          await navigator.clipboard.writeText(csv);
+          showToast(`📤 ${count}件（${rowCount}行）を欄へセットしコピーしました`, 3200);
+        } catch {
+          showToast(`📤 ${count}件（${rowCount}行）を欄へセットしました`, 3200);
+        }
+      }
       return;
     }
 

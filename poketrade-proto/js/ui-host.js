@@ -2345,6 +2345,28 @@ export class HostUI {
   }
 
   // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
+  _appendRoCatalogHintToPrompt(basePrompt) {
+    const manifest = getCachedManifest();
+    if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) return basePrompt;
+    const pikaLabels = [];
+    const seen = new Set();
+    for (const it of manifest.items) {
+      if (it.kind !== 'costume' || Number(it.dex) !== 25) continue;
+      const clean = String(it.label || '').replace(/\s*\(female\)\s*/ig, '').trim();
+      if (!clean) continue;
+      const low = clean.toLowerCase();
+      if (seen.has(low)) continue;
+      seen.add(low);
+      pikaLabels.push(clean);
+    }
+    if (!pikaLabels.length) return basePrompt;
+    return (
+      basePrompt +
+      '\n\nRegistered Pikachu (#25) Costume Labels (ALWAYS pick the closest exact label from this list for Pikachu costumes, and append "(Female)" if heart-shaped tail):\n' +
+      pikaLabels.join(' | ')
+    );
+  }
+
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
     this.bulk.aiMode = 'text';
@@ -3091,6 +3113,7 @@ export class HostUI {
             pokemonNames: [entry.names?.en, entry.names?.ja].filter(Boolean),
             form,
             formLabel,
+            gender,
             shiny,
             bg,
             note,
@@ -4216,7 +4239,7 @@ export class HostUI {
     this._el('#btn-bulk-override-offer')?.addEventListener('click', () => setBulkOverride('offer'));
 
     this._el('#btn-copy-ai-prompt').addEventListener('click', async () => {
-      const prompt = getAiCsvPrompt(this.lang);
+      const prompt = this._appendRoCatalogHintToPrompt(getAiCsvPrompt(this.lang));
       try {
         await navigator.clipboard.writeText(prompt);
         this.bulk.aiPromptCopied = true;
@@ -4228,7 +4251,7 @@ export class HostUI {
     });
 
     this._el('#btn-copy-ai-crop-prompt')?.addEventListener('click', async () => {
-      const prompt = getAiCropCsvPrompt(this.lang);
+      const prompt = this._appendRoCatalogHintToPrompt(getAiCropCsvPrompt(this.lang));
       try {
         await navigator.clipboard.writeText(prompt);
         this.bulk.aiPromptCopied = true;

@@ -344,6 +344,8 @@ const SYNONYM_GROUPS = [
   ['raincoat', 'poncho', 'レインコート', 'ポンチョ'],
   ['kimono', 'yukata', 'キモノ', 'ユカタ'],
   ['visor', 'sunvisor', 'バイザー', 'サンバイザー'],
+  ['afro', 'pokexciting', 'アフロ'],
+  ['tophat', 'silkhat', 'シルクハット'],
   ['beanie', 'knit', 'ニット', 'ビーニー'],
   ['shiny', 'イロチガイ', 'イロチ', 'シャイニー'],
   ['sendai', 'センダイ', 'ジョウゼンジ', 'jozenji'],
@@ -669,18 +671,29 @@ function scoreAliasMatch(candidate, queries, queryTokens, { speciesCompList = []
     }
 
     if (aTokensAll.length > 0 && qTokArr.length > 0) {
-      let hitSum = 0;
+      const GENERIC_COSTUME_TOKS = new Set(['hat', 'cap', 'shirt', 'costume', 'outfit', 'attire', 'female', 'male', 'mini', 'pikachu']);
+      let hitWeighted = 0;
+      let totalWeight = 0;
+      let specificHits = 0;
       for (const at of aTokensAll) {
+        const canon = toSynonymCanon(at);
+        const w = GENERIC_COSTUME_TOKS.has(at) || GENERIC_COSTUME_TOKS.has(canon) ? 0.35 : 1.0;
+        totalWeight += w;
         let tokBest = 0;
         for (const qt of qTokArr) {
           const m = areTokensFuzzyMatch(at, qt);
           if (m > tokBest) tokBest = m;
         }
-        hitSum += tokBest;
+        if (tokBest > 0) {
+          hitWeighted += tokBest * w;
+          if (w >= 1.0 && tokBest >= 0.85) specificHits++;
+        }
       }
-      if (hitSum > 0) {
-        const ratio = hitSum / aTokensAll.length;
-        const sc = Math.round(48 + ratio * 42);
+      if (hitWeighted > 0 && totalWeight > 0) {
+        const ratio = hitWeighted / totalWeight;
+        // Require at least one non-generic token hit to cross high-confidence threshold
+        const capScore = specificHits === 0 ? 52 : 90;
+        const sc = Math.min(capScore, Math.round(48 + ratio * 42));
         best = Math.max(best, sc);
       }
     }
@@ -931,7 +944,7 @@ export function filterCatalogBgsForPicker(manifest, { bgKind = 'none', query = '
   return { items: matched, totalAll: allRoBgs.length, totalForKind: baseList.length };
 }
 
-export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, formLabel, shiny, bg, note, imageCol, bgImageCol }) {
+export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, formLabel, gender = '', shiny, bg, note, imageCol, bgImageCol }) {
   const result = {
     costume: { status: 'none', best: null, candidates: [], rescuedFromNormal: false },
     bg: { status: 'none', best: null, candidates: [] }
@@ -990,10 +1003,28 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
             const hasShinyAsset = Boolean(item.shinyThumbKey || item.shinyStdKey);
             // Shiny boost breaks ties in favor of items that have a real shiny costume asset
             const shinyBonus = shiny && hasShinyAsset && baseScore >= minThreshold ? 6 : 0;
-            return { item, baseScore, score: baseScore + shinyBonus, hasShinyAsset };
+            // Gender preference: boost matching gender, penalize opposite gender when specified
+            const isFemaleItem = /\(female\)/i.test(String(item.label || '')) ||
+              (Array.isArray(item.aliases) && item.aliases.some((a) => /^(female|メス|♀)$/i.test(String(a || '').trim())));
+            let genderAdj = 0;
+            if (gender === 'f') genderAdj = isFemaleItem ? 10 : -14;
+            else if (gender === 'm') genderAdj = isFemaleItem ? -14 : 6;
+            return { item, baseScore, score: baseScore + shinyBonus + genderAdj, hasShinyAsset };
           })
           .filter((x) => x.baseScore >= minThreshold)
           .sort((a, b) => b.score - a.score);
+
+        // Deduplicate candidates sharing the exact same normalized label (keeps highest-scoring entry)
+        const dedupScored = [];
+        const seenLbl = new Set();
+        for (const s of scored) {
+          const lk = String(s.item.label || '').trim().toLowerCase();
+          if (lk && seenLbl.has(lk)) continue;
+          if (lk) seenLbl.add(lk);
+          dedupScored.push(s);
+        }
+        scored.length = 0;
+        scored.push(...dedupScored);
 
         if (scored.length === 1) {
           result.costume = {

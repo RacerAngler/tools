@@ -1041,8 +1041,19 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
               else if (isFemaleItem) genderAdj = -4;
             }
 
-            const exactBonus = (exactLabelMatch || (gender === 'f' && isFemaleItem && exactBaseMatch)) ? 12 : 0;
-            return { item, baseScore, score: baseScore + shinyBonus + genderAdj + exactBonus, hasShinyAsset };
+            const exactFemaleBase = Boolean(gender === 'f' && isFemaleItem && exactBaseMatch);
+            const effectiveBaseScore = exactFemaleBase ? Math.max(baseScore, 100) : baseScore;
+            const genderMismatch =
+              (gender === 'm' && isFemaleItem) ||
+              (gender === 'f' && !isFemaleItem && hasFemaleCounterpart);
+            const exactBonus = (exactLabelMatch || exactFemaleBase) ? 12 : 0;
+            return {
+              item,
+              baseScore: effectiveBaseScore,
+              score: effectiveBaseScore + shinyBonus + genderAdj + exactBonus,
+              hasShinyAsset,
+              genderMismatch
+            };
           })
           .filter((x) => x.baseScore >= minThreshold)
           .sort((a, b) => b.score - a.score);
@@ -1060,17 +1071,25 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
         scored.push(...dedupScored);
 
         if (scored.length === 1) {
-          result.costume = {
-            status: 'matched',
-            best: scored[0].item,
-            candidates: scored.map((s) => s.item),
-            rescuedFromNormal: !isExplicitCostume
-          };
+          const only = scored[0];
+          result.costume = only.genderMismatch
+            ? {
+                status: 'ambiguous',
+                best: null,
+                candidates: [only.item],
+                rescuedFromNormal: !isExplicitCostume
+              }
+            : {
+                status: 'matched',
+                best: only.item,
+                candidates: [only.item],
+                rescuedFromNormal: !isExplicitCostume
+              };
           matchedByAlias = true;
         } else if (scored.length > 1) {
           const top = scored[0];
           const second = scored[1];
-          if (top.baseScore >= 92 && top.score - second.score >= 12) {
+          if (!top.genderMismatch && top.baseScore >= 92 && top.score - second.score >= 12) {
             result.costume = {
               status: 'matched',
               best: top.item,

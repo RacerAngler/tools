@@ -2346,6 +2346,8 @@ export class HostUI {
 
   // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
   _appendRoCatalogHintToPrompt(basePrompt) {
+    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
+    if (!roBaseUrl) return basePrompt;
     const manifest = getCachedManifest();
     if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) return basePrompt;
     const pikaLabels = [];
@@ -2965,7 +2967,7 @@ export class HostUI {
     // Ensure RO Catalog manifest is available when a Worker URL is configured
     const state = this.store.getState();
     const roBaseUrl = resolveCatalogBaseUrl(state.prefs);
-    let roManifest = getCachedManifest();
+    let roManifest = roBaseUrl ? getCachedManifest() : null;
     if (roBaseUrl && (!roManifest || roManifest.baseUrl !== roBaseUrl || needsThumbPackMigrationSync(roManifest, roBaseUrl)) && navigator.onLine !== false) {
       const syncRes = await syncCatalogManifest(roBaseUrl, { ifMissingOnly: true });
       if (this.bulk.roParseSeq !== parseSeq) return;
@@ -3278,30 +3280,33 @@ export class HostUI {
   _buildBulkRoBrowseResultsHtml(row, kind, queryText = '') {
     const lang = this.lang;
     const d = row.data;
-    const manifest = getCachedManifest();
-    const allItems = Array.isArray(manifest?.items) ? manifest.items : [];
-    const pool = allItems.filter((it) => {
-      if (kind === 'costume') {
-        if (it.kind !== 'costume' || Number(it.dex) !== Number(d.dex)) return false;
-        if (!d.shiny && !(it.thumbKey || it.stdKey)) return false;
-        return true;
-      }
-      return it.kind === 'bg';
-    });
+    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
+    const manifest = roBaseUrl ? getCachedManifest() : null;
+    if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) {
+      return `<div class="ro-browse-empty">${escapeHtml(t('roBrowseEmpty', lang))}</div>`;
+    }
 
-    const q = String(queryText || '').trim().toLowerCase();
-    const qParts = q ? q.split(/\s+/).filter(Boolean) : [];
-    const filtered = qParts.length
-      ? pool.filter((it) => {
-          const hay = [it.label || '', ...(Array.isArray(it.aliases) ? it.aliases : [])].join(' ').toLowerCase();
-          return qParts.every((p) => hay.includes(p));
-        })
-      : pool;
+    let rawList = [];
+    if (kind === 'costume') {
+      const res = filterCatalogCostumesForPicker(manifest, {
+        dex: d.dex,
+        shiny: Boolean(d.shiny),
+        query: queryText || '',
+        shinyOnly: false
+      });
+      rawList = (res.items || []).map((g) => g.item || g).filter(Boolean);
+    } else {
+      const res = filterCatalogBgsForPicker(manifest, {
+        bgKind: d.bg === 'location' || d.bg === 'special' ? d.bg : 'none',
+        query: queryText || ''
+      });
+      rawList = res.items || [];
+    }
 
     // Deduplicate identical labels
     const dedup = [];
     const seen = new Set();
-    for (const it of filtered) {
+    for (const it of rawList) {
       const lk = String(it.label || '').trim().toLowerCase();
       if (lk && seen.has(lk)) continue;
       if (lk) seen.add(lk);
@@ -3309,8 +3314,6 @@ export class HostUI {
     }
 
     const visible = dedup.slice(0, 30);
-    // Lazy-fetch missing thumbs for visible items
-    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
     if (roBaseUrl && visible.length) {
       const missing = [];
       for (const it of visible) {
@@ -3350,7 +3353,7 @@ export class HostUI {
     }
 
     if (!visible.length) {
-      return '<div class="ro-browse-empty">該当するカタログ項目が見つかりません</div>';
+      return `<div class="ro-browse-empty">${escapeHtml(t('roBrowseEmpty', lang))}</div>`;
     }
 
     const cards = visible.map((cand) => {
@@ -3363,7 +3366,9 @@ export class HostUI {
       const isBg = kind === 'bg';
       return `<button class="ro-cand-card${isBg ? ' is-bg-card' : ''}" type="button" data-ro-pick="${row.rowKey}:${kind}:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img${isBg ? ' is-bg' : ''}" src="${ts}" alt="">` : `<span class="ro-cand-img is-empty">${isBg ? '🖼️' : '🎭'}</span>`}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
     }).join('');
-    const moreHint = dedup.length > visible.length ? `<div class="ro-browse-more">他 ${dedup.length - visible.length}件（キーワードで絞り込み可）</div>` : '';
+    const moreHint = dedup.length > visible.length
+      ? `<div class="ro-browse-more">${escapeHtml(t('roBrowseMore', lang, { count: dedup.length - visible.length }))}</div>`
+      : '';
     return `<div class="ro-cand-grid">${cards}</div>${moreHint}`;
   }
 
@@ -3493,8 +3498,8 @@ export class HostUI {
               return `
                 <div class="ro-browse-box" data-ro-browse-box="${row.rowKey}:${kind}">
                   <div class="ro-browse-head">
-                    <input class="ro-browse-input" type="search" data-ro-browse-input="${row.rowKey}:${kind}" value="${escapeHtml(br.query || '')}" placeholder="キーワード検索（例: 王冠 / Crown / アフロ / 仙台）">
-                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse-close="1">閉じる</button>
+                    <input class="ro-browse-input" type="search" data-ro-browse-input="${row.rowKey}:${kind}" value="${escapeHtml(br.query || '')}" placeholder="${escapeHtml(t('roBrowsePlaceholder', lang))}">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse-close="1">${escapeHtml(t('roBrowseClose', lang))}</button>
                   </div>
                   <div class="ro-browse-results">${itemsHtml}</div>
                 </div>
@@ -3516,17 +3521,17 @@ export class HostUI {
                   <span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickCostume', lang, { count: (row.roCostumeCandidates || []).length }))}</span>
                   ${cards ? `<div class="ro-cand-grid">${cards}</div>` : ''}
                   <div class="ro-amb-actions">
-                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:costume">🔍 カタログから探す</button>
-                    <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:costume">✕ ROなし</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:costume">${escapeHtml(t('btnRoBrowseCatalog', lang))}</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:costume">${escapeHtml(t('btnRoClearNone', lang))}</button>
                   </div>
                   ${renderBrowseDrawer('costume')}
                 </div>
               `);
-            } else if (row.needsCostumeAsset && row.roCostumeStatus === 'none') {
+            } else if (row.needsCostumeAsset && row.roCostumeStatus === 'none' && resolveCatalogBaseUrl(this.store.getState().prefs)) {
               ambBlocks.push(`
                 <div class="ro-amb-row is-soft">
                   <div class="ro-amb-actions">
-                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:costume">🔍 カタログから衣装を探す</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:costume">${escapeHtml(t('btnRoBrowseCostume', lang))}</button>
                   </div>
                 </div>
               `);
@@ -3545,17 +3550,17 @@ export class HostUI {
                   <span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickBg', lang, { count: (row.roBgCandidates || []).length }))}</span>
                   ${cards ? `<div class="ro-cand-grid">${cards}</div>` : ''}
                   <div class="ro-amb-actions">
-                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:bg">🔍 カタログから探す</button>
-                    <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:bg">✕ ROなし</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:bg">${escapeHtml(t('btnRoBrowseCatalog', lang))}</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:bg">${escapeHtml(t('btnRoClearNone', lang))}</button>
                   </div>
                   ${renderBrowseDrawer('bg')}
                 </div>
               `);
-            } else if (row.needsBgAsset && row.roBgStatus === 'none') {
+            } else if (row.needsBgAsset && row.roBgStatus === 'none' && resolveCatalogBaseUrl(this.store.getState().prefs)) {
               ambBlocks.push(`
                 <div class="ro-amb-row is-soft">
                   <div class="ro-amb-actions">
-                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:bg">🔍 カタログから背景を探す</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:bg">${escapeHtml(t('btnRoBrowseBg', lang))}</button>
                   </div>
                 </div>
               `);

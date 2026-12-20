@@ -177,8 +177,8 @@ function writePokeItem(w, item, includeQty, includeExtra = false) {
   const knownFormCode = FORM_TO_CODE.has(formKey) ? FORM_TO_CODE.get(formKey) : 255;
   const customFormText =
     knownFormCode === 255
-      ? String(item.formLabel || formKey).slice(0, 18)
-      : (formKey === 'costume' && item.formLabel ? String(item.formLabel).slice(0, 18) : '');
+      ? String(item.formLabel || formKey).slice(0, 64)
+      : (formKey === 'costume' && item.formLabel ? String(item.formLabel).slice(0, 64) : '');
   const noteText = String(item.note || '').trim().slice(0, 18);
 
   let flags = 0;
@@ -199,7 +199,7 @@ function writePokeItem(w, item, includeQty, includeExtra = false) {
     w.u8(g === 'm' ? 1 : g === 'f' ? 2 : 0);
   }
   if (flags & FLAG_HAS_QTY) w.u8(Math.max(1, Math.min(255, Number(item.qty) || 1)));
-  if (flags & FLAG_HAS_FORM_STR) w.str(customFormText, 36);
+  if (flags & FLAG_HAS_FORM_STR) w.str(customFormText, 96);
   if (flags & FLAG_HAS_NOTE) w.str(noteText, 36);
 }
 

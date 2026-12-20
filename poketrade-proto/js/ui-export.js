@@ -1925,8 +1925,12 @@ export class ExportUI {
       if (pillLabel) {
         formPillW = Math.min(iw, ctx.measureText(pillLabel).width + 8);
         rrectPath(ctx, ix, formPillY, formPillW, formPillH, formPillH / 2);
+        const pillAlpha = isMuted ? 0.45 : 0.85;
+        ctx.save();
+        ctx.globalAlpha = pillAlpha;
         ctx.fillStyle = getFormPillColor(item.form);
         ctx.fill();
+        ctx.restore();
         ctx.fillStyle = '#FFFFFF';
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'left';
@@ -2004,7 +2008,7 @@ export class ExportUI {
     ctx.textAlign = 'left';
   }
 
-  _createPageCanvas(pageW, pageH, scale = 2) {
+  _createPageCanvas(pageW, pageH, scale = 3) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(pageW * scale);
     canvas.height = Math.round(pageH * scale);
@@ -2018,7 +2022,7 @@ export class ExportUI {
   _renderAllCanvases({ wants, offers, qrCanvas, forceOnePage = false }) {
     const { primaryLang, subLang, qrLang } = this._getDisplayLangs();
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
-    const scale = 2;
+    const scale = 3;
     const freeText = this.opts.freeText || '';
     const customTitle = this.opts.customTitle || '';
 

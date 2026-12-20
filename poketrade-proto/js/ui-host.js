@@ -495,7 +495,7 @@ function getAiCropCsvPrompt(lang = 'en') {
     'Rules:',
     '- Type: OFFER (For Trade; default) or WANT (Looking For). FT / LF are also accepted.',
     '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
-    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio/Flabébé/Rotom/Incarnate/Therian/Paldean Tauros (Combat/Blaze/Aqua)/Lycanroc/Toxtricity/Pumpkaboo size/Urshifu/Male/Female or other multi-form name, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume".',
+    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio/Flabébé/Rotom/Incarnate/Therian/Paldean Tauros (Combat/Blaze/Aqua)/Lycanroc/Toxtricity/Pumpkaboo size/Urshifu/Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core) or other multi-form name, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume". Append (Male)/(Female) (or ♂/♀) to Form for ANY Pokémon when gender matters (e.g. Safari Hat (Female), Alola (Male), Female).',
     '- Shiny: set to yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise no.',
     '- Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
@@ -3028,7 +3028,19 @@ export class HostUI {
         continue;
       }
 
-      let { form, formLabel } = parseFormToken(cols[2], entry.dex);
+      let rawFormCol = String(cols[2] || '').trim();
+      let gender = '';
+      const gSuffix = rawFormCol.match(/(?:\s*[(（]\s*(male|female|オス|メス|♂|♀)\s*[)）]|\s*(♂|♀))\s*$/i);
+      if (gSuffix) {
+        const gTok = (gSuffix[1] || gSuffix[2] || '').toLowerCase();
+        gender = (gTok === 'female' || gTok === 'メス' || gTok === '♀') ? 'f' : 'm';
+        rawFormCol = rawFormCol.slice(0, gSuffix.index).trim();
+      } else if (/^(male|female|オス|メス|♂|♀)$/i.test(rawFormCol)) {
+        const gTok = rawFormCol.toLowerCase();
+        gender = (gTok === 'female' || gTok === 'メス' || gTok === '♀') ? 'f' : 'm';
+        rawFormCol = '';
+      }
+      let { form, formLabel } = parseFormToken(rawFormCol, entry.dex);
       const shiny = parseBoolToken(cols[3]);
       const bg = parseBgToken(cols[4]);
       const gmax = parseBoolToken(cols[5]);
@@ -3151,6 +3163,7 @@ export class HostUI {
         name: { ...entry.names },
         form,
         formLabel,
+        gender,
         shiny,
         bg,
         gmax,

@@ -490,6 +490,7 @@ export class ExportUI {
     this._syncedHostLang = null;
     this._syncedPartnerLang = null;
     this.isExporting = false;
+    this.groupUnownLetters = false;
     this.imageCache = new Map();
     this.lastResult = null;
 
@@ -608,6 +609,51 @@ export class ExportUI {
     return { primaryLang, subLang, qrLang, showQrLangChoice, hasSub, hLang, pLang };
   }
 
+  _aggregateUnownList(items, lang) {
+    if (!Array.isArray(items) || items.length < 2) return items;
+    const groups = new Map();
+    const out = [];
+    const extractLetter = (it) => {
+      const raw = String(it.form || it.formLabel || '').trim();
+      const m = raw.match(/([A-Z?!])$/i);
+      if (m) return m[1].toUpperCase();
+      return raw ? raw.toUpperCase() : '?';
+    };
+    const sortKey = (ch) => {
+      if (/^[A-Z]$/.test(ch)) return '0_' + ch;
+      if (ch === '!') return '1_!';
+      if (ch === '?') return '2_?';
+      return '3_' + ch;
+    };
+    for (const it of items) {
+      if (Number(it.dex) !== 201) {
+        out.push(it);
+        continue;
+      }
+      const key = `${it.shiny ? 's' : 'n'}|${it.bg || 'none'}|${it.paused ? 'p' : 'a'}`;
+      if (!groups.has(key)) {
+        const g = { ...it, _unownLetters: [], _unownCount: 0 };
+        groups.set(key, g);
+        out.push(g);
+      }
+      const g = groups.get(key);
+      const ch = extractLetter(it);
+      if (!g._unownLetters.includes(ch)) g._unownLetters.push(ch);
+      g._unownCount += Math.max(1, Number(it.qty) || 1);
+    }
+    for (const g of groups.values()) {
+      g._unownLetters.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+      const lettersStr = g._unownLetters.join('');
+      const baseName = g.name?.[lang] || g.name?.en || 'Unown';
+      g.form = lettersStr;
+      g.formLabel = lettersStr;
+      g.qty = g._unownCount;
+      g.note = lettersStr;
+      g.name = { ...(g.name || {}), [lang]: `${baseName} (${lettersStr})` };
+    }
+    return out;
+  }
+
   _getTargetItems() {
     const state = this.store.getState();
     const onlyQr = this.opts.scope === 'qr';
@@ -627,6 +673,10 @@ export class ExportUI {
     }
     if (this.opts.listTarget === 'want') offers = [];
     if (this.opts.listTarget === 'offer') wants = [];
+    if (this.groupUnownLetters) {
+      wants = this._aggregateUnownList(wants, lang);
+      offers = this._aggregateUnownList(offers, lang);
+    }
     return { wants, offers };
   }
 
@@ -1737,14 +1787,29 @@ export class ExportUI {
 
     if (artH >= 14) {
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-        const maxW = iw * 0.94;
+        const maxW = iw * 0.96;
         const maxH = artH;
         const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
         const dw = img.naturalWidth * scale;
         const dh = img.naturalHeight * scale;
         const dx = x + (w - dw) / 2;
         const dy = artTop + (artH - dh) / 2;
-        ctx.drawImage(img, dx, dy, dw, dh);
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        if (Math.min(img.naturalWidth, img.naturalHeight) >= 256 && Math.min(dw, dh) < 64) {
+          const minSide = 64;
+          const boost = minSide / Math.max(1, Math.min(dw, dh));
+          const bdw = Math.min(maxW, dw * boost);
+          const bdh = Math.min(maxH, dh * boost);
+          const bscale = Math.min(bdw / img.naturalWidth, bdh / img.naturalHeight);
+          const fdw = img.naturalWidth * bscale;
+          const fdh = img.naturalHeight * bscale;
+          ctx.drawImage(img, x + (w - fdw) / 2, artTop + (artH - fdh) / 2, fdw, fdh);
+        } else {
+          ctx.drawImage(img, dx, dy, dw, dh);
+        }
+        ctx.restore();
       } else {
         const fbTxt = `#${String(item.dex).padStart(4, '0')}`;
         ctx.font = `800 ${Math.max(8.5, cfg.nameP - 1)}px ${FONT_MONO}`;
@@ -2396,6 +2461,15 @@ export class ExportUI {
 
     this._el('#btn-run-export-pdf')?.addEventListener('click', () => this.runExport('pdf'));
     this._el('#btn-run-export-png')?.addEventListener('click', () => this.runExport('png'));
+    const unownChk = this._el('#chk-export-unown-group');
+    if (unownChk && !unownChk.dataset.boundUnown) {
+      unownChk.dataset.boundUnown = '1';
+      unownChk.checked = Boolean(this.groupUnownLetters);
+      unownChk.addEventListener('change', (e) => {
+        this.groupUnownLetters = Boolean(e.target.checked);
+        this._renderModal();
+      });
+    }
 
     this._el('#btn-export-ready-share')?.addEventListener('click', async () => {
       if (!this.lastResult) return;

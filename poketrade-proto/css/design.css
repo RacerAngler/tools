@@ -10611,3 +10611,21 @@ html[data-theme="dark"] .gender-badge.is-f { color: #F472B6; }
   text-align: center;
   padding: 8px 4px;
 }
+
+/* v1.6.0-proto.25: 1-tap CSV paste toolbar & iOS keyboard clearance */
+.bulk-csv-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.bulk-csv-toolbar #btn-paste-bulk-csv {
+  flex: 1;
+}
+#input-bulk-csv {
+  scroll-margin-top: 16px;
+  font-size: 16px;
+}
+#modal-bulk .modal-body {
+  padding-bottom: 45vh;
+}

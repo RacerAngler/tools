@@ -2372,7 +2372,7 @@ export class HostUI {
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
     this.bulk.aiMode = 'text';
-    this.bulk.overrideTarget = defaultType;
+    this.bulk.overrideTarget = 'auto';
     this.bulk.mismatchDismissed = false;
     this.bulk.aiPromptCopied = false;
     this.bulk.aiReturnedFromExt = false;
@@ -2624,6 +2624,10 @@ export class HostUI {
 
     this._el('#input-bulk-csv').placeholder = t('bulkCsvPlaceholderEn', lang);
     this._el('#btn-preview-csv').textContent = t('btnPreviewCsv', lang);
+    const btnPasteCsv = this._el('#btn-paste-bulk-csv');
+    if (btnPasteCsv) btnPasteCsv.textContent = t('btnPasteBulkCsv', lang);
+    const btnClearCsv = this._el('#btn-clear-bulk-csv');
+    if (btnClearCsv) btnClearCsv.textContent = t('btnClearBulkCsv', lang);
 
     this._el('#bulk-rapid-guide').textContent = t('bulkRapidGuide', lang);
     this._el('#btn-rapid-target-want').textContent = t('bulkRapidTargetWant', lang);
@@ -4603,9 +4607,56 @@ export class HostUI {
         }
       }
     });
+    this._el('#btn-paste-bulk-csv')?.addEventListener('click', async () => {
+      const ta = this._el('#input-bulk-csv');
+      if (!ta) return;
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+          throw new Error('no-clipboard');
+        }
+        const text = await navigator.clipboard.readText();
+        if (text && text.trim()) {
+          ta.value = text;
+          ta.blur();
+          this.bulk.mismatchDismissed = false;
+          this.showToast(t('toastCsvPasted', this.lang));
+          this._parseAndPreviewCsv();
+          setTimeout(() => {
+            this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 80);
+          return;
+        }
+      } catch {
+        // Fallback: scroll textarea to top of modal and focus
+      }
+      this.showToast(t('toastClipboardDenied', this.lang));
+      ta.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      ta.focus();
+    });
+
+    this._el('#btn-clear-bulk-csv')?.addEventListener('click', () => {
+      const ta = this._el('#input-bulk-csv');
+      if (ta) ta.value = '';
+      this.bulk.csvParsed = [];
+      this.bulk.roSelections = {};
+      this.bulk.roBrowseRow = null;
+      this._renderCsvPreviewHtml();
+    });
+
+    this._el('#input-bulk-csv')?.addEventListener('focus', (e) => {
+      const el = e.currentTarget;
+      setTimeout(() => {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 260);
+    });
+
     this._el('#btn-preview-csv').addEventListener('click', () => {
+      this._el('#input-bulk-csv')?.blur();
       this.bulk.mismatchDismissed = false;
       this._parseAndPreviewCsv();
+      setTimeout(() => {
+        this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
       const impBtn = this._el('#btn-import-csv');
       if (impBtn && !impBtn.hidden) {
         setTimeout(() => impBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);

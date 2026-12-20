@@ -73,12 +73,25 @@ function buildCityBoundaryRegex(rawTerm) {
   return new RegExp(`(${esc})`, 'i');
 }
 
+const CITY_FALSE_POSITIVE_WORDS = [
+  '大津波', '大分前', '三重に', '日向ぼっこ', '朝日新聞', '昭和時代',
+  '大和撫子', '伊勢海老', '奈良漬け', '高松宮', '松山千春', '大山椒'
+];
+
+function isCityFalsePositiveAt(text, start, matchedLen) {
+  for (const w of CITY_FALSE_POSITIVE_WORDS) {
+    if (w.length > matchedLen && text.startsWith(w, start)) return true;
+  }
+  return false;
+}
+
 function execCitySpan(re, text) {
   const m = re.exec(text);
   if (!m || !m[1]) return null;
   const fullIdx = m.index;
   const offset = m[0].toLowerCase().indexOf(m[1].toLowerCase());
   const start = fullIdx + (offset >= 0 ? offset : 0);
+  if (isCityFalsePositiveAt(text, start, m[1].length)) return null;
   return { start, end: start + m[1].length };
 }
 
@@ -331,6 +344,8 @@ const SYNONYM_GROUPS = [
   ['raincoat', 'poncho', 'レインコート', 'ポンチョ'],
   ['kimono', 'yukata', 'キモノ', 'ユカタ'],
   ['visor', 'sunvisor', 'バイザー', 'サンバイザー'],
+  ['afro', 'pokexciting', 'アフロ'],
+  ['tophat', 'silkhat', 'シルクハット'],
   ['beanie', 'knit', 'ニット', 'ビーニー'],
   ['shiny', 'イロチガイ', 'イロチ', 'シャイニー'],
   ['sendai', 'センダイ', 'ジョウゼンジ', 'jozenji'],
@@ -656,18 +671,29 @@ function scoreAliasMatch(candidate, queries, queryTokens, { speciesCompList = []
     }
 
     if (aTokensAll.length > 0 && qTokArr.length > 0) {
-      let hitSum = 0;
+      const GENERIC_COSTUME_TOKS = new Set(['hat', 'cap', 'shirt', 'costume', 'outfit', 'attire', 'female', 'male', 'mini', 'pikachu']);
+      let hitWeighted = 0;
+      let totalWeight = 0;
+      let specificHits = 0;
       for (const at of aTokensAll) {
+        const canon = toSynonymCanon(at);
+        const w = GENERIC_COSTUME_TOKS.has(at) || GENERIC_COSTUME_TOKS.has(canon) ? 0.35 : 1.0;
+        totalWeight += w;
         let tokBest = 0;
         for (const qt of qTokArr) {
           const m = areTokensFuzzyMatch(at, qt);
           if (m > tokBest) tokBest = m;
         }
-        hitSum += tokBest;
+        if (tokBest > 0) {
+          hitWeighted += tokBest * w;
+          if (w >= 1.0 && tokBest >= 0.85) specificHits++;
+        }
       }
-      if (hitSum > 0) {
-        const ratio = hitSum / aTokensAll.length;
-        const sc = Math.round(48 + ratio * 42);
+      if (hitWeighted > 0 && totalWeight > 0) {
+        const ratio = hitWeighted / totalWeight;
+        // Require at least one non-generic token hit to cross high-confidence threshold
+        const capScore = specificHits === 0 ? 52 : 90;
+        const sc = Math.min(capScore, Math.round(48 + ratio * 42));
         best = Math.max(best, sc);
       }
     }
@@ -918,7 +944,7 @@ export function filterCatalogBgsForPicker(manifest, { bgKind = 'none', query = '
   return { items: matched, totalAll: allRoBgs.length, totalForKind: baseList.length };
 }
 
-export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, formLabel, shiny, bg, note, imageCol, bgImageCol }) {
+export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, formLabel, gender = '', shiny, bg, note, imageCol, bgImageCol }) {
   const result = {
     costume: { status: 'none', best: null, candidates: [], rescuedFromNormal: false },
     bg: { status: 'none', best: null, candidates: [] }
@@ -966,6 +992,19 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
         const { extraTermChecks: costumeCityChecks } = isExplicitCostume
           ? expandQueriesWithCityAliases(queries)
           : { extraTermChecks: [] };
+        // Pre-scan which base labels have a dedicated "(Female)" sibling in this dex
+        const femaleBaseLabelSet = new Set();
+        for (const it of costumeItems) {
+          const lbl = String(it.label || '').trim();
+          if (/\(female\)/i.test(lbl)) {
+            const baseComp = compactToken(lbl.replace(/\s*\(female\)\s*/ig, ''));
+            if (baseComp) femaleBaseLabelSet.add(baseComp);
+          }
+        }
+        const primaryQuery = String(formLabel || '').trim();
+        const pqNorm = normalizeCatalogToken(primaryQuery);
+        const pqComp = compactToken(primaryQuery);
+
         const scored = costumeItems
           .map((item) => {
             const rawScore = scoreAliasMatch(item, queries, qTokens, {
@@ -977,23 +1016,80 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
             const hasShinyAsset = Boolean(item.shinyThumbKey || item.shinyStdKey);
             // Shiny boost breaks ties in favor of items that have a real shiny costume asset
             const shinyBonus = shiny && hasShinyAsset && baseScore >= minThreshold ? 6 : 0;
-            return { item, baseScore, score: baseScore + shinyBonus, hasShinyAsset };
+
+            const itemLbl = String(item.label || '').trim();
+            const itemLblNorm = normalizeCatalogToken(itemLbl);
+            const itemLblComp = compactToken(itemLbl);
+            const itemBaseComp = compactToken(itemLbl.replace(/\s*\(female\)\s*/ig, ''));
+            const isFemaleItem = /\(female\)/i.test(itemLbl) ||
+              (Array.isArray(item.aliases) && item.aliases.some((a) => /^(female|メス|♀)$/i.test(String(a || '').trim())));
+            const hasFemaleCounterpart = !isFemaleItem && femaleBaseLabelSet.has(itemBaseComp);
+
+            const exactLabelMatch = Boolean(pqComp && (itemLblComp === pqComp || itemLblNorm === pqNorm));
+            const exactBaseMatch = Boolean(pqComp && itemBaseComp === pqComp);
+
+            let genderAdj = 0;
+            if (gender === 'f') {
+              if (isFemaleItem) genderAdj = 14;
+              else if (exactLabelMatch && !hasFemaleCounterpart) genderAdj = 12; // Female-only costume (e.g. Pop Star, Libre)
+              else genderAdj = -14;
+            } else if (gender === 'm') {
+              genderAdj = isFemaleItem ? -14 : 8;
+            } else {
+              // Unspecified gender: strongly favor exact non-female label match over (Female) or substring matches
+              if (exactLabelMatch && !isFemaleItem) genderAdj = 14;
+              else if (isFemaleItem) genderAdj = -4;
+            }
+
+            const exactFemaleBase = Boolean(gender === 'f' && isFemaleItem && exactBaseMatch);
+            const effectiveBaseScore = exactFemaleBase ? Math.max(baseScore, 100) : baseScore;
+            const genderMismatch =
+              (gender === 'm' && isFemaleItem) ||
+              (gender === 'f' && !isFemaleItem && hasFemaleCounterpart);
+            const exactBonus = (exactLabelMatch || exactFemaleBase) ? 12 : 0;
+            return {
+              item,
+              baseScore: effectiveBaseScore,
+              score: effectiveBaseScore + shinyBonus + genderAdj + exactBonus,
+              hasShinyAsset,
+              genderMismatch
+            };
           })
           .filter((x) => x.baseScore >= minThreshold)
           .sort((a, b) => b.score - a.score);
 
+        // Deduplicate candidates sharing the exact same normalized label (keeps highest-scoring entry)
+        const dedupScored = [];
+        const seenLbl = new Set();
+        for (const s of scored) {
+          const lk = String(s.item.label || '').trim().toLowerCase();
+          if (lk && seenLbl.has(lk)) continue;
+          if (lk) seenLbl.add(lk);
+          dedupScored.push(s);
+        }
+        scored.length = 0;
+        scored.push(...dedupScored);
+
         if (scored.length === 1) {
-          result.costume = {
-            status: 'matched',
-            best: scored[0].item,
-            candidates: scored.map((s) => s.item),
-            rescuedFromNormal: !isExplicitCostume
-          };
+          const only = scored[0];
+          result.costume = only.genderMismatch
+            ? {
+                status: 'ambiguous',
+                best: null,
+                candidates: [only.item],
+                rescuedFromNormal: !isExplicitCostume
+              }
+            : {
+                status: 'matched',
+                best: only.item,
+                candidates: [only.item],
+                rescuedFromNormal: !isExplicitCostume
+              };
           matchedByAlias = true;
         } else if (scored.length > 1) {
           const top = scored[0];
           const second = scored[1];
-          if (top.baseScore >= 92 && top.score - second.score >= 12) {
+          if (!top.genderMismatch && top.baseScore >= 92 && top.score - second.score >= 12) {
             result.costume = {
               status: 'matched',
               best: top.item,

@@ -11,9 +11,9 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.5.9';
+export const APP_VERSION = '1.6.0';
 export const APP_PROTO_TAG = '';
-export const APP_BUILD_DATE = '2026-12-19';
+export const APP_BUILD_DATE = '2026-12-21';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
   ? `v${APP_VERSION}${APP_PROTO_TAG ? `-${APP_PROTO_TAG}` : ''}`
@@ -192,6 +192,7 @@ export function makeItemDedupKey(item) {
     Number(item?.dex) || 0,
     normalizeTextKey(item?.form || 'normal'),
     normalizeTextKey(item?.formLabel || ''),
+    item?.gender === 'm' || item?.gender === 'f' ? item.gender : '',
     item?.shiny ? '1' : '0',
     item?.bg === 'location' || item?.bg === 'special' ? item.bg : 'none',
     item?.gmax ? '1' : '0',
@@ -214,6 +215,7 @@ function generateGuestId() {
 }
 
 const QR_SNAPSHOT_HISTORY_LIMIT = 10;
+export const CLOUD_BOARD_HISTORY_LIMIT = 10;
 
 function generateHostUid() {
   try {
@@ -249,6 +251,7 @@ function makeLightItemSnap(item) {
     name: item.name ? { ...item.name } : undefined,
     form: item.form || 'normal',
     formLabel: item.formLabel || '',
+    ...(item.gender === 'm' || item.gender === 'f' ? { gender: item.gender } : {}),
     shiny: Boolean(item.shiny),
     bg: item.bg === 'location' || item.bg === 'special' ? item.bg : 'none',
     gmax: Boolean(item.gmax),
@@ -297,6 +300,7 @@ function createEmptyState() {
       themeMode: 'system',
       showTestButtons: IS_PROTO,
       cloudSyncEnabled: false,
+      useCloudBoardQr: false,
       mediaWorkerUrl: '',
       mediaApiKey: '',
       roCatalogEnabled: false,
@@ -319,6 +323,7 @@ function createEmptyState() {
       bulkGuideSeen: false,
       lastBoardMediaId: '',
       mediaCache: { qr: null, board: null },
+      cloudBoardHistory: [],
       lastQrSnapshot: {
         snapId: 0,
         wantIds: [],
@@ -481,6 +486,9 @@ export class Store {
     const qrSnapshots = Array.isArray(parsed.meta?.qrSnapshots)
       ? parsed.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
       : [];
+    const cloudBoardHistory = Array.isArray(parsed.meta?.cloudBoardHistory)
+      ? parsed.meta.cloudBoardHistory.slice(0, CLOUD_BOARD_HISTORY_LIMIT)
+      : [];
     const nextSnapId = Math.max(1, Number(parsed.meta?.nextSnapId) || (qrSnapshots.length + 1));
 
     const merged = {
@@ -520,6 +528,7 @@ export class Store {
         hostUid,
         nextSnapId,
         qrSnapshots,
+        cloudBoardHistory,
         lastQrSnapshot: {
           ...base.meta.lastQrSnapshot,
           ...(parsed.meta?.lastQrSnapshot || {})
@@ -724,12 +733,48 @@ export class Store {
     } else if (!this.state.prefs.mediaWorkerUrl || !this.state.prefs.mediaApiKey) {
       this.state.prefs.cloudSyncEnabled = false;
     }
+    if (!this.state.prefs.mediaWorkerUrl || !this.state.prefs.mediaApiKey) {
+      this.state.prefs.useCloudBoardQr = false;
+    }
     this._save();
   }
 
   setCloudSyncEnabled(enabled) {
     this.state.prefs.cloudSyncEnabled = Boolean(enabled);
+    if (!this.state.prefs.cloudSyncEnabled) {
+      this.state.prefs.useCloudBoardQr = false;
+    }
     this._save();
+  }
+
+  setUseCloudBoardQr(enabled) {
+    this.state.prefs.useCloudBoardQr = Boolean(enabled);
+    this._save();
+  }
+
+  getCloudBoardHistory() {
+    const arr = this.state?.meta?.cloudBoardHistory;
+    return Array.isArray(arr) ? arr : [];
+  }
+
+  recordCloudBoardPublish(entry, maxHistory = CLOUD_BOARD_HISTORY_LIMIT) {
+    if (!entry || !entry.boardId) return [];
+    if (!this.state.meta) this.state.meta = {};
+    const list = Array.isArray(this.state.meta.cloudBoardHistory)
+      ? this.state.meta.cloudBoardHistory.filter((x) => x && x.boardId !== entry.boardId)
+      : [];
+    list.unshift({
+      boardId: String(entry.boardId),
+      hash: String(entry.hash || ''),
+      baseUrl: String(entry.baseUrl || ''),
+      createdAt: Number(entry.createdAt || Date.now()),
+      expiresAt: Number(entry.expiresAt || 0)
+    });
+    const limit = Math.max(1, Number(maxHistory) || CLOUD_BOARD_HISTORY_LIMIT);
+    const evicted = list.slice(limit);
+    this.state.meta.cloudBoardHistory = list.slice(0, limit);
+    this._save();
+    return evicted;
   }
 
   updatePokedexMeta({ count, source, updatedAt }) {
@@ -1042,7 +1087,8 @@ export class Store {
       dex: Number(data.dex),
       name: data.name,
       form: data.form || 'normal',
-      formLabel: String(data.formLabel || '').trim().slice(0, 24),
+      formLabel: String(data.formLabel || '').trim().slice(0, 64),
+      ...(data.gender === 'm' || data.gender === 'f' ? { gender: data.gender } : {}),
       shiny: Boolean(data.shiny),
       bg: data.bg === 'location' || data.bg === 'special' ? data.bg : 'none',
       gmax: Boolean(data.gmax),
@@ -1097,7 +1143,8 @@ export class Store {
         dex: Number(data.dex),
         name: data.name,
         form: data.form || 'normal',
-        formLabel: String(data.formLabel || '').trim().slice(0, 24),
+        formLabel: String(data.formLabel || '').trim().slice(0, 64),
+        ...(data.gender === 'm' || data.gender === 'f' ? { gender: data.gender } : {}),
         shiny: Boolean(data.shiny),
         bg: data.bg === 'location' || data.bg === 'special' ? data.bg : 'none',
         gmax: Boolean(data.gmax),
@@ -1141,7 +1188,11 @@ export class Store {
     item.dex = Number(patch.dex ?? item.dex);
     if (patch.name) item.name = patch.name;
     item.form = patch.form ?? item.form;
-    item.formLabel = String(patch.formLabel ?? item.formLabel).trim().slice(0, 24);
+    item.formLabel = String(patch.formLabel ?? item.formLabel).trim().slice(0, 64);
+    if (patch.gender !== undefined) {
+      if (patch.gender === 'm' || patch.gender === 'f') item.gender = patch.gender;
+      else delete item.gender;
+    }
     item.shiny = Boolean(patch.shiny);
     item.bg = patch.bg === 'location' || patch.bg === 'special' ? patch.bg : 'none';
     item.gmax = Boolean(patch.gmax);
@@ -1307,6 +1358,7 @@ export class Store {
         dex: Number(c.dex),
         form: c.form || 'normal',
         formLabel: c.formLabel || '',
+        ...(c.gender === 'm' || c.gender === 'f' ? { gender: c.gender } : {}),
         shiny: Boolean(c.shiny),
         bg: c.bg || 'none',
         gmax: Boolean(c.gmax),

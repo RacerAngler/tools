@@ -1,53 +1,53 @@
 PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能）
 
-※初回設定（コードの貼り付け）は PC ブラウザからの作業を推奨します。
-  設定完了後、発行された URL と合言葉をスマホの PokéTrade に入力すれば、普段の運用はスマホだけで完結します。
+※一般ユーザー向けには、アプリ内の専用ページ（./setup.html）から
+  GitHub 不要・Cloudflare 単独（STEP 1〜5）で設定できます。
+※初回設定で Hello World コードを削除する操作は、スマホだと負担がかかるため
+  画面の広い端末（PC など）からの作業も推奨します。設定完了後はスマホだけで完結します。
 
 【共有画像の保持期間と自動削除】
 - 画面の「共有QRを表示」（声掛け用）：24時間（86,400秒）で自動削除
 - 印刷／画像出力（ボード）のQR：14日間（1,209,600秒）保持（再出力時も古いボードは削除せず本来の期限まで保持。変更なし＆残り7日以上なら再利用）
 - 期限切れや削除後も、QRコード内のリスト本体（ポケモン名・条件・メモ）はそのまま利用できます（画像のみ公式画像へフォールバック）。
 
-【セットアップ手順】
-1. Cloudflare (https://dash.cloudflare.com/) にログインします。
-2. 左メニュー Build > Storage & databases > Workers KV を開き、
-   Namespace（例: POKETRADE_MEDIA）を作成します。
-3. 左メニュー Build > Compute > Workers & Pages を開き、
-   「+ Create application」→「Start with Hello World!」を選択して Worker（例: poketrade-media）を作成します。
-4. Worker の「Edit code」画面を開き、最初から入っている Hello World のコードを
-   **すべて消してから**、同フォルダの worker.js を丸ごと貼り付けて「Deploy」します。
-5. Worker の Settings > Bindings >「+ Add binding」→「Add a KV namespace binding」を開き、
-   - Variable name: MEDIA_KV
-   - KV namespace (Production / Previews): POKETRADE_MEDIA
-   を設定して「Add Binding」をクリックします。
-6. Worker の Settings > Variables and Secrets >「Add environment variable」を開き、
-   - Select environment: Production にチェック
-   - Key: UPLOAD_KEY
-   - Value: 任意の合言葉（例: ランダムな英数字）
-   - 右側の「Secret」チェックボックスを ON
-   にして「Add 1 variable and deploy」をクリックします。
-7. PokéTrade Board の「設定」タブ >「画像共有（Cloudflare Worker・任意）」を開き、
-   Worker URL（https://poketrade-media.〇〇.workers.dev）と合言葉を入力して保存します。
-
-【プライバシー配慮（URLに本名等を含めない運用）】
-カスタム画像を共有する際、QRコードには短縮された Worker URL が含まれます（合言葉は含まれません）。
-*.workers.dev のサブドメインに本名や個人に紐づく文字列が入っている場合は、以下のいずれかをおすすめします。
-- 方法1（無料・推奨）：Build > Compute > Workers & Pages > 画面右（スマホは下部）の
-  Account details > Subdomain 横の「Change」から、無関係なサブドメイン名へ変更する。
-- 方法2（独自ドメインをお持ちの場合）：Worker の Settings > Domains & Routes > + Add > Custom Domain から
-  専用サブドメインを割り当てる。
+【セットアップ手順（Cloudflare 単独・STEP 1〜5）】
+- STEP 1（KV 作成）:
+  Cloudflare (https://dash.cloudflare.com/) にログインし、Workers KV を開いて
+  「Create a KV namespace」から `POKETRADE_BOX` を作成します。
+  ※作成直後の画面右上にある「Connect」は押さず次へ進みます。
+- STEP 2（サブドメイン設定・任意）:
+  左上の ≡ > Compute > Workers & Pages を開き、URL にアカウント名を含めたくない場合は
+  「Your subdomain」から変更します（新規作成なら Confirm update はそのまま Update）。
+- STEP 3（プログラム入れ替え）:
+  「Create application」→「Deploy Hello World」→「Deploy」で Worker を作成し、
+  Overview のタブ右端「…」→「Edit code」から `worker.js` を開きます。
+  見本コードを消して同フォルダの `worker-user.js`（一般ユーザー向け軽量版）を貼り付け、
+  Preview 更新（↻）で `PokéTrade User Worker v1.6.0 OK` を確認後、「Deploy」して
+  左上の `<`（Worker名）で Overview へ戻ります。
+  （※管理機能や共有カタログ配信まで含める場合は `worker.js` を使用します）
+- STEP 4（合言葉生成・Secret / Binding 設定・URL 取得）:
+  Overview のタブ右端「Settings」を開きます（狭い画面ではタブを横スクロール）。
+  1. Runtime variables and secrets >「+ Add variable」:
+     - Key: `UPLOAD_KEY`
+     - Value: 任意の合言葉（./setup.html の「🎲 生成」推奨。後から確認不可のため控え必須）
+     - 右端の「Secret」チェックを ON にして「Add 1 variable and deploy」
+  2. Bindings >「+ Add binding」→ 左メニューから `KV namespace` を選択:
+     - Variable name: `MEDIA_KV`
+     - PRODUCTION の KV namespace: `POKETRADE_BOX`
+     - PREVIEWS の `Use production value` はチェック維持で「Add Binding」
+     ※黄色い `Update your Wrangler configuration...` 枠は無視（×）して問題ありません。
+  3. （任意）Worker 名を変えたい場合は Settings 下部の General > Name を変更し、
+     下部 Unsaved changes バーの「Deploy」を押します。
+  4. Overview へ戻り、上部リンク（`〇〇.<サブドメイン>.workers.dev`）をタップして
+     `PokéTrade User Worker v1.6.0 OK` を確認し、アドレスバーから `https://` 付き URL をコピーします。
+- STEP 5（接続テスト・保存）:
+  ./setup.html の STEP 5（またはアプリ内「設定」タブ）に Worker URL と UPLOAD_KEY を入力し、
+  「🔌 自動接続テストを実行」で 1/2・2/2 ともに OK を確認して保存します。
+  ※「外部通信」を OFF にすればいつでも設定を残したまま完全オフラインQRモードへ戻せます。
 
 【JSONバックアップについて】
 セキュリティ保護のため、JSONバックアップ書き出しには合言葉（APIキー）は含まれません。
 別端末へ復元した場合は、設定画面から合言葉を再入力してください。
-
-7. PokéTrade の「設定」タブ →「☁️ 外部通信（Cloudflare連携）」を開き、
-   - Worker URL：デプロイ後に発行された URL（例: https://poketrade-media.xxxx.workers.dev）
-   - 合言葉（APIキー）：手順 6 で設定した UPLOAD_KEY の値
-   を入力します。
-8. 「🔌 接続テスト」を押し、「✅ 接続OK（受信箱・画像同期に対応）」と表示されることを確認します。
-9. 「保存」を押し、「☁️ 外部通信を使う（受信箱・画像同期／OFFでオフラインQR）」を ON にすれば設定完了です。
-   ※OFF にすればいつでも設定を残したまま完全オフラインQRモードへ戻せます。
 
 --------------------------------------------------------------------------
 v1.4.0 One-Way QR + Host Inbox Relay

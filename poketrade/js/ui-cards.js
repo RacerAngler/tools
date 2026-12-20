@@ -10,6 +10,13 @@ import { resolveCustomImage, resolveBgImage, resolveBgLabel } from './store.js';
 
 export const BASE_FORMS = ['normal', 'alola', 'galar', 'hisui', 'paldea', 'origin', 'costume'];
 
+export function renderGenderBadgeHtml(item, extraCls = '') {
+  const g = item?.gender === 'm' || item?.gender === 'f' ? item.gender : '';
+  if (!g) return '';
+  const sym = g === 'm' ? '♂' : '♀';
+  return `<span class="gender-badge is-${g}${extraCls ? ` ${extraCls}` : ''}" aria-label="${g === 'm' ? 'Male' : 'Female'}">${sym}</span>`;
+}
+
 export function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -192,7 +199,7 @@ export function renderSlimCard(
     const tileBodyInner = `
       ${tileBg ? `<img class="tile-card-bg" src="${tileBg}" alt="" loading="lazy">` : ''}
       <div class="tile-art-stage">
-        <img class="tile-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
+        <img class="tile-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender })}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
         <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       </div>
@@ -207,7 +214,7 @@ export function renderSlimCard(
           </div>
         ` : ''}
         <div class="tile-name-wrap">
-          <div class="tile-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</div>
+          <div class="tile-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}${renderGenderBadgeHtml(item)}</div>
           ${showSubName && subLang && subLang !== primaryLang && sName ? `<div class="tile-sub-name">${escapeHtml(sName)}</div>` : ''}
         </div>
         ${extraBottomHtml ? `<div class="tile-extra-row">${extraBottomHtml}</div>` : ''}
@@ -252,13 +259,13 @@ export function renderSlimCard(
   const bodyInner = `
     <div class="slim-icon-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
       ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy">` : ''}
-      <img class="slim-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="" loading="lazy"
+      <img class="slim-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender })}" alt="" loading="lazy"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       ${isUnown ? `<span class="unown-badge unown-badge-xs mono">${escapeHtml(item.form)}</span>` : ''}
     </div>
     <div class="slim-line-top">
-      <span class="slim-name">${escapeHtml(pName)}</span>
+      <span class="slim-name">${escapeHtml(pName)}${renderGenderBadgeHtml(item)}</span>
       ${formInline ? `<span class="slim-form">${escapeHtml(formInline)}</span>` : ''}
     </div>
     <div class="slim-line-bottom">
@@ -353,12 +360,12 @@ export function renderDetailSheetHtml(
     artWrapClass: `catalog-detail-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}`,
     artHtml: `
       ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="">` : ''}
-      <img class="catalog-detail-art" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax })}" alt="${escapeHtml(pName)}"
+      <img class="catalog-detail-art" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender })}" alt="${escapeHtml(pName)}"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       ${isUnown ? `<span class="unown-badge unown-badge-lg mono">${escapeHtml(item.form)}</span>` : ''}
     `,
-    namePrimary: `${pName}${isUnown ? ` (${item.form})` : ''}`,
+    namePrimary: `${pName}${isUnown ? ` (${item.form})` : ''}${item.gender === 'm' ? ' ♂' : item.gender === 'f' ? ' ♀' : ''}`,
     nameSub: subLang && subLang !== primaryLang && sName ? `${sName}${isUnown ? ` (${item.form})` : ''}` : '',
     attrsHtml: pills.length
       ? pills.join('')
@@ -416,7 +423,9 @@ const GO_SEARCH_TERMS = {
     paldea: 'パルデア',
     costume: 'とくべつ',
     move: '@わざ',
-    notTraded: '!こうかん'
+    notTraded: '!こうかん',
+    male: 'オス',
+    female: 'メス'
   },
   en: {
     shiny: 'shiny',
@@ -429,7 +438,9 @@ const GO_SEARCH_TERMS = {
     paldea: 'paldea',
     costume: 'costume',
     move: '@special',
-    notTraded: '!traded'
+    notTraded: '!traded',
+    male: 'male',
+    female: 'female'
   },
   'zh-TW': {
     shiny: '異色',
@@ -442,7 +453,9 @@ const GO_SEARCH_TERMS = {
     paldea: '帕底亞',
     costume: '特殊',
     move: '@特別',
-    notTraded: '!交換'
+    notTraded: '!交換',
+    male: '雄性',
+    female: '雌性'
   },
   'zh-CN': {
     shiny: '異色',
@@ -455,7 +468,9 @@ const GO_SEARCH_TERMS = {
     paldea: '帕底亞',
     costume: '特殊',
     move: '@特別',
-    notTraded: '!交換'
+    notTraded: '!交換',
+    male: '雄性',
+    female: '雌性'
   },
   ko: {
     shiny: '색이 다른',
@@ -468,7 +483,9 @@ const GO_SEARCH_TERMS = {
     paldea: '팔데아',
     costume: '특별',
     move: '@기술',
-    notTraded: '!교환'
+    notTraded: '!교환',
+    male: '수컷',
+    female: '암컷'
   },
   th: {
     shiny: 'สีแตกต่าง',
@@ -481,7 +498,9 @@ const GO_SEARCH_TERMS = {
     paldea: 'พัลเดีย',
     costume: 'เครื่องแต่งกาย',
     move: '@พิเศษ',
-    notTraded: '!แลกเปลี่ยน'
+    notTraded: '!แลกเปลี่ยน',
+    male: 'ตัวผู้',
+    female: 'ตัวเมีย'
   },
   de: {
     shiny: 'schillernd',
@@ -494,7 +513,9 @@ const GO_SEARCH_TERMS = {
     paldea: 'paldea',
     costume: 'kostümiert',
     move: '@spezial',
-    notTraded: '!getauscht'
+    notTraded: '!getauscht',
+    male: 'männlich',
+    female: 'weiblich'
   }
 };
 
@@ -523,6 +544,9 @@ export function buildGoSearchString(
   if (['alola', 'galar', 'hisui', 'paldea', 'costume'].includes(formKey) && dict[formKey]) {
     parts.push(dict[formKey]);
   }
+  const gVal = item.gender === 'm' || formKey === 'gender_m' ? 'm' : (item.gender === 'f' || formKey === 'gender_f' ? 'f' : '');
+  if (gVal === 'm' && dict.male) parts.push(dict.male);
+  if (gVal === 'f' && dict.female) parts.push(dict.female);
 
   if (includeMove && item.move) parts.push(dict.move);
   if (includeNotTraded) parts.push(dict.notTraded);
@@ -593,7 +617,7 @@ export function renderConfirmedCard(
   const formP = resolveDisplayForm(item, primaryLang);
   const formS = resolveDisplayForm(item, subLang);
   const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
-  const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+  const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender });
   const pills = renderAttrPills(item, pokedex, primaryLang, { pillClass: 'cc-pill' });
 
   const metaBits = [];
@@ -639,7 +663,7 @@ export function renderConfirmedCard(
         </div>
         <div class="cc-detail-col">
           <div class="cc-name-row">
-            <span class="cc-name-p">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>
+            <span class="cc-name-p">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}${renderGenderBadgeHtml(item)}</span>
             ${subLang && subLang !== primaryLang ? `<span class="cc-name-s">${escapeHtml(sName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>` : ''}
           </div>
           <div class="cc-pills">
@@ -739,7 +763,7 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
   const formColor = EXPORT_FORM_COLORS[_fk]
     || (_fk.startsWith('pal_') ? EXPORT_FORM_COLORS.paldea : (_fk === 'therian' || _fk === 'incarnate') ? EXPORT_FORM_COLORS.origin : EXPORT_FORM_COLORS.special);
 
-  const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+  const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender });
   const bgUrl = resolveBgImage(item);
 
   const cls = pokedex ? pokedex.getClassification(item.dex) : { legendary: false, ub: false };
@@ -783,7 +807,7 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
         </div>
         ${showFormPill ? `<div class="ezc-form-row"><span class="ezc-form-pill" style="background:${formColor};">${escapeHtml(formP)}</span></div>` : ''}
         <div class="ezc-foot">
-          <div class="ezc-name-p">${escapeHtml(pName)}</div>
+          <div class="ezc-name-p">${escapeHtml(pName)}${renderGenderBadgeHtml(item)}</div>
           ${showSub ? `<div class="ezc-name-s">${escapeHtml(sName)}</div>` : ''}
         </div>
       </div>

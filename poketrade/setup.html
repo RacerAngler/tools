@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
+  <title>PokéTrade — Cloudflare KV セットアップ</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0">
+  <script>
+    (function () {
+      try {
+        var isProto = window.location.pathname.toLowerCase().indexOf('-proto') !== -1;
+        var key = isProto ? 'poketrade_proto_theme_mode' : 'poketrade_theme_mode';
+        var saved = window.localStorage.getItem(key) || 'system';
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
+        document.documentElement.dataset.themeMode = saved;
+        document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+        var m = document.getElementById('meta-theme-color');
+        if (m) m.setAttribute('content', isDark ? '#0B1120' : '#F6F4EE');
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    html, body {
+      height: auto !important;
+      min-height: 100dvh;
+      overflow-y: auto !important;
+      overflow-x: hidden;
+      overscroll-behavior-y: auto !important;
+      -webkit-overflow-scrolling: touch;
+      position: static !important;
+    }
+    .setup-shell { max-width: 600px; margin: 0 auto; padding: 14px 12px 48px; }
+    @media (min-width: 768px) { .setup-shell { max-width: 760px; padding: 20px 24px 56px; } }
+    .setup-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+    .setup-title { margin: 0; font-size: 1.12rem; font-weight: 900; }
+    .setup-step-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--confirm-teal); color: #fff; font-size: 0.72rem; font-weight: 800; margin-bottom: 6px; }
+    .setup-key-row { display: flex; gap: 6px; align-items: center; }
+    .setup-key-row .text-input { flex: 1; min-width: 0; }
+    .setup-sublist { margin: 6px 0 6px 18px; padding: 0; list-style: disc; }
+    .setup-sublist li { margin-bottom: 4px; }
+    .setup-note-box { padding: 8px 10px; border-radius: 8px; background: var(--bg-canvas); border: 1px solid var(--border-color); font-size: 0.8rem; margin: 8px 0 10px; }
+    .setup-checklist { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; background: var(--warn-amber-soft); border: 1.5px solid var(--warn-amber); font-size: 0.8rem; font-weight: 700; margin-top: 10px; cursor: pointer; }
+    .setup-checklist input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: var(--confirm-teal); }
+    .setup-diag-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+    .setup-diag-item { padding: 7px 10px; border-radius: 8px; border: 1.5px solid var(--border-color); background: var(--bg-canvas); font-size: 0.78rem; font-weight: 700; }
+    .setup-diag-item.is-ok { border-color: var(--confirm-teal); background: var(--confirm-teal-soft); color: #064E3B; }
+    .setup-diag-item.is-err { border-color: var(--signal-red); background: #FEE2E2; color: #991B1B; }
+    html[data-theme="dark"] .setup-diag-item.is-ok { color: #6EE7B7; }
+    html[data-theme="dark"] .setup-diag-item.is-err { background: #3B1219; color: #FCA5A5; }
+  </style>
+</head>
+<body>
+  <div class="setup-shell">
+    <header class="setup-header" style="flex-wrap:wrap;gap:8px;">
+      <h1 class="setup-title" id="setup-page-title">☁️ Cloud Setup</h1>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <select id="setup-lang-select" class="text-input" aria-label="Language" style="width:auto;padding:4px 8px;font-size:0.82rem;">
+          <option value="ja">日本語</option>
+          <option value="en">English</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="zh-CN">简体中文</option>
+          <option value="ko">한국어</option>
+          <option value="th">ไทย</option>
+          <option value="de">Deutsch</option>
+        </select>
+        <a href="./index.html" class="btn btn-secondary btn-sm" id="btn-back-app">← Back</a>
+      </div>
+    </header>
+
+    <div id="setup-content">
+      <p class="field-help" style="text-align:center;padding:24px 8px;">Loading...</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { STORAGE_KEY } from './js/store.js';
+    import { normalizeWorkerBaseUrl } from './js/media-sync.js';
+
+    const SUPPORTED_LANGS = ['ja', 'en', 'zh-TW', 'zh-CN', 'ko', 'th', 'de'];
+    const $ = (s) => document.querySelector(s);
+    let diagPassed = false;
+    let diagRunSeq = 0;
+    let currentUi = {};
+    let currentLang = 'ja';
+
+    function loadStateRaw() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function normalizeLang(raw) {
+      if (!raw) return '';
+      const s = String(raw).trim();
+      if (SUPPORTED_LANGS.includes(s)) return s;
+      const low = s.toLowerCase();
+      if (low.startsWith('ja')) return 'ja';
+      if (low.startsWith('zh-tw') || low.startsWith('zh-hk') || low.startsWith('zh-hant')) return 'zh-TW';
+      if (low.startsWith('zh')) return 'zh-CN';
+      if (low.startsWith('ko')) return 'ko';
+      if (low.startsWith('th')) return 'th';
+      if (low.startsWith('de')) return 'de';
+      if (low.startsWith('en')) return 'en';
+      return '';
+    }
+
+    function detectInitialLang() {
+      const qp = new URLSearchParams(window.location.search).get('lang');
+      if (normalizeLang(qp)) return normalizeLang(qp);
+      const st = loadStateRaw();
+      const prefs = st?.prefs || {};
+      if (prefs.hostLangMode === 'manual' && normalizeLang(prefs.hostLang)) {
+        return normalizeLang(prefs.hostLang);
+      }
+      if (normalizeLang(prefs.lang)) return normalizeLang(prefs.lang);
+      return normalizeLang(navigator.language) || 'en';
+    }
+
+    function generateSecretKey(len = 24) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+      const arr = new Uint8Array(len);
+      crypto.getRandomValues(arr);
+      let out = 'ptb_';
+      for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
+      return out;
+    }
+
+    function openResetKeyPanel(scroll = true) {
+      const det = $('#reset-key');
+      if (!det) return;
+      det.open = true;
+      if (scroll) {
+        setTimeout(() => det.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      }
+    }
+
+    function updateSaveBtn() {
+      const urlEl = $('#input-setup-url');
+      const keyEl = $('#input-setup-key');
+      const saveBtn = $('#btn-save-and-return');
+      if (!urlEl || !keyEl || !saveBtn) return;
+      const urlOk = Boolean(normalizeWorkerBaseUrl(urlEl.value));
+      const keyOk = Boolean(keyEl.value.trim());
+      saveBtn.disabled = !(diagPassed && urlOk && keyOk);
+    }
+
+    function bindSetupEvents() {
+      const ui = currentUi;
+      const st = loadStateRaw();
+      if (st?.prefs?.mediaWorkerUrl && $('#input-setup-url')) $('#input-setup-url').value = st.prefs.mediaWorkerUrl;
+      if (st?.prefs?.mediaApiKey && $('#input-setup-key')) $('#input-setup-key').value = st.prefs.mediaApiKey;
+
+      $('#btn-copy-user-worker')?.addEventListener('click', async () => {
+        const stEl = $('#copy-worker-status');
+        try {
+          const res = await fetch('./cloudflare/worker-user.js', { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const code = await res.text();
+          await navigator.clipboard.writeText(code);
+          if (stEl) { stEl.textContent = ui.copyWorkerOk; stEl.hidden = false; }
+        } catch {
+          if (stEl) { stEl.textContent = ui.copyWorkerErr; stEl.hidden = false; }
+        }
+      });
+
+      $('#btn-gen-key')?.addEventListener('click', () => {
+        const val = generateSecretKey(24);
+        if ($('#input-gen-key')) $('#input-gen-key').value = val;
+        if ($('#input-setup-key')) $('#input-setup-key').value = val;
+        diagRunSeq++;
+        diagPassed = false;
+        updateSaveBtn();
+        const gs = $('#gen-key-status');
+        if (gs) { gs.textContent = ui.genKeyOk; gs.hidden = false; }
+      });
+
+      $('#btn-copy-gen-key')?.addEventListener('click', async () => {
+        const val = $('#input-gen-key')?.value.trim() || '';
+        if (!val) return;
+        try {
+          await navigator.clipboard.writeText(val);
+          $('#btn-copy-gen-key').textContent = ui.copied;
+          setTimeout(() => { if ($('#btn-copy-gen-key')) $('#btn-copy-gen-key').textContent = ui.copyBtn; }, 1400);
+        } catch {}
+      });
+
+      $('#btn-reset-gen-key')?.addEventListener('click', () => {
+        const val = generateSecretKey(24);
+        if ($('#input-reset-key')) $('#input-reset-key').value = val;
+        if ($('#input-gen-key')) $('#input-gen-key').value = val;
+        if ($('#input-setup-key')) $('#input-setup-key').value = val;
+        diagRunSeq++;
+        diagPassed = false;
+        updateSaveBtn();
+        const rs = $('#reset-key-status');
+        if (rs) { rs.textContent = ui.resetKeyOk; rs.hidden = false; }
+      });
+
+      $('#btn-reset-copy-key')?.addEventListener('click', async () => {
+        const val = $('#input-reset-key')?.value.trim() || '';
+        if (!val) return;
+        try {
+          await navigator.clipboard.writeText(val);
+          $('#btn-reset-copy-key').textContent = ui.copied;
+          setTimeout(() => { if ($('#btn-reset-copy-key')) $('#btn-reset-copy-key').textContent = ui.copyBtn; }, 1400);
+        } catch {}
+      });
+
+      $('#btn-jump-step5')?.addEventListener('click', () => {
+        $('#step-5')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      $('#input-setup-url')?.addEventListener('input', () => { diagRunSeq++; diagPassed = false; updateSaveBtn(); });
+      $('#input-setup-key')?.addEventListener('input', () => { diagRunSeq++; diagPassed = false; updateSaveBtn(); });
+
+      $('#btn-run-diag')?.addEventListener('click', async () => {
+        const mySeq = ++diagRunSeq;
+        const base = normalizeWorkerBaseUrl($('#input-setup-url')?.value || '');
+        const key = $('#input-setup-key')?.value.trim() || '';
+        const isStale = () => (
+          mySeq !== diagRunSeq ||
+          normalizeWorkerBaseUrl($('#input-setup-url')?.value || '') !== base ||
+          ($('#input-setup-key')?.value.trim() || '') !== key
+        );
+        const list = $('#diag-list');
+        const dRoot = $('#diag-root');
+        const dAuth = $('#diag-auth');
+        if (list) list.hidden = false;
+        diagPassed = false;
+        updateSaveBtn();
+
+        if (!base || !key) {
+          dRoot.className = 'setup-diag-item is-err';
+          dRoot.textContent = ui.diagMissing;
+          dAuth.className = 'setup-diag-item';
+          dAuth.textContent = ui.diagWait;
+          return;
+        }
+
+        dRoot.className = 'setup-diag-item';
+        dRoot.textContent = ui.diagStep1;
+        dAuth.className = 'setup-diag-item';
+        dAuth.textContent = ui.diagWait;
+
+        try {
+          const r1 = await fetch(base + '/', { cache: 'no-store' });
+          if (isStale()) return;
+          if (!r1.ok) throw new Error('HTTP ' + r1.status);
+          dRoot.className = 'setup-diag-item is-ok';
+          dRoot.textContent = ui.diagStep1Ok;
+        } catch (e) {
+          if (isStale()) return;
+          dRoot.className = 'setup-diag-item is-err';
+          dRoot.textContent = ui.diagStep1Err;
+          return;
+        }
+
+        dAuth.textContent = ui.diagStep2;
+        try {
+          const r2 = await fetch(base + '/requests', {
+            headers: { 'X-API-Key': key },
+            cache: 'no-store'
+          });
+          if (isStale()) return;
+          if (r2.status === 401 || r2.status === 403) {
+            dAuth.className = 'setup-diag-item is-err';
+            dAuth.innerHTML = `${ui.diagStep2AuthErr}<br><a href="#reset-key" id="link-diag-reset-key" style="color:inherit;text-decoration:underline;font-weight:700;">${ui.diagResetLink}</a>`;
+            $('#link-diag-reset-key')?.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              openResetKeyPanel(true);
+            });
+            return;
+          }
+          if (r2.status === 500) {
+            dAuth.className = 'setup-diag-item is-err';
+            dAuth.textContent = ui.diagStep2ServerErr;
+            return;
+          }
+          const j = await r2.json().catch(() => null);
+          if (isStale()) return;
+          if (r2.ok && j && Array.isArray(j.items)) {
+            diagPassed = true;
+            dAuth.className = 'setup-diag-item is-ok';
+            dAuth.textContent = ui.diagStep2Ok;
+            updateSaveBtn();
+          } else {
+            dAuth.className = 'setup-diag-item is-err';
+            dAuth.textContent = ui.diagStep2OtherErr;
+          }
+        } catch {
+          if (isStale()) return;
+          dAuth.className = 'setup-diag-item is-err';
+          dAuth.textContent = ui.diagStep2OtherErr;
+        }
+      });
+
+      $('#btn-save-and-return')?.addEventListener('click', () => {
+        const base = normalizeWorkerBaseUrl($('#input-setup-url')?.value || '');
+        const key = $('#input-setup-key')?.value.trim() || '';
+        if (!base || !key || !diagPassed) return;
+        const raw = loadStateRaw() || {};
+        if (!raw.prefs) raw.prefs = {};
+        raw.prefs.mediaWorkerUrl = base;
+        raw.prefs.mediaApiKey = key;
+        raw.prefs.cloudSyncEnabled = true;
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(raw));
+        window.location.href = './index.html';
+      });
+
+      if (window.location.hash === '#reset-key') {
+        openResetKeyPanel(true);
+      }
+    }
+
+    async function loadSetupLang(lang) {
+      currentLang = SUPPORTED_LANGS.includes(lang) ? lang : 'en';
+      document.documentElement.lang = currentLang;
+      const sel = $('#setup-lang-select');
+      if (sel) sel.value = currentLang;
+
+      const container = $('#setup-content');
+      try {
+        let res = await fetch(`./data/setup/${currentLang}.json?v=1.6.0`, { cache: 'no-store' });
+        if (!res.ok && currentLang !== 'en') {
+          res = await fetch(`./data/setup/en.json?v=1.6.0`, { cache: 'no-store' });
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const pack = await res.json();
+        $('#setup-page-title').textContent = pack.pageTitle;
+        $('#btn-back-app').textContent = pack.backApp;
+        document.title = pack.pageTitle + ' — PokéTrade Board';
+        currentUi = pack.ui || {};
+        diagPassed = false;
+        container.innerHTML = pack.bodyHtml;
+        bindSetupEvents();
+      } catch (err) {
+        container.innerHTML = `<p class="privacy-note">Failed to load setup guide (${err.message}). Please check your network connection.</p>`;
+      }
+    }
+
+    $('#setup-lang-select')?.addEventListener('change', (e) => {
+      loadSetupLang(e.target.value);
+    });
+
+    window.addEventListener('hashchange', () => {
+      if (window.location.hash === '#reset-key') openResetKeyPanel(true);
+    });
+
+    loadSetupLang(detectInitialLang());
+  </script>
+</body>
+</html>

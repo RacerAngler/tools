@@ -43,7 +43,49 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.5.9">
+  <link rel="stylesheet" href="./css/design.css?v=1.6.0">
+  <script>
+    (function () {
+      window.__ptBootOk = false;
+      var RECOVER_KEY = 'poketrade_boot_recover_v160';
+      function tryAutoRecover() {
+        if (window.__ptBootOk) return;
+        try {
+          if (window.sessionStorage.getItem(RECOVER_KEY)) return;
+          window.sessionStorage.setItem(RECOVER_KEY, '1');
+        } catch (e) {}
+        var tasks = [];
+        if ('caches' in window) {
+          var isProto = window.location.pathname.toLowerCase().indexOf('-proto') !== -1;
+          var prefix = isProto ? 'poketrade-proto-' : 'poketrade-prod-';
+          tasks.push(
+            window.caches.keys().then(function (keys) {
+              return Promise.all(
+                keys
+                  .filter(function (k) { return k.indexOf(prefix) === 0; })
+                  .map(function (k) { return window.caches.delete(k); })
+              );
+            }).catch(function () {})
+          );
+        }
+        if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistration === 'function') {
+          tasks.push(
+            navigator.serviceWorker.getRegistration('./').then(function (reg) {
+              return reg ? reg.unregister() : false;
+            }).catch(function () {})
+          );
+        }
+        Promise.all(tasks).finally(function () {
+          window.location.reload();
+        });
+      }
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          if (!window.__ptBootOk) tryAutoRecover();
+        }, 1800);
+      });
+    })();
+  </script>
 </head>
 <body>
   <div class="pwa-top-blur-fix" aria-hidden="true"></div>
@@ -275,24 +317,9 @@
                 <div style="margin-top:12px;">
                   <p class="field-help" data-i18n="settingsMediaTip" style="margin-bottom:6px;"></p>
                   <p style="margin:0 0 8px;">
+                    <a href="./setup.html" class="btn btn-accent btn-sm btn-block" style="margin-bottom:6px;" data-i18n="btnOpenSetupPage">🛠️ Cloudflare KV 専用セットアップページを開く</a>
                     <button id="btn-media-open-help" class="btn-help-link" type="button" data-help-jump="sec5#cloudflare-privacy" data-i18n="btnMediaOpenHelp"></button>
                   </p>
-                  <details class="media-setup-guide">
-                    <summary data-i18n="settingsMediaGuideTitle"></summary>
-                    <p class="field-help" data-i18n="settingsMediaGuidePcNote" style="margin:6px 0;"></p>
-                    <p class="field-help" style="margin:4px 0 6px;">Cloudflare: <a href="https://www.cloudflare.com/" target="_blank" rel="noopener noreferrer" class="help-ext-link">https://www.cloudflare.com/</a></p>
-                    <ol class="media-setup-steps">
-                      <li data-i18n="settingsMediaStep1"></li>
-                      <li data-i18n="settingsMediaStep2"></li>
-                      <li data-i18n="settingsMediaStep3"></li>
-                      <li data-i18n="settingsMediaStep4"></li>
-                      <li data-i18n="settingsMediaStep5"></li>
-                      <li data-i18n="settingsMediaStep6"></li>
-                      <li data-i18n="settingsMediaStep7"></li>
-                    </ol>
-                    <p class="field-help" data-i18n="settingsMediaPrivacyNote" style="margin:6px 0 8px;"></p>
-                    <button id="btn-copy-worker-js" class="btn btn-secondary btn-sm" type="button" data-i18n="btnCopyWorkerJs"></button>
-                  </details>
                   <label class="field-group">
                     <span class="field-label" data-i18n="fieldMediaWorkerUrl"></span>
                     <input id="input-media-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-media.example.workers.dev" autocomplete="off">
@@ -301,6 +328,9 @@
                     <span class="field-label" data-i18n="fieldMediaApiKey"></span>
                     <input id="input-media-api-key" class="text-input mono" type="password" placeholder="••••••••" autocomplete="off">
                   </label>
+                  <p class="field-help" style="margin:-4px 0 8px;">
+                    <a href="./setup.html#reset-key" class="link-inline" data-i18n="btnMediaResetKeyLink">🔑 合言葉（UPLOAD_KEY）を忘れた・再発行する</a>
+                  </p>
                   <label class="field-group">
                     <span class="field-label" data-i18n="fieldCatalogWorkerUrl"></span>
                     <input id="input-catalog-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-catalog.example.workers.dev" autocomplete="off">
@@ -308,6 +338,10 @@
                   <label class="cloud-sync-toggle-row">
                     <input id="toggle-cloud-sync" type="checkbox">
                     <span data-i18n="toggleCloudSyncLabel"></span>
+                  </label>
+                  <label class="cloud-sync-toggle-row">
+                    <input id="toggle-cloud-board-qr" type="checkbox">
+                    <span data-i18n="toggleCloudBoardQrLabel"></span>
                   </label>
                   <div class="btn-row" style="margin-bottom:0;">
                     <button id="btn-test-cloud-sync" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestCloudSync"></button>
@@ -489,7 +523,9 @@
         <div class="guest-header-row-actions">
           <select id="select-guest-lang" class="lang-select lang-select-compact" aria-label="Guest language"></select>
           <div class="header-actions guest-actions-right">
-            <button id="btn-guest-scan-host" class="btn btn-accent btn-sm" type="button"></button>
+            <button id="btn-guest-lang-toggle" class="btn-lang-pill-mini" type="button" aria-label="Switch Host/Guest language" hidden></button>
+            <button id="btn-guest-scan-host" class="btn btn-accent btn-icon" type="button" aria-label="Scan Host QR">📷</button>
+            <button id="btn-guest-flip" class="btn btn-icon" type="button" aria-label="Rotate 180" aria-pressed="false">↻</button>
             <button id="btn-guest-tutorial" class="btn btn-icon" type="button" aria-label="Help">?</button>
             <button id="btn-exit-guest-preview" class="btn btn-icon" type="button" aria-label="Close" hidden>✕</button>
           </div>
@@ -571,7 +607,10 @@
         <div id="guest-footer-nick-row" class="guest-footer-nick-row" hidden>
           <input id="input-guest-footer-nick" class="text-input guest-footer-nick-input" type="text" maxlength="20" autocomplete="off">
         </div>
-        <button id="btn-generate-return-qr" class="btn btn-primary btn-block req-board-cta" type="button"></button>
+        <div class="guest-footer-actions">
+          <button id="btn-guest-phrases" class="btn btn-secondary btn-sm guest-phrases-btn" type="button" aria-label="Phrases">💬</button>
+          <button id="btn-generate-return-qr" class="btn btn-primary btn-block req-board-cta" type="button"></button>
+        </div>
       </footer>
     </div>
 
@@ -613,92 +652,6 @@
       </main>
     </div>
 
-    <!-- ==================== MODAL: TRADE CATALOG (交換カタログ / Phase C) ==================== -->
-    <div id="modal-catalog" class="catalog-backdrop" data-close-backdrop hidden>
-      <div id="catalog-rotatable" class="catalog-shell">
-        <header class="catalog-header catalog-header-single">
-          <h2 class="sr-only" id="catalog-title"></h2>
-          <span class="guest-role-badge catalog-role-badge">👤 GUEST</span>
-          <div class="catalog-lang-group">
-            <select id="select-catalog-partner-lang" class="lang-select lang-select-partner lang-select-inline catalog-partner-lang-select" aria-label="Partner Language"></select>
-            <button id="btn-catalog-lang-toggle" class="btn-lang-pill-mini catalog-lang-swap-btn" type="button" aria-label="Switch Host/Guest language"></button>
-          </div>
-          <div class="header-actions catalog-header-actions">
-            <button id="btn-catalog-flip" class="btn btn-icon" type="button" aria-label="Rotate 180">↻</button>
-            <button id="btn-close-catalog" class="btn btn-icon" type="button" aria-label="Close">✕</button>
-          </div>
-        </header>
-
-        <!-- Pinned Controls: Always visible while scrolling (No-QR Banner + Own-Phone QR -> Tabs -> Search/Sort -> AND Filter Chips) -->
-        <div class="catalog-controls-pinned">
-          <div class="catalog-banner-row">
-            <div id="catalog-noqr-banner" class="catalog-noqr-banner"></div>
-            <button id="btn-catalog-qr" class="btn btn-secondary btn-xs catalog-qr-inline" type="button"></button>
-          </div>
-          <div class="segmented-tabs catalog-tabs-tight">
-            <button id="tab-catalog-offers" class="seg-tab is-active" type="button"></button>
-            <button id="tab-catalog-wants" class="seg-tab" type="button"></button>
-          </div>
-
-          <div class="catalog-search-sort-row">
-            <div class="search-box-wrap">
-              <input id="input-catalog-search" class="text-input" type="search" autocomplete="off">
-              <button id="btn-catalog-clear-search" class="btn-clear-search" type="button" aria-label="Clear" hidden>✕</button>
-            </div>
-            <select id="select-catalog-sort" class="sort-select catalog-sort-select" aria-label="Sort Catalog"></select>
-                <div id="catalog-view-toggle" class="view-toggle-group" data-view-scope="catalog" role="group" aria-label="View Mode">
-                  <button class="btn-view-toggle" data-view-mode="list" type="button" aria-label="List View" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-                  <button class="btn-view-toggle" data-view-mode="tile" type="button" aria-label="Tile View" aria-pressed="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
-                </div>
-          </div>
-
-          <div class="catalog-chips-row">
-            <div id="catalog-filter-chips" class="filter-chips-scroll"></div>
-            <span id="catalog-filter-count" class="filter-count-pill mono"></span>
-          </div>
-        </div>
-
-        <!-- Independent Scrollable Slim Card List -->
-        <div id="catalog-scroll-body" class="catalog-scroll-body">
-          <p id="catalog-guide" class="guide-caption" style="margin-bottom:8px;"></p>
-          <div id="catalog-card-grid" class="slim-list"></div>
-        </div>
-
-        <footer class="catalog-footer">
-          <button id="btn-catalog-clear-picks" class="btn btn-icon catalog-clear-btn" type="button" aria-label="Clear picks" hidden>🗑️</button>
-          <button id="btn-catalog-to-board" class="btn btn-primary btn-block req-board-cta" type="button"></button>
-        </footer>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL: CATALOG ITEM DETAIL SHEET ==================== -->
-    <div id="modal-catalog-detail" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
-      <div id="catalog-detail-sheet" class="modal-sheet catalog-detail-sheet">
-        <div class="modal-header" style="margin-bottom:10px;">
-          <div class="catalog-detail-head-tags">
-            <span id="catalog-detail-dex" class="mono-badge"></span>
-            <span id="catalog-detail-owner" class="detail-owner-badge"></span>
-          </div>
-          <button id="btn-close-catalog-detail" class="btn btn-icon" type="button" aria-label="Close">✕</button>
-        </div>
-
-        <div id="catalog-detail-art-wrap" class="catalog-detail-art-wrap"></div>
-
-        <div class="catalog-detail-titles">
-          <h3 id="catalog-detail-name-p" class="catalog-detail-name-p"></h3>
-          <div id="catalog-detail-name-h" class="catalog-detail-name-h" hidden></div>
-        </div>
-
-        <div id="catalog-detail-attrs" class="catalog-detail-attrs"></div>
-        <div id="catalog-detail-meta" class="catalog-detail-meta" hidden></div>
-
-        <div class="catalog-detail-actions">
-          <button id="btn-catalog-detail-toggle" class="btn btn-accent btn-block" type="button"></button>
-          <button id="btn-catalog-detail-close-bottom" class="btn btn-secondary btn-sm btn-block" type="button"></button>
-        </div>
-      </div>
-    </div>
-
     <!-- ==================== MODAL: GUEST ITEM DETAIL SHEET ==================== -->
     <div id="modal-guest-detail" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
       <div class="modal-sheet catalog-detail-sheet">
@@ -721,6 +674,7 @@
 
         <div class="catalog-detail-actions">
           <button id="btn-guest-detail-toggle" class="btn btn-accent btn-block" type="button"></button>
+          <button id="btn-guest-detail-delete" class="btn btn-danger-outline btn-sm btn-block" type="button" hidden></button>
           <button id="btn-guest-detail-close-bottom" class="btn btn-secondary btn-sm btn-block" type="button"></button>
         </div>
       </div>
@@ -744,6 +698,11 @@
             </div>
           </div>
         </header>
+
+        <div id="board-tabs-bar" class="guest-frame-tabs board-tabs-bar" role="tablist">
+          <button id="tab-board-host" class="guest-frame-tab is-active" role="tab" aria-selected="true" data-board-tab="host" type="button"></button>
+          <button id="tab-board-guest" class="guest-frame-tab" role="tab" aria-selected="false" data-board-tab="guest" type="button"></button>
+        </div>
 
         <div class="board-body">
           <p id="board-hint" class="guide-caption" style="margin-bottom:0;"></p>
@@ -769,7 +728,7 @@
 
           <div class="board-divider" aria-hidden="true">⇄</div>
 
-          <section class="board-panel">
+          <section id="board-guest-panel" class="board-panel">
             <div class="board-panel-head">
               <div class="board-panel-head-p" id="board-guest-head-p"></div>
               <div class="board-panel-head-h" id="board-guest-head-h"></div>
@@ -778,16 +737,7 @@
           </section>
         </div>
 
-        <!-- Quick Reply 4 Buttons Bar -->
-        <div id="board-quick-reply-bar" class="quick-reply-bar">
-          <div id="board-quick-reply-title" class="quick-reply-title"></div>
-          <div class="quick-reply-grid">
-            <button id="btn-qreply-ok" class="btn-qreply btn-qreply-ok" data-qreply="ok" type="button"></button>
-            <button id="btn-qreply-30day" class="btn-qreply btn-qreply-30day" data-qreply="30day" type="button"></button>
-            <button id="btn-qreply-other" class="btn-qreply btn-qreply-other" data-qreply="other" type="button"></button>
-            <button id="btn-qreply-pass" class="btn-qreply btn-qreply-pass" data-qreply="pass" type="button"></button>
-          </div>
-        </div>
+        <div id="board-pair-summary" class="board-pair-summary" hidden></div>
 
         <div id="board-other-note-wrap" class="board-other-note-wrap" hidden>
           <label id="lbl-board-other-note" class="board-other-note-label" for="input-board-other-note"></label>
@@ -815,6 +765,15 @@
         <div class="modal-header">
           <h2 class="modal-title" id="board-drawer-title"></h2>
           <button id="btn-close-board-drawer" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+        <div id="board-quick-reply-bar" class="quick-reply-bar drawer-qreply-bar">
+          <div id="board-quick-reply-title" class="quick-reply-title"></div>
+          <div class="quick-reply-grid">
+            <button id="btn-qreply-ok" class="btn-qreply btn-qreply-ok" data-qreply="ok" type="button"></button>
+            <button id="btn-qreply-30day" class="btn-qreply btn-qreply-30day" data-qreply="30day" type="button"></button>
+            <button id="btn-qreply-other" class="btn-qreply btn-qreply-other" data-qreply="other" type="button"></button>
+            <button id="btn-qreply-pass" class="btn-qreply btn-qreply-pass" data-qreply="pass" type="button"></button>
+          </div>
         </div>
         <div id="board-drawer-list"></div>
       </div>
@@ -1014,7 +973,13 @@
 
         <div id="approach-empty-warn" class="qr-alert is-warn" style="margin:0 0 8px;" hidden></div>
 
-        <div class="qr-stage">
+        <div id="approach-kv-guard" class="cloud-kv-guard-box" hidden>
+          <div id="approach-kv-guard-title" class="cloud-kv-guard-title"></div>
+          <p id="approach-kv-guard-desc" class="cloud-kv-guard-desc"></p>
+          <button id="btn-approach-go-settings" class="btn btn-primary btn-sm btn-block" type="button"></button>
+        </div>
+
+        <div id="approach-qr-stage" class="qr-stage">
           <canvas id="approach-qr-canvas"></canvas>
           <span class="field-help" id="approach-zoom-hint" style="margin:0;"></span>
           <span class="mono-badge" id="approach-stats"></span>
@@ -1100,6 +1065,11 @@
             <button id="g-bg-location" class="chip" type="button"></button>
             <button id="g-bg-special" class="chip" type="button"></button>
           </div>
+          <div class="chip-row" style="margin-top:6px;">
+            <button id="g-gender-none" class="chip" type="button"></button>
+            <button id="g-gender-m" class="chip chip-gender-m" type="button"></button>
+            <button id="g-gender-f" class="chip chip-gender-f" type="button"></button>
+          </div>
         </div>
 
         <div class="field-group">
@@ -1108,6 +1078,22 @@
         </div>
 
         <button id="btn-save-guest-add" class="btn btn-primary btn-block" type="button"></button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: GUEST CLOUD BOARD 1-TAP CONFIRM (OPTION 1) ==================== -->
+    <div id="modal-guest-cloud-confirm" class="modal-backdrop is-center is-top-layer" hidden>
+      <div class="modal-sheet guest-match-popup-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="guest-cloud-confirm-title"></h2>
+        </div>
+        <p id="guest-cloud-confirm-desc" class="field-help" style="margin:0 0 8px;"></p>
+        <div id="guest-cloud-confirm-domain" class="cloud-confirm-domain mono"></div>
+        <p id="guest-cloud-confirm-warn" class="qr-alert is-warn" style="margin:0 0 10px;" hidden></p>
+        <div class="btn-row" style="margin-bottom:0;">
+          <button id="btn-guest-cloud-confirm-cancel" class="btn btn-secondary btn-sm" type="button"></button>
+          <button id="btn-guest-cloud-confirm-ok" class="btn btn-primary btn-sm" type="button"></button>
+        </div>
       </div>
     </div>
 
@@ -1192,6 +1178,15 @@
         </div>
 
         <div class="field-group">
+          <span class="field-label" id="lbl-gender"></span>
+          <div class="chip-row">
+            <button id="gender-none" class="chip" type="button"></button>
+            <button id="gender-m" class="chip chip-gender-m" type="button"></button>
+            <button id="gender-f" class="chip chip-gender-f" type="button"></button>
+          </div>
+        </div>
+
+        <div class="field-group">
           <span class="field-label" id="lbl-form"></span>
           <div id="add-base-forms" class="chip-row"></div>
         </div>
@@ -1224,7 +1219,7 @@
             <button id="btn-add-refresh-costumes-empty" class="btn btn-secondary btn-xs ro-inline-refresh-btn" type="button"></button>
           </div>
           <span class="field-label" id="lbl-custom-form"></span>
-          <input id="input-custom-form" class="text-input" type="text" maxlength="24" autocomplete="off">
+          <input id="input-custom-form" class="text-input" type="text" maxlength="64" autocomplete="off">
         </div>
 
         <div id="add-ro-catalog-off-bar" class="field-group ro-catalog-off-bar" hidden>
@@ -1459,6 +1454,10 @@
             <span id="bulk-images-status" class="bulk-img-status"></span>
           </div>
 
+          <div class="bulk-csv-toolbar">
+            <button id="btn-paste-bulk-csv" class="btn btn-primary btn-sm" type="button"></button>
+            <button id="btn-clear-bulk-csv" class="btn btn-secondary btn-sm" type="button"></button>
+          </div>
           <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
           <button id="btn-preview-csv" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-bottom:10px;"></button>
 
@@ -1599,6 +1598,7 @@
               <button class="seg-tab is-active" data-exp-qr="on" type="button"></button>
               <button class="seg-tab" data-exp-qr="off" type="button"></button>
             </div>
+            <p id="export-qr-kv-note" class="export-qr-kv-note" hidden></p>
           </div>
 
           <div id="export-qr-lang-wrap" class="export-opt-row" hidden>
@@ -1632,6 +1632,9 @@
         </div>
 
         <div class="export-actions-stack">
+          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-compact-labels" type="checkbox"><span>衣装・フォルム・背景名を短縮表示（1行維持・印刷向け）</span></label>
+          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-hero-pop" type="checkbox" checked><span>ポケモンを大きく表示（1.22倍・ラベル奥へ拡張）</span></label>
+          <label class="cloud-sync-toggle-row" style="margin-bottom:8px;"><input id="chk-export-unown-group" type="checkbox"><span>アンノーンの文字を集約</span></label>
           <button id="btn-run-export-pdf" class="btn btn-primary btn-block" type="button"></button>
           <button id="btn-run-export-png" class="btn btn-accent btn-block" type="button"></button>
         </div>
@@ -1717,7 +1720,6 @@
     } from './js/pokedex.js';
     import { renderQrToCanvas, decodeDealPayload, FORMAT_VERSION } from './js/qr.js';
     import { HostUI } from './js/ui-host.js';
-    import { CatalogUI } from './js/ui-catalog.js';
     import { GuestUI } from './js/ui-guest.js';
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
@@ -1976,18 +1978,18 @@
           boardUI.openActiveBoard(next.entry, { primarySide: 'host' });
           showToast(t('toastContinueNegotiation', store.getState().prefs.hostLang));
         } else {
-          catalogUI.open({
+          openUnifiedCatalog({
             partnerLang: next.partnerLang,
-            primarySide: 'partner',
+            primarySide: 'guest',
             resetPicks: true
           });
           showToast(t('toastContinueCatalog', store.getState().prefs.hostLang));
         }
       },
       onOpenCatalog: (partnerLang, existingGuestId = null) => {
-        catalogUI.open({
+        openUnifiedCatalog({
           partnerLang: partnerLang || store.getState().prefs.partnerLang,
-          primarySide: 'partner',
+          primarySide: 'guest',
           resetPicks: true,
           existingGuestId
         });
@@ -2011,18 +2013,33 @@
           exportUI.open();
         });
       },
-      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '', catalogRef = '') => {
+      onGoMediaSettings: () => {
+        switchHostTab('settings');
+        renderAll();
+        requestAnimationFrame(() => {
+          const det = $('#details-settings-media');
+          if (det) {
+            det.open = true;
+            det.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+      },
+      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '', catalogRef = '', boardRef = '') => {
         isGuestMode = true;
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = false;
-        await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
+        if (boardRef) {
+          await guestUI.loadFromBoardRef(boardRef, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
+        } else {
+          await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
+        }
         syncModalLock();
       },
-      onLaunchGuestFromHost: async ({ token, mediaRef = '', catalogRef = '', inboxRef = '' }) => {
+      onLaunchGuestFromHost: async ({ token = '', boardRef = '', mediaRef = '', catalogRef = '', inboxRef = '' }) => {
         isGuestMode = true;
         $('#guest-shell').hidden = false;
         $('#guest-shell').classList.add('is-sheet-mode');
-        await guestUI.loadFromToken(token, {
+        const opts = {
           lang: store.getState().prefs.hostLang || detectSystemLang(),
           isPreview: false,
           canReturnToHost: true,
@@ -2030,7 +2047,15 @@
           mediaRef,
           catalogRef,
           inboxRef
-        });
+        };
+        const ok = boardRef
+          ? await guestUI.loadFromBoardRef(boardRef, opts)
+          : await guestUI.loadFromToken(token, opts);
+        if (!ok) {
+          isGuestMode = false;
+          $('#guest-shell').classList.remove('is-sheet-mode');
+          renderAll();
+        }
         syncModalLock();
       },
       onResumeSavedGuest: () => {
@@ -2043,11 +2068,27 @@
         syncModalLock();
       },
       onOpenTradeBoard: (entry) => boardUI.openActiveBoard(entry),
+      onDirectDealFromRequest: (entry, hostOfferItem, guestOfferItem) => {
+        const g = entry.guest;
+        const src = g.source || (String(g.guestId || '').startsWith('C') ? 'catalog' : 'qr');
+        const gLabel = src === 'catalog'
+          ? (g.nickname || t('catalogSeqBadge', store.getState().prefs.hostLang, { n: g.inPersonSeq || 1 }))
+          : (g.nickname ? `[${g.guestId}] ${g.nickname}` : `[${g.guestId}]`);
+        boardUI.completeDirectDeal({
+          guestId: g.guestId,
+          guestNickname: g.nickname || '',
+          guestLabel: gLabel,
+          guestLang: g.lang || store.getState().prefs.partnerLang,
+          hostOfferItem,
+          guestOfferItem,
+          source: src
+        });
+      },
       onOpenCompletedTrade: (record) => boardUI.openReadOnlyBoard(record),
       onOpenCatalog: (partnerLang, existingGuestId = null) => {
-        catalogUI.open({
+        openUnifiedCatalog({
           partnerLang: partnerLang || store.getState().prefs.partnerLang,
-          primarySide: 'partner',
+          primarySide: 'guest',
           resetPicks: true,
           existingGuestId
         });
@@ -2056,28 +2097,15 @@
       syncModalLock
     });
 
-    // Trade Catalog (交換カタログ) — 1-phone 60–80 Pokémon browsing -> Trade Board or QR
-    const catalogUI = new CatalogUI({
-      store,
-      pokedex,
-      showToast,
-      onOpenQrModal: () => requestsUI.openApproachModal(),
-      onLaunchBoardFromCatalog: (payload, opts = {}) => {
-        const saved = store.saveCatalogPendingGuest({
-          requestedOfferIds: payload.requestedOfferIds,
-          matchedWantIds: payload.matchedWantIds,
-          partnerLang: payload.partnerLang,
-          existingGuestId: payload.existingGuestId || null
-        });
-        switchHostTab('requests');
-        requestsUI.activeSubTab = 'pending';
-        requestsUI.selectedGuestId = null;
-        renderAll();
-        boardUI.openActiveBoard(saved.entry, opts);
-      },
-      onPartnerLangChange: (lang) => maybeLoadThaiNames(lang),
-      onStateChanged: () => renderAll(),
-      syncModalLock
+    function openUnifiedCatalog(opts = {}) {
+      isGuestMode = true;
+      $('#host-shell').hidden = true;
+      $('#guest-shell').hidden = false;
+      guestUI.openCatalogMode(opts);
+    }
+
+    $('#btn-open-catalog')?.addEventListener('click', () => {
+      openUnifiedCatalog({ resetPicks: true });
     });
 
     const exportUI = new ExportUI({
@@ -2092,9 +2120,53 @@
       pokedex,
       showToast,
       openFullscreenQr,
+      onOpenPhrases: (opts) => boardUI.openExternalPhraseDrawer(opts),
+      onDirectDealFromCatalog: ({ hostOfferItem, guestOfferItem, partnerLang, existingGuestId }) => {
+        const saved = store.saveCatalogPendingGuest({
+          requestedOfferIds: hostOfferItem?.id ? [hostOfferItem.id] : [],
+          matchedWantIds: guestOfferItem?.id ? [guestOfferItem.id] : [],
+          partnerLang,
+          existingGuestId: existingGuestId || null
+        });
+        const hLang = store.getState().prefs.hostLang;
+        const gLabel = saved?.nickname || t('catalogSeqBadge', hLang, { n: saved?.inPersonSeq || 1 });
+        boardUI.completeDirectDeal({
+          guestId: saved?.guestId || existingGuestId || 'CAT',
+          guestNickname: saved?.nickname || '',
+          guestLabel: gLabel,
+          guestLang: partnerLang,
+          hostOfferItem,
+          guestOfferItem,
+          source: 'catalog',
+          catalogSnapshot: {
+            requestedOfferIds: hostOfferItem?.id ? [hostOfferItem.id] : [],
+            matchedWantIds: guestOfferItem?.id ? [guestOfferItem.id] : []
+          }
+        });
+      },
+      onLaunchBoardFromCatalog: (payload, opts = {}) => {
+        const saved = store.saveCatalogPendingGuest({
+          requestedOfferIds: payload.requestedOfferIds,
+          matchedWantIds: payload.matchedWantIds,
+          partnerLang: payload.partnerLang,
+          existingGuestId: payload.existingGuestId || null
+        });
+        if (Array.isArray(payload.customOffers) && payload.customOffers.length && saved?.entry?.guest) {
+          saved.entry.guest.customOffers = payload.customOffers;
+          store._save();
+        }
+        switchHostTab('requests');
+        requestsUI.activeSubTab = 'pending';
+        requestsUI.selectedGuestId = null;
+        renderAll();
+        boardUI.openActiveBoard(saved.entry, opts);
+      },
       onExitPreview: () => {
         isGuestMode = false;
+        guestUI.isCatalogMode = false;
         $('#guest-shell').classList.remove('is-sheet-mode');
+        $('#guest-shell').hidden = true;
+        $('#host-shell').hidden = false;
         renderAll();
       },
       onSimulateHostScan: async (returnPayload) => {
@@ -2107,8 +2179,8 @@
         requestsUI.openScanModal({
           mode: 'host-qr',
           lang: guestLang,
-          onHostQrScanned: async ({ token, mediaRef, catalogRef = '', inboxRef = '' }) => {
-            await guestUI.loadFromToken(token, {
+          onHostQrScanned: async ({ token = '', boardRef = '', mediaRef = '', catalogRef = '', inboxRef = '' }) => {
+            const opts = {
               lang: guestUI.lang || guestLang,
               isPreview: guestUI.isPreview,
               canReturnToHost: guestUI.canReturnToHost,
@@ -2116,7 +2188,9 @@
               mediaRef: mediaRef || '',
               catalogRef: catalogRef || '',
               inboxRef: inboxRef || ''
-            });
+            };
+            if (boardRef) await guestUI.loadFromBoardRef(boardRef, opts);
+            else await guestUI.loadFromToken(token, opts);
           }
         });
       },
@@ -2235,6 +2309,7 @@
       if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
+      if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = Boolean(state.prefs.useCloudBoardQr);
       const roOn = Boolean(state.prefs.roCatalogEnabled);
       if ($('#toggle-ro-catalog')) $('#toggle-ro-catalog').checked = roOn;
       if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;
@@ -2441,6 +2516,23 @@
         return;
       }
       store.setCloudSyncEnabled(checked);
+      if (!checked && $('#toggle-cloud-board-qr')) {
+        $('#toggle-cloud-board-qr').checked = false;
+      }
+      hostUI.renderLists();
+      requestsUI.render();
+    });
+
+    $('#toggle-cloud-board-qr')?.addEventListener('change', (e) => {
+      const checked = Boolean(e.target.checked);
+      const prefs = store.getState().prefs || {};
+      if (checked && (!prefs.cloudSyncEnabled || !prefs.mediaWorkerUrl || !prefs.mediaApiKey)) {
+        e.target.checked = false;
+        showToast(t('toastCloudBoardNeedCloudSync', prefs.hostLang));
+        return;
+      }
+      store.setUseCloudBoardQr(checked);
+      hostUI.renderLists();
       requestsUI.render();
     });
 
@@ -2506,6 +2598,11 @@
       const catUrlVal = ($('#input-catalog-worker-url')?.value || '').trim();
       const enabledVal = Boolean($('#toggle-cloud-sync')?.checked);
       store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, catalogWorkerUrl: catUrlVal, enabled: enabledVal });
+      if (!enabledVal || !urlVal || !keyVal) {
+        store.setUseCloudBoardQr(false);
+        if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
+      }
+      hostUI.renderLists();
       requestsUI.render();
       renderRoCatalogStatus();
       showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
@@ -2517,7 +2614,9 @@
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
+      if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
+      hostUI.renderLists();
       requestsUI.render();
       renderRoCatalogStatus();
       showToast(t('toastMediaSettingsCleared', store.getState().prefs.hostLang));
@@ -2584,18 +2683,6 @@
       showToast(t('toastRoCachePruned', lang, { count: res.evicted }));
     });
 
-    $('#btn-copy-worker-js')?.addEventListener('click', async () => {
-      const lang = store.getState().prefs.hostLang;
-      try {
-        const resp = await fetch('./cloudflare/worker.js', { cache: 'no-store' });
-        if (!resp.ok) throw new Error('fetch failed');
-        const code = await resp.text();
-        await navigator.clipboard.writeText(code);
-        showToast(t('toastWorkerJsCopied', lang));
-      } catch {
-        showToast(t('toastWorkerJsCopyError', lang));
-      }
-    });
     $('#btn-open-friend-from-settings').addEventListener('click', () => {
       boardUI.openFriendExchangeScreen({
         primarySide: 'host',
@@ -3356,12 +3443,29 @@
       const validLang = detectSystemLang();
       isGuestMode = true;
       openDealSheetMode(params.get('d'), { lang: validLang, isPreview: false });
-    } else if (params.get('mode') === 'guest' && params.get('d')) {
+    } else if (params.get('mode') === 'guest' && (params.get('d') || params.get('b'))) {
       const validLang = detectSystemLang();
       isGuestMode = true;
       $('#host-shell').hidden = true;
       $('#guest-shell').hidden = false;
-      guestUI.loadFromToken(params.get('d'), { lang: validLang, isPreview: false, mediaRef: params.get('m') || '', catalogRef: params.get('c') || '', inboxRef: params.get('ib') || '' });
+      const gOpts = {
+        lang: validLang,
+        isPreview: false,
+        mediaRef: params.get('m') || '',
+        catalogRef: params.get('c') || '',
+        inboxRef: params.get('ib') || ''
+      };
+      const bootGuestPromise = params.get('b')
+        ? guestUI.loadFromBoardRef(params.get('b'), gOpts)
+        : guestUI.loadFromToken(params.get('d'), gOpts);
+      bootGuestPromise.then((ok) => {
+        if (!ok) {
+          isGuestMode = false;
+          $('#guest-shell').hidden = true;
+          $('#host-shell').hidden = false;
+          renderAll();
+        }
+      });
     } else {
       renderAll();
       if (!store.getState().meta.tutorialSeen) {
@@ -3369,6 +3473,7 @@
       }
     }
 
+    window.__ptBootOk = true;
     registerPwaServiceWorker();
 
     // On-demand official 1,008 Thai names (only fetched when Thai is active -> 0 KB for non-Thai users)
@@ -3383,8 +3488,8 @@
         } else {
           hostUI.renderLists();
           requestsUI.render();
-          if ($('#modal-catalog') && !$('#modal-catalog').hidden) {
-            catalogUI.render();
+          if (guestUI.isCatalogMode && !$('#guest-shell').hidden) {
+            guestUI.render();
           }
           if ($('#modal-trade-board') && !$('#modal-trade-board').hidden) {
             boardUI._renderBoard();

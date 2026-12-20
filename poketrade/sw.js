@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.5.9';
+const SW_VERSION = 'v1.6.0';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -16,7 +16,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.5.9',
+  './css/design.css?v=1.6.0',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -26,7 +26,6 @@ const CORE_ASSETS = [
   './js/ui-board.js',
   './js/ui-help.js',
   './js/ui-cards.js',
-  './js/ui-catalog.js',
   './js/ui-guest.js',
   './js/ui-host.js',
   './js/ui-requests.js',
@@ -154,33 +153,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Same-origin app navigations (?mode=guest / ?mode=deal):
-  //    Network-First with 2.5s timeout so QR scans get the latest app shell when online,
-  //    while falling back seamlessly to cached index.html when offline or on flaky venue networks.
+  // 2. Same-origin app navigations (?mode=guest / ?mode=deal / setup.html):
+  //    Cache-First from versioned APP_CACHE so HTML and ES module JS always match the same release,
+  //    preventing mixed-version import errors (blank/untranslated UI parts).
   if (url.origin === self.location.origin && request.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const appCache = await caches.open(APP_CACHE);
+        const isSetup = url.pathname.endsWith('/setup.html');
+        const targetAsset = isSetup ? './setup.html' : './index.html';
         const cached =
-          (await appCache.match('./index.html', { ignoreSearch: true })) ||
-          (await appCache.match('./', { ignoreSearch: true }));
+          (await appCache.match(targetAsset, { ignoreSearch: true })) ||
+          (!isSetup ? await appCache.match('./', { ignoreSearch: true }) : null);
+        if (cached) return cached;
 
         try {
-          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const timer = setTimeout(() => {
-            try { ctrl?.abort(); } catch {}
-          }, 2500);
-          const netRes = await fetch(request, { cache: 'no-cache', signal: ctrl?.signal });
-          clearTimeout(timer);
+          const netRes = await fetch(request, { cache: 'no-cache' });
           if (netRes && netRes.ok) {
-            appCache.put('./index.html', netRes.clone());
+            appCache.put(targetAsset, netRes.clone());
             return netRes;
           }
         } catch {
-          // Offline or timed out -> serve cached shell
+          // Offline fallback below
         }
 
-        if (cached) return cached;
         return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
       })()
     );

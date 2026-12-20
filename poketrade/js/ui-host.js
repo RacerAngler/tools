@@ -15,6 +15,7 @@ import {
   sortPokemonItems
 } from './pokedex.js';
 import { makeItemDedupKey, extractImageKeyword, resolveCustomImage, resolveBgImage } from './store.js';
+import { normalizeWorkerBaseUrl } from './media-sync.js';
 import {
   resolveCatalogBaseUrl,
   getCachedManifest,
@@ -35,6 +36,11 @@ import {
   resolveDisplayForm,
   renderSlimCard, renderFilterChipLabel
 } from './ui-cards.js';
+
+function isFemaleCostumeEntry(item) {
+  const hay = [item?.label || '', ...(Array.isArray(item?.aliases) ? item.aliases : [])].join(' ').toLowerCase();
+  return /\bfemale\b|♀|メス|めす/.test(hay);
+}
 
 function normCsvToken(val) {
   let s = String(val || '').trim().normalize('NFKC');
@@ -90,7 +96,7 @@ function parseFormToken(val, dex) {
     }
   }
 
-  return { form: 'costume', formLabel: raw.slice(0, 24) };
+  return { form: 'costume', formLabel: raw.slice(0, 64) };
 }
 
 
@@ -489,7 +495,7 @@ function getAiCropCsvPrompt(lang = 'en') {
     'Rules:',
     '- Type: OFFER (For Trade; default) or WANT (Looking For). FT / LF are also accepted.',
     '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
-    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio/Flabébé/Rotom/Incarnate/Therian/Paldean Tauros (Combat/Blaze/Aqua)/Lycanroc/Toxtricity/Pumpkaboo size/Urshifu/Male/Female or other multi-form name, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume".',
+    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio/Flabébé/Rotom/Incarnate/Therian/Paldean Tauros (Combat/Blaze/Aqua)/Lycanroc/Toxtricity/Pumpkaboo size/Urshifu/Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core) or other multi-form name, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume". Append (Male)/(Female) (or ♂/♀) to Form for ANY Pokémon when gender matters (e.g. Safari Hat (Female), Alola (Male), Female).',
     '- Shiny: set to yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise no.',
     '- Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
@@ -538,6 +544,7 @@ export class HostUI {
       form: 'normal',
       unownSelected: new Set(['A']),
       customForm: '',
+      gender: '',
       shiny: false,
       bg: 'none',
       gmax: false,
@@ -631,6 +638,19 @@ export class HostUI {
     const alertEl = this._el(alertSel);
     if (!el) return;
 
+    const prefs = this.store.getState().prefs || {};
+    const hasKv = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+
+    if (hasKv) {
+      el.className = 'qr-meter qr-meter-compact is-cloud';
+      el.setAttribute('aria-label', `${t('qrTargetLabel', lang)} ${stats.total} Cloud`);
+      el.innerHTML = `<span class="qr-meter-compact-label mono">☁️ QR ${stats.total}</span>`;
+      if (alertEl) {
+        alertEl.hidden = true;
+      }
+      return;
+    }
+
     const ratio = Math.min(100, Math.round((stats.total / stats.max) * 100));
     const level = stats.isOverMax ? 'is-danger' : stats.isWarn ? 'is-warn' : '';
     el.className = `qr-meter qr-meter-compact${level ? ` ${level}` : ''}`;
@@ -644,7 +664,7 @@ export class HostUI {
       if (stats.isOverMax) {
         alertEl.hidden = false;
         alertEl.className = 'qr-alert is-danger';
-        alertEl.textContent = t('qrOverMsg', lang, { total: stats.total, max: stats.max });
+        alertEl.textContent = t('qrOverNeedKvMsg', lang, { total: stats.total, max: stats.max });
       } else if (stats.isWarn) {
         alertEl.hidden = false;
         alertEl.className = 'qr-alert is-warn';
@@ -1192,6 +1212,7 @@ export class HostUI {
       form: 'normal',
       unownSelected: new Set(['A']),
       customForm: '',
+      gender: '',
       shiny: false,
       bg: 'none',
       gmax: false,
@@ -1235,6 +1256,7 @@ export class HostUI {
       form: item.form || 'normal',
       unownSelected: new Set([item.form || 'A']),
       customForm: item.form === 'costume' ? (item.formLabel || '') : '',
+      gender: item.gender === 'm' || item.gender === 'f' ? item.gender : '',
       shiny: Boolean(item.shiny),
       bg: item.bg || 'none',
       gmax: Boolean(item.gmax),
@@ -1646,7 +1668,7 @@ export class HostUI {
       const names = this.pokedex.getNames(ed.selectedDex);
       selBox.hidden = false;
       selBox.innerHTML = `
-        <img class="poke-sprite-sm" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: ed.form, gmax: ed.gmax })}" alt=""
+        <img class="poke-sprite-sm" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: ed.form, gmax: ed.gmax, gender: ed.gender })}" alt=""
              onerror="window.__pokeImgFallback(this, ${ed.selectedDex});">
         <span class="sprite-fallback mono" hidden>#${ed.selectedDex}</span>
         <div>
@@ -1746,6 +1768,15 @@ export class HostUI {
     gmaxBtn.classList.toggle('is-active', ed.gmax);
     this._el('#toggle-move').textContent = t('attrMove', lang);
     this._el('#toggle-move').classList.toggle('is-active', ed.move);
+
+    const lblGen = this._el('#lbl-gender');
+    if (lblGen) lblGen.textContent = t('labelGender', lang);
+    const gNone = this._el('#gender-none');
+    const gM = this._el('#gender-m');
+    const gF = this._el('#gender-f');
+    if (gNone) { gNone.textContent = t('genderAny', lang); gNone.classList.toggle('is-active', !ed.gender); }
+    if (gM) { gM.textContent = t('genderMale', lang); gM.classList.toggle('is-active', ed.gender === 'm'); }
+    if (gF) { gF.textContent = t('genderFemale', lang); gF.classList.toggle('is-active', ed.gender === 'f'); }
 
     this._el('#bg-none').textContent = t('attrBgNone', lang);
     this._el('#bg-location').textContent = t('attrBgLoc', lang);
@@ -1911,8 +1942,12 @@ export class HostUI {
       );
     }
 
+    // Prioritize female-labeled costumes when gender === 'f'
+    const orderedCostumeEntries = ed.gender === 'f'
+      ? [...res.items.filter((e) => isFemaleCostumeEntry(e)), ...res.items.filter((e) => !isFemaleCostumeEntry(e))]
+      : res.items;
     // Spec 5.1: Costume candidate chips (52x52 transparent PNG + clear wrapping label; lazy-loaded on intersect)
-    for (const entry of res.items) {
+    for (const entry of orderedCostumeEntries) {
       const it = entry.item;
       const k = entry.keys;
       const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveCustomImage({ roCostumeThumbKey: k.thumbKey }))) || '';
@@ -1972,7 +2007,7 @@ export class HostUI {
           const picker = getSpecialPickerForDex(this.editor.selectedDex);
           if (!picker || picker.allowCostume !== false) {
             this.editor.form = 'costume';
-            if (prevRoLabel && this.editor.customForm === String(prevRoLabel).slice(0, 24)) {
+            if (prevRoLabel && this.editor.customForm === String(prevRoLabel).slice(0, 64)) {
               this.editor.customForm = '';
             }
           }
@@ -2005,10 +2040,13 @@ export class HostUI {
         this.editor.customImageId = '';
         this.editor.pendingCustomImage = '';
         this.editor.pendingCustomImageLabel = '';
+        if (isFemaleCostumeEntry(entry) && !this.editor.gender) {
+          this.editor.gender = 'f';
+        }
         const picker = getSpecialPickerForDex(this.editor.selectedDex);
         if (!picker || picker.allowCostume !== false) {
           this.editor.form = 'costume';
-          this.editor.customForm = String(entry.label || '').slice(0, 24);
+          this.editor.customForm = String(entry.label || '').slice(0, 64);
         }
         this._renderAddModal();
       });
@@ -2234,6 +2272,7 @@ export class HostUI {
         name: names,
         form: formCode,
         formLabel,
+        gender: ed.gender || '',
         shiny: ed.shiny,
         bg: ed.bg,
         gmax: ed.gmax,
@@ -2253,6 +2292,7 @@ export class HostUI {
           name: names,
           form: letter,
           formLabel: letter,
+          gender: ed.gender || '',
           shiny: ed.shiny,
           bg: ed.bg,
           gmax: ed.gmax,
@@ -2278,6 +2318,7 @@ export class HostUI {
         name: names,
         form: ed.form,
         formLabel,
+        gender: ed.gender || '',
         shiny: ed.shiny,
         bg: ed.bg,
         gmax: ed.gmax,
@@ -2304,10 +2345,34 @@ export class HostUI {
   }
 
   // -------------------- Bulk Add Modal (English Prompt + Append/Replace + Dedup + Mythical Filter) --------------------
+  _appendRoCatalogHintToPrompt(basePrompt) {
+    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
+    if (!roBaseUrl) return basePrompt;
+    const manifest = getCachedManifest();
+    if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) return basePrompt;
+    const pikaLabels = [];
+    const seen = new Set();
+    for (const it of manifest.items) {
+      if (it.kind !== 'costume' || Number(it.dex) !== 25) continue;
+      const clean = String(it.label || '').replace(/\s*\(female\)\s*/ig, '').trim();
+      if (!clean) continue;
+      const low = clean.toLowerCase();
+      if (seen.has(low)) continue;
+      seen.add(low);
+      pikaLabels.push(clean);
+    }
+    if (!pikaLabels.length) return basePrompt;
+    return (
+      basePrompt +
+      '\n\nRegistered Pikachu (#25) Costume Labels (ALWAYS pick the closest exact label from this list for Pikachu costumes, and append "(Female)" if heart-shaped tail):\n' +
+      pikaLabels.join(' | ')
+    );
+  }
+
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
     this.bulk.aiMode = 'text';
-    this.bulk.overrideTarget = defaultType;
+    this.bulk.overrideTarget = 'auto';
     this.bulk.mismatchDismissed = false;
     this.bulk.aiPromptCopied = false;
     this.bulk.aiReturnedFromExt = false;
@@ -2318,6 +2383,8 @@ export class HostUI {
     this.bulk.images = [];
     this.bulk.roSelections = {};
     this.bulk.roThumbMap = {};
+    this.bulk.roBrowseRow = null;
+    document.getElementById('ro-browse-portal')?.remove();
     const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
     if (roBase && navigator.onLine !== false) {
       syncCatalogManifest(roBase, { ifMissingOnly: true }).catch(() => {});
@@ -2558,6 +2625,10 @@ export class HostUI {
 
     this._el('#input-bulk-csv').placeholder = t('bulkCsvPlaceholderEn', lang);
     this._el('#btn-preview-csv').textContent = t('btnPreviewCsv', lang);
+    const btnPasteCsv = this._el('#btn-paste-bulk-csv');
+    if (btnPasteCsv) btnPasteCsv.textContent = t('btnPasteBulkCsv', lang);
+    const btnClearCsv = this._el('#btn-clear-bulk-csv');
+    if (btnClearCsv) btnClearCsv.textContent = t('btnClearBulkCsv', lang);
 
     this._el('#bulk-rapid-guide').textContent = t('bulkRapidGuide', lang);
     this._el('#btn-rapid-target-want').textContent = t('bulkRapidTargetWant', lang);
@@ -2901,7 +2972,7 @@ export class HostUI {
     // Ensure RO Catalog manifest is available when a Worker URL is configured
     const state = this.store.getState();
     const roBaseUrl = resolveCatalogBaseUrl(state.prefs);
-    let roManifest = getCachedManifest();
+    let roManifest = roBaseUrl ? getCachedManifest() : null;
     if (roBaseUrl && (!roManifest || roManifest.baseUrl !== roBaseUrl || needsThumbPackMigrationSync(roManifest, roBaseUrl)) && navigator.onLine !== false) {
       const syncRes = await syncCatalogManifest(roBaseUrl, { ifMissingOnly: true });
       if (this.bulk.roParseSeq !== parseSeq) return;
@@ -2987,16 +3058,48 @@ export class HostUI {
         continue;
       }
 
-      let { form, formLabel } = parseFormToken(cols[2], entry.dex);
+      let rawFormCol = String(cols[2] || '').trim();
+      let gender = '';
+      const gSuffix = rawFormCol.match(/(?:\s*[(（]\s*(male|female|オス|メス|♂|♀)\s*[)）]|\s*(♂|♀))\s*$/i);
+      if (gSuffix) {
+        const gTok = (gSuffix[1] || gSuffix[2] || '').toLowerCase();
+        gender = (gTok === 'female' || gTok === 'メス' || gTok === '♀') ? 'f' : 'm';
+        rawFormCol = rawFormCol.slice(0, gSuffix.index).trim();
+      } else if (/^(male|female|オス|メス|♂|♀)$/i.test(rawFormCol)) {
+        const gTok = rawFormCol.toLowerCase();
+        gender = (gTok === 'female' || gTok === 'メス' || gTok === '♀') ? 'f' : 'm';
+        rawFormCol = '';
+      }
+      let { form, formLabel } = parseFormToken(rawFormCol, entry.dex);
       const shiny = parseBoolToken(cols[3]);
       const bg = parseBgToken(cols[4]);
       const gmax = parseBoolToken(cols[5]);
       const move = parseBoolToken(cols[6]);
       const qty = Math.max(1, parseInt(cols[7], 10) || 1);
-      let note = (cols[8] || '').slice(0, 24);
-      if (form === 'costume' && !formLabel && note && !/^(xxl|xxs|g-?max|d-?max|bg|背景)/i.test(note)) {
-        formLabel = note;
+      const rawNoteCol = String(cols[8] || '').trim();
+      let note = rawNoteCol.slice(0, 24);
+      const isBgHintNote = bg !== 'none' && (/\b(bg|lbg|background|location|special)\b|背景/i.test(rawNoteCol));
+      const isGenderOnlyNote = /^(?:[(（]\s*(male|female|オス|メス|♂|♀)\s*[)）]|(male|female|オス|メス|♂|♀))$/i.test(rawNoteCol);
+      if (isGenderOnlyNote) {
+        if (!gender) {
+          const gTok = rawNoteCol.replace(/[()（）\s]/g, '').toLowerCase();
+          gender = (gTok === 'female' || gTok === 'メス' || gTok === '♀') ? 'f' : 'm';
+        }
         note = '';
+      } else if (form === 'costume' && !formLabel && rawNoteCol && !isBgHintNote && !/^(xxl|xxs|g-?max|d-?max|bg|背景)/i.test(rawNoteCol)) {
+        let promoted = rawNoteCol;
+        const ngSuffix = promoted.match(/(?:\s*[(（]\s*(male|female|オス|メス|♂|♀)\s*[)）]|\s*(♂|♀))\s*$/i);
+        if (ngSuffix) {
+          if (!gender) {
+            const gTok = (ngSuffix[1] || ngSuffix[2] || '').toLowerCase();
+            gender = (gTok === 'female' || gTok === 'メス' || gTok === '♀') ? 'f' : 'm';
+          }
+          promoted = promoted.slice(0, ngSuffix.index).trim();
+        }
+        if (promoted) {
+          formLabel = promoted.slice(0, 64);
+          note = '';
+        }
       }
       const hasImageColumn = cols.length >= 10;
       const imageCol = (cols[9] || '').trim();
@@ -3038,6 +3141,7 @@ export class HostUI {
             pokemonNames: [entry.names?.en, entry.names?.ja].filter(Boolean),
             form,
             formLabel,
+            gender,
             shiny,
             bg,
             note,
@@ -3047,15 +3151,19 @@ export class HostUI {
         : { costume: { status: 'none', best: null, candidates: [] }, bg: { status: 'none', best: null, candidates: [] } };
 
       const sel = this.bulk.roSelections[rowKey] || {};
+      const manifestItems = Array.isArray(roManifest?.items) ? roManifest.items : [];
       let roCostumeItem = null;
       let roCostumeStatus = 'none';
       let roCostumeCandidates = [];
-      if (!matchedImg && roMatch.costume.status !== 'none') {
+      if (!matchedImg && (roMatch.costume.status !== 'none' || sel.costumeId)) {
         roCostumeCandidates = roMatch.costume.candidates || [];
         if (sel.costumeId === '__none__') {
           roCostumeStatus = 'cleared';
         } else if (sel.costumeId) {
-          roCostumeItem = roCostumeCandidates.find((c) => c.id === sel.costumeId) || roMatch.costume.best;
+          roCostumeItem =
+            roCostumeCandidates.find((c) => c.id === sel.costumeId) ||
+            manifestItems.find((c) => c.kind === 'costume' && c.id === sel.costumeId) ||
+            roMatch.costume.best;
           roCostumeStatus = roCostumeItem ? 'matched' : roMatch.costume.status;
         } else if (roMatch.costume.status === 'matched') {
           roCostumeItem = roMatch.costume.best;
@@ -3068,12 +3176,15 @@ export class HostUI {
       let roBgItem = null;
       let roBgStatus = 'none';
       let roBgCandidates = [];
-      if (!matchedBgImg && roMatch.bg.status !== 'none') {
+      if (!matchedBgImg && (roMatch.bg.status !== 'none' || sel.bgId)) {
         roBgCandidates = roMatch.bg.candidates || [];
         if (sel.bgId === '__none__') {
           roBgStatus = 'cleared';
         } else if (sel.bgId) {
-          roBgItem = roBgCandidates.find((c) => c.id === sel.bgId) || roMatch.bg.best;
+          roBgItem =
+            roBgCandidates.find((c) => c.id === sel.bgId) ||
+            manifestItems.find((c) => c.kind === 'bg' && c.id === sel.bgId) ||
+            roMatch.bg.best;
           roBgStatus = roBgItem ? 'matched' : roMatch.bg.status;
         } else if (roMatch.bg.status === 'matched') {
           roBgItem = roMatch.bg.best;
@@ -3110,6 +3221,7 @@ export class HostUI {
         name: { ...entry.names },
         form,
         formLabel,
+        gender,
         shiny,
         bg,
         gmax,
@@ -3190,10 +3302,185 @@ export class HostUI {
     }
   }
 
+  _buildBulkRoBrowseResultsHtml(row, kind, queryText = '') {
+    const lang = this.lang;
+    const d = row.data;
+    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
+    const manifest = roBaseUrl ? getCachedManifest() : null;
+    if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) {
+      return `<div class="ro-browse-empty">${escapeHtml(t('roBrowseEmpty', lang))}</div>`;
+    }
+
+    let rawList = [];
+    if (kind === 'costume') {
+      const res = filterCatalogCostumesForPicker(manifest, {
+        dex: d.dex,
+        shiny: Boolean(d.shiny),
+        query: queryText || '',
+        shinyOnly: false
+      });
+      rawList = (res.items || []).map((g) => g.item || g).filter(Boolean);
+    } else {
+      const res = filterCatalogBgsForPicker(manifest, {
+        bgKind: d.bg === 'location' || d.bg === 'special' ? d.bg : 'none',
+        query: queryText || ''
+      });
+      rawList = res.items || [];
+    }
+
+    // Deduplicate identical labels
+    const dedup = [];
+    const seen = new Set();
+    for (const it of rawList) {
+      const lk = String(it.label || '').trim().toLowerCase();
+      if (lk && seen.has(lk)) continue;
+      if (lk) seen.add(lk);
+      dedup.push(it);
+    }
+
+    const visible = dedup.slice(0, 30);
+    if (roBaseUrl && visible.length) {
+      const missing = [];
+      for (const it of visible) {
+        const k = resolveItemAssetKeys(it, kind === 'costume' ? d.shiny : false);
+        if (k.thumbKey && !this.bulk.roThumbMap[k.thumbKey]) {
+          missing.push([k.thumbKey, k.v]);
+        }
+      }
+      if (missing.length) {
+        fetchCatalogAssetsBatch(roBaseUrl, missing).then((resMap) => {
+          let updated = false;
+          for (const [k, r] of resMap.entries()) {
+            if (r && r.ok && r.dataUrl) {
+              this.bulk.roThumbMap[k] = r.dataUrl;
+              updated = true;
+            }
+          }
+          if (updated && this.bulk.roBrowseRow?.rowKey === row.rowKey && this.bulk.roBrowseRow?.kind === kind) {
+            const box = document.querySelector(`#ro-browse-portal[data-ro-browse-box="${row.rowKey}:${kind}"] .ro-browse-results`);
+            if (box) {
+              box.innerHTML = this._buildBulkRoBrowseResultsHtml(row, kind, this.bulk.roBrowseRow.query || '');
+              box.querySelectorAll('[data-ro-pick]').forEach((b) => {
+                b.addEventListener('click', () => {
+                  const [rks, kk, id] = String(b.dataset.roPick || '').split(':');
+                  const rkn = Number(rks);
+                  if (!this.bulk.roSelections[rkn]) this.bulk.roSelections[rkn] = {};
+                  if (kk === 'costume') this.bulk.roSelections[rkn].costumeId = id;
+                  else if (kk === 'bg') this.bulk.roSelections[rkn].bgId = id;
+                  this.bulk.roBrowseRow = null;
+                  this._parseAndPreviewCsv();
+                });
+              });
+            }
+          }
+        }).catch(() => {});
+      }
+    }
+
+    if (!visible.length) {
+      return `<div class="ro-browse-empty">${escapeHtml(t('roBrowseEmpty', lang))}</div>`;
+    }
+
+    const cards = visible.map((cand) => {
+      const ck = resolveItemAssetKeys(cand, kind === 'costume' ? d.shiny : false);
+      const ts = ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
+      const shTag = kind === 'costume' && d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
+      const rawAl = Array.isArray(cand.aliases) ? cand.aliases : [];
+      const jaHints = rawAl.filter((s) => /[^\x00-\x7F]/.test(s) && !/^(メス|オス|♀|♂|ハート尻尾)$/.test(s)).slice(0, 2);
+      const sub = jaHints.join(' / ');
+      const isBg = kind === 'bg';
+      return `<button class="ro-cand-card${isBg ? ' is-bg-card' : ''}" type="button" data-ro-pick="${row.rowKey}:${kind}:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img${isBg ? ' is-bg' : ''}" src="${ts}" alt="">` : `<span class="ro-cand-img is-empty">${isBg ? '🖼️' : '🎭'}</span>`}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
+    }).join('');
+    const moreHint = dedup.length > visible.length
+      ? `<div class="ro-browse-more">${escapeHtml(t('roBrowseMore', lang, { count: dedup.length - visible.length }))}</div>`
+      : '';
+    return `<div class="ro-cand-grid">${cards}</div>${moreHint}`;
+  }
+
+  _renderBulkRoBrowsePortal() {
+    const existing = document.getElementById('ro-browse-portal');
+    const br = this.bulk.roBrowseRow;
+    if (!br) {
+      if (existing) existing.remove();
+      return;
+    }
+    const row = (this.bulk.csvParsed || []).find((r) => r.ok && r.rowKey === br.rowKey);
+    if (!row) {
+      this.bulk.roBrowseRow = null;
+      if (existing) existing.remove();
+      return;
+    }
+    const lang = this.lang;
+    const d = row.data;
+    const itemsHtml = this._buildBulkRoBrowseResultsHtml(row, br.kind, br.query || '');
+    const headerTitle = `${d.name[lang] || d.name.en} #${d.dex}`;
+
+    let portal = existing;
+    if (!portal) {
+      portal = document.createElement('div');
+      portal.id = 'ro-browse-portal';
+      portal.className = 'ro-browse-box';
+      document.body.appendChild(portal);
+    }
+    portal.setAttribute('data-ro-browse-box', `${br.rowKey}:${br.kind}`);
+    portal.innerHTML = `
+      <div class="ro-browse-top">
+        <span class="ro-browse-title">${escapeHtml(headerTitle)}</span>
+        <button class="btn btn-secondary btn-xs" type="button" data-ro-browse-close="1">${escapeHtml(t('roBrowseClose', lang))}</button>
+      </div>
+      <div class="ro-browse-head">
+        <input class="ro-browse-input" type="search" data-ro-browse-input="${br.rowKey}:${br.kind}" value="${escapeHtml(br.query || '')}" placeholder="${escapeHtml(t('roBrowsePlaceholder', lang))}">
+      </div>
+      <div class="ro-browse-results">${itemsHtml}</div>
+    `;
+
+    const bindPickButtons = (container) => {
+      container.querySelectorAll('[data-ro-pick]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const [rks, kk, id] = String(b.dataset.roPick || '').split(':');
+          const rkn = Number(rks);
+          if (!this.bulk.roSelections[rkn]) this.bulk.roSelections[rkn] = {};
+          if (kk === 'costume') this.bulk.roSelections[rkn].costumeId = id;
+          else if (kk === 'bg') this.bulk.roSelections[rkn].bgId = id;
+          this.bulk.roBrowseRow = null;
+          this._renderBulkRoBrowsePortal();
+          this._parseAndPreviewCsv();
+        });
+      });
+    };
+
+    bindPickButtons(portal);
+
+    portal.querySelector('[data-ro-browse-close]')?.addEventListener('click', () => {
+      this.bulk.roBrowseRow = null;
+      this._renderBulkRoBrowsePortal();
+    });
+
+    const inp = portal.querySelector('[data-ro-browse-input]');
+    if (inp) {
+      inp.addEventListener('input', () => {
+        const q = inp.value || '';
+        this.bulk.roBrowseRow = { rowKey: br.rowKey, kind: br.kind, query: q };
+        const box = portal.querySelector('.ro-browse-results');
+        if (box) {
+          box.innerHTML = this._buildBulkRoBrowseResultsHtml(row, br.kind, q);
+          bindPickButtons(box);
+        }
+      });
+    }
+  }
+
   _renderCsvPreviewHtml() {
     const lang = this.lang;
     const parsed = this.bulk.csvParsed || [];
     const meta = this.bulk._lastSummaryMeta || {};
+    if (!parsed.length) {
+      const prev = this._el('#bulk-csv-preview');
+      if (prev) prev.innerHTML = '';
+      const imp = this._el('#btn-import-csv');
+      if (imp) imp.hidden = true;
+      return;
+    }
     const override = this.bulk.overrideTarget || 'auto';
     const okList = parsed.filter((p) => p.ok);
 
@@ -3243,6 +3530,9 @@ export class HostUI {
       : '';
 
     const previewEl = this._el('#bulk-csv-preview');
+    const prevCsvListScroll = previewEl?.querySelector('.csv-preview-list')?.scrollTop || 0;
+    const bulkSheetEl = this._el('#modal-bulk .modal-sheet');
+    const prevBulkSheetScroll = bulkSheetEl ? bulkSheetEl.scrollTop : 0;
     previewEl.innerHTML = `
       ${mismatchBannerHtml}
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
@@ -3287,23 +3577,85 @@ export class HostUI {
               roBadges.push(`<span class="ro-unmatched-pill">${escapeHtml(t('roBadgeUnmatched', lang))}</span>`);
             }
 
+            const formatCandSub = (cand) => {
+              const lblLow = String(cand.label || '').trim().toLowerCase();
+              const raw = Array.isArray(cand.aliases) ? cand.aliases : [];
+              const uniq = [];
+              const seen = new Set([lblLow]);
+              for (const a of raw) {
+                const s = String(a || '').trim();
+                if (!s) continue;
+                const low = s.toLowerCase();
+                if (seen.has(low) || /^(female|male|メス|オス|♀|♂|ハート尻尾)$/i.test(s)) continue;
+                seen.add(low);
+                uniq.push(s);
+              }
+              // Prioritize Japanese/CJK hints first, then concise English
+              const jaFirst = uniq.filter((s) => /[^\x00-\x7F]/.test(s));
+              const asciiRest = uniq.filter((s) => !/[^\x00-\x7F]/.test(s));
+              return [...jaFirst, ...asciiRest].slice(0, 3).join(' / ');
+            };
+
+
+
             const ambBlocks = [];
-            if (row.roCostumeStatus === 'ambiguous' && row.roCostumeCandidates?.length) {
-              const chips = row.roCostumeCandidates.map((cand) => {
+            const browseCostumeOpen = this.bulk.roBrowseRow?.rowKey === row.rowKey && this.bulk.roBrowseRow?.kind === 'costume';
+            if ((row.roCostumeStatus === 'ambiguous' && row.roCostumeCandidates?.length) || browseCostumeOpen) {
+              const cards = (row.roCostumeCandidates || []).map((cand) => {
                 const ck = resolveItemAssetKeys(cand, d.shiny);
                 const ts = ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
                 const shTag = d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
-                return `<button class="ro-cand-chip" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img src="${ts}" alt="">` : ''}<span>${escapeHtml(shTag + cand.label)}</span></button>`;
+                const sub = formatCandSub(cand);
+                return `<button class="ro-cand-card" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img" src="${ts}" alt="">` : '<span class="ro-cand-img is-empty">🎭</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
-              ambBlocks.push(`<div class="ro-amb-row"><span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickCostume', lang, { count: row.roCostumeCandidates.length }))}</span><div class="ro-cand-list">${chips}</div></div>`);
+              ambBlocks.push(`
+                <div class="ro-amb-row">
+                  <span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickCostume', lang, { count: (row.roCostumeCandidates || []).length }))}</span>
+                  ${cards ? `<div class="ro-cand-grid">${cards}</div>` : ''}
+                  <div class="ro-amb-actions">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:costume">${escapeHtml(t('btnRoBrowseCatalog', lang))}</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:costume">${escapeHtml(t('btnRoClearNone', lang))}</button>
+                  </div>
+                  
+                </div>
+              `);
+            } else if (row.needsCostumeAsset && row.roCostumeStatus === 'none' && resolveCatalogBaseUrl(this.store.getState().prefs)) {
+              ambBlocks.push(`
+                <div class="ro-amb-row is-soft">
+                  <div class="ro-amb-actions">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:costume">${escapeHtml(t('btnRoBrowseCostume', lang))}</button>
+                  </div>
+                </div>
+              `);
             }
-            if (row.roBgStatus === 'ambiguous' && row.roBgCandidates?.length) {
-              const chips = row.roBgCandidates.map((cand) => {
+
+            const browseBgOpen = this.bulk.roBrowseRow?.rowKey === row.rowKey && this.bulk.roBrowseRow?.kind === 'bg';
+            if ((row.roBgStatus === 'ambiguous' && row.roBgCandidates?.length) || browseBgOpen) {
+              const cards = (row.roBgCandidates || []).map((cand) => {
                 const tk = resolveItemAssetKeys(cand, false).thumbKey;
                 const ts = tk ? this.bulk.roThumbMap[tk] || '' : '';
-                return `<button class="ro-cand-chip" type="button" data-ro-pick="${row.rowKey}:bg:${escapeHtml(cand.id)}">${ts ? `<img src="${ts}" alt="">` : ''}<span>${escapeHtml(cand.label)}</span></button>`;
+                const sub = formatCandSub(cand);
+                return `<button class="ro-cand-card is-bg-card" type="button" data-ro-pick="${row.rowKey}:bg:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img is-bg" src="${ts}" alt="">` : '<span class="ro-cand-img is-empty">🖼️</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
-              ambBlocks.push(`<div class="ro-amb-row"><span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickBg', lang, { count: row.roBgCandidates.length }))}</span><div class="ro-cand-list">${chips}</div></div>`);
+              ambBlocks.push(`
+                <div class="ro-amb-row">
+                  <span class="ro-amb-label">⚠️ ${escapeHtml(t('roCandidatePickBg', lang, { count: (row.roBgCandidates || []).length }))}</span>
+                  ${cards ? `<div class="ro-cand-grid">${cards}</div>` : ''}
+                  <div class="ro-amb-actions">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:bg">${escapeHtml(t('btnRoBrowseCatalog', lang))}</button>
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:bg">${escapeHtml(t('btnRoClearNone', lang))}</button>
+                  </div>
+                  
+                </div>
+              `);
+            } else if (row.needsBgAsset && row.roBgStatus === 'none' && resolveCatalogBaseUrl(this.store.getState().prefs)) {
+              ambBlocks.push(`
+                <div class="ro-amb-row is-soft">
+                  <div class="ro-amb-actions">
+                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:bg">${escapeHtml(t('btnRoBrowseBg', lang))}</button>
+                  </div>
+                </div>
+              `);
             }
 
             return `
@@ -3348,6 +3700,9 @@ export class HostUI {
         if (!this.bulk.roSelections[rk]) this.bulk.roSelections[rk] = {};
         if (kind === 'costume') this.bulk.roSelections[rk].costumeId = id;
         else if (kind === 'bg') this.bulk.roSelections[rk].bgId = id;
+        if (this.bulk.roBrowseRow?.rowKey === rk && this.bulk.roBrowseRow?.kind === kind) {
+          this.bulk.roBrowseRow = null;
+        }
         this._parseAndPreviewCsv();
       });
     });
@@ -3359,9 +3714,23 @@ export class HostUI {
         if (!this.bulk.roSelections[rk]) this.bulk.roSelections[rk] = {};
         if (kind === 'costume') this.bulk.roSelections[rk].costumeId = '__none__';
         else if (kind === 'bg') this.bulk.roSelections[rk].bgId = '__none__';
+        if (this.bulk.roBrowseRow?.rowKey === rk && this.bulk.roBrowseRow?.kind === kind) {
+          this.bulk.roBrowseRow = null;
+        }
         this._parseAndPreviewCsv();
       });
     });
+
+    previewEl.querySelectorAll('[data-ro-browse]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [rkStr, kind] = String(btn.dataset.roBrowse || '').split(':');
+        const rk = Number(rkStr);
+        this.bulk.roBrowseRow = { rowKey: rk, kind, query: '' };
+        this._renderBulkRoBrowsePortal();
+      });
+    });
+
+    this._renderBulkRoBrowsePortal();
 
     previewEl.querySelectorAll('[data-ro-refresh-unmatched]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3378,6 +3747,14 @@ export class HostUI {
         }
       });
     });
+
+    const nextCsvListEl = previewEl?.querySelector('.csv-preview-list');
+    if (nextCsvListEl && prevCsvListScroll > 0) {
+      nextCsvListEl.scrollTop = prevCsvListScroll;
+    }
+    if (bulkSheetEl && prevBulkSheetScroll > 0) {
+      bulkSheetEl.scrollTop = prevBulkSheetScroll;
+    }
 
     const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
@@ -3707,6 +4084,12 @@ export class HostUI {
     this._el('#toggle-move').addEventListener('click', () => {
       this.editor.move = !this.editor.move;
       this._renderAddModal();
+    });
+    [['none', ''], ['m', 'm'], ['f', 'f']].forEach(([suffix, val]) => {
+      this._el(`#gender-${suffix}`)?.addEventListener('click', () => {
+        this.editor.gender = val;
+        this._renderAddModal();
+      });
     });
     ['none', 'location', 'special'].forEach((bgKey) => {
       this._el(`#bg-${bgKey}`).addEventListener('click', () => {
@@ -4145,7 +4528,7 @@ export class HostUI {
     this._el('#btn-bulk-override-offer')?.addEventListener('click', () => setBulkOverride('offer'));
 
     this._el('#btn-copy-ai-prompt').addEventListener('click', async () => {
-      const prompt = getAiCsvPrompt(this.lang);
+      const prompt = this._appendRoCatalogHintToPrompt(getAiCsvPrompt(this.lang));
       try {
         await navigator.clipboard.writeText(prompt);
         this.bulk.aiPromptCopied = true;
@@ -4157,7 +4540,7 @@ export class HostUI {
     });
 
     this._el('#btn-copy-ai-crop-prompt')?.addEventListener('click', async () => {
-      const prompt = getAiCropCsvPrompt(this.lang);
+      const prompt = this._appendRoCatalogHintToPrompt(getAiCropCsvPrompt(this.lang));
       try {
         await navigator.clipboard.writeText(prompt);
         this.bulk.aiPromptCopied = true;
@@ -4266,9 +4649,62 @@ export class HostUI {
         }
       }
     });
+    this._el('#btn-paste-bulk-csv')?.addEventListener('click', async () => {
+      const ta = this._el('#input-bulk-csv');
+      if (!ta) return;
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+          throw new Error('no-clipboard');
+        }
+        const text = await navigator.clipboard.readText();
+        if (!text || !text.trim()) {
+          this.showToast(t('toastClipboardEmpty', this.lang));
+          return;
+        }
+        ta.value = text;
+        ta.blur();
+        this.bulk.mismatchDismissed = false;
+        this.showToast(t('toastCsvPasted', this.lang));
+        this._parseAndPreviewCsv();
+        setTimeout(() => {
+          this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 80);
+        return;
+      } catch {
+        // Fallback: scroll textarea to top of modal and focus
+      }
+      this.showToast(t('toastClipboardDenied', this.lang));
+      ta.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      ta.focus();
+    });
+
+    this._el('#btn-clear-bulk-csv')?.addEventListener('click', () => {
+      const ta = this._el('#input-bulk-csv');
+      if (ta) ta.value = '';
+      this.bulk.roParseSeq = (this.bulk.roParseSeq || 0) + 1;
+      this.bulk.csvParsed = [];
+      this.bulk._lastSummaryMeta = null;
+      this.bulk.mismatchDismissed = false;
+      this.bulk.roSelections = {};
+      this.bulk.roBrowseRow = null;
+      this._renderBulkRoBrowsePortal();
+      this._renderCsvPreviewHtml();
+    });
+
+    this._el('#input-bulk-csv')?.addEventListener('focus', (e) => {
+      const el = e.currentTarget;
+      setTimeout(() => {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 260);
+    });
+
     this._el('#btn-preview-csv').addEventListener('click', () => {
+      this._el('#input-bulk-csv')?.blur();
       this.bulk.mismatchDismissed = false;
       this._parseAndPreviewCsv();
+      setTimeout(() => {
+        this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
       const impBtn = this._el('#btn-import-csv');
       if (impBtn && !impBtn.hidden) {
         setTimeout(() => impBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
@@ -4285,8 +4721,14 @@ export class HostUI {
         const existingCount =
           (replaceTargets.includes('want') ? state.wants.length : 0) +
           (replaceTargets.includes('offer') ? state.offers.length : 0);
-        if (existingCount > 0 && !window.confirm(t('bulkReplaceConfirm', this.lang, { count: existingCount }))) {
-          return;
+        if (existingCount > 0) {
+          const targetNames = [];
+          if (replaceTargets.includes('want')) targetNames.push(`${t('tabWant', this.lang)} (${state.wants.length})`);
+          if (replaceTargets.includes('offer')) targetNames.push(`${t('tabOffer', this.lang)} (${state.offers.length})`);
+          const confirmMsg = `[${targetNames.join(' / ')}]\n` + t('bulkReplaceConfirm', this.lang, { count: existingCount });
+          if (!window.confirm(confirmMsg)) {
+            return;
+          }
         }
       }
 
@@ -4343,7 +4785,7 @@ export class HostUI {
               cleanData.roCostumeVer = k.v;
               if (cleanData.form === 'normal') {
                 cleanData.form = 'costume';
-                if (!cleanData.formLabel) cleanData.formLabel = String(cItem.label || '').slice(0, 24);
+                if (!cleanData.formLabel) cleanData.formLabel = String(cItem.label || '').slice(0, 64);
               }
               if (k.stdKey && stdResultMap.get(k.stdKey) === false) {
                 cleanData.roCostumePendingStd = true;

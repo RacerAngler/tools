@@ -10,12 +10,13 @@ import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl, sortPokemonItems } fr
 import { resolveCustomImage, resolveBgImage, resolveBgLabel } from './store.js';
 import {
   DEFAULT_QR_ECC,
+  encodeHostPayload,
   buildHostShareUrl,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle } from './media-sync.js';
+import { uploadMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard } from './media-sync.js';
 import { resolveCatalogBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
-import { IS_PROTO } from './store.js';
+import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
 import {
   resolveDisplayForm,
   stripLeadingEmoji
@@ -33,6 +34,39 @@ const FORM_COLORS = {
   costume: '#E11D48',
   special: '#0F766E'
 };
+
+function shortenExportLabel(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  s = s
+    .replace(/\s*\((?:Male|Female|オス|メス)\)\s*/gi, '')
+    .replace(/\b(?:Location Background|Special Background|Background)\b/gi, (m) => (m.toLowerCase().startsWith('l') ? 'LBG' : m.toLowerCase().startsWith('s') ? 'SBG' : 'BG'))
+    .replace(/\b(?:Flying|Party|Festival|Anniversary|Championship|Safari|Detective|Sunglasses|Glasses|Costume|Cap|Hat|Shirt|Crown|Scarf|Starry|Lights)\b/gi, (m) => {
+      const map = {
+        flying: 'Fly',
+        party: 'Pty',
+        festival: 'Fest',
+        anniversary: 'Anniv',
+        championship: 'Champ',
+        safari: 'Saf',
+        detective: 'Det',
+        sunglasses: 'Shade',
+        glasses: 'Glass',
+        costume: 'Cost',
+        cap: 'Cap',
+        hat: 'Hat',
+        shirt: 'Sh',
+        crown: 'Crn',
+        scarf: 'Scf',
+        starry: 'Star',
+        lights: 'Lts'
+      };
+      return map[m.toLowerCase()] || m;
+    })
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return s;
+}
 
 function getFormPillColor(form) {
   const key = String(form || '').toLowerCase();
@@ -489,6 +523,9 @@ export class ExportUI {
     this._syncedHostLang = null;
     this._syncedPartnerLang = null;
     this.isExporting = false;
+    this.groupUnownLetters = false;
+    this.heroPokemonPop = true;
+    this.compactLabelMode = false;
     this.imageCache = new Map();
     this.lastResult = null;
 
@@ -607,6 +644,63 @@ export class ExportUI {
     return { primaryLang, subLang, qrLang, showQrLangChoice, hasSub, hLang, pLang };
   }
 
+  _aggregateUnownList(items, lang) {
+    if (!Array.isArray(items) || items.length < 2) return items;
+    const groups = new Map();
+    const out = [];
+    const extractLetter = (it) => {
+      const raw = String(it.form || it.formLabel || '').trim();
+      const m = raw.match(/([A-Z?!])$/i);
+      if (m) return m[1].toUpperCase();
+      return raw ? raw.toUpperCase() : '?';
+    };
+    const sortKey = (ch) => {
+      if (/^[A-Z]$/.test(ch)) return '0_' + ch;
+      if (ch === '!') return '1_!';
+      if (ch === '?') return '2_?';
+      return '3_' + ch;
+    };
+    for (const it of items) {
+      if (Number(it.dex) !== 201) {
+        out.push(it);
+        continue;
+      }
+      const qtyVal = Math.max(1, Number(it.qty) || 1);
+      const key = `${it.shiny ? 's' : 'n'}|${it.bg || 'none'}|${it.paused ? 'p' : 'a'}|q${qtyVal}`;
+      if (!groups.has(key)) {
+        const g = { ...it, _unownLetters: [], _unownGrouped: true, _unownQty: qtyVal };
+        groups.set(key, g);
+        out.push(g);
+      }
+      const g = groups.get(key);
+      const ch = extractLetter(it);
+      if (!g._unownLetters.includes(ch)) g._unownLetters.push(ch);
+    }
+    for (const g of groups.values()) {
+      g._unownLetters.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+      const letters = g._unownLetters;
+      const cols = letters.length > 12 ? 5 : letters.length > 6 ? 4 : 3;
+      const rows = [];
+      for (let i = 0; i < letters.length; i += cols) {
+        rows.push(letters.slice(i, i + cols).join(' '));
+      }
+      const baseName =
+        (typeof g.name === 'object' && g.name ? (g.name[lang] || g.name.ja || g.name.en) : g.name) ||
+        (lang === 'ja' ? 'アンノーン' : 'Unown');
+      const cleanBaseName = String(baseName).replace(/\s*\([^)]*\)\s*$/, '').trim() || baseName;
+      g.form = letters.join('');
+      g.formLabel = rows.join(' / ');
+      g._unownRows = rows;
+      g._unownPlusBadge = '';
+      g.qty = g._unownQty;
+      g.note = '';
+      g.name = typeof g.name === 'object' && g.name
+        ? { ...g.name, [lang]: cleanBaseName }
+        : cleanBaseName;
+    }
+    return out;
+  }
+
   _getTargetItems() {
     const state = this.store.getState();
     const onlyQr = this.opts.scope === 'qr';
@@ -626,6 +720,10 @@ export class ExportUI {
     }
     if (this.opts.listTarget === 'want') offers = [];
     if (this.opts.listTarget === 'offer') wants = [];
+    if (this.groupUnownLetters) {
+      wants = this._aggregateUnownList(wants, lang);
+      offers = this._aggregateUnownList(offers, lang);
+    }
     return { wants, offers };
   }
 
@@ -652,10 +750,10 @@ export class ExportUI {
     const padY = isLand ? 18 : 20;
     const fullInnerW = pageW - padX * 2;
 
-    // 5cm x 5cm HOST QR (189px at 96dpi) + frame + label + scan hint
-    const qrImgSize = 189;
-    const qrBoxW = includeQr ? 199 : 0;
-    const qrBoxH = includeQr ? 240 : 0;
+    // 2.5cm x 2.5cm HOST QR (95px at 96dpi) + frame + label + scan hint
+    const qrImgSize = 95;
+    const qrBoxW = includeQr ? 105 : 0;
+    const qrBoxH = includeQr ? 146 : 0;
     const qrGap = includeQr ? 12 : 0;
     const qrBoxX = pageW - padX - qrBoxW;
     const qrBoxY = padY;
@@ -1029,6 +1127,23 @@ export class ExportUI {
     syncGroup('data-exp-land-layout', this.opts.landscapeLayout);
     syncGroup('data-exp-list', this.opts.listTarget);
     syncGroup('data-exp-scope', this.opts.scope);
+    const qrStats = this.store.getQrTargetStats();
+    const prefs = this.store.getState().prefs || {};
+    const kvReady = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+    const needsCloudQr = qrStats.isOverMax || Boolean(prefs.useCloudBoardQr);
+    const qrBlockedNoKv = needsCloudQr && !kvReady;
+    if (qrBlockedNoKv && this.opts.includeQr) {
+      this.opts.includeQr = false;
+    }
+    const btnQrOn = this._el('[data-exp-qr="on"]');
+    if (btnQrOn) btnQrOn.disabled = qrBlockedNoKv;
+    const qrKvNote = this._el('#export-qr-kv-note');
+    if (qrKvNote) {
+      qrKvNote.hidden = !qrBlockedNoKv;
+      if (qrBlockedNoKv) {
+        qrKvNote.textContent = t('exportQrNeedKvNote', hLang, { total: qrStats.total, max: qrStats.max });
+      }
+    }
     syncGroup('data-exp-qr-lang', this.opts.qrLangChoice || 'primary');
     syncGroup('data-exp-qr', this.opts.includeQr ? 'on' : 'off');
 
@@ -1128,11 +1243,11 @@ export class ExportUI {
     const uniqueTargets = [];
     const seen = new Set();
     for (const it of items) {
-      const opts = { form: it.form, gmax: it.gmax };
+      const opts = { form: it.form, gmax: it.gmax, gender: it.gender };
       const url = resolveCustomImage(it) || getArtworkUrl(it.dex, it.shiny, opts);
       if (url && !seen.has(url) && !this.imageCache.get(url)) {
         seen.add(url);
-        uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), form: it.form, gmax: Boolean(it.gmax), url });
+        uniqueTargets.push({ dex: it.dex, shiny: Boolean(it.shiny), form: it.form, gmax: Boolean(it.gmax), gender: it.gender || '', url });
       }
       const bgUrl = resolveBgImage(it);
       if (bgUrl && !seen.has(bgUrl) && !this.imageCache.get(bgUrl)) {
@@ -1148,7 +1263,7 @@ export class ExportUI {
     let cursor = 0;
 
     const resolveTarget = async (target, timeoutBase) => {
-      const opts = { form: target.form, gmax: target.gmax };
+      const opts = { form: target.form, gmax: target.gmax, gender: target.gender };
       let img = await fetchImageElement(target.url, timeoutBase);
       if (!img && target.shiny) {
         const fallbackUrl = getNormalArtworkUrl(target.dex, opts);
@@ -1210,6 +1325,60 @@ export class ExportUI {
     const { qrLang } = this._getDisplayLangs();
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
+
+    const qrStats = this.store.getQrTargetStats();
+    const prefs = state.prefs || {};
+    const kvReady = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+    const needsCloudQr = qrStats.isOverMax || Boolean(prefs.useCloudBoardQr);
+    if (needsCloudQr && !kvReady) return null;
+
+    const encoded = await encodeHostPayload({
+      hostUid,
+      snapId,
+      nickname: state.profile.nickname || '',
+      hostLang: state.prefs.hostLang,
+      wants: activeWants,
+      offers: activeOffers
+    });
+
+    const catalogBaseUrl = resolveCatalogBaseUrl(state.prefs);
+    const catalogRef = catalogBaseUrl
+      ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
+      : '';
+
+    let boardRef = '';
+    if (needsCloudQr) {
+      const pub = await publishCloudBoard({
+        workerUrl: prefs.mediaWorkerUrl,
+        apiKey: prefs.mediaApiKey || '',
+        payloadToken: encoded.token,
+        catalogRef,
+        history: this.store.getCloudBoardHistory(),
+        maxHistory: CLOUD_BOARD_HISTORY_LIMIT,
+        ttlSeconds: 2592000
+      });
+      if (!pub.ok || !pub.boardRef) {
+        if (this.showToast) {
+          const errKey =
+            pub.reason === 'auth' ? 'toastCloudBoardAuthError' :
+            pub.reason === 'too_large' ? 'toastCloudBoardTooLarge' :
+            pub.reason === 'unsupported' ? 'toastCloudBoardUnsupported' :
+            'toastCloudBoardPublishError';
+          this.showToast(t(errKey, state.prefs.hostLang));
+        }
+        return null;
+      }
+      boardRef = pub.boardRef;
+      if (!pub.reused) {
+        this.store.recordCloudBoardPublish({
+          boardId: pub.boardId,
+          hash: pub.hash,
+          baseUrl: pub.baseUrl,
+          createdAt: pub.createdAt,
+          expiresAt: pub.expiresAt
+        }, CLOUD_BOARD_HISTORY_LIMIT);
+      }
+    }
     let mediaRef = '';
     if (state.prefs.cloudSyncEnabled && state.prefs.mediaWorkerUrl) {
       const cachedBoard = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('board') : null;
@@ -1250,10 +1419,6 @@ export class ExportUI {
         this.showToast(t(msgKey, state.prefs.hostLang));
       }
     }
-    const catalogBaseUrl = resolveCatalogBaseUrl(state.prefs);
-    const catalogRef = catalogBaseUrl
-      ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
-      : '';
     const res = await buildHostShareUrl({
       baseUrl,
       hostUid,
@@ -1264,7 +1429,9 @@ export class ExportUI {
       wants: activeWants,
       offers: activeOffers,
       mediaRef,
-      catalogRef
+      catalogRef: boardRef ? '' : catalogRef,
+      boardRef,
+      preEncoded: encoded
     });
     const qrCanvas = document.createElement('canvas');
     renderQrToCanvas(qrCanvas, res.url, { ecc: DEFAULT_QR_ECC, targetSize: 420, quietModules: 4 });
@@ -1603,7 +1770,7 @@ export class ExportUI {
     const names = item.name || (this.pokedex ? this.pokedex.getNames(item.dex) : null) || {};
     const pNameBase = names[primaryLang] || names.en || `#${item.dex}`;
     const isUnown = Number(item.dex) === 201 && item.form && item.form !== 'normal';
-    const pName = isUnown ? `${pNameBase} (${item.form})` : pNameBase;
+    const pName = (isUnown && !item._unownGrouped) ? `${pNameBase} (${item.form})` : pNameBase;
     const sName = names[subLang] || names.en || '';
     const showSub = Boolean(cfg.nameS > 0 && subLang && subLang !== primaryLang && sName && sName !== pNameBase);
 
@@ -1612,7 +1779,8 @@ export class ExportUI {
     const badgeBaseH = Math.max(11, Math.min(cfg.ico, Math.ceil(cfg.pill + 3.5)));
     const formPillH = showFormPill ? badgeBaseH : 0;
 
-    const bgLabelText = resolveBgLabel(item);
+    const rawBgLabel = resolveBgLabel(item);
+    const bgLabelText = this.compactLabelMode ? shortenExportLabel(rawBgLabel) : rawBgLabel;
     const noteText = String(item.note || '').trim();
     const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
     let chipText = '';
@@ -1659,22 +1827,41 @@ export class ExportUI {
     ctx.setLineDash([]);
 
     // 1. Draw artwork first (full upper space open since Costume/Form pill sits above Pokémon name)
-    const artTop = topY + 2;
-    const artBottom = footTop - (showFormPill ? Math.round(formPillH * 0.55) : 1);
+    const heroPop = this.heroPokemonPop !== false;
+    const artTop = heroPop ? Math.max(y + 1, topY - 2) : (topY + 2);
+    const artBottom = heroPop
+      ? (footTop + (showFormPill ? Math.round(formPillH * 0.45) : 2))
+      : (footTop - (showFormPill ? Math.round(formPillH * 0.55) : 1));
     const artH = artBottom - artTop;
-    const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax });
+    const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender });
     const img = this.imageCache.get(artUrl) || null;
 
     if (artH >= 14) {
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-        const maxW = iw * 0.94;
-        const maxH = artH;
+        const popMult = heroPop ? 1.22 : 1.0;
+        const maxW = (heroPop ? w * 1.06 : iw * 0.96);
+        const maxH = artH * popMult;
         const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
         const dw = img.naturalWidth * scale;
         const dh = img.naturalHeight * scale;
         const dx = x + (w - dw) / 2;
         const dy = artTop + (artH - dh) / 2;
-        ctx.drawImage(img, dx, dy, dw, dh);
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        if (Math.min(img.naturalWidth, img.naturalHeight) >= 256 && Math.min(dw, dh) < 64) {
+          const minSide = 64;
+          const boost = minSide / Math.max(1, Math.min(dw, dh));
+          const bdw = Math.min(maxW, dw * boost);
+          const bdh = Math.min(maxH, dh * boost);
+          const bscale = Math.min(bdw / img.naturalWidth, bdh / img.naturalHeight);
+          const fdw = img.naturalWidth * bscale;
+          const fdh = img.naturalHeight * bscale;
+          ctx.drawImage(img, x + (w - fdw) / 2, artTop + (artH - fdh) / 2, fdw, fdh);
+        } else {
+          ctx.drawImage(img, dx, dy, dw, dh);
+        }
+        ctx.restore();
       } else {
         const fbTxt = `#${String(item.dex).padStart(4, '0')}`;
         ctx.font = `800 ${Math.max(8.5, cfg.nameP - 1)}px ${FONT_MONO}`;
@@ -1693,16 +1880,44 @@ export class ExportUI {
       }
 
       if (isUnown) {
-        ctx.font = `900 8.5px ${FONT_MONO}`;
-        const uw = Math.max(14, ctx.measureText(item.form).width + 6);
-        rrectPath(ctx, rightEdge - uw, artBottom - 13, uw, 13, 3.5);
-        ctx.fillStyle = '#14171F';
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(item.form, rightEdge - uw / 2, artBottom - 6.5);
-        ctx.textAlign = 'left';
+        const badgeAlpha = isMuted ? 0.35 : 0.58;
+        if (item._unownGrouped && Array.isArray(item._unownRows) && item._unownRows.length > 0) {
+          ctx.font = `900 8px ${FONT_MONO}`;
+          const rowH = 10;
+          const padX = 5;
+          const twoCharExtra = ctx.measureText('MM').width;
+          const baseBoxW = Math.max(24, ...item._unownRows.map((r) => ctx.measureText(r).width + padX * 2));
+          const boxW = Math.min(w - 4, baseBoxW + twoCharExtra);
+          const boxH = item._unownRows.length * rowH + 4;
+          const bx = rightEdge - boxW;
+          const counterReserve = (kind === 'offer' || item.paused) ? (Math.ceil(cfg.qty + 4) + 3) : 1;
+          const minBy = topY + counterReserve;
+          const by = Math.max(minBy, artBottom - boxH);
+          rrectPath(ctx, bx, by, boxW, boxH, 4);
+          ctx.fillStyle = `rgba(20, 23, 31, ${badgeAlpha})`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.85, badgeAlpha + 0.2)})`;
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          item._unownRows.forEach((rowTxt, idx) => {
+            ctx.fillText(rowTxt, bx + boxW / 2, by + 2 + rowH * (idx + 0.5));
+          });
+          ctx.textAlign = 'left';
+        } else {
+          ctx.font = `900 8.5px ${FONT_MONO}`;
+          const uw = Math.max(14, ctx.measureText(item.form).width + 6);
+          rrectPath(ctx, rightEdge - uw, artBottom - 13, uw, 13, 3.5);
+          ctx.fillStyle = `rgba(20, 23, 31, ${badgeAlpha})`;
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(item.form, rightEdge - uw / 2, artBottom - 6.5);
+          ctx.textAlign = 'left';
+        }
       }
     }
 
@@ -1752,7 +1967,7 @@ export class ExportUI {
     if (bgLabelText) {
       ctx.font = `800 ${cfg.bgFont}px ${FONT_UI}`;
       const leftReserve = attrs.length > 0 ? cfg.ico + 4 : 0;
-      const maxBgBoxW = Math.max(36, iw - leftReserve);
+      const maxBgBoxW = Math.max(36, rightEdge - (attrs.length > 0 ? (ix + cfg.ico + 4) : ix));
       const padX = 4;
       const padY = 2.5;
       const bgLines = wrapCanvasTextLines(ctx, bgLabelText, maxBgBoxW - padX * 2, cfg.bgMaxLines);
@@ -1786,12 +2001,23 @@ export class ExportUI {
     let formPillW = 0;
     if (showFormPill) {
       ctx.font = `800 ${Math.max(6.5, cfg.pill - 0.5)}px ${FONT_UI}`;
-      const pillLabel = truncateText(ctx, formP, iw - 8);
+      const effectiveFormP = this.compactLabelMode ? shortenExportLabel(formP) : formP;
+      const pillLabel = truncateText(ctx, effectiveFormP, iw - 8);
       if (pillLabel) {
         formPillW = Math.min(iw, ctx.measureText(pillLabel).width + 8);
         rrectPath(ctx, ix, formPillY, formPillW, formPillH, formPillH / 2);
-        ctx.fillStyle = getFormPillColor(item.form);
+        const pillAlpha = isMuted ? 0.35 : 0.58;
+        const baseHex = (item.form === 'costume' || item.formLabel)
+          ? '#E11D48'
+          : (getFormPillColor(item.form) || '#0F766E');
+        const hex = String(baseHex).replace('#', '');
+        const pr = parseInt(hex.slice(0, 2), 16) || 225;
+        const pg = parseInt(hex.slice(2, 4), 16) || 29;
+        const pb = parseInt(hex.slice(4, 6), 16) || 72;
+        ctx.save();
+        ctx.fillStyle = `rgba(${pr}, ${pg}, ${pb}, ${pillAlpha})`;
         ctx.fill();
+        ctx.restore();
         ctx.fillStyle = '#FFFFFF';
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'left';
@@ -1814,7 +2040,7 @@ export class ExportUI {
             ? Math.max(topY + cfg.ico + 1, formPillY - chH - 2)
             : Math.max(topY + cfg.ico + 1, footTop - chH - 2);
         rrectPath(ctx, cx, cy, chipW, chH, chH / 2);
-        ctx.fillStyle = isShiny ? 'rgba(255, 251, 235, 0.92)' : 'rgba(241, 245, 249, 0.92)';
+        ctx.fillStyle = isMuted ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.58)';
         ctx.fill();
         ctx.lineWidth = 0.75;
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
@@ -1827,13 +2053,21 @@ export class ExportUI {
       }
     }
 
-    // 5. Primary & secondary Pokémon names (full card width)
+    // 5. Primary & secondary Pokémon names (full card width + optional gender symbol)
     const curY = footTop;
     ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
-    ctx.fillStyle = '#14171F';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    ctx.fillText(truncateText(ctx, pName, iw), ix, curY);
+    const gSym = item.gender === 'm' ? '♂' : item.gender === 'f' ? '♀' : '';
+    const gReserve = gSym ? Math.ceil(cfg.nameP * 1.15) : 0;
+    const drawnPName = truncateText(ctx, pName, Math.max(16, iw - gReserve));
+    ctx.fillStyle = '#14171F';
+    ctx.fillText(drawnPName, ix, curY);
+    if (gSym) {
+      const gx = ix + ctx.measureText(drawnPName).width + 2;
+      ctx.fillStyle = item.gender === 'm' ? '#2563EB' : '#DB2777';
+      ctx.fillText(gSym, Math.min(rightEdge - cfg.nameP * 0.9, gx), curY);
+    }
 
     if (showSub) {
       ctx.font = `700 ${cfg.nameS}px ${FONT_UI}`;
@@ -1861,7 +2095,7 @@ export class ExportUI {
     ctx.textAlign = 'left';
   }
 
-  _createPageCanvas(pageW, pageH, scale = 2) {
+  _createPageCanvas(pageW, pageH, scale = 3) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(pageW * scale);
     canvas.height = Math.round(pageH * scale);
@@ -1875,7 +2109,7 @@ export class ExportUI {
   _renderAllCanvases({ wants, offers, qrCanvas, forceOnePage = false }) {
     const { primaryLang, subLang, qrLang } = this._getDisplayLangs();
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
-    const scale = 2;
+    const scale = 3;
     const freeText = this.opts.freeText || '';
     const customTitle = this.opts.customTitle || '';
 
@@ -2318,6 +2552,33 @@ export class ExportUI {
 
     this._el('#btn-run-export-pdf')?.addEventListener('click', () => this.runExport('pdf'));
     this._el('#btn-run-export-png')?.addEventListener('click', () => this.runExport('png'));
+    const unownChk = this._el('#chk-export-unown-group');
+    if (unownChk && !unownChk.dataset.boundUnown) {
+      unownChk.dataset.boundUnown = '1';
+      unownChk.checked = Boolean(this.groupUnownLetters);
+      unownChk.addEventListener('change', (e) => {
+        this.groupUnownLetters = Boolean(e.target.checked);
+        this._renderModal();
+      });
+    }
+    const heroChk = this._el('#chk-export-hero-pop');
+    if (heroChk && !heroChk.dataset.boundHeroPop) {
+      heroChk.dataset.boundHeroPop = '1';
+      heroChk.checked = this.heroPokemonPop !== false;
+      heroChk.addEventListener('change', (e) => {
+        this.heroPokemonPop = Boolean(e.target.checked);
+        this._renderModal();
+      });
+    }
+    const compactChk = this._el('#chk-export-compact-labels');
+    if (compactChk && !compactChk.dataset.boundCompact) {
+      compactChk.dataset.boundCompact = '1';
+      compactChk.checked = Boolean(this.compactLabelMode);
+      compactChk.addEventListener('change', (e) => {
+        this.compactLabelMode = Boolean(e.target.checked);
+        this._renderModal();
+      });
+    }
 
     this._el('#btn-export-ready-share')?.addEventListener('click', async () => {
       if (!this.lastResult) return;

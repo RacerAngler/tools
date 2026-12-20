@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.20">
+  <link rel="stylesheet" href="./admin.css?v=1.5.21">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.20</span>
+          <span class="pill-ver mono">v1.5.21</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -83,6 +83,16 @@
             <button id="btn-bulk-delete-costumes" class="btn btn-danger-outline btn-sm btn-block" type="button">🗑️ 衣装を一括削除（背景は残す）</button>
             <p id="bulk-delete-costumes-status" class="status-msg" hidden></p>
           </div>
+          <details id="details-bulk-delete-ids" class="city-dict-raw-box" style="margin-top:10px;">
+            <summary>🗑️ ID指定一括削除（重複整理など）</summary>
+            <p class="help-text" style="margin:6px 0;">1行に1ID（<code>cb2sro6</code> や <code>cb2sro6 | Blue Crown | keep=...</code> 形式もそのまま貼付可）。<code>#</code> コメント行は無視し、KV 429回避のため 1.35秒間隔で順次削除します。</p>
+            <textarea id="inp-bulk-delete-ids" class="textarea mono" rows="5" placeholder="cb2sro6&#10;c2v22xc&#10;または重複リストの内容をそのまま貼付"></textarea>
+            <div class="btn-row" style="margin-top:6px;">
+              <button id="btn-bulk-delete-ids-check" class="btn btn-secondary btn-xs" type="button">🔍 対象確認</button>
+              <button id="btn-bulk-delete-ids-run" class="btn btn-danger-outline btn-xs" type="button" disabled>🗑️ 指定IDを一括削除</button>
+            </div>
+            <p id="bulk-delete-ids-status" class="status-msg" hidden></p>
+          </details>
         </div>
       </section>
 
@@ -376,6 +386,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.20"></script>
+  <script type="module" src="./admin.js?v=1.5.21"></script>
 </body>
 </html>

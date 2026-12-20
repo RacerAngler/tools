@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.20 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.21 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.20';
+} from './city-aliases.js?v=1.5.21';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -1029,7 +1029,9 @@ function syncMutationLockUi() {
     '#btn-city-dict-replace',
     '#btn-bulk-city-save-now',
     '#btn-meta-csv-open',
-    '#btn-meta-csv-preview'
+    '#btn-meta-csv-preview',
+    '#btn-bulk-delete-ids-check',
+    '#btn-bulk-delete-ids-run'
   ];
   for (const sel of alwaysLockBtns) {
     const el = $(sel);
@@ -5122,6 +5124,152 @@ if (state.workerUrl && state.adminKey) {
         if (applyBtn) applyBtn.textContent = origBtnText;
         releaseMutationLock(lock);
         updateApplyBtnState();
+      }
+    }
+  });
+})();
+
+// v1.5.21: Bulk delete by ID list
+(() => {
+  let verifiedTargets = [];
+
+  function parseIdLines(raw) {
+    const out = [];
+    const seen = new Set();
+    for (const line of String(raw || '').split(/\r?\n/)) {
+      const s = line.trim();
+      if (!s || s.startsWith('#')) continue;
+      const first = s.split(/[|,\t\s]+/)[0].trim();
+      if (!first || seen.has(first)) continue;
+      seen.add(first);
+      out.push(first);
+    }
+    return out;
+  }
+
+  function setStatus(msg, isError = false) {
+    const el = $('#bulk-delete-ids-status');
+    if (!el) return;
+    el.hidden = !msg;
+    el.textContent = msg;
+    el.style.color = isError ? 'var(--danger, #e55353)' : '';
+  }
+
+  const ta = $('#inp-bulk-delete-ids');
+  const btnRun = $('#btn-bulk-delete-ids-run');
+  if (ta && btnRun) {
+    ta.addEventListener('input', () => {
+      verifiedTargets = [];
+      btnRun.disabled = true;
+    });
+  }
+
+  document.addEventListener('click', async (e) => {
+    const target = e.target;
+    if (!target || typeof target.closest !== 'function') return;
+
+    if (target.closest('#btn-bulk-delete-ids-check')) {
+      const ids = parseIdLines($('#inp-bulk-delete-ids')?.value || '');
+      if (!ids.length) {
+        verifiedTargets = [];
+        if (btnRun) btnRun.disabled = true;
+        setStatus('IDが入力されていません。', true);
+        return;
+      }
+      const items = Array.isArray(state.manifest?.items) ? state.manifest.items : [];
+      if (!items.length) {
+        verifiedTargets = [];
+        if (btnRun) btnRun.disabled = true;
+        setStatus('先に Worker へ接続して一覧を読み込んでください。', true);
+        return;
+      }
+      const byId = new Map(items.map((it) => [it.id, it]));
+      const matched = [];
+      const missing = [];
+      for (const id of ids) {
+        const it = byId.get(id);
+        if (it) matched.push(it);
+        else missing.push(id);
+      }
+      verifiedTargets = matched;
+      if (btnRun) btnRun.disabled = matched.length === 0 || Boolean(state.mutationLock);
+      const preview = matched.slice(0, 5).map((it) => `${it.id}(${it.label})`).join(', ');
+      const more = matched.length > 5 ? ` …他${matched.length - 5}件` : '';
+      const missMsg = missing.length ? ` / 未登録・削除済 ${missing.length}件` : '';
+      setStatus(
+        matched.length
+          ? `一致 ${matched.length}件${missMsg}：${preview}${more}`
+          : `一致するIDがありませんでした（未登録 ${missing.length}件）`,
+        matched.length === 0
+      );
+      return;
+    }
+
+    if (target.closest('#btn-bulk-delete-ids-run')) {
+      if (!verifiedTargets.length) return;
+      const total = verifiedTargets.length;
+      const estSec = Math.ceil(total * 1.4);
+      if (!confirm(`指定された ${total}件をカタログから順次削除しますか？\n（KV 429回避のため 1.35秒間隔で実行・目安 約${estSec}秒）`)) {
+        return;
+      }
+      const lockToken = acquireMutationLock('bulk_delete_ids');
+      if (!lockToken) return;
+      let deleted = 0;
+      let failed = 0;
+      const failedIds = [];
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      try {
+        for (let i = 0; i < total; i++) {
+          const it = verifiedTargets[i];
+          setStatus(`削除中… ${i + 1} / ${total}件 (${it.id}: ${it.label})`);
+          let ok = false;
+          for (let attempt = 0; attempt < 4; attempt++) {
+            try {
+              const delRes = await adminFetch(`/catalog/admin/item/${encodeURIComponent(it.id)}`, {
+                method: 'DELETE',
+                timeoutMs: TIMEOUT_DEFAULT_MS
+              });
+              await handleMutationCleanupReports(delRes);
+              ok = true;
+              break;
+            } catch (err) {
+              const is429 = err?.status === 429 || /429|rate|too many/i.test(String(err?.message || ''));
+              if (is429 && attempt < 3) {
+                const waitMs = 2000 + attempt * 1500;
+                setStatus(`429制限のため待機中… (${i + 1}/${total}件・リトライ${attempt + 1}/3)`);
+                await sleep(waitMs);
+                continue;
+              }
+              break;
+            }
+          }
+          if (ok) {
+            deleted++;
+          } else {
+            failed++;
+            failedIds.push(it.id);
+          }
+          if (i < total - 1) await sleep(1350);
+        }
+        recordOpLog({
+          action: 'delete',
+          target: `ID指定一括削除 (${deleted}/${total}件)`,
+          status: failed ? 'partial' : 'ok',
+          detail: failed ? `成功 ${deleted}件 / 失敗 ${failed}件 (${failedIds.join(', ')})` : `${deleted}件を削除しました`
+        });
+        if (failed === 0) {
+          if (ta) ta.value = '';
+          verifiedTargets = [];
+          if (btnRun) btnRun.disabled = true;
+          setStatus(`✅ ${deleted}件の一括削除が完了しました。`);
+          showToast(`🗑️ ${deleted}件を一括削除しました`, 3200);
+        } else {
+          setStatus(`⚠️ 完了：成功 ${deleted}件 / 失敗 ${failed}件（${failedIds.join(', ')}）`, true);
+          showToast(`一部失敗：成功 ${deleted}件 / 失敗 ${failed}件`, 4200);
+        }
+        await loadManifestFromServer({ silent: true });
+      } finally {
+        releaseMutationLock(lockToken);
       }
     }
   });

@@ -1537,7 +1537,7 @@ body.modal-open {
   left: 50%;
   bottom: calc(var(--nav-height) + 16px);
   transform: translateX(-50%);
-  z-index: 99;
+  z-index: 10050;
   background: var(--ink-primary);
   color: #FFFFFF;
   padding: 10px 16px;
@@ -10570,7 +10570,7 @@ html[data-theme="dark"] .gender-badge.is-f { color: #F472B6; }
 .ro-browse-box {
   position: fixed;
   inset: 0;
-  z-index: 2600;
+  z-index: 9999;
   display: flex;
   flex-direction: column;
   padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
@@ -10626,6 +10626,21 @@ html[data-theme="dark"] .gender-badge.is-f { color: #F472B6; }
   scroll-margin-top: 16px;
   font-size: 16px;
 }
-#modal-bulk .modal-body {
+#modal-bulk .modal-sheet {
   padding-bottom: 45vh;
+}
+
+/* v1.6.0-proto.26: Top-level portal header for RO browse overlay */
+.ro-browse-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+.ro-browse-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--ink-primary);
 }

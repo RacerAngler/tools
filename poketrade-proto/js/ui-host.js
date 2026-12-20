@@ -2384,6 +2384,7 @@ export class HostUI {
     this.bulk.roSelections = {};
     this.bulk.roThumbMap = {};
     this.bulk.roBrowseRow = null;
+    document.getElementById('ro-browse-portal')?.remove();
     const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
     if (roBase && navigator.onLine !== false) {
       syncCatalogManifest(roBase, { ifMissingOnly: true }).catch(() => {});
@@ -3077,7 +3078,15 @@ export class HostUI {
       const qty = Math.max(1, parseInt(cols[7], 10) || 1);
       const rawNoteCol = String(cols[8] || '').trim();
       let note = rawNoteCol.slice(0, 24);
-      if (form === 'costume' && !formLabel && rawNoteCol && !/^(xxl|xxs|g-?max|d-?max|bg|背景)/i.test(rawNoteCol)) {
+      const isBgHintNote = bg !== 'none' && (/\b(bg|lbg|background|location|special)\b|背景/i.test(rawNoteCol));
+      const isGenderOnlyNote = /^(?:[(（]\s*(male|female|オス|メス|♂|♀)\s*[)）]|(male|female|オス|メス|♂|♀))$/i.test(rawNoteCol);
+      if (isGenderOnlyNote) {
+        if (!gender) {
+          const gTok = rawNoteCol.replace(/[()（）\s]/g, '').toLowerCase();
+          gender = (gTok === 'female' || gTok === 'メス' || gTok === '♀') ? 'f' : 'm';
+        }
+        note = '';
+      } else if (form === 'costume' && !formLabel && rawNoteCol && !isBgHintNote && !/^(xxl|xxs|g-?max|d-?max|bg|背景)/i.test(rawNoteCol)) {
         let promoted = rawNoteCol;
         const ngSuffix = promoted.match(/(?:\s*[(（]\s*(male|female|オス|メス|♂|♀)\s*[)）]|\s*(♂|♀))\s*$/i);
         if (ngSuffix) {
@@ -3087,8 +3096,10 @@ export class HostUI {
           }
           promoted = promoted.slice(0, ngSuffix.index).trim();
         }
-        formLabel = promoted.slice(0, 64);
-        note = '';
+        if (promoted) {
+          formLabel = promoted.slice(0, 64);
+          note = '';
+        }
       }
       const hasImageColumn = cols.length >= 10;
       const imageCol = (cols[9] || '').trim();
@@ -3346,7 +3357,7 @@ export class HostUI {
             }
           }
           if (updated && this.bulk.roBrowseRow?.rowKey === row.rowKey && this.bulk.roBrowseRow?.kind === kind) {
-            const box = this._el(`#bulk-csv-preview [data-ro-browse-box="${row.rowKey}:${kind}"] .ro-browse-results`);
+            const box = document.querySelector(`#ro-browse-portal[data-ro-browse-box="${row.rowKey}:${kind}"] .ro-browse-results`);
             if (box) {
               box.innerHTML = this._buildBulkRoBrowseResultsHtml(row, kind, this.bulk.roBrowseRow.query || '');
               box.querySelectorAll('[data-ro-pick]').forEach((b) => {
@@ -3386,10 +3397,90 @@ export class HostUI {
     return `<div class="ro-cand-grid">${cards}</div>${moreHint}`;
   }
 
+  _renderBulkRoBrowsePortal() {
+    const existing = document.getElementById('ro-browse-portal');
+    const br = this.bulk.roBrowseRow;
+    if (!br) {
+      if (existing) existing.remove();
+      return;
+    }
+    const row = (this.bulk.csvParsed || []).find((r) => r.ok && r.rowKey === br.rowKey);
+    if (!row) {
+      this.bulk.roBrowseRow = null;
+      if (existing) existing.remove();
+      return;
+    }
+    const lang = this.lang;
+    const d = row.data;
+    const itemsHtml = this._buildBulkRoBrowseResultsHtml(row, br.kind, br.query || '');
+    const headerTitle = `${d.name[lang] || d.name.en} #${d.dex}`;
+
+    let portal = existing;
+    if (!portal) {
+      portal = document.createElement('div');
+      portal.id = 'ro-browse-portal';
+      portal.className = 'ro-browse-box';
+      document.body.appendChild(portal);
+    }
+    portal.setAttribute('data-ro-browse-box', `${br.rowKey}:${br.kind}`);
+    portal.innerHTML = `
+      <div class="ro-browse-top">
+        <span class="ro-browse-title">${escapeHtml(headerTitle)}</span>
+        <button class="btn btn-secondary btn-xs" type="button" data-ro-browse-close="1">${escapeHtml(t('roBrowseClose', lang))}</button>
+      </div>
+      <div class="ro-browse-head">
+        <input class="ro-browse-input" type="search" data-ro-browse-input="${br.rowKey}:${br.kind}" value="${escapeHtml(br.query || '')}" placeholder="${escapeHtml(t('roBrowsePlaceholder', lang))}">
+      </div>
+      <div class="ro-browse-results">${itemsHtml}</div>
+    `;
+
+    const bindPickButtons = (container) => {
+      container.querySelectorAll('[data-ro-pick]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const [rks, kk, id] = String(b.dataset.roPick || '').split(':');
+          const rkn = Number(rks);
+          if (!this.bulk.roSelections[rkn]) this.bulk.roSelections[rkn] = {};
+          if (kk === 'costume') this.bulk.roSelections[rkn].costumeId = id;
+          else if (kk === 'bg') this.bulk.roSelections[rkn].bgId = id;
+          this.bulk.roBrowseRow = null;
+          this._renderBulkRoBrowsePortal();
+          this._parseAndPreviewCsv();
+        });
+      });
+    };
+
+    bindPickButtons(portal);
+
+    portal.querySelector('[data-ro-browse-close]')?.addEventListener('click', () => {
+      this.bulk.roBrowseRow = null;
+      this._renderBulkRoBrowsePortal();
+    });
+
+    const inp = portal.querySelector('[data-ro-browse-input]');
+    if (inp) {
+      inp.addEventListener('input', () => {
+        const q = inp.value || '';
+        this.bulk.roBrowseRow = { rowKey: br.rowKey, kind: br.kind, query: q };
+        const box = portal.querySelector('.ro-browse-results');
+        if (box) {
+          box.innerHTML = this._buildBulkRoBrowseResultsHtml(row, br.kind, q);
+          bindPickButtons(box);
+        }
+      });
+    }
+  }
+
   _renderCsvPreviewHtml() {
     const lang = this.lang;
     const parsed = this.bulk.csvParsed || [];
     const meta = this.bulk._lastSummaryMeta || {};
+    if (!parsed.length) {
+      const prev = this._el('#bulk-csv-preview');
+      if (prev) prev.innerHTML = '';
+      const imp = this._el('#btn-import-csv');
+      if (imp) imp.hidden = true;
+      return;
+    }
     const override = this.bulk.overrideTarget || 'auto';
     const okList = parsed.filter((p) => p.ok);
 
@@ -3505,20 +3596,7 @@ export class HostUI {
               return [...jaFirst, ...asciiRest].slice(0, 3).join(' / ');
             };
 
-            const renderBrowseDrawer = (kind) => {
-              const br = this.bulk.roBrowseRow;
-              if (!br || br.rowKey !== row.rowKey || br.kind !== kind) return '';
-              const itemsHtml = this._buildBulkRoBrowseResultsHtml(row, kind, br.query || '');
-              return `
-                <div class="ro-browse-box" data-ro-browse-box="${row.rowKey}:${kind}">
-                  <div class="ro-browse-head">
-                    <input class="ro-browse-input" type="search" data-ro-browse-input="${row.rowKey}:${kind}" value="${escapeHtml(br.query || '')}" placeholder="${escapeHtml(t('roBrowsePlaceholder', lang))}">
-                    <button class="btn btn-secondary btn-xs" type="button" data-ro-browse-close="1">${escapeHtml(t('roBrowseClose', lang))}</button>
-                  </div>
-                  <div class="ro-browse-results">${itemsHtml}</div>
-                </div>
-              `;
-            };
+
 
             const ambBlocks = [];
             const browseCostumeOpen = this.bulk.roBrowseRow?.rowKey === row.rowKey && this.bulk.roBrowseRow?.kind === 'costume';
@@ -3538,7 +3616,7 @@ export class HostUI {
                     <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:costume">${escapeHtml(t('btnRoBrowseCatalog', lang))}</button>
                     <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:costume">${escapeHtml(t('btnRoClearNone', lang))}</button>
                   </div>
-                  ${renderBrowseDrawer('costume')}
+                  
                 </div>
               `);
             } else if (row.needsCostumeAsset && row.roCostumeStatus === 'none' && resolveCatalogBaseUrl(this.store.getState().prefs)) {
@@ -3567,7 +3645,7 @@ export class HostUI {
                     <button class="btn btn-secondary btn-xs" type="button" data-ro-browse="${row.rowKey}:bg">${escapeHtml(t('btnRoBrowseCatalog', lang))}</button>
                     <button class="btn btn-secondary btn-xs" type="button" data-ro-clear="${row.rowKey}:bg">${escapeHtml(t('btnRoClearNone', lang))}</button>
                   </div>
-                  ${renderBrowseDrawer('bg')}
+                  
                 </div>
               `);
             } else if (row.needsBgAsset && row.roBgStatus === 'none' && resolveCatalogBaseUrl(this.store.getState().prefs)) {
@@ -3647,48 +3725,12 @@ export class HostUI {
       btn.addEventListener('click', () => {
         const [rkStr, kind] = String(btn.dataset.roBrowse || '').split(':');
         const rk = Number(rkStr);
-        if (this.bulk.roBrowseRow?.rowKey === rk && this.bulk.roBrowseRow?.kind === kind) {
-          this.bulk.roBrowseRow = null;
-        } else {
-          this.bulk.roBrowseRow = { rowKey: rk, kind, query: '' };
-        }
-        this._renderCsvPreviewHtml();
-        const inp = previewEl.querySelector(`[data-ro-browse-input="${rk}:${kind}"]`);
-        if (inp) inp.focus();
+        this.bulk.roBrowseRow = { rowKey: rk, kind, query: '' };
+        this._renderBulkRoBrowsePortal();
       });
     });
 
-    previewEl.querySelectorAll('[data-ro-browse-close]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.bulk.roBrowseRow = null;
-        this._renderCsvPreviewHtml();
-      });
-    });
-
-    previewEl.querySelectorAll('[data-ro-browse-input]').forEach((inp) => {
-      inp.addEventListener('input', () => {
-        const [rkStr, kind] = String(inp.dataset.roBrowseInput || '').split(':');
-        const rk = Number(rkStr);
-        const q = inp.value || '';
-        this.bulk.roBrowseRow = { rowKey: rk, kind, query: q };
-        const row = (this.bulk.csvParsed || []).find((r) => r.ok && r.rowKey === rk);
-        const box = previewEl.querySelector(`[data-ro-browse-box="${rk}:${kind}"] .ro-browse-results`);
-        if (row && box) {
-          box.innerHTML = this._buildBulkRoBrowseResultsHtml(row, kind, q);
-          box.querySelectorAll('[data-ro-pick]').forEach((b) => {
-            b.addEventListener('click', () => {
-              const [rks, k, id] = String(b.dataset.roPick || '').split(':');
-              const rkn = Number(rks);
-              if (!this.bulk.roSelections[rkn]) this.bulk.roSelections[rkn] = {};
-              if (k === 'costume') this.bulk.roSelections[rkn].costumeId = id;
-              else if (k === 'bg') this.bulk.roSelections[rkn].bgId = id;
-              this.bulk.roBrowseRow = null;
-              this._parseAndPreviewCsv();
-            });
-          });
-        }
-      });
-    });
+    this._renderBulkRoBrowsePortal();
 
     previewEl.querySelectorAll('[data-ro-refresh-unmatched]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4615,17 +4657,19 @@ export class HostUI {
           throw new Error('no-clipboard');
         }
         const text = await navigator.clipboard.readText();
-        if (text && text.trim()) {
-          ta.value = text;
-          ta.blur();
-          this.bulk.mismatchDismissed = false;
-          this.showToast(t('toastCsvPasted', this.lang));
-          this._parseAndPreviewCsv();
-          setTimeout(() => {
-            this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }, 80);
+        if (!text || !text.trim()) {
+          this.showToast(t('toastClipboardEmpty', this.lang));
           return;
         }
+        ta.value = text;
+        ta.blur();
+        this.bulk.mismatchDismissed = false;
+        this.showToast(t('toastCsvPasted', this.lang));
+        this._parseAndPreviewCsv();
+        setTimeout(() => {
+          this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 80);
+        return;
       } catch {
         // Fallback: scroll textarea to top of modal and focus
       }
@@ -4637,9 +4681,13 @@ export class HostUI {
     this._el('#btn-clear-bulk-csv')?.addEventListener('click', () => {
       const ta = this._el('#input-bulk-csv');
       if (ta) ta.value = '';
+      this.bulk.roParseSeq = (this.bulk.roParseSeq || 0) + 1;
       this.bulk.csvParsed = [];
+      this.bulk._lastSummaryMeta = null;
+      this.bulk.mismatchDismissed = false;
       this.bulk.roSelections = {};
       this.bulk.roBrowseRow = null;
+      this._renderBulkRoBrowsePortal();
       this._renderCsvPreviewHtml();
     });
 
@@ -4673,8 +4721,14 @@ export class HostUI {
         const existingCount =
           (replaceTargets.includes('want') ? state.wants.length : 0) +
           (replaceTargets.includes('offer') ? state.offers.length : 0);
-        if (existingCount > 0 && !window.confirm(t('bulkReplaceConfirm', this.lang, { count: existingCount }))) {
-          return;
+        if (existingCount > 0) {
+          const targetNames = [];
+          if (replaceTargets.includes('want')) targetNames.push(`${t('tabWant', this.lang)} (${state.wants.length})`);
+          if (replaceTargets.includes('offer')) targetNames.push(`${t('tabOffer', this.lang)} (${state.offers.length})`);
+          const confirmMsg = `[${targetNames.join(' / ')}]\n` + t('bulkReplaceConfirm', this.lang, { count: existingCount });
+          if (!window.confirm(confirmMsg)) {
+            return;
+          }
         }
       }
 

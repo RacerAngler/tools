@@ -870,6 +870,7 @@ export const UI_STRINGS = {
     btnClearBulkCsv: "🗑️ クリア",
     toastCsvPasted: "📋 CSVを貼り付けました",
     toastClipboardDenied: "自動貼付が許可されませんでした。下の欄を長押しして貼り付けてください",
+    toastClipboardEmpty: "クリップボードが空です",
     roFetchingStdProgress: '高画質カタログ画像を取得中… ({count}件)',
     toastRoStdPartialFail: '⚠️ {count}件の高画質取得に失敗（縮小版で保存済・オンライン時に自動再取得）',
     labelRoCatalogBg: '背景画像から選ぶ：',
@@ -1582,6 +1583,7 @@ export const UI_STRINGS = {
     btnClearBulkCsv: "🗑️ Clear",
     toastCsvPasted: "📋 CSV pasted",
     toastClipboardDenied: "Clipboard access denied. Long-press the box below to paste.",
+    toastClipboardEmpty: "Clipboard is empty",
     roFetchingStdProgress: 'Fetching standard images… ({count})',
     toastRoStdPartialFail: '⚠️ {count} standard image(s) failed (saved with thumbnails; will auto-retry online)',
     labelRoCatalogBg: 'Choose Background:',
@@ -2213,6 +2215,7 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     btnClearBulkCsv: "🗑️ 清除",
     toastCsvPasted: "📋 已貼上 CSV",
     toastClipboardDenied: "無法存取剪貼簿，請長按下方輸入框貼上",
+    toastClipboardEmpty: "剪貼簿是空的",
     roFetchingStdProgress: '正在取得標準畫質圖片…（{count} 筆）',
     toastRoStdPartialFail: '⚠️ {count} 筆標準圖片取得失敗（已先以縮圖儲存，連線後會自動重試）',
     labelRoCatalogBg: '從背景圖片選擇：',
@@ -2844,6 +2847,7 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     btnClearBulkCsv: "🗑️ 清空",
     toastCsvPasted: "📋 已粘贴 CSV",
     toastClipboardDenied: "无法访问剪贴板，请长按下方输入框粘贴",
+    toastClipboardEmpty: "剪贴板为空",
     roFetchingStdProgress: '正在获取标准画质图片…（{count} 项）',
     toastRoStdPartialFail: '⚠️ {count} 项标准图片获取失败（已用缩略图保存，联网后自动重试）',
     labelRoCatalogBg: '从背景图片选择：',
@@ -3475,6 +3479,7 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     btnClearBulkCsv: "🗑️ 지우기",
     toastCsvPasted: "📋 CSV를 붙여넣었습니다",
     toastClipboardDenied: "클립보드 접근이 거부되었습니다. 아래 입력란을 길게 눌러 붙여넣으세요",
+    toastClipboardEmpty: "클립보드가 비어 있습니다",
     roFetchingStdProgress: '표준 화질 이미지 불러오는 중… ({count}건)',
     toastRoStdPartialFail: '⚠️ {count}건의 표준 화질 로딩 실패 (축소판으로 저장됨 · 온라인 시 자동 재시도)',
     labelRoCatalogBg: '배경 이미지에서 선택:',
@@ -4106,6 +4111,7 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     btnClearBulkCsv: "🗑️ ล้าง",
     toastCsvPasted: "📋 วาง CSV แล้ว",
     toastClipboardDenied: "ไม่ได้รับสิทธิ์เข้าถึงคลิปบอร์ด กรุณากดค้างที่ช่องด้านล่างเพื่อวาง",
+    toastClipboardEmpty: "คลิปบอร์ดว่างเปล่า",
     roFetchingStdProgress: 'กำลังโหลดภาพมาตรฐาน… ({count})',
     toastRoStdPartialFail: '⚠️ โหลดภาพมาตรฐานไม่สำเร็จ {count} รายการ (บันทึกแบบย่อไว้แล้ว จะลองใหม่เมื่อออนไลน์)',
     labelRoCatalogBg: 'เลือกจากภาพพื้นหลัง:',
@@ -4737,6 +4743,7 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     btnClearBulkCsv: "🗑️ Leeren",
     toastCsvPasted: "📋 CSV eingefügt",
     toastClipboardDenied: "Zugriff verweigert. Zum Einfügen das Feld unten gedrückt halten.",
+    toastClipboardEmpty: "Die Zwischenablage ist leer",
     roFetchingStdProgress: 'Lade Standard-Bilder… ({count})',
     toastRoStdPartialFail: '⚠️ {count} Standard-Bild(er) fehlgeschlagen (Vorschau gespeichert; Auto-Retry online)',
     labelRoCatalogBg: 'Hintergrund wählen:',
@@ -4814,7 +4821,7 @@ Example:
 FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG
 WANT,Zapdos,Galar,No,No,No,No,1,
 OFFER,Unown,G,Yes,No,No,No,1,
-OFFER,Pikachu,Costume,Yes,No,No,No,1,Safari Hat`;
+OFFER,Pikachu,Safari Hat,Yes,No,No,No,1,`;
 
 // Always returns the English prompt for highest cross-language accuracy
 const PROMPT_REPORT_LANG_MAP = {

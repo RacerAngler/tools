@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.19 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.20 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.19';
+} from './city-aliases.js?v=1.5.20';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -2547,6 +2547,7 @@ function getRoCatalogAssetPrompt() {
     '  * Do NOT repeat multilingual city names (handled by `city_aliases.csv` / KV city dictionary) or basic synonyms already built into the app (hat/cap/帽子, safari/サファリ, scarf/マフラー, sunglasses/サングラス, balloon/そらとぶ, detective/探偵, etc.).',
     '  * Focus ONLY on event names, landmark/venue names, abbreviations, and non-dictionary Japanese slang (e.g. "Wild Area 2026, Jozenji, 仙台WA, 定禅寺通").',
     '  * For Special BG, omit Pokémon species names (the app auto-matches species names); list event/theme terms only.',
+    '  * Omit country names (Japan, USA, 日本, etc.) and generic noise words (Special BG, スペシャル背景, 限定, イベント, etc.); keep max 5–6 concise keywords per row.',
     '',
     'Example `ro_catalog.csv`:',
     'bg_sendai_jozenji.jpg,bg,location,0,no,Sendai LBG,"Wild Area Sendai 2026, Jozenji, 仙台WA, 定禅寺通"',

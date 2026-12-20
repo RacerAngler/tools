@@ -2406,6 +2406,42 @@ export class HostUI {
     this.syncModalLock();
   }
 
+
+  _hasCsvCostumeOrBg(rows) {
+    if (!Array.isArray(rows)) return false;
+    return rows.some((r) => {
+      if (!r || !r.ok) return false;
+      const d = r.data || r;
+      return Boolean(d.form || d.formLabel || d.bg || d.bgLabel || r.needsBgAsset || r.roMatch);
+    });
+  }
+
+  async _syncMinimalCatalogForCsvRows(rows) {
+    const prefs = this.store.getState().prefs || {};
+    if (!prefs.roCatalogEnabled) return;
+    const baseUrl = resolveCatalogBaseUrl(prefs);
+    if (!baseUrl) return;
+    try {
+      await syncCatalogManifest({ baseUrl });
+      const keys = new Set();
+      for (const r of rows || []) {
+        if (!r || !r.ok) continue;
+        const d = r.data || r;
+        const match = r.roMatch || null;
+        if (match?.costumeKey) keys.add(match.costumeKey);
+        if (match?.bgKey) keys.add(match.bgKey);
+        if (d.roCostumeKey) keys.add(d.roCostumeKey);
+        if (d.roBgKey) keys.add(d.roBgKey);
+      }
+      const keyList = Array.from(keys).slice(0, 40);
+      if (keyList.length > 0) {
+        await fetchCatalogAssetsBatch({ baseUrl, keys: keyList });
+      }
+    } catch {
+      // Non-blocking: keep CSV import working offline or on transient catalog error
+    }
+  }
+
   _renderBulkModal() {
     const lang = this.lang;
     this._el('#bulk-modal-title').textContent = t('bulkModalTitle', lang);
@@ -3756,7 +3792,14 @@ export class HostUI {
       bulkSheetEl.scrollTop = prevBulkSheetScroll;
     }
 
-    const importBtn = this._el('#btn-import-csv');
+    const catWrap = this._el('#wrap-csv-catalog-sync');
+      const catChk = this._el('#chk-csv-catalog-sync');
+      const hasCostumeOrBg = this._hasCsvCostumeOrBg(okList);
+      if (catWrap) {
+        catWrap.hidden = okList.length === 0 || !hasCostumeOrBg;
+        if (catChk && catWrap.hidden) catChk.checked = false;
+      }
+      const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
     importBtn.textContent = t('btnImportRows', lang, { count: okList.length });
     const hasRawNow = Boolean((this._el('#input-bulk-csv')?.value || '').trim()) || (this.bulk.images || []).length > 0;
@@ -4712,6 +4755,11 @@ export class HostUI {
     });
     this._el('#btn-import-csv').addEventListener('click', async () => {
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
+        const catChkEl = this._el('#chk-csv-catalog-sync');
+        if (catChkEl && catChkEl.checked && this._hasCsvCostumeOrBg(valid)) {
+          await this._syncMinimalCatalogForCsvRows(valid);
+        }
+        
       if (!valid.length) return;
 
       const mode = this.bulk.importMode;

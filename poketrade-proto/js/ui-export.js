@@ -679,7 +679,7 @@ export class ExportUI {
     for (const g of groups.values()) {
       g._unownLetters.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
       const letters = g._unownLetters;
-      const cols = 3;
+      const cols = letters.length > 12 ? 5 : letters.length > 6 ? 4 : 3;
       const rows = [];
       for (let i = 0; i < letters.length; i += cols) {
         rows.push(letters.slice(i, i + cols).join(' '));
@@ -1890,7 +1890,9 @@ export class ExportUI {
           const boxW = Math.min(w - 4, baseBoxW + twoCharExtra);
           const boxH = item._unownRows.length * rowH + 4;
           const bx = rightEdge - boxW;
-          const by = Math.max(topY + 1, artBottom - boxH);
+          const counterReserve = (kind === 'offer' || item.paused) ? (Math.ceil(cfg.qty + 4) + 3) : 1;
+          const minBy = topY + counterReserve;
+          const by = Math.max(minBy, artBottom - boxH);
           rrectPath(ctx, bx, by, boxW, boxH, 4);
           ctx.fillStyle = `rgba(20, 23, 31, ${badgeAlpha})`;
           ctx.fill();

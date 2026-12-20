@@ -750,10 +750,10 @@ export class ExportUI {
     const padY = isLand ? 18 : 20;
     const fullInnerW = pageW - padX * 2;
 
+    const qrStats = this.store?.getQrTargetStats?.();
     const hasServerBoardQr = Boolean(
       this.store?.getState?.()?.prefs?.useCloudBoardQr ||
-      this.opts?.boardRef ||
-      this.lastBoardRef
+      qrStats?.isOverMax
     );
     // 2.5cm x 2.5cm (95px) only when server/KV board QR is active; 5cm x 5cm (189px) for offline QR
     const qrImgSize = hasServerBoardQr ? 95 : 189;
@@ -1053,8 +1053,7 @@ export class ExportUI {
 
   _renderModal() {
     const hLang = this.store.getState().prefs.hostLang || 'ja';
-    const allowOverMaxNoQr = !this.opts?.includeQr;
-      const { wants, offers } = this._getTargetItems();
+    const { wants, offers } = this._getTargetItems();
     const total = wants.length + offers.length;
 
     this._el('#export-modal-title').textContent = t('exportModalTitle', hLang);

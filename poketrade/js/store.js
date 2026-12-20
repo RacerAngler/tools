@@ -11,7 +11,7 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.6.5';
 export const APP_PROTO_TAG = '';
 export const APP_BUILD_DATE = '2026-12-21';
 export const STATE_SCHEMA_VERSION = 1;

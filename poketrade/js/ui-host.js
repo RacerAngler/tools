@@ -2412,30 +2412,48 @@ export class HostUI {
     return rows.some((r) => {
       if (!r || !r.ok) return false;
       const d = r.data || r;
-      return Boolean(d.form || d.formLabel || d.bg || d.bgLabel || r.needsBgAsset || r.roMatch);
+      const formVal = String(d.form || '').trim().toLowerCase();
+      const bgVal = String(d.bg || '').trim().toLowerCase();
+      const hasForm = Boolean(formVal && formVal !== 'normal') || Boolean(String(d.formLabel || '').trim());
+      const hasBg = Boolean(bgVal && bgVal !== 'none') || Boolean(String(d.bgLabel || '').trim());
+      return hasForm || hasBg || Boolean(r.needsBgAsset) || Boolean(r.roCostumeItem) || Boolean(r.roBgItem);
     });
   }
 
-  async _syncMinimalCatalogForCsvRows(rows) {
-    const prefs = this.store.getState().prefs || {};
-    if (!prefs.roCatalogEnabled) return;
+  async _syncMinimalCatalogForCsvRows(rows, { askEnableIfOff = false } = {}) {
+    let prefs = this.store.getState().prefs || {};
+    if (!prefs.roCatalogEnabled) {
+      if (!askEnableIfOff) return;
+      const confirmMsg =
+        'このCSVには衣装または背景が含まれています。カタログをONにして読み込み・更新しますか？\n（キャンセルした場合はカタログを使わずにそのまま取り込みます）';
+      const approved = typeof window !== 'undefined' && typeof window.confirm === 'function'
+        ? window.confirm(confirmMsg)
+        : false;
+      if (!approved) return;
+      if (typeof this.store.setRoCatalogEnabled === 'function') {
+        this.store.setRoCatalogEnabled(true);
+      }
+      prefs = this.store.getState().prefs || {};
+    }
     const baseUrl = resolveCatalogBaseUrl(prefs);
     if (!baseUrl) return;
     try {
-      await syncCatalogManifest({ baseUrl });
-      const keys = new Set();
+      await syncCatalogManifest(baseUrl, { force: true });
+      const entries = [];
+      const seen = new Set();
       for (const r of rows || []) {
         if (!r || !r.ok) continue;
         const d = r.data || r;
-        const match = r.roMatch || null;
-        if (match?.costumeKey) keys.add(match.costumeKey);
-        if (match?.bgKey) keys.add(match.bgKey);
-        if (d.roCostumeKey) keys.add(d.roCostumeKey);
-        if (d.roBgKey) keys.add(d.roBgKey);
+        for (const it of [r.roCostumeItem, r.roBgItem, d._roCostumeItem, d._roBgItem]) {
+          if (!it || typeof it !== 'object') continue;
+          const k = it.key || it.assetKey || it.id;
+          if (!k || seen.has(k)) continue;
+          seen.add(k);
+          entries.push([k, it.v || it.version || 1]);
+        }
       }
-      const keyList = Array.from(keys).slice(0, 40);
-      if (keyList.length > 0) {
-        await fetchCatalogAssetsBatch({ baseUrl, keys: keyList });
+      if (entries.length > 0) {
+        await fetchCatalogAssetsBatch(baseUrl, entries.slice(0, 40));
       }
     } catch {
       // Non-blocking: keep CSV import working offline or on transient catalog error
@@ -4757,7 +4775,7 @@ export class HostUI {
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
         const catChkEl = this._el('#chk-csv-catalog-sync');
         if (catChkEl && catChkEl.checked && this._hasCsvCostumeOrBg(valid)) {
-          await this._syncMinimalCatalogForCsvRows(valid);
+          await this._syncMinimalCatalogForCsvRows(valid, { askEnableIfOff: true });
         }
         
       if (!valid.length) return;

@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.12</span>
+          <span class="pill-ver mono">v1.5.14</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -106,6 +106,16 @@
 
           <input id="inp-bulk-files" type="file" accept=".zip,application/zip,.csv,image/*" multiple hidden>
           <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
+          <button id="btn-meta-csv-open" class="btn btn-secondary btn-block" type="button" style="margin-top:8px;">📝 CSVのみ（文字情報一括差替）</button>
+          <div id="meta-csv-panel" class="meta-csv-panel" hidden>
+            <div class="field-help">既存画像を維持したまま、<code>Label</code> / <code>Aliases</code> だけを低コスト（最大12件＝1 Write）で一括更新します。</div>
+            <textarea id="meta-csv-input" class="meta-csv-textarea" rows="6" placeholder="id,Label,&quot;Alias1, Alias2&quot;&#10;または&#10;costume,25,no,Safari Hat,&quot;Safari Hat, female&quot;"></textarea>
+            <div class="btn-row">
+              <button id="btn-meta-csv-preview" class="btn btn-secondary btn-sm" type="button">🔍 マッチ確認</button>
+              <button id="btn-meta-csv-apply" class="btn btn-primary btn-sm" type="button" disabled>💾 文字情報のみ反映</button>
+            </div>
+            <div id="meta-csv-preview" class="meta-csv-preview" hidden></div>
+          </div>
           <button id="btn-bulk-city-aliases" class="btn btn-secondary btn-sm btn-block" type="button" style="margin-top:8px;" hidden>🌐 投入キューへ都市名6言語を一括補完</button>
           <div id="bulk-city-aliases-box" class="bulk-city-box" hidden>
             <div class="bulk-city-head">

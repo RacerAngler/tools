@@ -2422,21 +2422,23 @@ export class HostUI {
 
   async _syncMinimalCatalogForCsvRows(rows, { askEnableIfOff = false } = {}) {
     let prefs = this.store.getState().prefs || {};
+    let enabledJustNow = false;
     if (!prefs.roCatalogEnabled) {
-      if (!askEnableIfOff) return;
+      if (!askEnableIfOff) return { synced: false, enabledJustNow: false };
       const confirmMsg =
         'このCSVには衣装または背景が含まれています。カタログをONにして読み込み・更新しますか？\n（キャンセルした場合はカタログを使わずにそのまま取り込みます）';
       const approved = typeof window !== 'undefined' && typeof window.confirm === 'function'
         ? window.confirm(confirmMsg)
         : false;
-      if (!approved) return;
+      if (!approved) return { synced: false, enabledJustNow: false };
       if (typeof this.store.setRoCatalogEnabled === 'function') {
         this.store.setRoCatalogEnabled(true);
+        enabledJustNow = true;
       }
       prefs = this.store.getState().prefs || {};
     }
     const baseUrl = resolveCatalogBaseUrl(prefs);
-    if (!baseUrl) return;
+    if (!baseUrl) return { synced: false, enabledJustNow };
     try {
       await syncCatalogManifest(baseUrl, { force: true });
       const entries = [];
@@ -2444,19 +2446,33 @@ export class HostUI {
       for (const r of rows || []) {
         if (!r || !r.ok) continue;
         const d = r.data || r;
+        const shiny = Boolean(d.shiny);
         for (const it of [r.roCostumeItem, r.roBgItem, d._roCostumeItem, d._roBgItem]) {
           if (!it || typeof it !== 'object') continue;
-          const k = it.key || it.assetKey || it.id;
-          if (!k || seen.has(k)) continue;
-          seen.add(k);
-          entries.push([k, it.v || it.version || 1]);
+          const resolved = typeof resolveItemAssetKeys === 'function' ? resolveItemAssetKeys(it, shiny) : null;
+          const keys = [
+            resolved?.thumbKey,
+            resolved?.stdKey,
+            it.thumbKey,
+            it.stdKey,
+            it.shinyThumbKey,
+            it.shinyStdKey
+          ].filter(Boolean);
+          const v = it.v || it.version || 1;
+          for (const k of keys) {
+            if (seen.has(k)) continue;
+            seen.add(k);
+            entries.push([k, v]);
+          }
         }
       }
       if (entries.length > 0) {
         await fetchCatalogAssetsBatch(baseUrl, entries.slice(0, 40));
       }
+      return { synced: true, enabledJustNow };
     } catch {
       // Non-blocking: keep CSV import working offline or on transient catalog error
+      return { synced: false, enabledJustNow };
     }
   }
 
@@ -4772,11 +4788,21 @@ export class HostUI {
       }
     });
     this._el('#btn-import-csv').addEventListener('click', async () => {
+        const importBtnEl = this._el('#btn-import-csv');
+        if (this._importingCsv) return;
+        this._importingCsv = true;
+        if (importBtnEl) importBtnEl.disabled = true;
+        try {
+          const catChkEl = this._el('#chk-csv-catalog-sync');
+          let currentValid = this.bulk.csvParsed.filter((r) => r.ok);
+          if (catChkEl && catChkEl.checked && this._hasCsvCostumeOrBg(currentValid)) {
+            const syncRes = await this._syncMinimalCatalogForCsvRows(currentValid, { askEnableIfOff: true });
+            if (syncRes?.enabledJustNow && typeof this._parseAndPreviewCsv === 'function') {
+              await this._parseAndPreviewCsv();
+            }
+          }
+
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
-        const catChkEl = this._el('#chk-csv-catalog-sync');
-        if (catChkEl && catChkEl.checked && this._hasCsvCostumeOrBg(valid)) {
-          await this._syncMinimalCatalogForCsvRows(valid, { askEnableIfOff: true });
-        }
         
       if (!valid.length) return;
 
@@ -4907,7 +4933,12 @@ export class HostUI {
         }, 400);
       }
       this.onStateChanged();
-    });
+    
+        } finally {
+          this._importingCsv = false;
+          if (importBtnEl) importBtnEl.disabled = false;
+        }
+      });
 
     this._el('#btn-rapid-target-want').addEventListener('click', () => {
       this.bulk.rapidTarget = 'want';

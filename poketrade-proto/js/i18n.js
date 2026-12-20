@@ -861,7 +861,7 @@ export const UI_STRINGS = {
     btnRoBrowseCatalog: "🔍 カタログから探す",
     btnRoBrowseCostume: "🔍 カタログから衣装を探す",
     btnRoBrowseBg: "🔍 カタログから背景を探す",
-    btnRoClearNone: "✕ ROなし",
+    btnRoClearNone: "✕ 図鑑なし",
     roBrowsePlaceholder: "キーワード検索（例: 王冠 / Crown / アフロ / 仙台）",
     roBrowseEmpty: "該当するカタログ項目が見つかりません",
     roBrowseMore: "他 {count}件（キーワードで絞り込み可）",
@@ -1569,7 +1569,7 @@ export const UI_STRINGS = {
     btnRoBrowseCatalog: "🔍 Browse Catalog",
     btnRoBrowseCostume: "🔍 Browse Costumes",
     btnRoBrowseBg: "🔍 Browse Backgrounds",
-    btnRoClearNone: "✕ No RO",
+    btnRoClearNone: "✕ No Catalog",
     roBrowsePlaceholder: "Search keywords (e.g. Crown, Afro, Sendai)",
     roBrowseEmpty: "No matching catalog items found",
     roBrowseMore: "+{count} more (type keywords to filter)",
@@ -2196,7 +2196,7 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     btnRoBrowseCatalog: "🔍 瀏覽目錄",
     btnRoBrowseCostume: "🔍 瀏覽服裝目錄",
     btnRoBrowseBg: "🔍 瀏覽背景目錄",
-    btnRoClearNone: "✕ 不使用RO",
+    btnRoClearNone: "✕ 不使用圖鑑",
     roBrowsePlaceholder: "輸入關鍵字搜尋（例：Crown、仙台）",
     roBrowseEmpty: "找不到符合的目錄項目",
     roBrowseMore: "另有 {count} 項（可輸入關鍵字篩選）",
@@ -2823,7 +2823,7 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     btnRoBrowseCatalog: "🔍 浏览目录",
     btnRoBrowseCostume: "🔍 浏览服装目录",
     btnRoBrowseBg: "🔍 浏览背景目录",
-    btnRoClearNone: "✕ 不使用RO",
+    btnRoClearNone: "✕ 不使用图鉴",
     roBrowsePlaceholder: "输入关键词搜索（例：Crown、仙台）",
     roBrowseEmpty: "未找到匹配的目录项",
     roBrowseMore: "另有 {count} 项（可输入关键词筛选）",
@@ -3450,7 +3450,7 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     btnRoBrowseCatalog: "🔍 카탈로그에서 찾기",
     btnRoBrowseCostume: "🔍 카탈로그에서 의상 찾기",
     btnRoBrowseBg: "🔍 카탈로그에서 배경 찾기",
-    btnRoClearNone: "✕ RO 없음",
+    btnRoClearNone: "✕ 도감 없음",
     roBrowsePlaceholder: "키워드 검색 (예: Crown, 센다이)",
     roBrowseEmpty: "일치하는 카탈로그 항목이 없습니다",
     roBrowseMore: "외 {count}건 (키워드로 필터링 가능)",
@@ -4077,7 +4077,7 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     btnRoBrowseCatalog: "🔍 ค้นหาจากแคตตาล็อก",
     btnRoBrowseCostume: "🔍 ค้นหาชุดจากแคตตาล็อก",
     btnRoBrowseBg: "🔍 ค้นหาพื้นหลังจากแคตตาล็อก",
-    btnRoClearNone: "✕ ไม่ใช้ RO",
+    btnRoClearNone: "✕ ไม่ใช้แคตตาล็อก",
     roBrowsePlaceholder: "ค้นหาคำสำคัญ (เช่น Crown, Sendai)",
     roBrowseEmpty: "ไม่พบรายการแคตตาล็อกที่ตรงกัน",
     roBrowseMore: "อีก {count} รายการ (พิมพ์คำสำคัญเพื่อกรอง)",
@@ -4704,7 +4704,7 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     btnRoBrowseCatalog: "🔍 Katalog durchsuchen",
     btnRoBrowseCostume: "🔍 Kostüme durchsuchen",
     btnRoBrowseBg: "🔍 Hintergründe durchsuchen",
-    btnRoClearNone: "✕ Kein RO",
+    btnRoClearNone: "✕ Kein Katalog",
     roBrowsePlaceholder: "Stichwörter suchen (z. B. Crown, Sendai)",
     roBrowseEmpty: "Keine passenden Katalogeinträge gefunden",
     roBrowseMore: "+{count} weitere (mit Stichwörtern filtern)",
@@ -4770,7 +4770,7 @@ Rules:
 - Do not crop, create, or export any images or ZIP files. Output only the CSV.
 - PokemonName: Official English Pokémon name (e.g., Rayquaza, Zapdos, Unown, Kartana)
 - Put regional prefix in Form, not PokemonName (e.g., Alolan Vulpix -> Vulpix,Alola)
-- Form: Normal / Alola / Galar / Hisui / Paldea / Origin / Costume / Unown letter (A-Z,!,?) / Vivillon pattern (incl. Scatterbug/Spewpa) / Furfrou trim / Spinda pattern (#1-9, Heart) / Oricorio style / Flabébé color (incl. Floette/Florges) / Rotom form (Heat/Wash/Frost/Fan/Mow) / Incarnate or Therian (Tornadus/Thundurus/Landorus/Enamorus) / Paldean Tauros breed (Combat/Blaze/Aqua) / Lycanroc (Midday/Midnight/Dusk) / Toxtricity (Amped/Low Key) / Pumpkaboo & Gourgeist size (Small/Average/Large/Super) / Urshifu (Single Strike/Rapid Strike) / Castform, Burmy/Wormadam, Cherrim, Shellos/Gastrodon, Basculin, Deerling/Sawsbuck, Sinistea/Polteageist, Maushold, Squawkabilly, Tatsugiri, Dudunsparce, Poltchageist/Sinistcha form / Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core) / Gender: append (Male) or (Female) (or ♂/♀) to ANY Form when gender matters (e.g. Safari Hat (Female), Alola (Male), Female)
+- Form: Normal / Alola / Galar / Hisui / Paldea / Origin / concise Costume name directly (e.g. Safari Hat, GO Fest 2026 Blue Cap; avoid generic "Costume") / Unown letter (A-Z,!,?) / Vivillon pattern (incl. Scatterbug/Spewpa) / Furfrou trim / Spinda pattern (#1-9, Heart) / Oricorio style / Flabébé color (incl. Floette/Florges) / Rotom form (Heat/Wash/Frost/Fan/Mow) / Incarnate or Therian (Tornadus/Thundurus/Landorus/Enamorus) / Paldean Tauros breed (Combat/Blaze/Aqua) / Lycanroc (Midday/Midnight/Dusk) / Toxtricity (Amped/Low Key) / Pumpkaboo & Gourgeist size (Small/Average/Large/Super) / Urshifu (Single Strike/Rapid Strike) / Castform, Burmy/Wormadam, Cherrim, Shellos/Gastrodon, Basculin, Deerling/Sawsbuck, Sinistea/Polteageist, Maushold, Squawkabilly, Tatsugiri, Dudunsparce, Poltchageist/Sinistcha form / Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core) / Gender: append (Male) or (Female) (or ♂/♀) to ANY Form when gender matters (e.g. Safari Hat (Female), Alola (Male), Female)
 - Shiny: Yes / No (set to Yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise No)
 - Background: Location BG / Special BG / No
 - Gigantamax: Yes / No

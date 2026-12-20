@@ -3071,9 +3071,19 @@ export class HostUI {
       const gmax = parseBoolToken(cols[5]);
       const move = parseBoolToken(cols[6]);
       const qty = Math.max(1, parseInt(cols[7], 10) || 1);
-      let note = (cols[8] || '').slice(0, 24);
-      if (form === 'costume' && !formLabel && note && !/^(xxl|xxs|g-?max|d-?max|bg|背景)/i.test(note)) {
-        formLabel = note;
+      const rawNoteCol = String(cols[8] || '').trim();
+      let note = rawNoteCol.slice(0, 24);
+      if (form === 'costume' && !formLabel && rawNoteCol && !/^(xxl|xxs|g-?max|d-?max|bg|背景)/i.test(rawNoteCol)) {
+        let promoted = rawNoteCol;
+        const ngSuffix = promoted.match(/(?:\s*[(（]\s*(male|female|オス|メス|♂|♀)\s*[)）]|\s*(♂|♀))\s*$/i);
+        if (ngSuffix) {
+          if (!gender) {
+            const gTok = (ngSuffix[1] || ngSuffix[2] || '').toLowerCase();
+            gender = (gTok === 'female' || gTok === 'メス' || gTok === '♀') ? 'f' : 'm';
+          }
+          promoted = promoted.slice(0, ngSuffix.index).trim();
+        }
+        formLabel = promoted.slice(0, 64);
         note = '';
       }
       const hasImageColumn = cols.length >= 10;

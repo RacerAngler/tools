@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.8.0
+// PokéTrade Board — Cloudflare Worker v1.8.1
 // Modules:
 //   1. Personal Media Relay, One-Way QR Inbox & Cloud Board Share (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,13 +20,14 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.0';
+const WORKER_VERSION = 'v1.8.1';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, X-Catalog-Key, X-Admin-Key, X-Backup-Label, If-None-Match',
-  'Access-Control-Expose-Headers': 'X-Backup-Updated-At, X-Backup-Label'
+  'Access-Control-Expose-Headers': 'X-Backup-Updated-At, X-Backup-Label',
+  'Access-Control-Max-Age': '86400'
 };
 
 const WORKER_SUBREQ_SAFE_CAP = 46; // Safety ceiling below Cloudflare Workers 50-subrequest limit
@@ -43,6 +44,8 @@ const MAX_ADMIN_BATCH_KV_OPS = 30;       // Leave subrequest headroom for manife
 const MAX_ADMIN_IMPORT_BYTES = 20_000_000; // ~20MB for migration bundle
 const MAX_BATCH_REQ_BYTES = 8_192; // 8KB limit for batch asset key requests
 const MAX_BATCH_ASSET_KEYS = 30;
+const MAX_RESOLVE_IDS = 30;
+const RESOLVE_TOKEN_RE = /^([a-z0-9_-]{2,48})(:s)?$/;
 const MAX_INBOX_SUBMIT_BYTES = 16_384; // 16KB limit per guest submission
 const MAX_INBOX_ITEMS = 30;
 const MIN_TTL_SECONDS = 60;
@@ -261,14 +264,16 @@ function buildManifestVersion() {
 
 // Per-isolate in-memory read cache to reduce Cloudflare KV Read consumption
 // (warm isolate cache hit = 0 KV Reads; admin writes immediately refresh/invalidate this isolate)
-const MEM_MANIFEST_TTL_MS = 3 * 60 * 1000;   // 3 minutes for public manifest reads
-const MEM_THUMB_TTL_MS = 3 * 60 * 1000;      // 3 minutes max cross-isolate retention for deleted/replaced thumbs
-const MEM_THUMB_MAX_ENTRIES = 400;           // Expanded to 400 lightweight thumbs (~3-5MB max within 128MB limit)
-const MEM_THUMB_MAX_BYTES = 120_000;         // Never hold large std assets in isolate RAM
-const MEM_PACK_TTL_MS = 3 * 60 * 1000;       // 3 minutes max cross-isolate retention for bundled thumbnail packs
-const MEM_PACK_MAX_ENTRIES = 20;             // Up to 20 packs (~5-8MB max)
-const MEM_PACK_MAX_BYTES = 3_000_000;        // 3MB safety cap per pack in isolate RAM
-const MEM_CITY_ALIASES_TTL_MS = 3 * 60 * 1000; // 3 minutes for public city-alias dictionary reads
+const MEM_MANIFEST_TTL_MS = 10 * 60 * 1000;    // 10 minutes for public manifest reads (invalidated immediately on admin write)
+const MEM_THUMB_TTL_MS = 10 * 60 * 1000;       // 10 minutes max cross-isolate retention for thumbs
+const MEM_THUMB_MAX_ENTRIES = 800;             // Up to 800 lightweight thumbs
+const MEM_THUMB_MAX_BYTES = 120_000;           // Never hold large std assets in isolate RAM
+const MEM_THUMB_TOTAL_MAX_BYTES = 16_000_000;  // 16MB total RAM cap for thumb cache
+const MEM_PACK_TTL_MS = 10 * 60 * 1000;        // 10 minutes max cross-isolate retention for bundled thumbnail packs
+const MEM_PACK_MAX_ENTRIES = 40;               // Up to 40 packs (holds full 35+ live pack set without LRU thrashing)
+const MEM_PACK_MAX_BYTES = 3_000_000;          // 3MB safety cap per pack in isolate RAM
+const MEM_PACK_TOTAL_MAX_BYTES = 32_000_000;   // 32MB total RAM cap for pack cache (safe inside 128MB isolate)
+const MEM_CITY_ALIASES_TTL_MS = 10 * 60 * 1000; // 10 minutes for public city-alias dictionary reads
 
 const memManifestCache = new Map();    // kvMode -> { manifest, expiresAt }
 const memCityAliasesCache = new Map(); // kvMode -> { doc, rawJson, etag, expiresAt }
@@ -467,14 +472,74 @@ function invalidateMemPackKeys(keys, kvMode = '') {
   }
 }
 
+function getMemMapRawBytes(cacheMap) {
+  let total = 0;
+  for (const v of cacheMap.values()) {
+    if (v && typeof v.raw === 'string') total += v.raw.length;
+  }
+  return total;
+}
+
+function getMemThumbHit(assetKey, kvMode = 'DEFAULT') {
+  if (!assetKey || !isThumbAssetKey(assetKey)) return null;
+  const cacheKey = `${kvMode}:${assetKey}`;
+  const hit = memThumbCache.get(cacheKey);
+  if (!hit) return null;
+  if (hit.expiresAt > Date.now()) {
+    memThumbCache.delete(cacheKey);
+    memThumbCache.set(cacheKey, hit);
+    return hit;
+  }
+  memThumbCache.delete(cacheKey);
+  return null;
+}
+
+function setMemThumbRaw(assetKey, raw, kvMode = 'DEFAULT', etag = '') {
+  if (!assetKey || !isThumbAssetKey(assetKey) || typeof raw !== 'string' || raw.length > MEM_THUMB_MAX_BYTES) return;
+  const cacheKey = `${kvMode}:${assetKey}`;
+  if (memThumbCache.has(cacheKey)) memThumbCache.delete(cacheKey);
+  let totalBytes = getMemMapRawBytes(memThumbCache);
+  while (
+    memThumbCache.size >= MEM_THUMB_MAX_ENTRIES ||
+    (memThumbCache.size > 0 && totalBytes + raw.length > MEM_THUMB_TOTAL_MAX_BYTES)
+  ) {
+    const oldestKey = memThumbCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldEntry = memThumbCache.get(oldestKey);
+    totalBytes -= oldEntry && typeof oldEntry.raw === 'string' ? oldEntry.raw.length : 0;
+    memThumbCache.delete(oldestKey);
+  }
+  memThumbCache.set(cacheKey, { raw, etag, expiresAt: Date.now() + MEM_THUMB_TTL_MS });
+}
+
+function getMemPackHit(packKey, kvMode = 'DEFAULT') {
+  if (!packKey) return null;
+  const cacheKey = `${kvMode}:${packKey}`;
+  const hit = memPackCache.get(cacheKey);
+  if (!hit) return null;
+  if (hit.expiresAt > Date.now()) {
+    memPackCache.delete(cacheKey);
+    memPackCache.set(cacheKey, hit);
+    return hit;
+  }
+  memPackCache.delete(cacheKey);
+  return null;
+}
+
 function setMemPackRaw(packKey, raw, kvMode = 'DEFAULT') {
   if (!packKey || typeof raw !== 'string' || raw.length > MEM_PACK_MAX_BYTES) return;
   const cacheKey = `${kvMode}:${packKey}`;
   if (memPackCache.has(cacheKey)) memPackCache.delete(cacheKey);
-  while (memPackCache.size >= MEM_PACK_MAX_ENTRIES) {
+  let totalBytes = getMemMapRawBytes(memPackCache);
+  while (
+    memPackCache.size >= MEM_PACK_MAX_ENTRIES ||
+    (memPackCache.size > 0 && totalBytes + raw.length > MEM_PACK_TOTAL_MAX_BYTES)
+  ) {
     const oldestKey = memPackCache.keys().next().value;
-    if (oldestKey !== undefined) memPackCache.delete(oldestKey);
-    else break;
+    if (oldestKey === undefined) break;
+    const oldEntry = memPackCache.get(oldestKey);
+    totalBytes -= oldEntry && typeof oldEntry.raw === 'string' ? oldEntry.raw.length : 0;
+    memPackCache.delete(oldestKey);
   }
   memPackCache.set(cacheKey, { raw, expiresAt: Date.now() + MEM_PACK_TTL_MS });
 }
@@ -538,11 +603,7 @@ async function getAssetEntryCached(kv, assetKey, { kvMode = 'DEFAULT', useCache 
   if (!raw) return { raw: null, etag: '' };
   const etag = withEtag ? `"a:${await sha256ShortHex(raw)}"` : '';
   if (cacheable && raw.length <= MEM_THUMB_MAX_BYTES && getMemEpoch(kvMode) === epochBefore) {
-    if (memThumbCache.size >= MEM_THUMB_MAX_ENTRIES) {
-      const oldestKey = memThumbCache.keys().next().value;
-      if (oldestKey !== undefined) memThumbCache.delete(oldestKey);
-    }
-    memThumbCache.set(cacheKey, { raw, etag, expiresAt: Date.now() + MEM_THUMB_TTL_MS });
+    setMemThumbRaw(assetKey, raw, kvMode, etag);
   }
   return { raw, etag };
 }
@@ -1731,6 +1792,277 @@ export default {
             'Cache-Control': packCacheControl
           }
         });
+      }
+
+
+      // 5. GET /catalog/resolve?ids=c1,c2:s,b3 (v1.8.1 Guest pinpoint resolver — HTTP cache + ETag 304 + pack-priority KV Read conservation)
+      if (request.method === 'GET' && parts[1] === 'resolve' && !parts[2]) {
+        const rawIdsParam = String(url.searchParams.get('ids') || '').trim();
+        if (!rawIdsParam || rawIdsParam.length > 2048) {
+          return jsonResp({ error: 'ids query parameter is required' }, 400);
+        }
+        const rawParts = rawIdsParam.split(',').map((s) => s.trim()).filter(Boolean);
+        if (!rawParts.length || rawParts.length > MAX_RESOLVE_IDS) {
+          return jsonResp({ error: `ids must contain 1..${MAX_RESOLVE_IDS} tokens` }, 400);
+        }
+
+        const uniqueTokens = [];
+        const seenTok = new Set();
+        let invalidCount = 0;
+        for (const tok of rawParts) {
+          const m = tok.match(RESOLVE_TOKEN_RE);
+          if (!m) {
+            invalidCount++;
+            continue;
+          }
+          if (!seenTok.has(tok)) {
+            seenTok.add(tok);
+            uniqueTokens.push({ tok, id: m[1], wantShiny: Boolean(m[2]) });
+          }
+        }
+        if (invalidCount > 0 && !checkRateLimit(ip, { recordMiss: true, missDelta: invalidCount })) {
+          return jsonResp({ error: 'Too many requests' }, 429, { 'Retry-After': '60' });
+        }
+        if (!uniqueTokens.length) {
+          return jsonResp({ error: 'No valid ids provided' }, 400);
+        }
+
+        const manifest = await loadManifest(kv, { kvMode, useCache: true });
+        const byId = new Map();
+        for (const it of manifest.items || []) {
+          if (it && it.id) byId.set(it.id, it);
+        }
+        const thumbPacks = manifest.thumbPacks && typeof manifest.thumbPacks === 'object' ? manifest.thumbPacks : {};
+
+        const resolvedSpecs = [];
+        const missingIds = [];
+        for (const req of uniqueTokens) {
+          const item = byId.get(req.id);
+          if (!item) {
+            missingIds.push(req.tok);
+            continue;
+          }
+          let thumbKey = '';
+          let packId = '';
+          let isShinyAsset = false;
+          let usedNormalFallback = false;
+          if (item.kind === 'bg') {
+            thumbKey = item.thumbKey || item.stdKey || '';
+            packId = item.thumbKey ? String(item.tpId || '') : '';
+          } else if (req.wantShiny && (item.shinyThumbKey || item.shinyStdKey)) {
+            thumbKey = item.shinyThumbKey || item.shinyStdKey || '';
+            packId = item.shinyThumbKey ? String(item.stpId || '') : '';
+            isShinyAsset = true;
+          } else if (item.thumbKey || item.stdKey) {
+            thumbKey = item.thumbKey || item.stdKey || '';
+            packId = item.thumbKey ? String(item.tpId || '') : '';
+            usedNormalFallback = Boolean(req.wantShiny);
+          } else if (item.shinyThumbKey || item.shinyStdKey) {
+            thumbKey = item.shinyThumbKey || item.shinyStdKey || '';
+            packId = item.shinyThumbKey ? String(item.stpId || '') : '';
+            isShinyAsset = true;
+          }
+          if (!thumbKey || !ASSET_KEY_RE.test(thumbKey)) {
+            missingIds.push(req.tok);
+            continue;
+          }
+          const packKey = packId && thumbPacks[packId]?.key && TPACK_KEY_RE.test(thumbPacks[packId].key)
+            ? thumbPacks[packId].key
+            : '';
+          resolvedSpecs.push({
+            tok: req.tok,
+            id: item.id,
+            kind: item.kind === 'bg' ? 'bg' : 'costume',
+            bgKind: item.kind === 'bg' ? (item.bgKind === 'special' ? 'special' : 'location') : '',
+            label: String(item.label || '').trim(),
+            v: Number(item.v) || 1,
+            thumbKey,
+            packKey,
+            isShinyAsset,
+            usedNormalFallback
+          });
+        }
+
+        const resolveCacheControl = 'private, max-age=300, must-revalidate';
+        const sortedSigParts = [...resolvedSpecs]
+          .sort((a, b) => (a.tok < b.tok ? -1 : a.tok > b.tok ? 1 : 0))
+          .map((s) => `${s.tok}:${s.thumbKey}:${s.v}:${s.label}`);
+        const etag = missingIds.length === 0 && resolvedSpecs.length > 0
+          ? `"r:${await sha256ShortHex(`${manifest.version || '0'}|${sortedSigParts.join('|')}`)}"`
+          : '';
+
+        if (etag && etagMatchesHeader(request.headers.get('If-None-Match'), etag)) {
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ...CORS_HEADERS,
+              ETag: etag,
+              'Cache-Control': resolveCacheControl,
+              Vary: 'X-Catalog-Key'
+            }
+          });
+        }
+
+        // Step 1: Resolve needed thumbKeys with minimal KV Reads:
+        //   (a) memThumbCache (0 Read)
+        //   (b) warm memPackCache (0 Read + cascade to memThumbCache)
+        //   (c) cold pack with >=2 needed keys (1 Read for entire pack + cascade all pack thumbs to memThumbCache)
+        //   (d) single cold key or unpacked key (1 Read via getAssetRawCached)
+        const keyToData = new Map(); // thumbKey -> { v, dataUrl }
+        const uncachedByPack = new Map(); // packKey -> Set(thumbKey)
+        const singleFallbackKeys = new Set();
+
+        const parseAssetRaw = (raw, fallbackV) => {
+          if (!raw || typeof raw !== 'string') return null;
+          try {
+            const p = JSON.parse(raw);
+            if (p && typeof p.dataUrl === 'string' && p.dataUrl.startsWith('data:image/')) {
+              return { v: Number(p.v) || fallbackV || 1, dataUrl: p.dataUrl };
+            }
+          } catch {}
+          return null;
+        };
+
+        const extractFromPackRaw = (packRaw, neededKeys, { cascadeAll = false, epochBefore = -1 } = {}) => {
+          if (!packRaw || typeof packRaw !== 'string') return;
+          let packObj;
+          try {
+            packObj = JSON.parse(packRaw);
+          } catch {
+            return;
+          }
+          const packAssets = packObj?.assets && typeof packObj.assets === 'object' ? packObj.assets : null;
+          if (!packAssets) return;
+          const canCache = epochBefore < 0 || getMemEpoch(kvMode) === epochBefore;
+          for (const k of neededKeys) {
+            const ent = packAssets[k];
+            if (ent && typeof ent.dataUrl === 'string' && ent.dataUrl.startsWith('data:image/')) {
+              const effV = Number(ent.v) || 1;
+              keyToData.set(k, { v: effV, dataUrl: ent.dataUrl });
+              if (canCache) {
+                setMemThumbRaw(k, JSON.stringify({ v: effV, dataUrl: ent.dataUrl }), kvMode);
+              }
+            }
+          }
+          if (cascadeAll && canCache) {
+            for (const [ak, ent] of Object.entries(packAssets)) {
+              if (neededKeys.has(ak) || !isThumbAssetKey(ak)) continue;
+              if (ent && typeof ent.dataUrl === 'string' && ent.dataUrl.startsWith('data:image/')) {
+                const effV = Number(ent.v) || 1;
+                setMemThumbRaw(ak, JSON.stringify({ v: effV, dataUrl: ent.dataUrl }), kvMode);
+              }
+            }
+          }
+        };
+
+        const uniqueSpecKeys = new Map(); // thumbKey -> { packKey, v }
+        for (const s of resolvedSpecs) {
+          if (!uniqueSpecKeys.has(s.thumbKey)) {
+            uniqueSpecKeys.set(s.thumbKey, { packKey: s.packKey, v: s.v });
+          }
+        }
+
+        for (const [k, info] of uniqueSpecKeys.entries()) {
+          const hit = getMemThumbHit(k, kvMode);
+          if (hit) {
+            const parsed = parseAssetRaw(hit.raw, info.v);
+            if (parsed) {
+              keyToData.set(k, parsed);
+              continue;
+            }
+          }
+          if (info.packKey) {
+            if (!uncachedByPack.has(info.packKey)) uncachedByPack.set(info.packKey, new Set());
+            uncachedByPack.get(info.packKey).add(k);
+          } else {
+            singleFallbackKeys.add(k);
+          }
+        }
+
+        const coldPackFetches = [];
+        for (const [packKey, keySet] of uncachedByPack.entries()) {
+          const warmPack = getMemPackHit(packKey, kvMode);
+          if (warmPack) {
+            extractFromPackRaw(warmPack.raw, keySet, { cascadeAll: false });
+            for (const k of keySet) {
+              if (!keyToData.has(k)) singleFallbackKeys.add(k);
+            }
+          } else if (keySet.size >= 2) {
+            coldPackFetches.push({ packKey, keySet });
+          } else {
+            for (const k of keySet) singleFallbackKeys.add(k);
+          }
+        }
+
+        if (coldPackFetches.length > 0) {
+          const epochBefore = getMemEpoch(kvMode);
+          const packRows = await Promise.all(
+            coldPackFetches.map(async (pf) => [pf, await getThumbPackRawCached(kv, pf.packKey, { kvMode, useCache: true })])
+          );
+          for (const [pf, packRaw] of packRows) {
+            if (packRaw) {
+              extractFromPackRaw(packRaw, pf.keySet, { cascadeAll: true, epochBefore });
+            }
+            for (const k of pf.keySet) {
+              if (!keyToData.has(k)) singleFallbackKeys.add(k);
+            }
+          }
+        }
+
+        if (singleFallbackKeys.size > 0) {
+          const singleArr = Array.from(singleFallbackKeys);
+          const singleRows = await Promise.all(
+            singleArr.map(async (k) => [k, await getAssetRawCached(kv, k, { kvMode, useCache: true })])
+          );
+          for (const [k, raw] of singleRows) {
+            const parsed = parseAssetRaw(raw, uniqueSpecKeys.get(k)?.v || 1);
+            if (parsed) keyToData.set(k, parsed);
+          }
+        }
+
+        const itemsOut = {};
+        let unresolvedAssetCount = 0;
+        for (const s of resolvedSpecs) {
+          const asset = keyToData.get(s.thumbKey);
+          if (!asset) {
+            unresolvedAssetCount++;
+            missingIds.push(s.tok);
+            continue;
+          }
+          itemsOut[s.tok] = {
+            id: s.id,
+            kind: s.kind,
+            ...(s.bgKind ? { bgKind: s.bgKind } : {}),
+            label: s.label,
+            v: asset.v || s.v,
+            thumbKey: s.thumbKey,
+            ...(s.kind === 'costume' ? {
+              isShinyAsset: s.isShinyAsset,
+              usedNormalFallback: s.usedNormalFallback
+            } : {}),
+            dataUrl: asset.dataUrl
+          };
+        }
+
+        if (missingIds.length > 0) {
+          checkRateLimit(ip, { recordMiss: true, missDelta: missingIds.length });
+        }
+
+        const isComplete = missingIds.length === 0 && unresolvedAssetCount === 0;
+        const headers = isComplete && etag
+          ? { ETag: etag, 'Cache-Control': resolveCacheControl, Vary: 'X-Catalog-Key' }
+          : { 'Cache-Control': 'no-store', Vary: 'X-Catalog-Key' };
+
+        return jsonResp(
+          {
+            ok: true,
+            manifestVersion: String(manifest.version || '0'),
+            items: itemsOut,
+            missingIds
+          },
+          200,
+          headers
+        );
       }
 
       // Any other /catalog/* path -> 404

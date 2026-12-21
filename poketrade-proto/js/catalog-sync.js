@@ -26,6 +26,12 @@ const CITY_ALIASES_STORAGE_KEY = IS_PROTO
   ? 'poketrade_proto_ro_city_aliases_v1'
   : 'poketrade_ro_city_aliases_v1';
 
+const RESOLVED_META_STORAGE_KEY = IS_PROTO
+  ? 'poketrade_proto_ro_resolved_meta_v1'
+  : 'poketrade_ro_resolved_meta_v1';
+
+const RESOLVED_META_MAX_ENTRIES = 400;
+
 const LRU_MAX_ENTRIES = 1000;
 const LRU_MAX_BYTES = 60 * 1024 * 1024; // ~60MB soft cap (fits 100+ Pikachu costumes + BGs + std)
 const FETCH_TIMEOUT_MS = 10000;
@@ -499,13 +505,14 @@ function saveCachedManifest(manifest, baseUrl) {
   };
   memManifest = record;
   syncRoBgLabelsToStore(record);
+  clearResolvedMetaForBase(baseUrl);
   try {
     window.localStorage.setItem(MANIFEST_STORAGE_KEY, JSON.stringify(record));
   } catch {}
   return record;
 }
 
-export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissingOnly = false, manual = false } = {}) {
+export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissingOnly = false, manual = false, skipCityAliases = false } = {}) {
   const baseUrl = normalizeWorkerBaseUrl(baseUrlInput);
   if (!baseUrl) return { ok: false, reason: 'no_url', manifest: getCachedManifest() };
 
@@ -528,7 +535,7 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
   // Manual-first KV conservation (Plan A): reuse local cached manifest unless force: true
   // OR legacy pre-pack cache requires a one-time migration sync to receive thumbPacks metadata.
   if (!force && hasSameBaseCache && !needsPackMigration) {
-    if (needsCityAliasesSync(cached, baseUrl)) {
+    if (!skipCityAliases && needsCityAliasesSync(cached, baseUrl)) {
       await syncCityAliasesIfNeeded(baseUrl, cached, { force: false }).catch(() => {});
     }
     return { ok: true, fromCache: true, manifest: cached };
@@ -558,7 +565,7 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
     if (resp.status === 304 && cached) {
       cached.fetchedAt = Date.now();
       saveCachedManifest(cached, baseUrl);
-      if (needsCityAliasesSync(cached, baseUrl)) {
+      if (!skipCityAliases && needsCityAliasesSync(cached, baseUrl)) {
         await syncCityAliasesIfNeeded(baseUrl, cached, { force: false }).catch(() => {});
       }
       if (manual) {
@@ -584,7 +591,7 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
       return { ok: false, reason: 'bad_response', manifest: cached };
     }
     const saved = saveCachedManifest(data, baseUrl);
-    const aliasSync = await syncCityAliasesIfNeeded(baseUrl, saved, { force: false }).catch(() => null);
+    const aliasSync = skipCityAliases ? null : await syncCityAliasesIfNeeded(baseUrl, saved, { force: false }).catch(() => null);
     if (hasSameBaseCache && prevItems.length > 0) {
       purgeRemovedManifestAssets(prevItems, saved.items).catch(() => {});
     }
@@ -838,27 +845,34 @@ function compareCatalogLabelAsc(aLabel, bLabel, aId = '', bId = '') {
   return String(aId || '').localeCompare(String(bId || ''));
 }
 
+const FEMALE_COSTUME_RE = /\(\s*female(?:\s+[^)]*)?\s*\)|\bfemale\b|♀|(?:^|[^ァ-ヶーぁ-ん])(?:メス|めす)|ハート尻尾/i;
+const MALE_COSTUME_LABEL_RE = /\(\s*male(?:\s+[^)]*)?\s*\)|\bmale\s+only\b|♂|(?:^|[^ァ-ヶーぁ-ん])(?:オス|おす)(?:$|[^ァ-ヶーぁ-ん])/i;
+const MALE_COSTUME_ALIAS_RE = /\(\s*male(?:\s+[^)]*)?\s*\)|\bmale\b|♂|(?:^|[^ァ-ヶーぁ-ん])(?:オス|おす)(?:$|[^ァ-ヶーぁ-ん])/i;
+
 export function isFemaleCatalogCostume(item) {
-  const lbl = String(item?.label || '');
-  if (/\(female\)|\bfemale\b|♀|メス/i.test(lbl)) return true;
-  if (Array.isArray(item?.aliases)) {
-    return item.aliases.some((a) => /^(female|メス|めす|♀|ハート尻尾)$/i.test(String(a || '').trim()));
+  if (!item || typeof item !== 'object') return false;
+  if (FEMALE_COSTUME_RE.test(String(item.label || ''))) return true;
+  if (Array.isArray(item.aliases)) {
+    return item.aliases.some((a) => FEMALE_COSTUME_RE.test(String(a || '')));
   }
   return false;
 }
 
 export function isMaleCatalogCostume(item) {
+  if (!item || typeof item !== 'object') return false;
   if (isFemaleCatalogCostume(item)) return false;
-  const lbl = String(item?.label || '');
-  if (/\(male(?:\b|[^)]*)\)|\bmale\s+only\b|♂|オス/i.test(lbl)) return true;
-  if (Array.isArray(item?.aliases)) {
-    return item.aliases.some((a) => /^(male|オス|おす|♂)$/i.test(String(a || '').trim()));
+  if (MALE_COSTUME_LABEL_RE.test(String(item.label || ''))) return true;
+  if (Array.isArray(item.aliases)) {
+    return item.aliases.some((a) => {
+      const s = String(a || '');
+      return !FEMALE_COSTUME_RE.test(s) && MALE_COSTUME_ALIAS_RE.test(s);
+    });
   }
   return false;
 }
 
 function costumeGenderBaseKey(label) {
-  return compactToken(String(label || '').replace(/\s*\((?:female|male(?:\s+shiny)?(?:\s+only)?)\)\s*/ig, ''));
+  return compactToken(String(label || '').replace(/\s*\(\s*(?:female|male(?:\s+shiny)?(?:\s+only)?)\s*\)\s*/ig, ''));
 }
 
 export function resolveCostumeVariantForGender(manifest, { dex, currentItemId = '', currentLabel = '', shiny = false, gender = '' } = {}) {
@@ -1940,9 +1954,138 @@ export function decodeCatalogQrRef(ref) {
 }
 
 // Guest-side: resolve &c=... using manifest + lightweight thumb fetch (cached in RO_ASSET_CACHE_NAME)
-export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
-  const parsed = decodeCatalogQrRef(catalogRef);
-  if (!parsed || !payload) return { ok: false, applied: 0 };
+let memResolvedMeta = null;
+
+function loadResolvedMetaRecord(baseUrl) {
+  if (!baseUrl) return { baseUrl: '', items: {} };
+  if (memResolvedMeta && memResolvedMeta.baseUrl === baseUrl && memResolvedMeta.items && typeof memResolvedMeta.items === 'object') {
+    return memResolvedMeta;
+  }
+  try {
+    const raw = window.localStorage.getItem(RESOLVED_META_STORAGE_KEY);
+    if (!raw) return { baseUrl, items: {} };
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.baseUrl === baseUrl && parsed.items && typeof parsed.items === 'object') {
+      memResolvedMeta = parsed;
+      return parsed;
+    }
+  } catch {}
+  return { baseUrl, items: {} };
+}
+
+function saveResolvedMetaEntries(baseUrl, updates) {
+  if (!baseUrl || !updates || !Object.keys(updates).length) return;
+  const rec = loadResolvedMetaRecord(baseUrl);
+  const nextItems = { ...(rec.items || {}) };
+  const now = Date.now();
+  for (const [id, patch] of Object.entries(updates)) {
+    if (!id || !patch) continue;
+    const prev = nextItems[id] && typeof nextItems[id] === 'object' ? nextItems[id] : {};
+    nextItems[id] = {
+      ...prev,
+      ...patch,
+      ts: now
+    };
+  }
+  const keys = Object.keys(nextItems);
+  if (keys.length > RESOLVED_META_MAX_ENTRIES) {
+    keys
+      .sort((a, b) => (Number(nextItems[a]?.ts) || 0) - (Number(nextItems[b]?.ts) || 0))
+      .slice(0, keys.length - RESOLVED_META_MAX_ENTRIES)
+      .forEach((k) => { delete nextItems[k]; });
+  }
+  const saved = { baseUrl, updatedAt: now, items: nextItems };
+  memResolvedMeta = saved;
+  try {
+    window.localStorage.setItem(RESOLVED_META_STORAGE_KEY, JSON.stringify(saved));
+  } catch {}
+}
+
+function clearResolvedMetaForBase(baseUrl) {
+  if (!baseUrl) return;
+  if (memResolvedMeta && memResolvedMeta.baseUrl === baseUrl) {
+    memResolvedMeta = null;
+  }
+  try {
+    const raw = window.localStorage.getItem(RESOLVED_META_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.baseUrl === baseUrl) {
+      window.localStorage.removeItem(RESOLVED_META_STORAGE_KEY);
+    }
+  } catch {}
+}
+
+async function fetchCatalogResolveChunk(baseUrl, tokens) {
+  if (!baseUrl || !Array.isArray(tokens) || !tokens.length) {
+    return { ok: false, reason: 'no_tokens', items: {}, missingIds: [] };
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS + 4000);
+  try {
+    const qs = encodeURIComponent(tokens.join(','));
+    const resp = await fetch(`${baseUrl}/catalog/resolve?ids=${qs}`, {
+      method: 'GET',
+      headers: { 'X-Catalog-Key': CATALOG_CLIENT_KEY },
+      cache: 'default',
+      signal: ctrl.signal
+    });
+    if (resp.status === 404 || resp.status === 405) {
+      return { ok: false, status: resp.status, reason: 'unsupported', items: {}, missingIds: [] };
+    }
+    if (resp.status === 429) {
+      return { ok: false, status: 429, reason: 'rate_limit', items: {}, missingIds: [] };
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      return { ok: false, status: resp.status, reason: 'auth', items: {}, missingIds: [] };
+    }
+    if (!resp.ok) {
+      return { ok: false, status: resp.status, reason: `http_${resp.status}`, items: {}, missingIds: [] };
+    }
+    const data = await resp.json().catch(() => null);
+    if (!data || data.ok !== true || !data.items || typeof data.items !== 'object') {
+      return { ok: false, reason: 'bad_response', items: {}, missingIds: [] };
+    }
+    return {
+      ok: true,
+      manifestVersion: String(data.manifestVersion || ''),
+      items: data.items,
+      missingIds: Array.isArray(data.missingIds) ? data.missingIds : []
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network', items: {}, missingIds: [] };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildResolveChunks(tokens, { maxTokens = 25, maxQueryChars = 1400 } = {}) {
+  const sorted = Array.from(new Set(tokens)).sort();
+  const chunks = [];
+  let cur = [];
+  let curLen = 0;
+  for (const tok of sorted) {
+    const addLen = tok.length + (cur.length ? 3 : 0); // ',' encodes as %2C (3 chars)
+    if (cur.length > 0 && (cur.length >= maxTokens || curLen + addLen > maxQueryChars)) {
+      chunks.push(cur);
+      cur = [];
+      curLen = 0;
+    }
+    cur.push(tok);
+    curLen += addLen;
+  }
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+
+async function fetchAndApplyCatalogRefLegacy(payload, parsed) {
+  const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  const isRetryableReason = (reason) => (
+    reason !== 'rate_limit' &&
+    reason !== 'auth' &&
+    reason !== 'no_url' &&
+    reason !== 'not_found'
+  );
 
   const neededIds = new Set();
   for (const [, cId, bId] of [...parsed.w, ...parsed.o]) {
@@ -1962,12 +2105,19 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
       }
     }
   }
+  let manifestReason = '';
   if (missingAnyId) {
-    const syncRes = await syncCatalogManifest(parsed.baseUrl, { force: hasSameBase });
-    if (syncRes.manifest) manifest = syncRes.manifest;
+    // Guest image resolution does not need the 45KB city-aliases search dictionary
+    let syncRes = await syncCatalogManifest(parsed.baseUrl, { force: hasSameBase, skipCityAliases: true });
+    if (!syncRes?.ok && navigator.onLine !== false && isRetryableReason(syncRes?.reason)) {
+      await waitMs(900);
+      syncRes = await syncCatalogManifest(parsed.baseUrl, { force: hasSameBase, skipCityAliases: true });
+    }
+    if (syncRes?.manifest) manifest = syncRes.manifest;
+    if (!syncRes?.ok) manifestReason = String(syncRes?.reason || 'network');
   }
   if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) {
-    return { ok: false, applied: 0 };
+    return { ok: false, applied: 0, failedCount: neededIds.size, missingCount: 0, reason: manifestReason || 'no_manifest' };
   }
 
   syncRoBgLabelsToStore(manifest);
@@ -1975,30 +2125,43 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
   const keyVerMap = new Map();
   const bindings = [];
   let labelApplied = 0;
+  let unresolvedIdCount = 0;
 
   const collectSide = (items, entries) => {
     if (!Array.isArray(items) || !Array.isArray(entries)) return;
     for (const [idx, cId, bId] of entries) {
       const item = items[idx];
       if (!item) continue;
-      if (cId && map.has(cId)) {
-        const m = map.get(cId);
-        const { thumbKey, v } = resolveItemAssetKeys(m, item.shiny);
-        if (thumbKey) {
-          keyVerMap.set(thumbKey, v);
-          bindings.push({ item, field: 'customImage', key: thumbKey });
+      if (cId) {
+        if (map.has(cId)) {
+          const m = map.get(cId);
+          const { thumbKey, v } = resolveItemAssetKeys(m, item.shiny);
+          if (thumbKey) {
+            keyVerMap.set(thumbKey, v);
+            bindings.push({ item, field: 'customImage', key: thumbKey });
+          } else {
+            unresolvedIdCount++;
+          }
+        } else {
+          unresolvedIdCount++;
         }
       }
-      if (bId && map.has(bId)) {
-        const m = map.get(bId);
-        if (m.label) {
-          item.roBgLabel = String(m.label).trim().slice(0, 64);
-          labelApplied++;
-        }
-        const thumbKey = m.thumbKey || m.stdKey;
-        if (thumbKey) {
-          keyVerMap.set(thumbKey, Number(m.v) || 1);
-          bindings.push({ item, field: 'bgImage', key: thumbKey });
+      if (bId) {
+        if (map.has(bId)) {
+          const m = map.get(bId);
+          if (m.label) {
+            item.roBgLabel = String(m.label).trim().slice(0, 64);
+            labelApplied++;
+          }
+          const thumbKey = m.thumbKey || m.stdKey;
+          if (thumbKey) {
+            keyVerMap.set(thumbKey, Number(m.v) || 1);
+            bindings.push({ item, field: 'bgImage', key: thumbKey });
+          } else {
+            unresolvedIdCount++;
+          }
+        } else {
+          unresolvedIdCount++;
         }
       }
     }
@@ -2007,16 +2170,304 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
   collectSide(payload.wants, parsed.w);
   collectSide(payload.offers, parsed.o);
 
-  if (!bindings.length) return { ok: true, applied: labelApplied };
+  if (!bindings.length) {
+    // Missing/deleted IDs fall back silently to official artwork (failedCount = 0)
+    return { ok: true, applied: labelApplied, failedCount: 0, missingCount: unresolvedIdCount, totalRequested: 0 };
+  }
 
   const fetchedMap = await fetchCatalogAssetsBatch(parsed.baseUrl, keyVerMap);
+
+  const retryMap = new Map();
+  for (const [k, v] of keyVerMap.entries()) {
+    const r = fetchedMap.get(k);
+    if (!r || (!r.ok && isRetryableReason(r.reason))) {
+      retryMap.set(k, v);
+    }
+  }
+  if (retryMap.size > 0 && navigator.onLine !== false) {
+    await waitMs(900);
+    const retryRes = await fetchCatalogAssetsBatch(parsed.baseUrl, retryMap);
+    for (const [k, r] of retryRes.entries()) {
+      if (r && r.ok && r.dataUrl) {
+        fetchedMap.set(k, r);
+      } else if (!fetchedMap.has(k)) {
+        fetchedMap.set(k, r);
+      }
+    }
+  }
+
   let applied = labelApplied;
+  let networkFailedCount = 0;
+  let notFoundCount = 0;
   for (const b of bindings) {
     const res = fetchedMap.get(b.key);
     if (res && res.ok && res.dataUrl) {
       b.item[b.field] = res.dataUrl;
       applied++;
+    } else if (res && res.reason === 'not_found') {
+      notFoundCount++;
+    } else {
+      networkFailedCount++;
     }
   }
-  return { ok: true, applied };
+  return {
+    ok: true,
+    applied,
+    failedCount: networkFailedCount,
+    missingCount: unresolvedIdCount + notFoundCount,
+    totalRequested: bindings.length
+  };
+}
+
+// Guest-side: resolve &c=... via 1-roundtrip HTTP-cached GET /catalog/resolve (with local 0-Read cache & 404 legacy fallback)
+export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
+  const parsed = decodeCatalogQrRef(catalogRef);
+  if (!parsed || !payload) return { ok: false, applied: 0, failedCount: 0, missingCount: 0, reason: 'invalid_ref' };
+
+  const bindings = [];
+  const collectSide = (items, entries) => {
+    if (!Array.isArray(items) || !Array.isArray(entries)) return;
+    for (const [idx, cId, bId] of entries) {
+      const item = items[idx];
+      if (!item) continue;
+      if (cId) {
+        const wantShiny = Boolean(item.shiny);
+        bindings.push({
+          item,
+          field: 'customImage',
+          kind: 'costume',
+          id: cId,
+          wantShiny,
+          tok: wantShiny ? `${cId}:s` : cId,
+          resolved: false
+        });
+      }
+      if (bId) {
+        bindings.push({
+          item,
+          field: 'bgImage',
+          kind: 'bg',
+          id: bId,
+          wantShiny: false,
+          tok: bId,
+          resolved: false
+        });
+      }
+    }
+  };
+  collectSide(payload.wants, parsed.w);
+  collectSide(payload.offers, parsed.o);
+  if (!bindings.length) return { ok: true, applied: 0, failedCount: 0, missingCount: 0, totalRequested: 0 };
+
+  // Step 1: Local 0-Read cache lookup (manifest cache or lightweight resolvedMeta + Cache Storage)
+  const cachedManifest = getCachedManifest();
+  const manifestMap = (cachedManifest && cachedManifest.baseUrl === parsed.baseUrl && Array.isArray(cachedManifest.items))
+    ? new Map(cachedManifest.items.map((m) => [m.id, m]))
+    : null;
+  const resolvedMetaItems = loadResolvedMetaRecord(parsed.baseUrl).items || {};
+
+  let applied = 0;
+  const bgLabelPatches = {};
+  const unresolvedTokSet = new Set();
+
+  for (const b of bindings) {
+    let thumbKey = '';
+    let ver = 1;
+    let bgLabel = '';
+
+    const mfItem = manifestMap ? manifestMap.get(b.id) : null;
+    if (mfItem) {
+      if (b.kind === 'bg') {
+        thumbKey = mfItem.thumbKey || mfItem.stdKey || '';
+        ver = Number(mfItem.v) || 1;
+        bgLabel = String(mfItem.label || '').trim();
+      } else {
+        const k = resolveItemAssetKeys(mfItem, b.wantShiny);
+        thumbKey = k.thumbKey || '';
+        ver = Number(k.v) || 1;
+      }
+    } else if (resolvedMetaItems[b.id]) {
+      const rm = resolvedMetaItems[b.id];
+      if (b.kind === 'bg') {
+        thumbKey = rm.thumbKey || '';
+        ver = Number(rm.v) || 1;
+        bgLabel = String(rm.label || '').trim();
+      } else if (b.wantShiny && rm.shinyThumbKey) {
+        thumbKey = rm.shinyThumbKey;
+        ver = Number(rm.shinyV || rm.v) || 1;
+      } else if (!b.wantShiny && rm.thumbKey) {
+        thumbKey = rm.thumbKey;
+        ver = Number(rm.v) || 1;
+      }
+    }
+
+    if (b.kind === 'bg' && bgLabel) {
+      b.item.roBgLabel = bgLabel.slice(0, 64);
+      bgLabelPatches[b.id] = bgLabel;
+    }
+
+    if (thumbKey) {
+      const cachedUrl = await readAssetFromCache(thumbKey, ver);
+      if (cachedUrl) {
+        b.item[b.field] = cachedUrl;
+        b.resolved = true;
+        applied++;
+        continue;
+      }
+    }
+    unresolvedTokSet.add(b.tok);
+  }
+
+  if (Object.keys(bgLabelPatches).length > 0) {
+    setActiveRoBgLabels(bgLabelPatches);
+  }
+  if (unresolvedTokSet.size === 0) {
+    return { ok: true, applied, failedCount: 0, missingCount: 0, totalRequested: bindings.length, fromCache: true };
+  }
+
+  // Step 2: Pinpoint GET /catalog/resolve for only uncached tokens (deterministic sorted URLs)
+  const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  const isRetryableReason = (reason) => (
+    reason !== 'rate_limit' &&
+    reason !== 'auth' &&
+    reason !== 'unsupported' &&
+    reason !== 'no_tokens'
+  );
+
+  const runResolveBatch = async (tokenList) => {
+    const chunks = buildResolveChunks(tokenList);
+    const resolvedByTok = new Map();
+    const missingTokSet = new Set();
+    const retryableTokSet = new Set();
+    let sawUnsupported = false;
+    let hardStopReason = '';
+
+    const CONC = 2;
+    for (let i = 0; i < chunks.length; i += CONC) {
+      const slice = chunks.slice(i, i + CONC);
+      const results = await Promise.all(slice.map((ch) => fetchCatalogResolveChunk(parsed.baseUrl, ch)));
+      for (let j = 0; j < slice.length; j++) {
+        const ch = slice[j];
+        const r = results[j];
+        if (!r?.ok) {
+          if (r?.reason === 'unsupported') {
+            sawUnsupported = true;
+            break;
+          }
+          if (r?.reason === 'rate_limit' || r?.reason === 'auth') {
+            hardStopReason = r.reason;
+          } else if (isRetryableReason(r?.reason)) {
+            ch.forEach((tok) => retryableTokSet.add(tok));
+          }
+          continue;
+        }
+        for (const [tok, ent] of Object.entries(r.items || {})) {
+          if (ent && typeof ent.dataUrl === 'string' && ent.dataUrl.startsWith('data:image/')) {
+            resolvedByTok.set(tok, ent);
+          }
+        }
+        for (const mt of r.missingIds || []) {
+          missingTokSet.add(mt);
+        }
+      }
+      if (sawUnsupported || hardStopReason) break;
+    }
+    return { resolvedByTok, missingTokSet, retryableTokSet, sawUnsupported, hardStopReason };
+  };
+
+  let batchRes = await runResolveBatch(Array.from(unresolvedTokSet));
+  if (batchRes.sawUnsupported) {
+    // Seamless fallback for older Worker deployments without GET /catalog/resolve
+    return fetchAndApplyCatalogRefLegacy(payload, parsed);
+  }
+
+  // 1x automatic retry for transient network/timeout failures
+  if (batchRes.retryableTokSet.size > 0 && !batchRes.hardStopReason && navigator.onLine !== false) {
+    await waitMs(900);
+    const retryRes = await runResolveBatch(Array.from(batchRes.retryableTokSet));
+    if (retryRes.sawUnsupported) {
+      return fetchAndApplyCatalogRefLegacy(payload, parsed);
+    }
+    for (const [tok, ent] of retryRes.resolvedByTok.entries()) {
+      batchRes.resolvedByTok.set(tok, ent);
+    }
+    for (const mt of retryRes.missingTokSet) {
+      batchRes.missingTokSet.add(mt);
+    }
+  }
+
+  // Persist resolved thumbnails to Cache Storage & lightweight metadata to localStorage
+  const metaPatches = {};
+  const newBgLabels = {};
+  for (const [tok, ent] of batchRes.resolvedByTok.entries()) {
+    const effV = Number(ent.v) || 1;
+    if (ent.thumbKey && ent.dataUrl) {
+      await writeAssetToCache(ent.thumbKey, effV, ent.dataUrl);
+    }
+    const id = String(ent.id || tok.replace(/:s$/, ''));
+    const wantShiny = tok.endsWith(':s');
+    const prevPatch = metaPatches[id] || {};
+    if (ent.kind === 'bg') {
+      metaPatches[id] = {
+        ...prevPatch,
+        kind: 'bg',
+        bgKind: ent.bgKind || 'location',
+        label: String(ent.label || '').trim(),
+        thumbKey: ent.thumbKey || '',
+        v: effV
+      };
+      if (ent.label) newBgLabels[id] = String(ent.label).trim();
+    } else if (wantShiny) {
+      metaPatches[id] = {
+        ...prevPatch,
+        kind: 'costume',
+        label: String(ent.label || prevPatch.label || '').trim(),
+        shinyThumbKey: ent.thumbKey || '',
+        shinyV: effV
+      };
+    } else {
+      metaPatches[id] = {
+        ...prevPatch,
+        kind: 'costume',
+        label: String(ent.label || prevPatch.label || '').trim(),
+        thumbKey: ent.thumbKey || '',
+        v: effV
+      };
+    }
+  }
+  if (Object.keys(metaPatches).length > 0) {
+    saveResolvedMetaEntries(parsed.baseUrl, metaPatches);
+  }
+  if (Object.keys(newBgLabels).length > 0) {
+    setActiveRoBgLabels(newBgLabels);
+  }
+
+  let networkFailedCount = 0;
+  let missingCount = 0;
+  for (const b of bindings) {
+    if (b.resolved) continue;
+    const ent = batchRes.resolvedByTok.get(b.tok);
+    if (ent && ent.dataUrl) {
+      b.item[b.field] = ent.dataUrl;
+      if (b.kind === 'bg' && ent.label) {
+        b.item.roBgLabel = String(ent.label).trim().slice(0, 64);
+      }
+      b.resolved = true;
+      applied++;
+    } else if (batchRes.missingTokSet.has(b.tok)) {
+      // Confirmed deleted/missing on server -> silent fallback to official artwork
+      missingCount++;
+    } else {
+      networkFailedCount++;
+    }
+  }
+
+  return {
+    ok: true,
+    applied,
+    failedCount: networkFailedCount,
+    missingCount,
+    totalRequested: bindings.length,
+    viaResolve: true
+  };
 }

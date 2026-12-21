@@ -42,12 +42,13 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.8.1-proto.1">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="./css/design.css?v=1.8.1-proto.6">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v181p1';
+      var RECOVER_KEY = 'poketrade_boot_recover_v181p6';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1252,7 +1253,7 @@
           </div>
           <div id="add-bg-img-controls-wrap" hidden>
             <div class="custom-img-row">
-              <img id="add-bg-img-preview" class="custom-img-thumb custom-bg-thumb is-zoomable" src="" alt="" hidden>
+              <img id="add-bg-img-preview" class="custom-img-thumb custom-bg-thumb is-zoomable" src="" alt="" hidden decoding="async">
               <input id="input-add-bg-img" type="file" accept="image/*" hidden>
               <button id="btn-pick-bg-img" class="btn btn-secondary btn-sm" type="button"></button>
               <button id="btn-clear-bg-img" class="btn btn-secondary btn-sm" type="button" hidden></button>
@@ -1288,7 +1289,7 @@
         <div class="field-group">
           <span class="field-label" id="lbl-custom-img"></span>
           <div class="custom-img-row">
-            <img id="add-custom-img-preview" class="custom-img-thumb is-zoomable" src="" alt="" hidden>
+            <img id="add-custom-img-preview" class="custom-img-thumb is-zoomable" src="" alt="" hidden decoding="async">
             <input id="input-add-custom-img" type="file" accept="image/*" hidden>
             <button id="btn-pick-custom-img" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="btn-clear-custom-img" class="btn btn-danger-outline btn-sm" type="button" hidden></button>
@@ -1638,7 +1639,7 @@
         <div id="export-status-bar" class="export-status-bar mono" hidden></div>
 
         <div id="export-ready-box" class="export-ready-box" hidden>
-          <img id="export-ready-thumb" class="export-ready-thumb" alt="Export preview">
+          <img id="export-ready-thumb" class="export-ready-thumb" alt="Export preview" decoding="async">
           <div class="export-ready-col">
             <div id="export-ready-info" class="export-ready-info mono"></div>
             <button id="btn-export-ready-share" class="btn btn-primary btn-sm btn-block" type="button"></button>
@@ -1702,7 +1703,7 @@
     <div id="modal-img-lightbox" class="modal-backdrop is-center is-top-layer img-lightbox-backdrop" hidden>
       <div class="img-lightbox-box">
         <button id="btn-close-img-lightbox" class="btn btn-icon img-lightbox-close" type="button" aria-label="Close">✕</button>
-        <img id="img-lightbox-photo" class="img-lightbox-photo" src="" alt="">
+        <img id="img-lightbox-photo" class="img-lightbox-photo" src="" alt="" decoding="async">
         <div id="img-lightbox-caption" class="img-lightbox-caption" hidden></div>
       </div>
     </div>
@@ -1738,7 +1739,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
-    import { testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot } from './js/media-sync.js';
+    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
       getCachedManifest,
@@ -2129,6 +2130,11 @@
       syncModalLock
     });
 
+    let resolveGuestAssetsSettled = null;
+    const guestAssetsSettledPromise = new Promise((resolve) => {
+      resolveGuestAssetsSettled = resolve;
+    });
+
     const guestUI = new GuestUI({
       store,
       pokedex,
@@ -2209,6 +2215,16 @@
         });
       },
       onOpenHostMode: openHostMode,
+      onEnsureFullPokedex: () => {
+        if (pokedex.getStatus().count < 500 && navigator.onLine !== false) {
+          refreshPokedex(true);
+        }
+      },
+      onGuestAssetsSettled: () => {
+        if (typeof resolveGuestAssetsSettled === 'function') {
+          resolveGuestAssetsSettled();
+        }
+      },
       syncModalLock
     });
 
@@ -2255,30 +2271,54 @@
       });
     }
 
+    let pokedexRefreshPromise = null;
+
     async function refreshPokedex(silent = false) {
+      if (pokedexRefreshPromise) return pokedexRefreshPromise;
       const lang = store.getState().prefs.hostLang;
       const btn = $('#btn-refresh-pokedex');
-      btn.disabled = true;
+      if (btn) btn.disabled = true;
       if (!silent) showToast(t('pokedexFetching', lang));
-      try {
-        const st = await pokedex.fetchAndCacheFromPokeApi();
-        const curState = store.getState();
-        await maybeLoadThaiNames(
-          curState.prefs.hostLang,
-          curState.prefs.partnerLang,
-          isGuestMode ? guestUI.lang : '',
-          dealState.active ? dealState.lang : ''
-        );
-        renderPokedexStatus();
-        if (isGuestMode) guestUI.render();
-        else requestsUI.render();
-        if (!silent) showToast(t('toastPokedexUpdated', lang, { count: st.count }));
-      } catch {
-        const st = pokedex.getStatus();
-        renderPokedexStatus();
-        if (!silent) showToast(t('toastPokedexFallback', lang, { count: st.count }));
-      } finally {
-        btn.disabled = false;
+      pokedexRefreshPromise = (async () => {
+        try {
+          const st = await pokedex.fetchAndCacheFromPokeApi();
+          const curState = store.getState();
+          await maybeLoadThaiNames(
+            curState.prefs.hostLang,
+            curState.prefs.partnerLang,
+            isGuestMode ? guestUI.lang : '',
+            dealState.active ? dealState.lang : ''
+          );
+          renderPokedexStatus();
+          if (dealState.active) {
+            renderDealShell();
+          } else if (isGuestMode) {
+            guestUI.render();
+            guestUI.refreshCustomAddModalIfOpen?.();
+          } else {
+            requestsUI.render();
+          }
+          if (!silent) showToast(t('toastPokedexUpdated', lang, { count: st.count }));
+        } catch {
+          const st = pokedex.getStatus();
+          renderPokedexStatus();
+          if (!silent) showToast(t('toastPokedexFallback', lang, { count: st.count }));
+        } finally {
+          if (btn) btn.disabled = false;
+          pokedexRefreshPromise = null;
+        }
+      })();
+      return pokedexRefreshPromise;
+    }
+
+    function ensurePokedexForDexList(dexList) {
+      if (pokedex.getStatus().count >= 500 || navigator.onLine === false) return;
+      const needsFetch = (dexList || []).some((rawDex) => {
+        const d = Number(rawDex);
+        return Number.isInteger(d) && d > 0 && !pokedex.getByDex(d);
+      });
+      if (needsFetch) {
+        refreshPokedex(true);
       }
     }
 
@@ -2610,8 +2650,17 @@
     }
 
     $('#input-catalog-worker-url')?.addEventListener('change', (e) => {
-      const val = String(e.target.value || '').trim();
-      store.setCatalogWorkerUrl(val);
+      const rawVal = String(e.target.value || '').trim();
+      const lang = store.getState().prefs?.hostLang;
+      if (rawVal && !normalizeWorkerBaseUrl(rawVal)) {
+        showToast(t('toastCatalogUrlInvalid', lang), { duration: 3600 });
+        return;
+      }
+      const savedOk = store.setCatalogWorkerUrl(rawVal);
+      if (!savedOk) {
+        showToast(t('toastCatalogUrlInvalid', lang), { duration: 3600 });
+        return;
+      }
       const stNow = store.getState();
       const showTestNow = Boolean(stNow.prefs?.showTestButtons);
       const savedUrl = String(stNow.prefs?.catalogWorkerUrl || '');
@@ -2676,12 +2725,18 @@
       const lang = store.getState().prefs.hostLang;
       const btn = $('#btn-sync-ro-catalog');
       const customUrl = ($('#input-catalog-worker-url')?.value || '').trim();
-      if (customUrl !== String(store.getState().prefs?.catalogWorkerUrl || '')) {
-        store.setCatalogWorkerUrl(customUrl);
+      if (customUrl && !normalizeWorkerBaseUrl(customUrl)) {
+        showToast(t('toastCatalogUrlInvalid', lang), { duration: 3600 });
+        return;
+      }
+      const normalizedCustom = customUrl ? normalizeWorkerBaseUrl(customUrl) : '';
+      if (normalizedCustom !== String(store.getState().prefs?.catalogWorkerUrl || '')) {
+        store.setCatalogWorkerUrl(normalizedCustom);
+        if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = normalizedCustom;
       }
       const baseUrl = resolveCatalogBaseUrl({
         roCatalogEnabled: Boolean(store.getState().prefs.roCatalogEnabled),
-        catalogWorkerUrl: customUrl
+        catalogWorkerUrl: normalizedCustom
       });
       if (!baseUrl) {
         showToast(t('toastRoCatalogError', lang));
@@ -3486,7 +3541,11 @@
       });
     }
 
+    let swRegisterStarted = false;
+
     async function registerPwaServiceWorker() {
+      if (swRegisterStarted) return;
+      swRegisterStarted = true;
       if (!('serviceWorker' in navigator)) return;
       if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') return;
       try {
@@ -3784,11 +3843,31 @@
       syncModalLock();
     });
 
+    function scheduleDeferredServiceWorkerRegister(waitPromise = null, maxWaitMs = 4000) {
+      const runWhenIdle = () => {
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(() => registerPwaServiceWorker(), { timeout: 2000 });
+        } else {
+          setTimeout(() => registerPwaServiceWorker(), 600);
+        }
+      };
+      if (!waitPromise) {
+        runWhenIdle();
+        return;
+      }
+      Promise.race([
+        waitPromise.catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, maxWaitMs))
+      ]).then(runWhenIdle);
+    }
+
+    let bootGuestPromise = null;
+    let bootDealPromise = null;
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'deal' && params.get('d')) {
       const validLang = detectSystemLang();
       isGuestMode = true;
-      openDealSheetMode(params.get('d'), { lang: validLang, isPreview: false });
+      bootDealPromise = openDealSheetMode(params.get('d'), { lang: validLang, isPreview: false });
     } else if (params.get('mode') === 'guest' && (params.get('d') || params.get('b'))) {
       const validLang = detectSystemLang();
       isGuestMode = true;
@@ -3801,7 +3880,7 @@
         catalogRef: params.get('c') || '',
         inboxRef: params.get('ib') || ''
       };
-      const bootGuestPromise = params.get('b')
+      bootGuestPromise = params.get('b')
         ? guestUI.loadFromBoardRef(params.get('b'), gOpts)
         : guestUI.loadFromToken(params.get('d'), gOpts);
       bootGuestPromise.then((ok) => {
@@ -3810,6 +3889,7 @@
           $('#guest-shell').hidden = true;
           $('#host-shell').hidden = false;
           renderAll();
+          registerPwaServiceWorker();
         }
       });
     } else {
@@ -3820,7 +3900,17 @@
     }
 
     window.__ptBootOk = true;
-    registerPwaServiceWorker();
+    // Phase 1: Defer SW precache (cache:'reload') on guest/deal boot until host list & assets settle + idle
+    if (isGuestMode) {
+      if (bootGuestPromise) {
+        const waitGuestReady = bootGuestPromise.then((ok) => (ok ? guestAssetsSettledPromise : undefined));
+        scheduleDeferredServiceWorkerRegister(waitGuestReady, 4000);
+      } else {
+        scheduleDeferredServiceWorkerRegister(bootDealPromise, 2000);
+      }
+    } else {
+      registerPwaServiceWorker();
+    }
 
     // On-demand official 1,008 Thai names (only fetched when Thai is active -> 0 KB for non-Thai users)
     async function maybeLoadThaiNames(...langs) {
@@ -3871,8 +3961,23 @@
           ...(initState.guests || []).map((g) => g?.lang)
         );
       }
-      if (pokedex.getStatus().count < 500 && navigator.onLine !== false) {
-        refreshPokedex(true);
+      if (!isGuestMode) {
+        if (pokedex.getStatus().count < 500 && navigator.onLine !== false) {
+          refreshPokedex(true);
+        }
+      } else if (bootDealPromise) {
+        await bootDealPromise.catch(() => {});
+        const dp = dealState.payload;
+        ensurePokedexForDexList([dp?.hostItem?.dex, dp?.guestItem?.dex]);
+      } else if (bootGuestPromise) {
+        const ok = await bootGuestPromise.catch(() => false);
+        if (ok && guestUI.hostPayload) {
+          const dexList = [
+            ...(guestUI.hostPayload.wants || []),
+            ...(guestUI.hostPayload.offers || [])
+          ].map((it) => it?.dex);
+          ensurePokedexForDexList(dexList);
+        }
       }
       if (!isGuestMode) {
         const roRes = await hydrateStoreRoAssets(store, { retryPendingStd: navigator.onLine !== false }).catch(() => null);

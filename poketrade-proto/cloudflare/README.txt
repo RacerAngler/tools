@@ -214,3 +214,15 @@ Personal KV manual snapshot backup (both worker-user.js and worker.js):
 Note: bak_ prefix is blocked from /media/:id and /upload eviction.
 CORS exposes X-Backup-Updated-At and X-Backup-Label for cross-origin drift checks.
 Legacy single-slot /backup and /backup/meta routes were replaced by /backup/slots.
+
+--------------------------------------------------------------------------
+v1.8.1 Guest Pinpoint Resolver & KV Read Optimization (worker.js)
+--------------------------------------------------------------------------
+- Added public GET /catalog/resolve?ids=c1,c2:s,b3 (X-Catalog-Key required, max 30 tokens):
+  * Returns { ok, manifestVersion, items, missingIds } with thumbnail dataUrl + label in 1 roundtrip.
+  * Supports Cache-Control: private, max-age=300, must-revalidate + Vary: X-Catalog-Key + deterministic ETag / If-None-Match 304 (0 thumb/pack KV Reads on 304).
+  * Minimizes KV Reads via memThumbCache -> warm memPackCache -> cold pack (>=2 keys, 1 KV Read + cascade to memThumbCache) -> single fallback.
+- Expanded Worker Isolate RAM cache (invalidated immediately on admin writes):
+  * MEM_PACK_MAX_ENTRIES: 20 -> 40 (32MB total cap), MEM_THUMB_MAX_ENTRIES: 400 -> 800 (16MB total cap).
+  * Public TTLs (manifest/pack/thumb/city-aliases): 3 min -> 10 min.
+  * Added Access-Control-Max-Age: 86400 to CORS headers to cache OPTIONS preflights.

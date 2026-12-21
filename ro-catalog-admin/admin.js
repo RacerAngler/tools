@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.21 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.22 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.21';
+} from './city-aliases.js?v=1.5.22';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -4778,12 +4778,26 @@ if (state.workerUrl && state.adminKey) {
   renderCatalogList();
 }
 
-// v1.5.15: Metadata-only CSV bulk replacement (no image KV writes/deletes)
+// v1.5.15 -> v1.5.22: Metadata-only CSV bulk updater (no image KV writes/deletes)
+//   - Supports 3-col ID (id,Label,"Aliases"), 4-col ID ext (id,Dex/BgKind,Label,"Aliases"),
+//     5-6 col, and 7-col ro_catalog.csv formats
+//   - Supports bgKind (location/special) & costume dex bulk correction
+//   - Supports Aliases mode: replace / append (merge) / remove (strip specific terms)
+//   - Skips unchanged rows automatically to conserve KV writes
 (function initMetadataOnlyCsvUpdater() {
   let matchedUpdates = [];
 
   function normKey(s) {
     return String(s || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function normAliasKey(s) {
+    return String(s || '').normalize('NFKC').trim().toLowerCase();
+  }
+
+  function getAliasMode() {
+    const v = $('#sel-meta-csv-alias-mode')?.value || 'replace';
+    return v === 'append' || v === 'remove' ? v : 'replace';
   }
 
   function sanitizeMetaAliases(raw) {
@@ -4795,7 +4809,7 @@ if (state.workerUrl && state.adminKey) {
     for (const a of arr) {
       const s = String(a || '').trim().slice(0, 48);
       if (!s) continue;
-      const low = s.toLowerCase();
+      const low = normAliasKey(s);
       if (seen.has(low)) continue;
       seen.add(low);
       out.push(s);
@@ -4804,7 +4818,32 @@ if (state.workerUrl && state.adminKey) {
     return out;
   }
 
-  function parseMetaCsvRows(rawText) {
+  function applyAliasMode(existingAliases, csvAliases, nextLabel, mode) {
+    const cur = sanitizeMetaAliases(existingAliases);
+    let out;
+    if (mode === 'append') {
+      out = sanitizeMetaAliases([...cur, ...csvAliases]);
+    } else if (mode === 'remove') {
+      const dropSet = new Set(csvAliases.map(normAliasKey));
+      out = cur.filter((a) => !dropSet.has(normAliasKey(a)));
+    } else {
+      out = csvAliases.length ? [...csvAliases] : [...cur];
+    }
+    if (nextLabel && !out.some((a) => normAliasKey(a) === normAliasKey(nextLabel))) {
+      out.unshift(nextLabel);
+    }
+    return out.slice(0, 24);
+  }
+
+  function arraysExactEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  function parseMetaCsvRows(rawText, aliasMode = getAliasMode()) {
     const cleaned = String(rawText || '')
       .replace(/^\uFEFF/, '')
       .replace(/```[a-zA-Z]*\r?\n?/g, '')
@@ -4823,12 +4862,38 @@ if (state.workerUrl && state.adminKey) {
       let target = null;
       let label = '';
       let aliases = [];
+      let nextDex = 0;
+      let nextBgKind = '';
 
       if (byId.has(c0Low)) {
-        // Format A: id,Label,"Alias1, Alias2"
         target = byId.get(c0Low);
-        label = cols[1] || target.label || '';
-        aliases = sanitizeMetaAliases(cols.slice(2).join(','));
+        if (target.kind === 'bg') {
+          if (cols.length >= 2 && /^(location|special)$/i.test(cols[1])) {
+            // Format A2 (BG 4-col ID ext): id,BgKind,Label,"Alias1, Alias2"
+            nextBgKind = cols[1].toLowerCase();
+            label = cols[2] || '';
+            aliases = sanitizeMetaAliases(cols.slice(3).join(','));
+          } else {
+            // Format A1 (3-col ID): id,Label,"Alias1, Alias2"
+            nextBgKind = target.bgKind || 'location';
+            label = cols[1] || '';
+            aliases = sanitizeMetaAliases(cols.slice(2).join(','));
+          }
+        } else {
+          const mDex = (cols[1] || '').match(/^(?:dex:|#)?(\d{1,4})$/i);
+          const candDex = mDex ? parseInt(mDex[1], 10) : 0;
+          if (candDex >= 1 && candDex <= 2000) {
+            // Format A2 (Costume 4-col ID ext): id,Dex,Label,"Alias1, Alias2"
+            nextDex = candDex;
+            label = cols[2] || '';
+            aliases = sanitizeMetaAliases(cols.slice(3).join(','));
+          } else {
+            // Format A1 (3-col ID): id,Label,"Alias1, Alias2"
+            nextDex = Number(target.dex) || 0;
+            label = cols[1] || '';
+            aliases = sanitizeMetaAliases(cols.slice(2).join(','));
+          }
+        }
       } else if (cols.length >= 5 && (c0Low === 'costume' || c0Low === 'bg')) {
         // Format B (5-6 cols):
         //   costume,Dex,Shiny,Label,"Aliases"
@@ -4837,8 +4902,10 @@ if (state.workerUrl && state.adminKey) {
         const kind = c0Low;
         let dex = 0;
         let shiny = false;
+        let parsedBgKind = '';
         let labelIdx = 3;
-        if (cols.length >= 6 && (cols[1] === '' || cols[1] === 'location' || cols[1] === 'special')) {
+        if (cols.length >= 6 && (cols[1] === '' || /^(location|special)$/i.test(cols[1]))) {
+          parsedBgKind = /^(location|special)$/i.test(cols[1]) ? cols[1].toLowerCase() : '';
           dex = parseInt(cols[2], 10) || 0;
           shiny = /^(yes|true|1)$/i.test(cols[3] || '');
           labelIdx = 4;
@@ -4853,12 +4920,15 @@ if (state.workerUrl && state.adminKey) {
           target =
             items.find((it) => it.kind === 'costume' && Number(it.dex) === dex && Boolean(it.shinyThumbKey) === shiny && normKey(it.label) === normKey(label)) ||
             items.find((it) => it.kind === 'costume' && Number(it.dex) === dex && normKey(it.label) === normKey(label));
+          if (target) nextDex = Number(target.dex) || dex;
         } else {
           target = items.find((it) => it.kind === 'bg' && normKey(it.label) === normKey(label));
+          if (target) nextBgKind = parsedBgKind || target.bgKind || 'location';
         }
       } else if (cols.length >= 7 && /\.(png|jpe?g|webp)$/i.test(cols[0])) {
         // Format C (7-col ro_catalog.csv): FileName,Kind,BgKind,Dex,Shiny,Label,"Aliases"
         const kind = (cols[1] || '').toLowerCase();
+        const parsedBgKind = /^(location|special)$/i.test(cols[2] || '') ? cols[2].toLowerCase() : '';
         const dex = parseInt(cols[3], 10) || 0;
         const shiny = /^(yes|true|1)$/i.test(cols[4] || '');
         label = cols[5] || '';
@@ -4867,8 +4937,10 @@ if (state.workerUrl && state.adminKey) {
           target =
             items.find((it) => it.kind === 'costume' && Number(it.dex) === dex && Boolean(it.shinyThumbKey) === shiny && normKey(it.label) === normKey(label)) ||
             items.find((it) => it.kind === 'costume' && Number(it.dex) === dex && normKey(it.label) === normKey(label));
+          if (target) nextDex = Number(target.dex) || dex;
         } else if (kind === 'bg') {
           target = items.find((it) => it.kind === 'bg' && normKey(it.label) === normKey(label));
+          if (target) nextBgKind = parsedBgKind || target.bgKind || 'location';
         }
       }
 
@@ -4876,20 +4948,49 @@ if (state.workerUrl && state.adminKey) {
         rows.push({ ok: false, raw: line, reason: '既存アイテムに一致なし' });
         continue;
       }
-      const nextLabel = String(label || target.label || '').trim().slice(0, 48);
-      const nextAliases = aliases.length ? aliases : sanitizeMetaAliases(target.aliases);
-      if (nextLabel && !nextAliases.some((a) => a.toLowerCase() === nextLabel.toLowerCase())) {
-        nextAliases.unshift(nextLabel);
-      }
+
+      const prevLabel = String(target.label || '').trim();
+      const prevAliases = sanitizeMetaAliases(target.aliases);
+      const prevDex = target.kind === 'costume' ? (Number(target.dex) || 0) : 0;
+      const prevBgKind = target.kind === 'bg' ? (target.bgKind || 'location') : '';
+
+      const nextLabel = String(label || prevLabel).trim().slice(0, 48);
+      const finalDex = target.kind === 'costume' ? (nextDex || prevDex) : 0;
+      const finalBgKind = target.kind === 'bg' ? (nextBgKind || prevBgKind || 'location') : '';
+      const nextAliases = applyAliasMode(prevAliases, aliases, nextLabel, aliasMode);
+
+      const labelChanged = nextLabel !== prevLabel;
+      const dexChanged = target.kind === 'costume' && finalDex !== prevDex;
+      const bgKindChanged = target.kind === 'bg' && finalBgKind !== prevBgKind;
+      const aliasesChanged = !arraysExactEqual(nextAliases, prevAliases);
+      const changed = labelChanged || dexChanged || bgKindChanged || aliasesChanged;
+
+      const prevSet = new Set(prevAliases.map(normAliasKey));
+      const nextSet = new Set(nextAliases.map(normAliasKey));
+      const addedAliases = nextAliases.filter((a) => !prevSet.has(normAliasKey(a)));
+      const removedAliases = prevAliases.filter((a) => !nextSet.has(normAliasKey(a)));
+
       rows.push({
         ok: true,
+        changed,
         id: target.id,
+        kind: target.kind,
+        prevLabel,
         label: nextLabel,
+        prevDex,
+        dex: finalDex,
+        prevBgKind,
+        bgKind: finalBgKind,
         aliases: nextAliases,
+        labelChanged,
+        dexChanged,
+        bgKindChanged,
+        addedAliases,
+        removedAliases,
         payload: {
           id: target.id,
           kind: target.kind,
-          ...(target.kind === 'costume' ? { dex: target.dex } : { bgKind: target.bgKind || 'location' }),
+          ...(target.kind === 'costume' ? { dex: finalDex } : { bgKind: finalBgKind }),
           label: nextLabel,
           aliases: nextAliases
         }
@@ -4927,8 +5028,8 @@ if (state.workerUrl && state.adminKey) {
       const id = String(it.id || '').trim();
       const label = String(it.label || '').trim();
       const aliasesStr = Array.isArray(it.aliases) ? it.aliases.join(', ') : String(it.aliases || '');
+      const isBg = it.kind === 'bg';
       if (format === '7col') {
-        const isBg = it.kind === 'bg';
         const ext = isBg ? 'jpg' : 'png';
         const baseFn = `${id}.${ext}`;
         const bgKind = isBg ? (it.bgKind || 'location') : '';
@@ -4946,8 +5047,12 @@ if (state.workerUrl && state.adminKey) {
             lines.push([`${id}_shiny.png`, 'costume', '', dex, 'yes', label, aliasesStr].map(csvQuoteField).join(','));
           }
         }
+      } else if (format === 'id_ext') {
+        // Extended 4-col ID format: id,DexOrBgKind,Label,"Alias1, Alias2"
+        const catCol = isBg ? (it.bgKind || 'location') : String(Number(it.dex) || 0);
+        lines.push([id, catCol, label, aliasesStr].map(csvQuoteField).join(','));
       } else {
-        // ID format: id,Label,"Alias1, Alias2"
+        // 3-col ID format: id,Label,"Alias1, Alias2"
         lines.push([id, label, aliasesStr].map(csvQuoteField).join(','));
       }
     }
@@ -4966,6 +5071,13 @@ if (state.workerUrl && state.adminKey) {
 
   document.addEventListener('input', (e) => {
     if (e.target && e.target.id === 'meta-csv-input') {
+      matchedUpdates = [];
+      updateApplyBtnState();
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'sel-meta-csv-alias-mode') {
       matchedUpdates = [];
       updateApplyBtnState();
     }
@@ -5030,19 +5142,39 @@ if (state.workerUrl && state.adminKey) {
         showToast('先に Worker へ接続して一覧を読み込んでください', 3000);
       }
       const raw = $('#meta-csv-input')?.value || '';
-      const rows = parseMetaCsvRows(raw);
-      matchedUpdates = rows.filter((r) => r.ok);
-      const okCnt = matchedUpdates.length;
+      const mode = getAliasMode();
+      const modeLabel = mode === 'append' ? '追記' : mode === 'remove' ? '指定語削除' : '差替';
+      const rows = parseMetaCsvRows(raw, mode);
+      const okRows = rows.filter((r) => r.ok);
+      matchedUpdates = okRows.filter((r) => r.changed);
+      const unchangedCnt = okRows.length - matchedUpdates.length;
       const ngRows = rows.filter((r) => !r.ok);
+      const okCnt = matchedUpdates.length;
       const estWrites = Math.ceil(okCnt / 12);
       const prev = $('#meta-csv-preview');
       if (prev) {
         prev.hidden = false;
         prev.innerHTML =
-          `<div>一致: <strong>${okCnt}件</strong>（推定マニフェスト書込: <strong>${estWrites}回</strong>・画像書込0回） / 未一致: ${ngRows.length}件</div>` +
+          `<div>[${modeLabel}] 変更対象: <strong>${okCnt}件</strong>（推定マニフェスト書込: <strong>${estWrites}回</strong>・画像書込0回） / 変更なし: ${unchangedCnt}件 / 未一致: ${ngRows.length}件</div>` +
           matchedUpdates
             .slice(0, 30)
-            .map((r) => `<div>✓ <code>${escapeHtml(r.id)}</code> → <strong>${escapeHtml(r.label)}</strong> <span class="mono">(${escapeHtml(r.aliases.join(', '))})</span></div>`)
+            .map((r) => {
+              const tags = [];
+              if (r.dexChanged) tags.push(`<span class="meta-csv-tag">dex ${r.prevDex}→${r.dex}</span>`);
+              if (r.bgKindChanged) tags.push(`<span class="meta-csv-tag">${escapeHtml(r.prevBgKind)}→${escapeHtml(r.bgKind)}</span>`);
+              const lblHtml = r.labelChanged
+                ? `<span class="mono">${escapeHtml(r.prevLabel)}</span> → <strong>${escapeHtml(r.label)}</strong>`
+                : `<strong>${escapeHtml(r.label)}</strong>`;
+              let aliasDiffHtml = '';
+              if (mode === 'append' && r.addedAliases.length) {
+                aliasDiffHtml = ` <span class="meta-csv-tag is-add">+${escapeHtml(r.addedAliases.join(', '))}</span>`;
+              } else if (mode === 'remove' && r.removedAliases.length) {
+                aliasDiffHtml = ` <span class="meta-csv-tag is-del">-${escapeHtml(r.removedAliases.join(', '))}</span>`;
+              } else {
+                aliasDiffHtml = ` <span class="mono">(${escapeHtml(r.aliases.join(', '))})</span>`;
+              }
+              return `<div>✓ <code>${escapeHtml(r.id)}</code> ${tags.join(' ')} ${lblHtml}${aliasDiffHtml}</div>`;
+            })
             .join('') +
           (matchedUpdates.length > 30 ? `<div>…ほか ${matchedUpdates.length - 30} 件</div>` : '') +
           ngRows

@@ -1286,3 +1286,40 @@ body.is-modal-open {
   padding: 4px 8px;
   font-size: 0.76rem;
 }
+
+/* v1.5.22: Metadata CSV alias mode & diff tags */
+.meta-csv-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.meta-csv-mode-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-sub);
+  white-space: nowrap;
+}
+.meta-csv-mode-row .meta-csv-select {
+  flex: 1;
+  min-width: 180px;
+}
+.meta-csv-tag {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  vertical-align: middle;
+}
+.meta-csv-tag.is-add {
+  border-color: var(--ok, #16a34a);
+  color: var(--ok, #16a34a);
+}
+.meta-csv-tag.is-del {
+  border-color: var(--danger, #e55353);
+  color: var(--danger, #e55353);
+}

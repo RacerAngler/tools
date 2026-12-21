@@ -156,3 +156,12 @@ PokéTrade Board — RO Catalog Admin（スマホ専用カタログ管理ツー�
 - import-bundle 追掃除：回避フラグ（allowZeroLivePacks）を廃止し、Worker発行の短命HMAC署名 cleanupToken を利用。
 - 都市名辞書保存：manifest_concurrent_update（409）および辞書保存済み・manifest未同期（dictionarySaved=true, aliasesVersionSynced=false）時に、最新manifest再読込のうえ自動で1回再試行（同期のみ時は mode='sync_manifest'）。
 - 部分辞書防止：未シードKVへの add_new 自動追加時は内蔵540件＋新規を自動マージ送信。カバレッジ検査を全言語列（0..5）へ拡張し、部分KV読込時もAdmin有効辞書は内蔵540件と自動マージして検索精度を維持。
+
+【v1.5.22 変更点（文字情報CSV一括更新の拡張：bgKind/Dex変更・Aliases追記/削除モード）】
+- 「📝 CSVのみ（文字情報一括差替）」を拡張し、既存画像・パックを一切書き換えずに以下を一括更新可能化（worker.js v1.5.5+ / v1.8.0 そのまま対応）：
+  1) bgKind（location ↔ special）および衣装 Dex（図鑑番号）のCSV一括修正に対応。
+     - 4列ID拡張形式 `id,DexまたはBgKind,Label,"Aliases"` を追加（書き出し形式に「ID拡張（4列）」を追加）。
+     - 6列・7列形式の背景行でも `BgKind` 列の変更を反映。
+  2) Aliases更新モード（`差替` / `追記（マージ）` / `指定語削除`）を追加。
+     - `Label` 列を空欄にした省略記法（例：`id,,"Female, メス, ♀"`）で既存ラベルを維持したままエイリアスだけ追記・削除可能。
+  3) マッチ確認時に変更差分（dex/bgKind/Label/追加・削除語）を表示し、変更なしの行は自動スキップして不要なKV書込を削減。

@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.21">
+  <link rel="stylesheet" href="./admin.css?v=1.5.22">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.21</span>
+          <span class="pill-ver mono">v1.5.22</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -118,7 +118,7 @@
           <button id="btn-bulk-pick" class="btn btn-accent btn-block" type="button">📂 ZIPまたは画像を選ぶ</button>
           <button id="btn-meta-csv-open" class="btn btn-secondary btn-block" type="button" style="margin-top:8px;">📝 CSVのみ（文字情報一括差替）</button>
           <div id="meta-csv-panel" class="meta-csv-panel" hidden>
-            <div class="field-help">既存画像を維持したまま、<code>Label</code> / <code>Aliases</code> だけを低コスト（最大12件＝1 Write）で一括更新します。</div>
+            <div class="field-help">既存画像を維持したまま、<code>Label</code> / <code>Aliases</code> および <code>bgKind</code>（location/special）・<code>Dex</code> を低コスト（最大12件＝1 Write）で一括更新します。</div>
             <div class="meta-csv-export-box">
               <div class="meta-csv-export-row">
                 <select id="sel-meta-csv-scope" class="input meta-csv-select" aria-label="出力対象">
@@ -127,7 +127,8 @@
                   <option value="costume">衣装のみ</option>
                 </select>
                 <select id="sel-meta-csv-format" class="input meta-csv-select" aria-label="出力形式">
-                  <option value="id">ID形式（推奨・100%一致）</option>
+                  <option value="id">ID形式（3列：id,Label,&quot;Aliases&quot;）</option>
+                  <option value="id_ext">ID拡張（4列：id,Dex/BgKind,Label,&quot;Aliases&quot;）</option>
                   <option value="7col">7列形式（ro_catalog.csv）</option>
                 </select>
               </div>
@@ -136,7 +137,15 @@
                 <button id="btn-meta-csv-export-dl" class="btn btn-secondary btn-xs" type="button">💾 CSVダウンロード</button>
               </div>
             </div>
-            <textarea id="meta-csv-input" class="meta-csv-textarea" rows="6" placeholder="id,Label,&quot;Alias1, Alias2&quot;&#10;または&#10;costume,25,no,Safari Hat,&quot;Safari Hat, female&quot;"></textarea>
+            <div class="meta-csv-mode-row">
+              <label class="meta-csv-mode-label" for="sel-meta-csv-alias-mode">Aliases更新モード</label>
+              <select id="sel-meta-csv-alias-mode" class="input meta-csv-select" aria-label="Aliases更新モード">
+                <option value="replace">差替（指定語で上書き・空欄は維持）</option>
+                <option value="append">追記（既存を維持＋指定語をマージ）</option>
+                <option value="remove">指定語削除（既存から指定語を除去）</option>
+              </select>
+            </div>
+            <textarea id="meta-csv-input" class="meta-csv-textarea" rows="6" placeholder="3列ID: id,Label,&quot;Alias1, Alias2&quot;&#10;4列ID(分類/図鑑変更): id,special,Label,&quot;Aliases&quot; / id,25,Label,&quot;Aliases&quot;&#10;追記・削除の省略記法(Label維持): id,,&quot;Female, メス, ♀&quot;"></textarea>
             <div class="btn-row">
               <button id="btn-meta-csv-preview" class="btn btn-secondary btn-sm" type="button">🔍 マッチ確認</button>
               <button id="btn-meta-csv-apply" class="btn btn-primary btn-sm" type="button" disabled>💾 文字情報のみ反映</button>
@@ -386,6 +395,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.21"></script>
+  <script type="module" src="./admin.js?v=1.5.22"></script>
 </body>
 </html>

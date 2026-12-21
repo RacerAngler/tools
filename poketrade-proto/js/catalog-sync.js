@@ -838,7 +838,70 @@ function compareCatalogLabelAsc(aLabel, bLabel, aId = '', bId = '') {
   return String(aId || '').localeCompare(String(bId || ''));
 }
 
-export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, query = '', shinyOnly = false } = {}) {
+export function isFemaleCatalogCostume(item) {
+  const lbl = String(item?.label || '');
+  if (/\(female\)|\bfemale\b|♀|メス/i.test(lbl)) return true;
+  if (Array.isArray(item?.aliases)) {
+    return item.aliases.some((a) => /^(female|メス|めす|♀|ハート尻尾)$/i.test(String(a || '').trim()));
+  }
+  return false;
+}
+
+export function isMaleCatalogCostume(item) {
+  if (isFemaleCatalogCostume(item)) return false;
+  const lbl = String(item?.label || '');
+  if (/\(male(?:\b|[^)]*)\)|\bmale\s+only\b|♂|オス/i.test(lbl)) return true;
+  if (Array.isArray(item?.aliases)) {
+    return item.aliases.some((a) => /^(male|オス|おす|♂)$/i.test(String(a || '').trim()));
+  }
+  return false;
+}
+
+function costumeGenderBaseKey(label) {
+  return compactToken(String(label || '').replace(/\s*\((?:female|male(?:\s+shiny)?(?:\s+only)?)\)\s*/ig, ''));
+}
+
+export function resolveCostumeVariantForGender(manifest, { dex, currentItemId = '', currentLabel = '', shiny = false, gender = '' } = {}) {
+  if (gender !== 'm' && gender !== 'f') return null;
+  const groups = pairCostumeCatalogItemsForDex(manifest, dex);
+  if (!groups.length) return null;
+
+  let curGrp = null;
+  if (currentItemId) {
+    curGrp = groups.find((g) => g.items.some((it) => it.id === currentItemId)) || null;
+  }
+  if (!curGrp && currentLabel) {
+    const targetKey = compactToken(currentLabel);
+    curGrp = groups.find((g) => g.key === targetKey) || null;
+  }
+  if (!curGrp) return null;
+
+  const curIsFemale = isFemaleCatalogCostume(curGrp);
+  if ((gender === 'f' && curIsFemale) || (gender === 'm' && !curIsFemale)) return null;
+
+  const curBase = costumeGenderBaseKey(curGrp.label);
+  if (!curBase) return null;
+
+  const sibling = groups.find((g) => {
+    if (g === curGrp) return false;
+    if (costumeGenderBaseKey(g.label) !== curBase) return false;
+    return gender === 'f' ? isFemaleCatalogCostume(g) : !isFemaleCatalogCostume(g);
+  });
+  if (!sibling) return null;
+
+  const targetItem = shiny ? (sibling.shinyItem || sibling.normalItem) : sibling.normalItem;
+  if (!targetItem) return null;
+  const k = resolveItemAssetKeys(targetItem, shiny);
+  if (k.missingAsset) return null;
+  return {
+    item: targetItem,
+    keys: k,
+    label: targetItem.label || sibling.label,
+    usedNormalFallback: Boolean(shiny && !sibling.shinyItem && sibling.normalItem)
+  };
+}
+
+export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, query = '', shinyOnly = false, gender = '' } = {}) {
   const groups = pairCostumeCatalogItemsForDex(manifest, dex);
   if (!groups.length) {
     return {
@@ -866,9 +929,32 @@ export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, q
     return sc >= 55;
   };
 
-  // Determine base candidates valid for current shiny state (before keyword query)
-  const shinyRegisteredCount = groups.filter((g) => Boolean(g.shinyItem)).length;
-  const normalFallbackCount = groups.filter((g) => !g.shinyItem && Boolean(g.normalItem)).length;
+  // Filter by selected gender (v1.8.1):
+  //   - 'm': exclude female-labeled / female-only costumes
+  //   - 'f': exclude male-only costumes and male counterparts that have a dedicated (Female) sibling
+  //   - '' : show all costumes
+  let genderGroups = groups;
+  if (gender === 'm') {
+    genderGroups = groups.filter((g) => !isFemaleCatalogCostume(g));
+  } else if (gender === 'f') {
+    const femaleBaseSet = new Set();
+    for (const g of groups) {
+      if (isFemaleCatalogCostume(g)) {
+        const bk = costumeGenderBaseKey(g.label);
+        if (bk) femaleBaseSet.add(bk);
+      }
+    }
+    genderGroups = groups.filter((g) => {
+      if (isMaleCatalogCostume(g)) return false;
+      if (isFemaleCatalogCostume(g)) return true;
+      const bk = costumeGenderBaseKey(g.label);
+      return !(bk && femaleBaseSet.has(bk));
+    });
+  }
+
+  // Determine base candidates valid for current shiny + gender state (before keyword query)
+  const shinyRegisteredCount = genderGroups.filter((g) => Boolean(g.shinyItem)).length;
+  const normalFallbackCount = genderGroups.filter((g) => !g.shinyItem && Boolean(g.normalItem)).length;
 
   const sortGroupsByName = (arr) =>
     [...arr].sort((a, b) => compareCatalogLabelAsc(a.label, b.label, a.key, b.key));
@@ -876,12 +962,12 @@ export function filterCatalogCostumesForPicker(manifest, { dex, shiny = false, q
   let modeGroups;
   if (shiny) {
     // Spec 4.2: When Shiny is ON, keep shiny-registered group before normal-fallback group, each sorted by name.
-    const withShiny = sortGroupsByName(groups.filter((g) => Boolean(g.shinyItem)));
-    const normalOnly = sortGroupsByName(groups.filter((g) => !g.shinyItem && Boolean(g.normalItem)));
+    const withShiny = sortGroupsByName(genderGroups.filter((g) => Boolean(g.shinyItem)));
+    const normalOnly = sortGroupsByName(genderGroups.filter((g) => !g.shinyItem && Boolean(g.normalItem)));
     modeGroups = shinyOnly ? withShiny : [...withShiny, ...normalOnly];
   } else {
     // Spec 4.2: When Shiny is OFF, show costumes that have a normal image, sorted by name.
-    modeGroups = sortGroupsByName(groups.filter((g) => Boolean(g.normalItem)));
+    modeGroups = sortGroupsByName(genderGroups.filter((g) => Boolean(g.normalItem)));
   }
 
   const resolvedItems = modeGroups
@@ -1020,9 +1106,9 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
             const itemLbl = String(item.label || '').trim();
             const itemLblNorm = normalizeCatalogToken(itemLbl);
             const itemLblComp = compactToken(itemLbl);
-            const itemBaseComp = compactToken(itemLbl.replace(/\s*\(female\)\s*/ig, ''));
-            const isFemaleItem = /\(female\)/i.test(itemLbl) ||
-              (Array.isArray(item.aliases) && item.aliases.some((a) => /^(female|メス|♀)$/i.test(String(a || '').trim())));
+            const itemBaseComp = costumeGenderBaseKey(itemLbl);
+            const isFemaleItem = isFemaleCatalogCostume(item);
+            const isMaleItem = isMaleCatalogCostume(item);
             const hasFemaleCounterpart = !isFemaleItem && femaleBaseLabelSet.has(itemBaseComp);
 
             const exactLabelMatch = Boolean(pqComp && (itemLblComp === pqComp || itemLblNorm === pqNorm));
@@ -1031,10 +1117,11 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
             let genderAdj = 0;
             if (gender === 'f') {
               if (isFemaleItem) genderAdj = 14;
-              else if (exactLabelMatch && !hasFemaleCounterpart) genderAdj = 12; // Female-only costume (e.g. Pop Star, Libre)
+              else if (isMaleItem) genderAdj = -14;
+              else if (exactLabelMatch && !hasFemaleCounterpart) genderAdj = 12; // Unisex / single-entry costume
               else genderAdj = -14;
             } else if (gender === 'm') {
-              genderAdj = isFemaleItem ? -14 : 8;
+              genderAdj = isFemaleItem ? -14 : (isMaleItem ? 12 : 8);
             } else {
               // Unspecified gender: strongly favor exact non-female label match over (Female) or substring matches
               if (exactLabelMatch && !isFemaleItem) genderAdj = 14;
@@ -1045,7 +1132,7 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
             const effectiveBaseScore = exactFemaleBase ? Math.max(baseScore, 100) : baseScore;
             const genderMismatch =
               (gender === 'm' && isFemaleItem) ||
-              (gender === 'f' && !isFemaleItem && hasFemaleCounterpart);
+              (gender === 'f' && (isMaleItem || (!isFemaleItem && hasFemaleCounterpart)));
             const exactBonus = (exactLabelMatch || exactFemaleBase) ? 12 : 0;
             return {
               item,

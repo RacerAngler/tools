@@ -25,6 +25,9 @@ import {
   filterCatalogCostumesForPicker,
   filterCatalogBgsForPicker,
   resolveCostumeVariantForShiny,
+  resolveCostumeVariantForGender,
+  isFemaleCatalogCostume,
+  isMaleCatalogCostume,
   resolveItemAssetKeys,
   fetchCatalogAssetsBatch,
   pruneRoAssetCache,
@@ -36,11 +39,6 @@ import {
   resolveDisplayForm,
   renderSlimCard, renderFilterChipLabel
 } from './ui-cards.js';
-
-function isFemaleCostumeEntry(item) {
-  const hay = [item?.label || '', ...(Array.isArray(item?.aliases) ? item.aliases : [])].join(' ').toLowerCase();
-  return /\bfemale\b|♀|メス|めす/.test(hay);
-}
 
 function normCsvToken(val) {
   let s = String(val || '').trim().normalize('NFKC');
@@ -1880,12 +1878,13 @@ export class HostUI {
           dex: ed.selectedDex,
           shiny: ed.shiny,
           query: ed.roCostumeQuery || '',
-          shinyOnly: Boolean(ed.shiny && ed.shinyOnlyCostumes)
+          shinyOnly: Boolean(ed.shiny && ed.shinyOnlyCostumes),
+          gender: ed.gender || ''
         })
       : { items: [], totalForDex: 0, visibleTotalBeforeQuery: 0, shinyRegisteredCount: 0, normalFallbackCount: 0 };
 
-    // Spec 4.3: Hide section when no costumes exist for this Dex (or none valid in Normal mode)
-    if (res.totalForDex === 0 || (!ed.shiny && !ed.roCostumeQuery && res.visibleTotalBeforeQuery === 0)) {
+    // Spec 4.3: Hide section when no costumes exist for this Dex (or none valid in Normal mode without gender filter)
+    if (res.totalForDex === 0 || (!ed.shiny && !ed.roCostumeQuery && !ed.gender && res.visibleTotalBeforeQuery === 0)) {
       this._disconnectLazyRoThumbs('add-ro-costume');
       this._handlePickerHiddenForAutoScroll('costume', { forceClear: Boolean(ed.roCostumeQuery) });
       wrap.hidden = true;
@@ -1942,10 +1941,8 @@ export class HostUI {
       );
     }
 
-    // Prioritize female-labeled costumes when gender === 'f'
-    const orderedCostumeEntries = ed.gender === 'f'
-      ? [...res.items.filter((e) => isFemaleCostumeEntry(e)), ...res.items.filter((e) => !isFemaleCostumeEntry(e))]
-      : res.items;
+    // Gender filtering is applied inside filterCatalogCostumesForPicker()
+    const orderedCostumeEntries = res.items;
     // Spec 5.1: Costume candidate chips (52x52 transparent PNG + clear wrapping label; lazy-loaded on intersect)
     for (const entry of orderedCostumeEntries) {
       const it = entry.item;
@@ -2040,8 +2037,9 @@ export class HostUI {
         this.editor.customImageId = '';
         this.editor.pendingCustomImage = '';
         this.editor.pendingCustomImageLabel = '';
-        if (isFemaleCostumeEntry(entry) && !this.editor.gender) {
-          this.editor.gender = 'f';
+        if (!this.editor.gender) {
+          if (isFemaleCatalogCostume(entry)) this.editor.gender = 'f';
+          else if (isMaleCatalogCostume(entry)) this.editor.gender = 'm';
         }
         const picker = getSpecialPickerForDex(this.editor.selectedDex);
         if (!picker || picker.allowCostume !== false) {
@@ -2364,7 +2362,7 @@ export class HostUI {
     if (!pikaLabels.length) return basePrompt;
     return (
       basePrompt +
-      '\n\nRegistered Pikachu (#25) Costume Labels (ALWAYS pick the closest exact label from this list for Pikachu costumes, and append "(Female)" if heart-shaped tail):\n' +
+      '\n\nRegistered Pikachu (#25) Costume Labels (ALWAYS pick the closest exact label from this list for Pikachu costumes; append "(Female)" if heart-shaped tail, or "(Male)" when straight-tail male gender is specified):\n' +
       pikaLabels.join(' | ')
     );
   }
@@ -4165,6 +4163,29 @@ export class HostUI {
     [['none', ''], ['m', 'm'], ['f', 'f']].forEach(([suffix, val]) => {
       this._el(`#gender-${suffix}`)?.addEventListener('click', () => {
         this.editor.gender = val;
+        if ((val === 'm' || val === 'f') && this.editor?.roCostume?.roCostumeId && this.editor?.selectedDex) {
+          const manifest = getCachedManifest();
+          const swapped = resolveCostumeVariantForGender(manifest, {
+            dex: this.editor.selectedDex,
+            currentItemId: this.editor.roCostume.roCostumeId,
+            currentLabel: this.editor.roCostume.label || this.editor.customForm || '',
+            shiny: Boolean(this.editor.shiny),
+            gender: val
+          });
+          if (swapped?.item) {
+            this.editor.roCostume = {
+              roCostumeId: swapped.item.id,
+              roCostumeThumbKey: swapped.keys.thumbKey,
+              roCostumeStdKey: swapped.keys.stdKey,
+              roCostumeVer: swapped.keys.v,
+              label: swapped.label || '',
+              usedNormalFallback: Boolean(swapped.usedNormalFallback)
+            };
+            if (this.editor.form === 'costume') {
+              this.editor.customForm = String(swapped.label || '').slice(0, 64);
+            }
+          }
+        }
         this._renderAddModal();
       });
     });

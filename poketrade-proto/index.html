@@ -43,11 +43,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.8.0-proto.1">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.1-proto.1">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v180p1';
+      var RECOVER_KEY = 'poketrade_boot_recover_v181p1';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -306,6 +306,10 @@
                     <button id="btn-prune-ro-cache" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPruneRoCache"></button>
                   </div>
                 </div>
+                <label id="wrap-catalog-worker-url" class="field-group" style="margin:8px 0 0;" hidden>
+                  <span class="field-label" data-i18n="fieldCatalogWorkerUrl"></span>
+                  <input id="input-catalog-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-catalog.example.workers.dev" autocomplete="off">
+                </label>
               </div>
               <details id="details-settings-media" class="media-settings-details">
                 <summary>
@@ -331,10 +335,6 @@
                   <p class="field-help" style="margin:-4px 0 8px;">
                     <a href="./setup.html#reset-key" class="link-inline" data-i18n="btnMediaResetKeyLink">🔑 合言葉（UPLOAD_KEY）を忘れた・再発行する</a>
                   </p>
-                  <label class="field-group">
-                    <span class="field-label" data-i18n="fieldCatalogWorkerUrl"></span>
-                    <input id="input-catalog-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-catalog.example.workers.dev" autocomplete="off">
-                  </label>
                   <label class="cloud-sync-toggle-row">
                     <input id="toggle-cloud-sync" type="checkbox">
                     <span data-i18n="toggleCloudSyncLabel"></span>
@@ -2335,6 +2335,8 @@
       }
       applyGlobalTheme(getStoredThemeMode());
       const showTest = Boolean(state.prefs.showTestButtons);
+      const hasCustomCatUrl = Boolean(String(state.prefs.catalogWorkerUrl || '').trim());
+      if ($('#wrap-catalog-worker-url')) $('#wrap-catalog-worker-url').hidden = !(showTest || hasCustomCatUrl);
       if ($('#offline-sw-badge')) $('#offline-sw-badge').hidden = !showTest;
       if ($('#offline-qrlib-badge')) $('#offline-qrlib-badge').hidden = !showTest;
       if ($('#pokedex-tech-status')) $('#pokedex-tech-status').hidden = !showTest;
@@ -2607,12 +2609,23 @@
       }
     }
 
+    $('#input-catalog-worker-url')?.addEventListener('change', (e) => {
+      const val = String(e.target.value || '').trim();
+      store.setCatalogWorkerUrl(val);
+      const stNow = store.getState();
+      const showTestNow = Boolean(stNow.prefs?.showTestButtons);
+      const savedUrl = String(stNow.prefs?.catalogWorkerUrl || '');
+      e.target.value = savedUrl;
+      if ($('#wrap-catalog-worker-url')) $('#wrap-catalog-worker-url').hidden = !(showTestNow || Boolean(savedUrl));
+      renderRoCatalogStatus();
+      showToast(t('toastSaved', stNow.prefs?.hostLang));
+    });
+
     $('#btn-save-media-settings')?.addEventListener('click', () => {
       const urlVal = ($('#input-media-worker-url')?.value || '').trim();
       const keyVal = ($('#input-media-api-key')?.value || '').trim();
-      const catUrlVal = ($('#input-catalog-worker-url')?.value || '').trim();
       const enabledVal = Boolean($('#toggle-cloud-sync')?.checked);
-      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, catalogWorkerUrl: catUrlVal, enabled: enabledVal });
+      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, enabled: enabledVal });
       if (!enabledVal || !urlVal || !keyVal) {
         store.setUseCloudBoardQr(false);
         if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
@@ -2626,10 +2639,9 @@
     });
 
     $('#btn-clear-media-settings')?.addEventListener('click', () => {
-      store.updateMediaSettings({ workerUrl: '', apiKey: '', catalogWorkerUrl: '', enabled: false });
+      store.updateMediaSettings({ workerUrl: '', apiKey: '', enabled: false });
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
-      if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
@@ -2664,6 +2676,9 @@
       const lang = store.getState().prefs.hostLang;
       const btn = $('#btn-sync-ro-catalog');
       const customUrl = ($('#input-catalog-worker-url')?.value || '').trim();
+      if (customUrl !== String(store.getState().prefs?.catalogWorkerUrl || '')) {
+        store.setCatalogWorkerUrl(customUrl);
+      }
       const baseUrl = resolveCatalogBaseUrl({
         roCatalogEnabled: Boolean(store.getState().prefs.roCatalogEnabled),
         catalogWorkerUrl: customUrl

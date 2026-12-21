@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.22 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.23 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.22';
+} from './city-aliases.js?v=1.5.23';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -2543,7 +2543,9 @@ function getRoCatalogAssetPrompt() {
     '  * For Location BG: "<City> LBG" or official city/event name (e.g. Sendai LBG, Tokyo LBG, Osaka 2026, Tennozu, Tainan).',
     '  * For Special BG: Short English theme/event name (e.g. Wild Area, GO Fest, GO Tour, Delightful Days).',
     '  * For Costume: Concise English costume name matching PokéTrade Form (e.g. Safari Hat, Saree, Red Hoodie).',
-    '  * Female-specific / female-variant costumes (e.g. heart-tail Pikachu, Pop Star, Libre): ALWAYS include "(Female)" in Label or "female" in Aliases so PokéTrade links it to ♀ selection automatically.',
+    '  * Gender-dimorphic costume pairs (both male & female variants exist, e.g. heart-tail Pikachu, Venusaur flower seed, Eevee): keep the male/default Label without a gender suffix; for the female variant, append " (Female)" to Label AND ALWAYS include "female, メス, ♀" in Aliases.',
+    '  * Female-only standalone costumes (e.g. Pop Star, Rock Star, Libre, Ph.D., Saree): keep Label as the concise costume name WITHOUT "(Female)", and ALWAYS include "female, メス, ♀" in Aliases so PokéTrade filters it cleanly under ♀.',
+    '  * Male-only standalone costumes (e.g. Kurta): keep Label as the concise costume name WITHOUT "(Male)", and ALWAYS include "male, オス, ♂" in Aliases so PokéTrade filters it cleanly under ♂.',
     '- Aliases (Keep concise to minimize KV manifest size):',
     '  * Quote-wrapped comma-separated keywords ("...").',
     '  * Do NOT repeat multilingual city names (handled by `city_aliases.csv` / KV city dictionary) or basic synonyms already built into the app (hat/cap/帽子, safari/サファリ, scarf/マフラー, sunglasses/サングラス, balloon/そらとぶ, detective/探偵, etc.).',
@@ -2556,7 +2558,9 @@ function getRoCatalogAssetPrompt() {
     'bg_wild_area.jpg,bg,special,0,no,Wild Area,"GO Wild Area, ワイルドエリア"',
     '01_pikachu_safari_hat.png,costume,,25,no,Safari Hat,"Safari Hat"',
     '02_pikachu_safari_hat_shiny.png,costume,,25,yes,Safari Hat,"Safari Hat"',
-    '03_pikachu_pop_star_female.png,costume,,25,no,Pop Star (Female),"Pop Star, female, アイドル"',
+    '03_pikachu_safari_hat_female.png,costume,,25,no,Safari Hat (Female),"Safari Hat (Female), female, メス, ♀"',
+    '04_pikachu_pop_star.png,costume,,25,no,Pop Star,"Pop Star, female, メス, ♀, アイドル"',
+    '05_pikachu_kurta.png,costume,,25,no,Kurta,"Kurta, male, オス, ♂, クルタ"',
     '',
     '3) `city_aliases.csv` Inside the SAME ZIP (Headerless 6 columns — include ONLY when a Location BG or city/prefecture/region-themed Costume appears in this batch):',
     'English,Japanese,TraditionalChinese,Korean,Thai,German',

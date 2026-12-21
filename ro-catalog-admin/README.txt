@@ -165,3 +165,10 @@ PokéTrade Board — RO Catalog Admin（スマホ専用カタログ管理ツー�
   2) Aliases更新モード（`差替` / `追記（マージ）` / `指定語削除`）を追加。
      - `Label` 列を空欄にした省略記法（例：`id,,"Female, メス, ♀"`）で既存ラベルを維持したままエイリアスだけ追記・削除可能。
   3) マッチ確認時に変更差分（dex/bgKind/Label/追加・削除語）を表示し、変更なしの行は自動スキップして不要なKV書込を削減。
+
+【v1.5.23 変更点（AIプロンプトの性別タグ仕様統一）】
+- ZIP＋CSV一括生成プロンプト（getRoCatalogAssetPrompt）を PokéTrade v1.8.1 の性別ピッカー絞り込み仕様に合わせて改訂：
+  1) 性別差ペア衣装のメス版（ハート尻尾ピカチュウ・フシギバナ・イーブイ等）：Label に ` (Female)` を付与し、Aliases に `female, メス, ♀` を必須化。
+  2) メス限定単体衣装（Pop Star / Rock Star / Libre / Ph.D. / Saree 等）：Label は衣装名のみとし、Aliases に `female, メス, ♀` を必須化。
+  3) オス限定単体衣装（Kurta 等）：Label は衣装名のみとし、Aliases に `male, オス, ♂` を必須化。
+  4) Example `ro_catalog.csv` を上記3パターンすべてを網羅する実カタログ準拠例へ更新。

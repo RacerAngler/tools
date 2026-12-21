@@ -6,7 +6,7 @@
   <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
   <title>PokéTrade — Cloudflare KV セットアップ</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./css/design.css?v=1.8.0-proto.1">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.1-proto.1">
   <script>
     (function () {
       try {
@@ -263,7 +263,7 @@
 
         dAuth.textContent = ui.diagStep2;
         try {
-          const r2 = await fetch(base + '/requests', {
+          const r2 = await fetch(base + '/inbox/__ping__', {
             headers: { 'X-API-Key': key },
             cache: 'no-store'
           });
@@ -326,9 +326,9 @@
 
       const container = $('#setup-content');
       try {
-        let res = await fetch(`./data/setup/${currentLang}.json?v=1.8.0-proto.1`, { cache: 'no-store' });
+        let res = await fetch(`./data/setup/${currentLang}.json?v=1.8.1-proto.1`, { cache: 'no-store' });
         if (!res.ok && currentLang !== 'en') {
-          res = await fetch(`./data/setup/en.json?v=1.8.0-proto.1`, { cache: 'no-store' });
+          res = await fetch(`./data/setup/en.json?v=1.8.1-proto.1`, { cache: 'no-store' });
         }
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const pack = await res.json();

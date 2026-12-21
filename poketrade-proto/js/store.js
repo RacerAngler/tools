@@ -11,7 +11,7 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.8.1';
 export const APP_PROTO_TAG = 'proto.1';
 export const APP_BUILD_DATE = '2026-12-21';
 export const STATE_SCHEMA_VERSION = 1;
@@ -719,6 +719,11 @@ export class Store {
 
   setRoCatalogEnabled(enabled) {
     this.state.prefs.roCatalogEnabled = Boolean(enabled);
+    this._save();
+  }
+
+  setCatalogWorkerUrl(catalogWorkerUrl) {
+    this.state.prefs.catalogWorkerUrl = String(catalogWorkerUrl || '').trim().replace(/\/+$/, '');
     this._save();
   }
 

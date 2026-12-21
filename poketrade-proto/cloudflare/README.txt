@@ -73,7 +73,7 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
    - 新しい KV Namespace（例: POKETRADE_CATALOG）と専用 Worker を作成し、
      Variable name: CATALOG_KV にバインド、同じ worker.js と ADMIN_KEY を設定。
    - スマホ管理ツール（ro-catalog-admin）の「バックアップ書き出し」→ 新 Worker へ「復元・移行」を実行。
-   - PokéTrade Board の設定画面「共有カタログ Worker URL」に新 URL を入力するだけで切り替え完了。
+   - PokéTrade Board の設定タブで「テスト・リハーサル機能」を ON にし、「衣装・背景カタログを使う（オンライン）」の下に表示される「画像カタログの接続先URL」に新 URL を入力するだけで切り替え完了（通常時は非表示。設定済みの値がある場合はテストOFFでも表示）。
 
 【セキュリティ設計】
 - /catalog および /catalog/ 直下の一覧取得エンドポイントは存在せず、すべて 404 を返します。

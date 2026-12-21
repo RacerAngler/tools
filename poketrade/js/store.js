@@ -11,7 +11,7 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.6.6';
+export const APP_VERSION = '1.7.0';
 export const APP_PROTO_TAG = '';
 export const APP_BUILD_DATE = '2026-12-21';
 export const STATE_SCHEMA_VERSION = 1;
@@ -1790,13 +1790,47 @@ export class Store {
     );
   }
 
-  importBackupJson(jsonText) {
-    this._loadCorruptGuard = false;
+  exportCloudBackupJson() {
+    const stripInlineImages = (val) => {
+      if (Array.isArray(val)) return val.map(stripInlineImages);
+      if (val && typeof val === 'object') {
+        const out = {};
+        for (const [k, v] of Object.entries(val)) {
+          if (typeof v === 'string' && v.startsWith('data:image/')) continue;
+          out[k] = stripInlineImages(v);
+        }
+        return out;
+      }
+      return val;
+    };
+    const cleanData = stripInlineImages({
+      ...this.state,
+      customImages: {},
+      bgImages: {},
+      prefs: {
+        ...this.state.prefs,
+        mediaApiKey: ''
+      }
+    });
+    return JSON.stringify({
+      app: 'PokeTradeBoard',
+      appVersion: APP_DISPLAY_VERSION,
+      buildDate: APP_BUILD_DATE,
+      schemaVersion: STATE_SCHEMA_VERSION,
+      env: IS_PROTO ? 'proto' : 'prod',
+      exportedAt: new Date().toISOString(),
+      cloudLite: true,
+      data: cleanData
+    });
+  }
+
+  importBackupJson(jsonText, { preserveLocalImages = false, preserveConnection = false } = {}) {
     const parsed = JSON.parse(jsonText);
     const payload = parsed?.app === 'PokeTradeBoard' && parsed?.data ? parsed.data : parsed;
     if (!payload || !Array.isArray(payload.wants) || !Array.isArray(payload.offers)) {
       throw new Error('Invalid backup structure');
     }
+    this._loadCorruptGuard = false;
     const base = createEmptyState();
     const keepHostUid =
       (Number(payload.meta?.hostUid) >>> 0) ||
@@ -1808,8 +1842,18 @@ export class Store {
     this.state = {
       ...base,
       ...payload,
-      customImages: sanitizeCustomImagesMap(payload.customImages),
-      bgImages: sanitizeCustomImagesMap(payload.bgImages),
+      customImages: (() => {
+        const inc = sanitizeCustomImagesMap(payload.customImages);
+        return preserveLocalImages && Object.keys(inc).length === 0
+          ? sanitizeCustomImagesMap(this.state?.customImages)
+          : inc;
+      })(),
+      bgImages: (() => {
+        const inc = sanitizeCustomImagesMap(payload.bgImages);
+        return preserveLocalImages && Object.keys(inc).length === 0
+          ? sanitizeCustomImagesMap(this.state?.bgImages)
+          : inc;
+      })(),
       bgImageKinds: payload.bgImageKinds && typeof payload.bgImageKinds === 'object' ? Object.fromEntries(Object.entries(payload.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')) : {},
       bgImageLabels: sanitizeImageLabelsMap(payload.bgImageLabels),
       customImageLabels: sanitizeImageLabelsMap(payload.customImageLabels),
@@ -1818,7 +1862,16 @@ export class Store {
         const merged = {
           ...base.prefs,
           ...(payload.prefs || {}),
-          mediaApiKey: (payload.prefs && payload.prefs.mediaApiKey) ? String(payload.prefs.mediaApiKey) : String(this.state?.prefs?.mediaApiKey || '')
+          mediaWorkerUrl: preserveConnection
+            ? String(this.state?.prefs?.mediaWorkerUrl || '')
+            : ((payload.prefs && payload.prefs.mediaWorkerUrl) ? String(payload.prefs.mediaWorkerUrl) : String(this.state?.prefs?.mediaWorkerUrl || '')),
+          mediaApiKey: preserveConnection
+            ? String(this.state?.prefs?.mediaApiKey || '')
+            : ((payload.prefs && payload.prefs.mediaApiKey) ? String(payload.prefs.mediaApiKey) : String(this.state?.prefs?.mediaApiKey || '')),
+          ...(preserveConnection ? {
+            cloudSyncEnabled: Boolean(this.state?.prefs?.cloudSyncEnabled),
+            useCloudBoardQr: Boolean(this.state?.prefs?.useCloudBoardQr)
+          } : {})
         };
         const rawHost = payload.prefs?.hostLang;
         const validHost = SUPPORTED_LANG_SET.has(rawHost) ? rawHost : '';

@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.6.0
+// PokéTrade Board — Cloudflare Worker v1.7.0
 // Modules:
 //   1. Personal Media Relay, One-Way QR Inbox & Cloud Board Share (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,11 +20,11 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.6.0';
+const WORKER_VERSION = 'v1.7.0';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, X-Catalog-Key, X-Admin-Key, If-None-Match'
 };
 
@@ -52,6 +52,9 @@ const BOARD_ID_RE = /^[a-zA-Z0-9_-]{8,32}$/;
 const MAX_BOARD_BYTES = 512_000; // 512KB limit for cloud board payload
 const DEFAULT_BOARD_TTL_SECONDS = 2592000; // 30 days
 const MAX_BOARD_TTL_SECONDS = 7776000; // 90 days
+const BACKUP_KEY_PREFIX = 'bak_';
+const BACKUP_KEY = 'bak_latest';
+const MAX_BACKUP_BYTES = 5_000_000; // 5MB max for personal JSON backup
 
 const CATALOG_MANIFEST_KEY = 'cat_manifest_v1';
 const CATALOG_CLEANUP_EPOCH_KEY = 'cat_cleanup_epoch_v1';
@@ -184,6 +187,7 @@ function checkHostAuth(request, env) {
   }
   const requiredKey = String(env.UPLOAD_KEY || '');
   if (!requiredKey) return { ok: false, resp: jsonResp({ error: 'UPLOAD_KEY not configured' }, 500) };
+  if (!env.MEDIA_KV) return { ok: false, resp: jsonResp({ error: 'MEDIA_KV binding is not configured' }, 500) };
   const sentKey = request.headers.get('X-API-Key') || '';
   if (sentKey !== requiredKey) {
     const blocked = recordAuthFailure(ip, 'host');
@@ -4577,7 +4581,7 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
       const id = randomId(7);
       await env.MEDIA_KV.put(id, JSON.stringify(parsed), { expirationTtl: ttlSeconds });
 
-      if (prevId && prevId !== id && /^[a-zA-Z0-9_-]{4,32}$/.test(prevId) && !prevId.startsWith('cat_') && !prevId.startsWith('ibx_') && !prevId.startsWith(BOARD_KEY_PREFIX)) {
+      if (prevId && prevId !== id && /^[a-zA-Z0-9_-]{4,32}$/.test(prevId) && !prevId.startsWith('cat_') && !prevId.startsWith('ibx_') && !prevId.startsWith(BOARD_KEY_PREFIX) && !prevId.startsWith(BACKUP_KEY_PREFIX)) {
         try {
           await env.MEDIA_KV.delete(prevId);
         } catch {
@@ -4590,9 +4594,10 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
 
     // GET /media/:id : Guest fetches host-cropped personal image bundle asynchronously
     if (request.method === 'GET' && parts[0] === 'media' && parts[1]) {
-      if (parts[1].startsWith('cat_') || parts[1].startsWith('ibx_') || parts[1].startsWith(BOARD_KEY_PREFIX)) {
+      if (parts[1].startsWith('cat_') || parts[1].startsWith('ibx_') || parts[1].startsWith(BOARD_KEY_PREFIX) || parts[1].startsWith(BACKUP_KEY_PREFIX)) {
         return jsonResp({ error: 'Not found' }, 404);
       }
+      if (!env.MEDIA_KV) return jsonResp({ error: 'MEDIA_KV not bound' }, 500);
       const data = await env.MEDIA_KV.get(parts[1]);
       if (!data) return jsonResp({ error: 'Not found or expired' }, 404);
       return new Response(data, {
@@ -4651,6 +4656,7 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
         return jsonResp({ error: 'Missing writeToken or payload' }, 400);
       }
 
+      if (!env.MEDIA_KV) return jsonResp({ error: 'MEDIA_KV not bound' }, 500);
       const key = `ibx_${inboxId}`;
       const existingStr = await env.MEDIA_KV.get(key);
       if (!existingStr) {
@@ -4793,6 +4799,7 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
           checkRateLimit(ip, { recordMiss: true });
           return jsonResp({ error: 'Not found' }, 404);
         }
+        if (!env.MEDIA_KV) return jsonResp({ error: 'MEDIA_KV not bound' }, 500);
         const data = await env.MEDIA_KV.get(`${BOARD_KEY_PREFIX}${boardId}`);
         if (!data) {
           checkRateLimit(ip, { recordMiss: true });
@@ -4809,6 +4816,74 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
       }
 
       return jsonResp({ error: 'Not found' }, 404);
+    }
+
+
+    // 7. Personal Cloud Backup (/backup, /backup/meta) — X-API-Key required (GET/PUT/DELETE)
+    if (parts[0] === 'backup') {
+      const auth = checkHostAuth(request, env);
+      if (!auth.ok) return auth.resp;
+
+      // GET /backup/meta : Read metadata only (0 writes, 1 read)
+      if (request.method === 'GET' && parts[1] === 'meta' && !parts[2]) {
+        const { value, metadata } = await env.MEDIA_KV.getWithMetadata(BACKUP_KEY);
+        if (!value) {
+          return jsonResp({ ok: true, exists: false, metadata: null }, 200, { 'Cache-Control': 'no-store' });
+        }
+        return jsonResp({ ok: true, exists: true, metadata: metadata || {} }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      // GET /backup : Download full backup JSON
+      if (request.method === 'GET' && !parts[1]) {
+        const { value, metadata } = await env.MEDIA_KV.getWithMetadata(BACKUP_KEY);
+        if (!value) {
+          return jsonResp({ ok: false, error: 'Backup not found' }, 404, { 'Cache-Control': 'no-store' });
+        }
+        return new Response(value, {
+          status: 200,
+          headers: {
+            ...CORS_HEADERS,
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Backup-Updated-At': String(metadata?.savedAt || metadata?.updatedAt || '')
+          }
+        });
+      }
+
+      // PUT /backup : Save/overwrite backup JSON + metadata in 1 KV write (no TTL)
+      if (request.method === 'PUT' && !parts[1]) {
+        const rawText = await request.text();
+        const bytes = new TextEncoder().encode(rawText).length;
+        if (bytes === 0 || bytes > MAX_BACKUP_BYTES) {
+          return jsonResp({ ok: false, error: 'Invalid backup payload size' }, 413);
+        }
+        let parsed;
+        try { parsed = JSON.parse(rawText); } catch { return jsonResp({ ok: false, error: 'Invalid JSON' }, 400); }
+        const dataRoot = parsed?.app === 'PokeTradeBoard' && parsed?.data ? parsed.data : parsed;
+        if (!dataRoot || !Array.isArray(dataRoot.wants) || !Array.isArray(dataRoot.offers)) {
+          return jsonResp({ ok: false, error: 'Invalid backup structure' }, 400);
+        }
+        const savedAt = new Date().toISOString();
+        const metadata = {
+          schemaVersion: Number(parsed?.schemaVersion || dataRoot.version || 1),
+          appVersion: String(parsed?.appVersion || ''),
+          exportedAt: String(parsed?.exportedAt || savedAt),
+          savedAt,
+          wantCount: dataRoot.wants.length,
+          offerCount: dataRoot.offers.length,
+          bytes
+        };
+        await env.MEDIA_KV.put(BACKUP_KEY, rawText, { metadata });
+        return jsonResp({ ok: true, metadata }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      // DELETE /backup : Delete cloud backup
+      if (request.method === 'DELETE' && !parts[1]) {
+        await env.MEDIA_KV.delete(BACKUP_KEY);
+        return jsonResp({ ok: true }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      return jsonResp({ error: 'Method not allowed' }, 405, { Allow: 'GET, PUT, DELETE, OPTIONS' });
     }
 
     return new Response(`PokéTrade Worker ${WORKER_VERSION} OK`, {

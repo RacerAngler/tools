@@ -43,11 +43,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.6.6">
+  <link rel="stylesheet" href="./css/design.css?v=1.7.0">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v166';
+      var RECOVER_KEY = 'poketrade_boot_recover_v170';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -432,6 +432,16 @@
                   <span data-i18n="btnImportJson"></span>
                   <input id="input-import-json" type="file" accept="application/json,.json" hidden>
                 </label>
+              </div>
+              <div id="cloud-backup-box" class="settings-clear-wrap" style="margin-bottom:10px;">
+                <span class="settings-clear-label" data-i18n="cloudBackupSectionTitle"></span>
+                <p id="cloud-backup-status" class="field-help mono" style="margin:2px 0 6px;"></p>
+                <div class="settings-clear-row">
+                  <button id="btn-cloud-backup-check" class="btn btn-secondary btn-sm" type="button" data-i18n="btnCloudBackupCheck"></button>
+                  <button id="btn-cloud-backup-save" class="btn btn-primary btn-sm" type="button" data-i18n="btnCloudBackupSave"></button>
+                  <button id="btn-cloud-backup-restore" class="btn btn-accent btn-sm" type="button" data-i18n="btnCloudBackupRestore"></button>
+                </div>
+                <p class="field-help" data-i18n="cloudBackupNote" style="margin:6px 0 0;"></p>
               </div>
               <button id="btn-reset-sample" class="btn btn-ghost btn-block" type="button" data-i18n="btnLoadSample"></button>
               <div class="settings-clear-wrap">
@@ -1633,9 +1643,9 @@
         </div>
 
         <div class="export-actions-stack">
-          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-compact-labels" type="checkbox"><span>衣装・フォルム・背景名を短縮表示（1行維持・印刷向け）</span></label>
-          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-hero-pop" type="checkbox" checked><span>ポケモンを大きく表示（1.22倍・ラベル奥へ拡張）</span></label>
-          <label class="cloud-sync-toggle-row" style="margin-bottom:8px;"><input id="chk-export-unown-group" type="checkbox"><span>アンノーンの文字を集約</span></label>
+          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-compact-labels" type="checkbox"><span id="lbl-export-compact-labels" data-i18n="exportOptCompactLabels">衣装・フォルム・背景名を短縮表示（1行維持・印刷向け）</span></label>
+          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-hero-pop" type="checkbox" checked><span id="lbl-export-hero-pop" data-i18n="exportOptHeroPop">ポケモンを大きく表示（1.22倍・ラベル奥へ拡張）</span></label>
+          <label class="cloud-sync-toggle-row" style="margin-bottom:8px;"><input id="chk-export-unown-group" type="checkbox"><span id="lbl-export-unown-group" data-i18n="exportOptUnownGroup">アンノーンの文字を集約</span></label>
           <button id="btn-run-export-pdf" class="btn btn-primary btn-block" type="button"></button>
           <button id="btn-run-export-png" class="btn btn-accent btn-block" type="button"></button>
         </div>
@@ -1725,7 +1735,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
-    import { testWorkerConnection } from './js/media-sync.js';
+    import { testWorkerConnection, fetchCloudBackupMeta, uploadCloudBackup, downloadCloudBackup } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
       getCachedManifest,
@@ -2315,6 +2325,7 @@
       if ($('#toggle-ro-catalog')) $('#toggle-ro-catalog').checked = roOn;
       if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;
       renderRoCatalogStatus(lang);
+      renderCloudBackupStatus(lang);
       const hasFriendCode = Boolean(String(state.profile.friendCode || '').replace(/\D/g, ''));
       if ($('#btn-open-friend-from-settings')) {
         $('#btn-open-friend-from-settings').hidden = !hasFriendCode;
@@ -2603,6 +2614,8 @@
         store.setUseCloudBoardQr(false);
         if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       }
+      cloudBackupMetaState = null;
+      renderCloudBackupStatus();
       hostUI.renderLists();
       requestsUI.render();
       renderRoCatalogStatus();
@@ -2617,6 +2630,8 @@
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
+      cloudBackupMetaState = null;
+      renderCloudBackupStatus();
       hostUI.renderLists();
       requestsUI.render();
       renderRoCatalogStatus();
@@ -2728,6 +2743,206 @@
         showToast(t('toastImportError', store.getState().prefs.hostLang));
       } finally {
         e.target.value = '';
+      }
+    });
+
+
+    let cloudBackupMetaState = null; // null = unchecked, { exists: false } | { exists: true, metadata }
+    let cloudBackupBusy = false;
+
+    function formatCloudBackupTime(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${mm}/${dd} ${hh}:${mi}`;
+    }
+
+    function hasPersonalKvForBackup() {
+      const prefs = store.getState().prefs || {};
+      return Boolean(String(prefs.mediaWorkerUrl || '').trim() && String(prefs.mediaApiKey || '').trim());
+    }
+
+    function syncCloudBackupButtons() {
+      const disabled = cloudBackupBusy || !hasPersonalKvForBackup();
+      ['#btn-cloud-backup-check', '#btn-cloud-backup-save', '#btn-cloud-backup-restore'].forEach((sel) => {
+        const b = $(sel);
+        if (b) b.disabled = disabled;
+      });
+    }
+
+    function renderCloudBackupStatus(lang = store.getState().prefs.hostLang) {
+      const stEl = $('#cloud-backup-status');
+      if (!stEl) return;
+      const ready = hasPersonalKvForBackup();
+      syncCloudBackupButtons();
+      if (!ready) {
+        stEl.textContent = t('cloudBackupNeedKv', lang);
+        return;
+      }
+      if (!cloudBackupMetaState) {
+        stEl.textContent = t('cloudBackupStatusUnchecked', lang);
+        return;
+      }
+      if (!cloudBackupMetaState.exists) {
+        stEl.textContent = t('cloudBackupStatusEmpty', lang);
+        return;
+      }
+      const m = cloudBackupMetaState.metadata || {};
+      const kb = Math.max(1, Math.round((Number(m.bytes) || 0) / 1024));
+      stEl.textContent = t('cloudBackupStatusLoaded', lang, {
+        time: formatCloudBackupTime(m.savedAt || m.exportedAt),
+        w: Number(m.wantCount) || 0,
+        o: Number(m.offerCount) || 0,
+        kb
+      });
+    }
+
+    function showCloudBackupErrorToast(reason, lang) {
+      const key =
+        reason === 'auth' ? 'toastCloudBackupAuthErr' :
+        reason === 'too_large' ? 'toastCloudBackupTooLarge' :
+        reason === 'unsupported' ? 'toastCloudBackupUnsupported' :
+        reason === 'not_found' ? 'toastCloudBackupNotFound' :
+        'toastCloudBackupErr';
+      showToast(t(key, lang), { duration: reason === 'too_large' || reason === 'unsupported' ? 4200 : 2600 });
+    }
+
+    $('#btn-cloud-backup-check')?.addEventListener('click', async () => {
+      if (cloudBackupBusy) return;
+      const prefs = store.getState().prefs || {};
+      const lang = prefs.hostLang;
+      cloudBackupBusy = true;
+      syncCloudBackupButtons();
+      try {
+        const res = await fetchCloudBackupMeta({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
+        if (res.ok) {
+          cloudBackupMetaState = { exists: res.exists, metadata: res.metadata };
+          renderCloudBackupStatus(lang);
+        } else {
+          showCloudBackupErrorToast(res.reason, lang);
+        }
+      } finally {
+        cloudBackupBusy = false;
+        syncCloudBackupButtons();
+      }
+    });
+
+    $('#btn-cloud-backup-save')?.addEventListener('click', async () => {
+      if (cloudBackupBusy) return;
+      const st = store.getState();
+      const prefs = st.prefs || {};
+      const lang = prefs.hostLang;
+      const localW = (st.wants || []).length;
+      const localO = (st.offers || []).length;
+      cloudBackupBusy = true;
+      syncCloudBackupButtons();
+      try {
+        // Pre-save conflict check: fetch existing cloud metadata first
+        const metaRes = await fetchCloudBackupMeta({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
+        if (!metaRes.ok) {
+          showCloudBackupErrorToast(metaRes.reason, lang);
+          return;
+        }
+        cloudBackupMetaState = { exists: metaRes.exists, metadata: metaRes.metadata };
+        renderCloudBackupStatus(lang);
+
+        let confirmMsg;
+        if (metaRes.exists && metaRes.metadata) {
+          const m = metaRes.metadata;
+          const cTime = formatCloudBackupTime(m.savedAt || m.exportedAt);
+          const cw = Number(m.wantCount) || 0;
+          const co = Number(m.offerCount) || 0;
+          if (localW === 0 && localO === 0 && (cw > 0 || co > 0)) {
+            confirmMsg = t('confirmCloudBackupSaveEmptyWarn', lang, { time: cTime, cw, co });
+          } else {
+            confirmMsg = t('confirmCloudBackupSaveOverwrite', lang, { time: cTime, cw, co, w: localW, o: localO });
+          }
+        } else {
+          confirmMsg = t('confirmCloudBackupSave', lang, { w: localW, o: localO });
+        }
+        if (!window.confirm(confirmMsg)) return;
+
+        const res = await uploadCloudBackup({
+          workerUrl: prefs.mediaWorkerUrl,
+          apiKey: prefs.mediaApiKey,
+          backupJson: store.exportCloudBackupJson()
+        });
+        if (res.ok) {
+          cloudBackupMetaState = { exists: true, metadata: res.metadata };
+          renderCloudBackupStatus(lang);
+          showToast(t('toastCloudBackupSaved', lang));
+        } else {
+          showCloudBackupErrorToast(res.reason, lang);
+        }
+      } finally {
+        cloudBackupBusy = false;
+        syncCloudBackupButtons();
+      }
+    });
+
+    $('#btn-cloud-backup-restore')?.addEventListener('click', async () => {
+      if (cloudBackupBusy) return;
+      const st = store.getState();
+      const prefs = st.prefs || {};
+      const lang = prefs.hostLang;
+      cloudBackupBusy = true;
+      syncCloudBackupButtons();
+      try {
+        const metaRes = await fetchCloudBackupMeta({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
+        if (!metaRes.ok) {
+          showCloudBackupErrorToast(metaRes.reason, lang);
+          return;
+        }
+        cloudBackupMetaState = { exists: metaRes.exists, metadata: metaRes.metadata };
+        renderCloudBackupStatus(lang);
+        if (!metaRes.exists) {
+          showToast(t('toastCloudBackupNotFound', lang));
+          return;
+        }
+        const m = metaRes.metadata || {};
+        const expectedSavedAt = String(m.savedAt || m.exportedAt || '');
+        const confirmMsg = t('confirmCloudBackupRestore', lang, {
+          time: formatCloudBackupTime(expectedSavedAt),
+          cw: Number(m.wantCount) || 0,
+          co: Number(m.offerCount) || 0,
+          lw: (st.wants || []).length,
+          lo: (st.offers || []).length
+        });
+        if (!window.confirm(confirmMsg)) return;
+
+        const dl = await downloadCloudBackup({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
+        if (!dl.ok) {
+          showCloudBackupErrorToast(dl.reason, lang);
+          return;
+        }
+        // Detect concurrent overwrite between meta check and download
+        if (expectedSavedAt && dl.updatedAt && dl.updatedAt !== expectedSavedAt) {
+          const driftMsg = t('confirmCloudBackupRestoreChanged', lang, {
+            time: formatCloudBackupTime(dl.updatedAt)
+          });
+          if (!window.confirm(driftMsg)) return;
+        }
+        store.importBackupJson(dl.jsonText, { preserveLocalImages: true, preserveConnection: true });
+        const impSt = store.getState();
+        maybeLoadThaiNames(
+          impSt.prefs.hostLang,
+          impSt.prefs.partnerLang,
+          ...(impSt.guests || []).map((g) => g?.lang)
+        );
+        renderAll();
+        showToast(t('toastCloudBackupRestored', store.getState().prefs.hostLang));
+        if (navigator.onLine) {
+          precacheRegisteredImages({ silentIfEmpty: true });
+        }
+      } catch {
+        showToast(t('toastImportError', lang));
+      } finally {
+        cloudBackupBusy = false;
+        syncCloudBackupButtons();
       }
     });
 
@@ -3370,7 +3585,8 @@
         syncModalLock();
       } catch (err) {
         console.error('Deal QR decode failed:', err);
-        showToast(t('dealSheetDecodeError', lang || 'en'));
+        const msgKey = err?.code === 'QR_VERSION_MISMATCH' ? 'toastQrVersionMismatch' : 'dealSheetDecodeError';
+        showToast(t(msgKey, lang || 'en'), { duration: err?.code === 'QR_VERSION_MISMATCH' ? 4200 : 2600 });
       }
     }
 

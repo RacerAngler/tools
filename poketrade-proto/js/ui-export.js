@@ -750,10 +750,15 @@ export class ExportUI {
     const padY = isLand ? 18 : 20;
     const fullInnerW = pageW - padX * 2;
 
-    // 2.5cm x 2.5cm HOST QR (95px at 96dpi) + frame + label + scan hint
-    const qrImgSize = 95;
-    const qrBoxW = includeQr ? 105 : 0;
-    const qrBoxH = includeQr ? 146 : 0;
+    const qrStats = this.store?.getQrTargetStats?.();
+    const hasServerBoardQr = Boolean(
+      this.store?.getState?.()?.prefs?.useCloudBoardQr ||
+      qrStats?.isOverMax
+    );
+    // 2.5cm x 2.5cm (95px) only when server/KV board QR is active; 5cm x 5cm (189px) for offline QR
+    const qrImgSize = hasServerBoardQr ? 95 : 189;
+    const qrBoxW = includeQr ? (hasServerBoardQr ? 105 : 199) : 0;
+    const qrBoxH = includeQr ? (hasServerBoardQr ? 146 : 240) : 0;
     const qrGap = includeQr ? 12 : 0;
     const qrBoxX = pageW - padX - qrBoxW;
     const qrBoxY = padY;

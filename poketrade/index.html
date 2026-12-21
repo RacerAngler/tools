@@ -43,11 +43,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/design.css?v=1.7.0">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.0">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v170';
+      var RECOVER_KEY = 'poketrade_boot_recover_v180';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -306,6 +306,10 @@
                     <button id="btn-prune-ro-cache" class="btn btn-secondary btn-sm" type="button" data-i18n="btnPruneRoCache"></button>
                   </div>
                 </div>
+                <label id="wrap-catalog-worker-url" class="field-group" style="margin:8px 0 0;" hidden>
+                  <span class="field-label" data-i18n="fieldCatalogWorkerUrl"></span>
+                  <input id="input-catalog-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-catalog.example.workers.dev" autocomplete="off">
+                </label>
               </div>
               <details id="details-settings-media" class="media-settings-details">
                 <summary>
@@ -331,10 +335,6 @@
                   <p class="field-help" style="margin:-4px 0 8px;">
                     <a href="./setup.html#reset-key" class="link-inline" data-i18n="btnMediaResetKeyLink">🔑 合言葉（UPLOAD_KEY）を忘れた・再発行する</a>
                   </p>
-                  <label class="field-group">
-                    <span class="field-label" data-i18n="fieldCatalogWorkerUrl"></span>
-                    <input id="input-catalog-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-catalog.example.workers.dev" autocomplete="off">
-                  </label>
                   <label class="cloud-sync-toggle-row">
                     <input id="toggle-cloud-sync" type="checkbox">
                     <span data-i18n="toggleCloudSyncLabel"></span>
@@ -434,13 +434,16 @@
                 </label>
               </div>
               <div id="cloud-backup-box" class="settings-clear-wrap" style="margin-bottom:10px;">
-                <span class="settings-clear-label" data-i18n="cloudBackupSectionTitle"></span>
-                <p id="cloud-backup-status" class="field-help mono" style="margin:2px 0 6px;"></p>
-                <div class="settings-clear-row">
-                  <button id="btn-cloud-backup-check" class="btn btn-secondary btn-sm" type="button" data-i18n="btnCloudBackupCheck"></button>
-                  <button id="btn-cloud-backup-save" class="btn btn-primary btn-sm" type="button" data-i18n="btnCloudBackupSave"></button>
-                  <button id="btn-cloud-backup-restore" class="btn btn-accent btn-sm" type="button" data-i18n="btnCloudBackupRestore"></button>
+                <div class="cloud-backup-head">
+                  <span class="settings-clear-label" data-i18n="cloudBackupSectionTitle" style="margin:0;"></span>
+                  <button id="btn-cloud-backup-check" class="btn btn-secondary btn-xs" type="button" data-i18n="btnCloudBackupCheck"></button>
                 </div>
+                <label class="cloud-sync-toggle-row cloud-backup-mode-row">
+                  <input id="chk-cloud-backup-lists-only" type="checkbox" checked>
+                  <span data-i18n="cloudBackupListsOnlyLabel"></span>
+                </label>
+                <p id="cloud-backup-status" class="field-help mono" style="margin:2px 0 6px;"></p>
+                <div id="cloud-backup-slots-list" class="cloud-slot-list"></div>
                 <p class="field-help" data-i18n="cloudBackupNote" style="margin:6px 0 0;"></p>
               </div>
               <button id="btn-reset-sample" class="btn btn-ghost btn-block" type="button" data-i18n="btnLoadSample"></button>
@@ -1643,8 +1646,8 @@
         </div>
 
         <div class="export-actions-stack">
-          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-compact-labels" type="checkbox"><span id="lbl-export-compact-labels" data-i18n="exportOptCompactLabels">衣装・フォルム・背景名を短縮表示（1行維持・印刷向け）</span></label>
-          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-hero-pop" type="checkbox" checked><span id="lbl-export-hero-pop" data-i18n="exportOptHeroPop">ポケモンを大きく表示（1.22倍・ラベル奥へ拡張）</span></label>
+          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-compact-labels" type="checkbox"><span id="lbl-export-compact-labels" data-i18n="exportOptCompactLabels">衣装・フォルム・背景名を短縮表示</span></label>
+          <label class="cloud-sync-toggle-row" style="margin-bottom:6px;"><input id="chk-export-hero-pop" type="checkbox" checked><span id="lbl-export-hero-pop" data-i18n="exportOptHeroPop">ポケモンを大きく表示</span></label>
           <label class="cloud-sync-toggle-row" style="margin-bottom:8px;"><input id="chk-export-unown-group" type="checkbox"><span id="lbl-export-unown-group" data-i18n="exportOptUnownGroup">アンノーンの文字を集約</span></label>
           <button id="btn-run-export-pdf" class="btn btn-primary btn-block" type="button"></button>
           <button id="btn-run-export-png" class="btn btn-accent btn-block" type="button"></button>
@@ -1735,7 +1738,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
-    import { testWorkerConnection, fetchCloudBackupMeta, uploadCloudBackup, downloadCloudBackup } from './js/media-sync.js';
+    import { testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
       getCachedManifest,
@@ -1747,7 +1750,7 @@
       hydrateStoreRoAssets
     } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
-    import { renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
+    import { escapeHtml, renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
     installPokeImgFallback();
     await loadFormsArtworkMap();
@@ -2332,6 +2335,8 @@
       }
       applyGlobalTheme(getStoredThemeMode());
       const showTest = Boolean(state.prefs.showTestButtons);
+      const hasCustomCatUrl = Boolean(String(state.prefs.catalogWorkerUrl || '').trim());
+      if ($('#wrap-catalog-worker-url')) $('#wrap-catalog-worker-url').hidden = !(showTest || hasCustomCatUrl);
       if ($('#offline-sw-badge')) $('#offline-sw-badge').hidden = !showTest;
       if ($('#offline-qrlib-badge')) $('#offline-qrlib-badge').hidden = !showTest;
       if ($('#pokedex-tech-status')) $('#pokedex-tech-status').hidden = !showTest;
@@ -2604,17 +2609,28 @@
       }
     }
 
+    $('#input-catalog-worker-url')?.addEventListener('change', (e) => {
+      const val = String(e.target.value || '').trim();
+      store.setCatalogWorkerUrl(val);
+      const stNow = store.getState();
+      const showTestNow = Boolean(stNow.prefs?.showTestButtons);
+      const savedUrl = String(stNow.prefs?.catalogWorkerUrl || '');
+      e.target.value = savedUrl;
+      if ($('#wrap-catalog-worker-url')) $('#wrap-catalog-worker-url').hidden = !(showTestNow || Boolean(savedUrl));
+      renderRoCatalogStatus();
+      showToast(t('toastSaved', stNow.prefs?.hostLang));
+    });
+
     $('#btn-save-media-settings')?.addEventListener('click', () => {
       const urlVal = ($('#input-media-worker-url')?.value || '').trim();
       const keyVal = ($('#input-media-api-key')?.value || '').trim();
-      const catUrlVal = ($('#input-catalog-worker-url')?.value || '').trim();
       const enabledVal = Boolean($('#toggle-cloud-sync')?.checked);
-      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, catalogWorkerUrl: catUrlVal, enabled: enabledVal });
+      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, enabled: enabledVal });
       if (!enabledVal || !urlVal || !keyVal) {
         store.setUseCloudBoardQr(false);
         if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       }
-      cloudBackupMetaState = null;
+      cloudBackupSlots = null;
       renderCloudBackupStatus();
       hostUI.renderLists();
       requestsUI.render();
@@ -2623,14 +2639,13 @@
     });
 
     $('#btn-clear-media-settings')?.addEventListener('click', () => {
-      store.updateMediaSettings({ workerUrl: '', apiKey: '', catalogWorkerUrl: '', enabled: false });
+      store.updateMediaSettings({ workerUrl: '', apiKey: '', enabled: false });
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
-      if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
-      cloudBackupMetaState = null;
+      cloudBackupSlots = null;
       renderCloudBackupStatus();
       hostUI.renderLists();
       requestsUI.render();
@@ -2661,6 +2676,9 @@
       const lang = store.getState().prefs.hostLang;
       const btn = $('#btn-sync-ro-catalog');
       const customUrl = ($('#input-catalog-worker-url')?.value || '').trim();
+      if (customUrl !== String(store.getState().prefs?.catalogWorkerUrl || '')) {
+        store.setCatalogWorkerUrl(customUrl);
+      }
       const baseUrl = resolveCatalogBaseUrl({
         roCatalogEnabled: Boolean(store.getState().prefs.roCatalogEnabled),
         catalogWorkerUrl: customUrl
@@ -2747,7 +2765,7 @@
     });
 
 
-    let cloudBackupMetaState = null; // null = unchecked, { exists: false } | { exists: true, metadata }
+    let cloudBackupSlots = null; // null = unchecked, or array of 5 { slot, exists, metadata }
     let cloudBackupBusy = false;
 
     function formatCloudBackupTime(iso) {
@@ -2761,44 +2779,88 @@
       return `${mm}/${dd} ${hh}:${mi}`;
     }
 
+    function getCloudSlotDisplayName(slot, metadata, lang) {
+      const lbl = String(metadata?.label || '').trim();
+      return lbl || t('cloudBackupDefaultSlotName', lang, { slot });
+    }
+
     function hasPersonalKvForBackup() {
       const prefs = store.getState().prefs || {};
       return Boolean(String(prefs.mediaWorkerUrl || '').trim() && String(prefs.mediaApiKey || '').trim());
     }
 
     function syncCloudBackupButtons() {
-      const disabled = cloudBackupBusy || !hasPersonalKvForBackup();
-      ['#btn-cloud-backup-check', '#btn-cloud-backup-save', '#btn-cloud-backup-restore'].forEach((sel) => {
-        const b = $(sel);
-        if (b) b.disabled = disabled;
+      const ready = hasPersonalKvForBackup();
+      const chkBtn = $('#btn-cloud-backup-check');
+      if (chkBtn) chkBtn.disabled = cloudBackupBusy || !ready;
+      const modeChk = $('#chk-cloud-backup-lists-only');
+      if (modeChk) modeChk.disabled = cloudBackupBusy || !ready;
+      $$('#cloud-backup-slots-list [data-cb-save]').forEach((b) => {
+        b.disabled = cloudBackupBusy || !ready;
+      });
+      $$('#cloud-backup-slots-list [data-cb-restore], #cloud-backup-slots-list [data-cb-delete]').forEach((b) => {
+        const slotNum = Number(b.dataset.cbRestore || b.dataset.cbDelete);
+        const rec = Array.isArray(cloudBackupSlots) ? cloudBackupSlots.find((x) => x.slot === slotNum) : null;
+        b.disabled = cloudBackupBusy || !ready || !rec || !rec.exists;
       });
     }
 
     function renderCloudBackupStatus(lang = store.getState().prefs.hostLang) {
       const stEl = $('#cloud-backup-status');
-      if (!stEl) return;
+      const listEl = $('#cloud-backup-slots-list');
+      if (!stEl || !listEl) return;
       const ready = hasPersonalKvForBackup();
-      syncCloudBackupButtons();
       if (!ready) {
+        stEl.hidden = false;
         stEl.textContent = t('cloudBackupNeedKv', lang);
-        return;
-      }
-      if (!cloudBackupMetaState) {
+      } else if (!Array.isArray(cloudBackupSlots)) {
+        stEl.hidden = false;
         stEl.textContent = t('cloudBackupStatusUnchecked', lang);
-        return;
+      } else {
+        stEl.hidden = true;
+        stEl.textContent = '';
       }
-      if (!cloudBackupMetaState.exists) {
-        stEl.textContent = t('cloudBackupStatusEmpty', lang);
-        return;
-      }
-      const m = cloudBackupMetaState.metadata || {};
-      const kb = Math.max(1, Math.round((Number(m.bytes) || 0) / 1024));
-      stEl.textContent = t('cloudBackupStatusLoaded', lang, {
-        time: formatCloudBackupTime(m.savedAt || m.exportedAt),
-        w: Number(m.wantCount) || 0,
-        o: Number(m.offerCount) || 0,
-        kb
-      });
+
+      const saveLbl = escapeHtml(t('btnCloudBackupSave', lang));
+      const restoreLbl = escapeHtml(t('btnCloudBackupRestore', lang));
+      const delLbl = escapeHtml(t('btnCloudBackupDelete', lang));
+      const emptyLbl = escapeHtml(t('cloudBackupSlotEmpty', lang));
+
+      const rowsHtml = [1, 2, 3, 4, 5].map((slot) => {
+        const rec = Array.isArray(cloudBackupSlots) ? cloudBackupSlots.find((x) => x.slot === slot) : null;
+        const exists = Boolean(rec && rec.exists);
+        const m = exists ? (rec.metadata || {}) : null;
+        const titleTxt = exists
+          ? escapeHtml(getCloudSlotDisplayName(slot, m, lang))
+          : emptyLbl;
+        const kb = exists ? Math.max(1, Math.round((Number(m.bytes) || 0) / 1024)) : 0;
+        const metaTxt = exists
+          ? escapeHtml(t('cloudBackupSlotMeta', lang, {
+              time: formatCloudBackupTime(m.savedAt || m.exportedAt),
+              w: Number(m.wantCount) || 0,
+              o: Number(m.offerCount) || 0,
+              kb
+            }))
+          : '';
+        return `
+          <div class="cloud-slot-row ${exists ? 'has-data' : 'is-empty'}">
+            <div class="cloud-slot-info">
+              <div class="cloud-slot-title-line">
+                <span class="cloud-slot-badge mono">${slot}</span>
+                <span class="cloud-slot-name">${titleTxt}</span>
+              </div>
+              ${metaTxt ? `<div class="cloud-slot-meta mono">${metaTxt}</div>` : ''}
+            </div>
+            <div class="cloud-slot-actions">
+              <button class="btn btn-primary btn-xs" type="button" data-cb-save="${slot}">${saveLbl}</button>
+              <button class="btn btn-accent btn-xs" type="button" data-cb-restore="${slot}">${restoreLbl}</button>
+              <button class="btn btn-danger-ghost btn-xs" type="button" data-cb-delete="${slot}">${delLbl}</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      listEl.innerHTML = rowsHtml;
+      syncCloudBackupButtons();
     }
 
     function showCloudBackupErrorToast(reason, lang) {
@@ -2811,6 +2873,17 @@
       showToast(t(key, lang), { duration: reason === 'too_large' || reason === 'unsupported' ? 4200 : 2600 });
     }
 
+    async function refreshCloudBackupSlots(prefs, lang) {
+      const res = await fetchCloudBackupSlots({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
+      if (!res.ok) {
+        showCloudBackupErrorToast(res.reason, lang);
+        return null;
+      }
+      cloudBackupSlots = res.slots;
+      renderCloudBackupStatus(lang);
+      return res.slots;
+    }
+
     $('#btn-cloud-backup-check')?.addEventListener('click', async () => {
       if (cloudBackupBusy) return;
       const prefs = store.getState().prefs || {};
@@ -2818,125 +2891,181 @@
       cloudBackupBusy = true;
       syncCloudBackupButtons();
       try {
-        const res = await fetchCloudBackupMeta({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
-        if (res.ok) {
-          cloudBackupMetaState = { exists: res.exists, metadata: res.metadata };
-          renderCloudBackupStatus(lang);
-        } else {
-          showCloudBackupErrorToast(res.reason, lang);
-        }
+        await refreshCloudBackupSlots(prefs, lang);
       } finally {
         cloudBackupBusy = false;
         syncCloudBackupButtons();
       }
     });
 
-    $('#btn-cloud-backup-save')?.addEventListener('click', async () => {
+    $('#cloud-backup-slots-list')?.addEventListener('click', async (e) => {
       if (cloudBackupBusy) return;
+      const saveBtn = e.target.closest('[data-cb-save]');
+      const restoreBtn = e.target.closest('[data-cb-restore]');
+      const deleteBtn = e.target.closest('[data-cb-delete]');
+      if (!saveBtn && !restoreBtn && !deleteBtn) return;
+
       const st = store.getState();
       const prefs = st.prefs || {};
       const lang = prefs.hostLang;
-      const localW = (st.wants || []).length;
-      const localO = (st.offers || []).length;
+      if (!hasPersonalKvForBackup()) return;
+
       cloudBackupBusy = true;
       syncCloudBackupButtons();
       try {
-        // Pre-save conflict check: fetch existing cloud metadata first
-        const metaRes = await fetchCloudBackupMeta({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
-        if (!metaRes.ok) {
-          showCloudBackupErrorToast(metaRes.reason, lang);
-          return;
-        }
-        cloudBackupMetaState = { exists: metaRes.exists, metadata: metaRes.metadata };
-        renderCloudBackupStatus(lang);
+        const slots = await refreshCloudBackupSlots(prefs, lang);
+        if (!slots) return;
 
-        let confirmMsg;
-        if (metaRes.exists && metaRes.metadata) {
-          const m = metaRes.metadata;
-          const cTime = formatCloudBackupTime(m.savedAt || m.exportedAt);
-          const cw = Number(m.wantCount) || 0;
-          const co = Number(m.offerCount) || 0;
-          if (localW === 0 && localO === 0 && (cw > 0 || co > 0)) {
-            confirmMsg = t('confirmCloudBackupSaveEmptyWarn', lang, { time: cTime, cw, co });
+        if (saveBtn) {
+          const slot = Number(saveBtn.dataset.cbSave);
+          const rec = slots.find((x) => x.slot === slot);
+          const existingMeta = rec?.exists ? (rec.metadata || {}) : null;
+          const defaultInput = existingMeta?.label || t('cloudBackupDefaultSlotName', lang, { slot });
+          const rawLabel = window.prompt(t('promptCloudBackupLabel', lang, { slot }), defaultInput);
+          if (rawLabel === null) return;
+          const cleanLabel = String(rawLabel).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24);
+          const displayLabel = cleanLabel || t('cloudBackupDefaultSlotName', lang, { slot });
+          const localW = (st.wants || []).length;
+          const localO = (st.offers || []).length;
+
+          let confirmMsg;
+          if (existingMeta) {
+            const cTime = formatCloudBackupTime(existingMeta.savedAt || existingMeta.exportedAt);
+            const cw = Number(existingMeta.wantCount) || 0;
+            const co = Number(existingMeta.offerCount) || 0;
+            const oldLabel = getCloudSlotDisplayName(slot, existingMeta, lang);
+            if (localW === 0 && localO === 0 && (cw > 0 || co > 0)) {
+              confirmMsg = t('confirmCloudBackupSaveEmptyWarn', lang, { slot, oldLabel, time: cTime, cw, co });
+            } else {
+              confirmMsg = t('confirmCloudBackupSaveOverwrite', lang, {
+                slot, oldLabel, time: cTime, cw, co, label: displayLabel, w: localW, o: localO
+              });
+            }
           } else {
-            confirmMsg = t('confirmCloudBackupSaveOverwrite', lang, { time: cTime, cw, co, w: localW, o: localO });
+            confirmMsg = t('confirmCloudBackupSave', lang, { slot, label: displayLabel, w: localW, o: localO });
           }
-        } else {
-          confirmMsg = t('confirmCloudBackupSave', lang, { w: localW, o: localO });
-        }
-        if (!window.confirm(confirmMsg)) return;
+          if (!window.confirm(confirmMsg)) return;
 
-        const res = await uploadCloudBackup({
-          workerUrl: prefs.mediaWorkerUrl,
-          apiKey: prefs.mediaApiKey,
-          backupJson: store.exportCloudBackupJson()
-        });
-        if (res.ok) {
-          cloudBackupMetaState = { exists: true, metadata: res.metadata };
-          renderCloudBackupStatus(lang);
-          showToast(t('toastCloudBackupSaved', lang));
-        } else {
-          showCloudBackupErrorToast(res.reason, lang);
-        }
-      } finally {
-        cloudBackupBusy = false;
-        syncCloudBackupButtons();
-      }
-    });
-
-    $('#btn-cloud-backup-restore')?.addEventListener('click', async () => {
-      if (cloudBackupBusy) return;
-      const st = store.getState();
-      const prefs = st.prefs || {};
-      const lang = prefs.hostLang;
-      cloudBackupBusy = true;
-      syncCloudBackupButtons();
-      try {
-        const metaRes = await fetchCloudBackupMeta({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
-        if (!metaRes.ok) {
-          showCloudBackupErrorToast(metaRes.reason, lang);
-          return;
-        }
-        cloudBackupMetaState = { exists: metaRes.exists, metadata: metaRes.metadata };
-        renderCloudBackupStatus(lang);
-        if (!metaRes.exists) {
-          showToast(t('toastCloudBackupNotFound', lang));
-          return;
-        }
-        const m = metaRes.metadata || {};
-        const expectedSavedAt = String(m.savedAt || m.exportedAt || '');
-        const confirmMsg = t('confirmCloudBackupRestore', lang, {
-          time: formatCloudBackupTime(expectedSavedAt),
-          cw: Number(m.wantCount) || 0,
-          co: Number(m.offerCount) || 0,
-          lw: (st.wants || []).length,
-          lo: (st.offers || []).length
-        });
-        if (!window.confirm(confirmMsg)) return;
-
-        const dl = await downloadCloudBackup({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
-        if (!dl.ok) {
-          showCloudBackupErrorToast(dl.reason, lang);
-          return;
-        }
-        // Detect concurrent overwrite between meta check and download
-        if (expectedSavedAt && dl.updatedAt && dl.updatedAt !== expectedSavedAt) {
-          const driftMsg = t('confirmCloudBackupRestoreChanged', lang, {
-            time: formatCloudBackupTime(dl.updatedAt)
+          const res = await uploadCloudBackupSlot({
+            workerUrl: prefs.mediaWorkerUrl,
+            apiKey: prefs.mediaApiKey,
+            slot,
+            label: cleanLabel,
+            backupJson: store.exportCloudBackupJson({ label: cleanLabel })
           });
-          if (!window.confirm(driftMsg)) return;
+          if (res.ok) {
+            cloudBackupSlots = slots.map((x) =>
+              x.slot === slot ? { slot, exists: true, metadata: res.metadata } : x
+            );
+            renderCloudBackupStatus(lang);
+            showToast(t('toastCloudBackupSaved', lang, { slot, label: displayLabel }));
+          } else {
+            showCloudBackupErrorToast(res.reason, lang);
+          }
+          return;
         }
-        store.importBackupJson(dl.jsonText, { preserveLocalImages: true, preserveConnection: true });
-        const impSt = store.getState();
-        maybeLoadThaiNames(
-          impSt.prefs.hostLang,
-          impSt.prefs.partnerLang,
-          ...(impSt.guests || []).map((g) => g?.lang)
-        );
-        renderAll();
-        showToast(t('toastCloudBackupRestored', store.getState().prefs.hostLang));
-        if (navigator.onLine) {
-          precacheRegisteredImages({ silentIfEmpty: true });
+
+        if (restoreBtn) {
+          const slot = Number(restoreBtn.dataset.cbRestore);
+          const rec = slots.find((x) => x.slot === slot);
+          if (!rec || !rec.exists) {
+            showToast(t('toastCloudBackupNotFound', lang));
+            return;
+          }
+          const m = rec.metadata || {};
+          const displayLabel = getCloudSlotDisplayName(slot, m, lang);
+          const expectedSavedAt = String(m.savedAt || m.exportedAt || '');
+          const listsOnly = Boolean($('#chk-cloud-backup-lists-only')?.checked);
+          const confirmKey = listsOnly ? 'confirmCloudBackupRestoreListsOnly' : 'confirmCloudBackupRestoreFull';
+          const confirmMsg = t(confirmKey, lang, {
+            slot,
+            label: displayLabel,
+            time: formatCloudBackupTime(expectedSavedAt),
+            cw: Number(m.wantCount) || 0,
+            co: Number(m.offerCount) || 0,
+            lw: (st.wants || []).length,
+            lo: (st.offers || []).length
+          });
+          if (!window.confirm(confirmMsg)) return;
+
+          const dl = await downloadCloudBackupSlot({
+            workerUrl: prefs.mediaWorkerUrl,
+            apiKey: prefs.mediaApiKey,
+            slot
+          });
+          if (!dl.ok) {
+            showCloudBackupErrorToast(dl.reason, lang);
+            return;
+          }
+          if (expectedSavedAt && dl.updatedAt && dl.updatedAt !== expectedSavedAt) {
+            const driftMsg = t('confirmCloudBackupRestoreChanged', lang, {
+              time: formatCloudBackupTime(dl.updatedAt)
+            });
+            if (!window.confirm(driftMsg)) return;
+          }
+          store.importBackupJson(dl.jsonText, {
+            preserveLocalImages: true,
+            preserveConnection: true,
+            listsOnly
+          });
+          const impSt = store.getState();
+          maybeLoadThaiNames(
+            impSt.prefs.hostLang,
+            impSt.prefs.partnerLang,
+            ...(impSt.guests || []).map((g) => g?.lang)
+          );
+          renderAll();
+          const finalLang = store.getState().prefs.hostLang;
+          showToast(t(
+            listsOnly ? 'toastCloudBackupRestoredListsOnly' : 'toastCloudBackupRestored',
+            finalLang,
+            { slot, label: dl.label || displayLabel }
+          ));
+          if (navigator.onLine) {
+            hydrateStoreRoAssets(store, { retryPendingStd: true }).then((roRes) => {
+              if (roRes && (roRes.loaded > 0 || roRes.upgradedStd > 0)) {
+                hostUI.renderLists();
+                requestsUI.render();
+                renderRoCatalogStatus();
+              }
+            }).catch(() => {});
+            precacheRegisteredImages({ silentIfEmpty: true });
+          }
+          return;
+        }
+
+        if (deleteBtn) {
+          const slot = Number(deleteBtn.dataset.cbDelete);
+          const rec = slots.find((x) => x.slot === slot);
+          if (!rec || !rec.exists) {
+            showToast(t('toastCloudBackupNotFound', lang));
+            return;
+          }
+          const m = rec.metadata || {};
+          const displayLabel = getCloudSlotDisplayName(slot, m, lang);
+          const delMsg = t('confirmCloudBackupDelete', lang, {
+            slot,
+            label: displayLabel,
+            time: formatCloudBackupTime(m.savedAt || m.exportedAt),
+            cw: Number(m.wantCount) || 0,
+            co: Number(m.offerCount) || 0
+          });
+          if (!window.confirm(delMsg)) return;
+
+          const res = await deleteCloudBackupSlot({
+            workerUrl: prefs.mediaWorkerUrl,
+            apiKey: prefs.mediaApiKey,
+            slot
+          });
+          if (res.ok) {
+            cloudBackupSlots = slots.map((x) =>
+              x.slot === slot ? { slot, exists: false, metadata: null } : x
+            );
+            renderCloudBackupStatus(lang);
+            showToast(t('toastCloudBackupDeleted', lang, { slot }));
+          } else {
+            showCloudBackupErrorToast(res.reason, lang);
+          }
         }
       } catch {
         showToast(t('toastImportError', lang));

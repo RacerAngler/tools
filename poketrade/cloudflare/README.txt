@@ -22,7 +22,7 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
   「Create application」→「Deploy Hello World」→「Deploy」で Worker を作成し、
   Overview のタブ右端「…」→「Edit code」から `worker.js` を開きます。
   見本コードを消して同フォルダの `worker-user.js`（一般ユーザー向け軽量版）を貼り付け、
-  Preview 更新（↻）で `PokéTrade User Worker v1.7.0 OK` を確認後、「Deploy」して
+  Preview 更新（↻）で `PokéTrade User Worker v1.8.0 OK` を確認後、「Deploy」して
   左上の `<`（Worker名）で Overview へ戻ります。
   （※管理機能や共有カタログ配信まで含める場合は `worker.js` を使用します）
 - STEP 4（合言葉生成・Secret / Binding 設定・URL 取得）:
@@ -39,7 +39,7 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
   3. （任意）Worker 名を変えたい場合は Settings 下部の General > Name を変更し、
      下部 Unsaved changes バーの「Deploy」を押します。
   4. Overview へ戻り、上部リンク（`〇〇.<サブドメイン>.workers.dev`）をタップして
-     `PokéTrade User Worker v1.7.0 OK` を確認し、アドレスバーから `https://` 付き URL をコピーします。
+     `PokéTrade User Worker v1.8.0 OK` を確認し、アドレスバーから `https://` 付き URL をコピーします。
 - STEP 5（接続テスト・保存）:
   ./setup.html の STEP 5（またはアプリ内「設定」タブ）に Worker URL と UPLOAD_KEY を入力し、
   「🔌 自動接続テストを実行」で 1/2・2/2 ともに OK を確認して保存します。
@@ -73,7 +73,7 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
    - 新しい KV Namespace（例: POKETRADE_CATALOG）と専用 Worker を作成し、
      Variable name: CATALOG_KV にバインド、同じ worker.js と ADMIN_KEY を設定。
    - スマホ管理ツール（ro-catalog-admin）の「バックアップ書き出し」→ 新 Worker へ「復元・移行」を実行。
-   - PokéTrade Board の設定画面「共有カタログ Worker URL」に新 URL を入力するだけで切り替え完了。
+   - PokéTrade Board の設定タブで「テスト・リハーサル機能」を ON にし、「衣装・背景カタログを使う（オンライン）」の下に表示される「画像カタログの接続先URL」に新 URL を入力するだけで切り替え完了（通常時は非表示。設定済みの値がある場合はテストOFFでも表示）。
 
 【セキュリティ設計】
 - /catalog および /catalog/ 直下の一覧取得エンドポイントは存在せず、すべて 404 を返します。
@@ -204,11 +204,13 @@ v1.5.0 Read-Only Shared Asset Catalog + Smartphone Admin API
 - city-aliases: 辞書put前に fresh manifest 再検証を行い409時の部分適用を防止。並行更新時は上書きせず 409 manifest_concurrent_update を返却。同期のみ再試行する mode='sync_manifest' を追加。
 
 --------------------------------------------------------------------------
-v1.7.0 Personal Cloud Backup (/backup, /backup/meta)
+v1.8.0 Personal Cloud Backup — Fixed 5 Slots (/backup/slots)
 --------------------------------------------------------------------------
 Personal KV manual snapshot backup (both worker-user.js and worker.js):
-  - GET    /backup/meta (Host, X-API-Key) -> returns { ok, exists, metadata } (0 writes, 1 read)
-  - PUT    /backup      (Host, X-API-Key) -> saves JSON + metadata to bak_latest (1 write, no TTL)
-  - GET    /backup      (Host, X-API-Key) -> downloads JSON with X-Backup-Updated-At header (1 read)
-  - DELETE /backup      (Host, X-API-Key) -> deletes bak_latest (1 write)
+  - GET    /backup/slots    (Host, X-API-Key) -> returns { ok, slotCount: 5, slots[] } (0 writes, 5 reads)
+  - PUT    /backup/slots/:n (Host, X-API-Key, n=1..5) -> saves JSON + label/metadata to bak_slot_n (1 write, no TTL)
+  - GET    /backup/slots/:n (Host, X-API-Key, n=1..5) -> downloads JSON with X-Backup-Updated-At / X-Backup-Label headers (1 read)
+  - DELETE /backup/slots/:n (Host, X-API-Key, n=1..5) -> deletes bak_slot_n (1 delete)
 Note: bak_ prefix is blocked from /media/:id and /upload eviction.
+CORS exposes X-Backup-Updated-At and X-Backup-Label for cross-origin drift checks.
+Legacy single-slot /backup and /backup/meta routes were replaced by /backup/slots.

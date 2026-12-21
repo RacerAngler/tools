@@ -689,58 +689,68 @@ export async function fetchCloudBoard(boardRef) {
 
 
 // ==========================================================================
-// Personal Cloud Backup (v1.7.0 — Manual Snapshot to User's Own KV)
-//   - GET    /backup/meta : Check saved timestamp & counts (0 writes, 1 read)
-//   - PUT    /backup      : Save/overwrite backup JSON + metadata (1 write)
-//   - GET    /backup      : Download backup JSON (0 writes, 1 read)
-//   - DELETE /backup      : Remove backup from KV (1 write)
+// Personal Cloud Backup (v1.8.0 — Fixed 5 Slots on User's Own KV)
+//   - GET    /backup/slots    : List metadata for slots 1..5 (0 writes, 5 reads)
+//   - PUT    /backup/slots/:n : Save/overwrite slot JSON + label/metadata (1 write)
+//   - GET    /backup/slots/:n : Download slot backup JSON (0 writes, 1 read)
+//   - DELETE /backup/slots/:n : Delete slot from KV (1 delete)
 //   All endpoints strictly require X-API-Key (UPLOAD_KEY).
 // ==========================================================================
-export async function fetchCloudBackupMeta({ workerUrl, apiKey }) {
+function normalizeBackupSlot(slot) {
+  const n = Number(slot);
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? n : 0;
+}
+
+export async function fetchCloudBackupSlots({ workerUrl, apiKey }) {
   const base = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
-  if (!base || !key) return { ok: false, reason: 'missing' };
+  if (!base || !key) return { ok: false, reason: 'missing', slots: [] };
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   try {
-    const resp = await fetch(`${base}/backup/meta`, {
+    const resp = await fetch(`${base}/backup/slots`, {
       method: 'GET',
       headers: { 'X-API-Key': key },
       cache: 'no-store',
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
-    if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported' };
-    if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
+    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth', slots: [] };
+    if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported', slots: [] };
+    if (!resp.ok) return { ok: false, status: resp.status, reason: 'http', slots: [] };
     const data = await resp.json().catch(() => null);
-    if (!data || typeof data.ok !== 'boolean') return { ok: false, reason: 'unsupported' };
-    return {
-      ok: true,
-      exists: Boolean(data.exists),
-      metadata: data.metadata || null
-    };
+    if (!data || !data.ok || !Array.isArray(data.slots)) return { ok: false, reason: 'unsupported', slots: [] };
+    const normalized = [1, 2, 3, 4, 5].map((n) => {
+      const found = data.slots.find((s) => Number(s?.slot) === n);
+      const exists = Boolean(found?.exists);
+      return { slot: n, exists, metadata: exists ? (found.metadata || {}) : null };
+    });
+    return { ok: true, slots: normalized };
   } catch (err) {
-    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network', slots: [] };
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function uploadCloudBackup({ workerUrl, apiKey, backupJson }) {
+export async function uploadCloudBackupSlot({ workerUrl, apiKey, slot, label = '', backupJson }) {
   const base = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
+  const s = normalizeBackupSlot(slot);
   if (!base || !key) return { ok: false, reason: 'missing' };
+  if (!s) return { ok: false, reason: 'invalid_slot' };
   if (!backupJson || typeof backupJson !== 'string') return { ok: false, reason: 'no_payload' };
 
+  const cleanLabel = String(label || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
   try {
-    const resp = await fetch(`${base}/backup`, {
+    const resp = await fetch(`${base}/backup/slots/${s}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'X-API-Key': key
+        'X-API-Key': key,
+        'X-Backup-Label': encodeURIComponent(cleanLabel)
       },
       body: backupJson,
       signal: ctrl.signal
@@ -751,7 +761,7 @@ export async function uploadCloudBackup({ workerUrl, apiKey, backupJson }) {
     if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
     const data = await resp.json().catch(() => null);
     if (!data?.ok) return { ok: false, reason: 'bad_response' };
-    return { ok: true, metadata: data.metadata || null };
+    return { ok: true, slot: s, metadata: data.metadata || null };
   } catch (err) {
     return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
   } finally {
@@ -759,15 +769,17 @@ export async function uploadCloudBackup({ workerUrl, apiKey, backupJson }) {
   }
 }
 
-export async function downloadCloudBackup({ workerUrl, apiKey }) {
+export async function downloadCloudBackupSlot({ workerUrl, apiKey, slot }) {
   const base = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
+  const s = normalizeBackupSlot(slot);
   if (!base || !key) return { ok: false, reason: 'missing' };
+  if (!s) return { ok: false, reason: 'invalid_slot' };
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
   try {
-    const resp = await fetch(`${base}/backup`, {
+    const resp = await fetch(`${base}/backup/slots/${s}`, {
       method: 'GET',
       headers: { 'X-API-Key': key },
       cache: 'no-store',
@@ -782,10 +794,17 @@ export async function downloadCloudBackup({ workerUrl, apiKey }) {
     if (resp.status === 405) return { ok: false, status: 405, reason: 'unsupported' };
     if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
     const text = await resp.text();
+    let label = '';
+    const rawLbl = resp.headers.get('X-Backup-Label') || '';
+    if (rawLbl) {
+      try { label = decodeURIComponent(rawLbl); } catch { label = rawLbl; }
+    }
     return {
       ok: true,
+      slot: s,
       jsonText: text,
-      updatedAt: resp.headers.get('X-Backup-Updated-At') || ''
+      updatedAt: resp.headers.get('X-Backup-Updated-At') || '',
+      label
     };
   } catch (err) {
     return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
@@ -794,15 +813,17 @@ export async function downloadCloudBackup({ workerUrl, apiKey }) {
   }
 }
 
-export async function deleteCloudBackup({ workerUrl, apiKey }) {
+export async function deleteCloudBackupSlot({ workerUrl, apiKey, slot }) {
   const base = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
+  const s = normalizeBackupSlot(slot);
   if (!base || !key) return { ok: false, reason: 'missing' };
+  if (!s) return { ok: false, reason: 'invalid_slot' };
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   try {
-    const resp = await fetch(`${base}/backup`, {
+    const resp = await fetch(`${base}/backup/slots/${s}`, {
       method: 'DELETE',
       headers: { 'X-API-Key': key },
       signal: ctrl.signal
@@ -810,7 +831,7 @@ export async function deleteCloudBackup({ workerUrl, apiKey }) {
     if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
     if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported' };
     if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
-    return { ok: true };
+    return { ok: true, slot: s };
   } catch (err) {
     return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
   } finally {

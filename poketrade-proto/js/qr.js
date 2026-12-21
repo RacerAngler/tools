@@ -3,7 +3,7 @@
 // Zero external dependencies. Uses compact binary packing + deflate-raw + Base64URL.
 // ==========================================================================
 
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 export const DEFAULT_QR_ECC = 'M';
 
 export const LANG_CODES = ['ja', 'en', 'zh-TW', 'zh-CN', 'ko', 'th', 'de'];
@@ -171,7 +171,7 @@ function normGenderVal(g) {
   return g === 'm' || g === 'f' ? g : '';
 }
 
-function writePokeItem(w, item, includeQty, includeExtra = false) {
+function writePokeItem(w, item, includeQty) {
   const dex = Math.max(0, Math.min(65535, Number(item.dex) || 0));
   const formKey = item.form || 'normal';
   const knownFormCode = FORM_TO_CODE.has(formKey) ? FORM_TO_CODE.get(formKey) : 255;
@@ -194,20 +194,18 @@ function writePokeItem(w, item, includeQty, includeExtra = false) {
   w.u16(dex);
   w.u8(knownFormCode);
   w.u8(flags);
-  if (includeExtra) {
-    const g = normGenderVal(item.gender);
-    w.u8(g === 'm' ? 1 : g === 'f' ? 2 : 0);
-  }
+  const g = normGenderVal(item.gender);
+  w.u8(g === 'm' ? 1 : g === 'f' ? 2 : 0);
   if (flags & FLAG_HAS_QTY) w.u8(Math.max(1, Math.min(255, Number(item.qty) || 1)));
   if (flags & FLAG_HAS_FORM_STR) w.str(customFormText, 96);
   if (flags & FLAG_HAS_NOTE) w.str(noteText, 36);
 }
 
-function readPokeItem(r, isOffer, hasExtra = false) {
+function readPokeItem(r, isOffer) {
   const dex = r.u16();
   const formCode = r.u8();
   const flags = r.u8();
-  const extra = hasExtra ? r.u8() : 0;
+  const extra = r.u8();
   const gender = extra === 1 ? 'm' : extra === 2 ? 'f' : '';
   const qty = isOffer ? ((flags & FLAG_HAS_QTY) ? r.u8() : 1) : undefined;
   const form = CODE_TO_FORM.has(formCode) ? CODE_TO_FORM.get(formCode) : 'custom';
@@ -239,21 +237,18 @@ export async function encodeHostPayload({
   const activeWants = (wants || []).filter((x) => !x.paused);
   const activeOffers = (offers || []).filter((x) => !x.paused && (Number(x.qty) || 0) >= 1);
 
-  const hasAnyGender = [...activeWants, ...activeOffers].some((it) => Boolean(normGenderVal(it?.gender)));
-  const ver = hasAnyGender ? 3 : FORMAT_VERSION;
-
   const w = new ByteWriter();
-  w.u8(ver);
+  w.u8(FORMAT_VERSION);
   w.u32(hostUid >>> 0);
   w.u16(snapId & 0xffff);
   w.u8(Math.max(0, LANG_CODES.indexOf(hostLang || 'ja')));
   w.str(String(nickname || '').trim().slice(0, 24), 48);
 
   w.u16(activeWants.length);
-  for (const item of activeWants) writePokeItem(w, item, false, hasAnyGender);
+  for (const item of activeWants) writePokeItem(w, item, false);
 
   w.u16(activeOffers.length);
-  for (const item of activeOffers) writePokeItem(w, item, true, hasAnyGender);
+  for (const item of activeOffers) writePokeItem(w, item, true);
 
   const rawBytes = w.toUint8Array();
   const { bytes: packedBytes, compressed } = await compressBytes(rawBytes);
@@ -280,22 +275,23 @@ export async function decodeHostPayload(token) {
   const r = new ByteReader(raw);
 
   const version = r.u8();
-  if (version !== 1 && version !== FORMAT_VERSION && version !== 3) {
-    throw new Error(`Unsupported host QR version: ${version}`);
+  if (version !== FORMAT_VERSION) {
+    const err = new Error(`Unsupported host QR version: ${version}`);
+    err.code = 'QR_VERSION_MISMATCH';
+    throw err;
   }
-  const hasExtra = version >= 3;
-  const hostUid = version >= 2 ? r.u32() : 0;
-  const snapId = version >= 2 ? r.u16() : 0;
+  const hostUid = r.u32();
+  const snapId = r.u16();
   const hostLang = LANG_CODES[r.u8()] || 'ja';
   const nickname = r.str();
 
   const wantsLen = r.u16();
   const wants = [];
-  for (let i = 0; i < wantsLen; i++) wants.push({ idx: i, ...readPokeItem(r, false, hasExtra) });
+  for (let i = 0; i < wantsLen; i++) wants.push({ idx: i, ...readPokeItem(r, false) });
 
   const offersLen = r.u16();
   const offers = [];
-  for (let i = 0; i < offersLen; i++) offers.push({ idx: i, ...readPokeItem(r, true, hasExtra) });
+  for (let i = 0; i < offersLen; i++) offers.push({ idx: i, ...readPokeItem(r, true) });
 
   return {
     version,
@@ -360,7 +356,7 @@ export async function buildHostShareUrl({
 // Deal Confirmation QR (Host -> Guest GO Search Sheet, ?mode=deal)
 // Privacy-strict: ONLY nicknames & the 2 agreed Pokémon. Zero friend code.
 // ==========================================================================
-export const DEAL_FORMAT_VERSION = 1;
+export const DEAL_FORMAT_VERSION = 2;
 
 export async function encodeDealPayload({
   hostNickname = '',
@@ -372,10 +368,9 @@ export async function encodeDealPayload({
 }) {
   const hasHost = Boolean(hostItem && !hostItem.isOther && Number(hostItem.dex) > 0);
   const hasGuest = Boolean(guestItem && !guestItem.isOther && Number(guestItem.dex) > 0);
-  const hasAnyGender = Boolean((hasHost && normGenderVal(hostItem?.gender)) || (hasGuest && normGenderVal(guestItem?.gender)));
 
   const w = new ByteWriter();
-  w.u8(hasAnyGender ? 2 : DEAL_FORMAT_VERSION);
+  w.u8(DEAL_FORMAT_VERSION);
   w.u8(Math.max(0, LANG_CODES.indexOf(hostLang || 'ja')));
   w.u8(Math.max(0, LANG_CODES.indexOf(partnerLang || 'en')));
   w.str(String(hostNickname || '').trim().slice(0, 24), 48);
@@ -383,8 +378,8 @@ export async function encodeDealPayload({
 
   const flags = (hasHost ? 1 : 0) | (hasGuest ? 2 : 0);
   w.u8(flags);
-  if (hasHost) writePokeItem(w, hostItem, false, hasAnyGender);
-  if (hasGuest) writePokeItem(w, guestItem, false, hasAnyGender);
+  if (hasHost) writePokeItem(w, hostItem, false);
+  if (hasGuest) writePokeItem(w, guestItem, false);
 
   const rawBytes = w.toUint8Array();
   const { bytes: packedBytes, compressed } = await compressBytes(rawBytes);
@@ -399,17 +394,18 @@ export async function decodeDealPayload(token) {
   const r = new ByteReader(raw);
 
   const version = r.u8();
-  if (version !== DEAL_FORMAT_VERSION && version !== 2) {
-    throw new Error(`Unsupported deal QR version: ${version}`);
+  if (version !== DEAL_FORMAT_VERSION) {
+    const err = new Error(`Unsupported deal QR version: ${version}`);
+    err.code = 'QR_VERSION_MISMATCH';
+    throw err;
   }
-  const hasExtra = version >= 2;
   const hostLang = LANG_CODES[r.u8()] || 'ja';
   const partnerLang = LANG_CODES[r.u8()] || 'en';
   const hostNickname = r.str();
   const guestLabel = r.str();
   const flags = r.u8();
-  const hostItem = (flags & 1) ? { isOther: false, ...readPokeItem(r, false, hasExtra) } : { isOther: true };
-  const guestItem = (flags & 2) ? { isOther: false, ...readPokeItem(r, false, hasExtra) } : { isOther: true };
+  const hostItem = (flags & 1) ? { isOther: false, ...readPokeItem(r, false) } : { isOther: true };
+  const guestItem = (flags & 2) ? { isOther: false, ...readPokeItem(r, false) } : { isOther: true };
 
   return {
     version,
@@ -474,9 +470,8 @@ export async function encodeGuestReturn({
   customOffers
 }) {
   const customs = customOffers || [];
-  const hasAnyGender = customs.some((it) => Boolean(normGenderVal(it?.gender)));
   const w = new ByteWriter();
-  w.u8(hasAnyGender ? 3 : FORMAT_VERSION);
+  w.u8(FORMAT_VERSION);
   w.u32(hostUid >>> 0);
   w.u16(snapId & 0xffff);
   w.u8(Math.max(0, LANG_CODES.indexOf(guestLang || 'en')));
@@ -487,7 +482,7 @@ export async function encodeGuestReturn({
   writeIndexList(w, haveWantIndices);
 
   w.u16(customs.length);
-  for (const item of customs) writePokeItem(w, item, false, hasAnyGender);
+  for (const item of customs) writePokeItem(w, item, false);
 
   const rawBytes = w.toUint8Array();
   const { bytes: packedBytes, compressed } = await compressBytes(rawBytes);
@@ -516,12 +511,13 @@ export async function decodeGuestReturn(rawText) {
   const r = new ByteReader(raw);
 
   const version = r.u8();
-  if (version !== 1 && version !== FORMAT_VERSION && version !== 3) {
-    throw new Error(`Unsupported return QR version: ${version}`);
+  if (version !== FORMAT_VERSION) {
+    const err = new Error(`Unsupported return QR version: ${version}`);
+    err.code = 'QR_VERSION_MISMATCH';
+    throw err;
   }
-  const hasExtra = version >= 3;
-  const hostUid = version >= 2 ? r.u32() : 0;
-  const snapId = version >= 2 ? r.u16() : 0;
+  const hostUid = r.u32();
+  const snapId = r.u16();
   const guestLang = LANG_CODES[r.u8()] || 'en';
   const guestId = r.str();
   const guestNickname = r.str();
@@ -530,7 +526,7 @@ export async function decodeGuestReturn(rawText) {
 
   const customLen = r.u16();
   const customOffers = [];
-  for (let i = 0; i < customLen; i++) customOffers.push(readPokeItem(r, false, hasExtra));
+  for (let i = 0; i < customLen; i++) customOffers.push(readPokeItem(r, false));
 
   return {
     version,

@@ -1231,6 +1231,12 @@ export class ExportUI {
     btnPng.textContent = t('exportBtnPng', hLang);
     btnPdf.disabled = this.isExporting || total === 0;
     btnPng.disabled = this.isExporting || total === 0;
+    const lblCompact = this._el('#lbl-export-compact-labels');
+    if (lblCompact) lblCompact.textContent = t('exportOptCompactLabels', hLang);
+    const lblHeroPop = this._el('#lbl-export-hero-pop');
+    if (lblHeroPop) lblHeroPop.textContent = t('exportOptHeroPop', hLang);
+    const lblUnownGrp = this._el('#lbl-export-unown-group');
+    if (lblUnownGrp) lblUnownGrp.textContent = t('exportOptUnownGroup', hLang);
     this._el('#export-modal-tip').textContent = t('exportModalTip', hLang);
 
     const readyShareBtn = this._el('#btn-export-ready-share');

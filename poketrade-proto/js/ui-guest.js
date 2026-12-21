@@ -541,7 +541,7 @@ export class GuestUI {
     } catch (err) {
       console.error('Guest decode failed:', err);
       this.hostPayload = null;
-      this.showToast(t('guestDecodeError', this.lang));
+      this.showToast(t(err?.code === 'QR_VERSION_MISMATCH' ? 'toastQrVersionMismatch' : 'guestDecodeError', this.lang), { duration: 4200 });
       return false;
     }
   }

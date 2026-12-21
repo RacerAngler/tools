@@ -530,11 +530,12 @@ export class RequestsUI {
       this.showToast(toastMsg, { duration: unavailableCount > 0 || restoredFromHistory ? 4200 : 2600 });
       this.render();
       return true;
-    } catch {
+    } catch (err) {
       const now = Date.now();
       if (!fromCamera || now - this.lastScanErrorAt > 1800) {
         this.lastScanErrorAt = now;
-        this.showToast(t('toastScanInvalid', this.hostLang));
+        const msgKey = err?.code === 'QR_VERSION_MISMATCH' ? 'toastQrVersionMismatch' : 'toastScanInvalid';
+        this.showToast(t(msgKey, this.hostLang), { duration: err?.code === 'QR_VERSION_MISMATCH' ? 4200 : 2600 });
       }
       return false;
     }

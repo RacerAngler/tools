@@ -686,3 +686,134 @@ export async function fetchCloudBoard(boardRef) {
     clearTimeout(timer);
   }
 }
+
+
+// ==========================================================================
+// Personal Cloud Backup (v1.7.0 — Manual Snapshot to User's Own KV)
+//   - GET    /backup/meta : Check saved timestamp & counts (0 writes, 1 read)
+//   - PUT    /backup      : Save/overwrite backup JSON + metadata (1 write)
+//   - GET    /backup      : Download backup JSON (0 writes, 1 read)
+//   - DELETE /backup      : Remove backup from KV (1 write)
+//   All endpoints strictly require X-API-Key (UPLOAD_KEY).
+// ==========================================================================
+export async function fetchCloudBackupMeta({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'missing' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/backup/meta`, {
+      method: 'GET',
+      headers: { 'X-API-Key': key },
+      cache: 'no-store',
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
+    if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
+    const data = await resp.json().catch(() => null);
+    if (!data || typeof data.ok !== 'boolean') return { ok: false, reason: 'unsupported' };
+    return {
+      ok: true,
+      exists: Boolean(data.exists),
+      metadata: data.metadata || null
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function uploadCloudBackup({ workerUrl, apiKey, backupJson }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'missing' };
+  if (!backupJson || typeof backupJson !== 'string') return { ok: false, reason: 'no_payload' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/backup`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-API-Key': key
+      },
+      body: backupJson,
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
+    if (resp.status === 413) return { ok: false, status: 413, reason: 'too_large' };
+    if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
+    const data = await resp.json().catch(() => null);
+    if (!data?.ok) return { ok: false, reason: 'bad_response' };
+    return { ok: true, metadata: data.metadata || null };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function downloadCloudBackup({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'missing' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/backup`, {
+      method: 'GET',
+      headers: { 'X-API-Key': key },
+      cache: 'no-store',
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
+    if (resp.status === 404) {
+      const ct = resp.headers.get('Content-Type') || '';
+      if (ct.includes('application/json')) return { ok: false, status: 404, reason: 'not_found' };
+      return { ok: false, status: 404, reason: 'unsupported' };
+    }
+    if (resp.status === 405) return { ok: false, status: 405, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
+    const text = await resp.text();
+    return {
+      ok: true,
+      jsonText: text,
+      updatedAt: resp.headers.get('X-Backup-Updated-At') || ''
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function deleteCloudBackup({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'missing' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/backup`, {
+      method: 'DELETE',
+      headers: { 'X-API-Key': key },
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
+    if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

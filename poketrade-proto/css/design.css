@@ -10644,3 +10644,110 @@ html[data-theme="dark"] .gender-badge.is-f { color: #F472B6; }
   font-weight: 800;
   color: var(--ink-primary);
 }
+
+/* v1.8.0-proto.1: 5-Slot Personal KV Cloud Backup UI */
+.cloud-backup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.cloud-backup-mode-row {
+  margin: 0 0 8px;
+  padding: 6px 9px;
+  font-size: 0.78rem;
+}
+.cloud-slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cloud-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-canvas);
+}
+.cloud-slot-row.is-empty {
+  border-style: dashed;
+  opacity: 0.88;
+}
+.cloud-slot-row.has-data {
+  background: var(--bg-surface);
+}
+.cloud-slot-info {
+  min-width: 0;
+  flex: 1;
+}
+.cloud-slot-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cloud-slot-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--ink-primary);
+  color: var(--bg-surface);
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.cloud-slot-row.is-empty .cloud-slot-badge {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-color);
+}
+.cloud-slot-name {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cloud-slot-row.is-empty .cloud-slot-name {
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+.cloud-slot-meta {
+  margin-top: 2px;
+  font-size: 0.69rem;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cloud-slot-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.cloud-slot-actions .btn-xs {
+  padding: 4px 8px;
+  min-height: 32px;
+  font-size: 0.72rem;
+}
+@media (max-width: 420px) {
+  .cloud-slot-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .cloud-slot-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+}

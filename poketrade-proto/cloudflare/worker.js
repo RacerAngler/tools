@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.7.0
+// PokéTrade Board — Cloudflare Worker v1.8.0
 // Modules:
 //   1. Personal Media Relay, One-Way QR Inbox & Cloud Board Share (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,12 +20,13 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.7.0';
+const WORKER_VERSION = 'v1.8.0';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, X-Catalog-Key, X-Admin-Key, If-None-Match'
+  'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, X-Catalog-Key, X-Admin-Key, X-Backup-Label, If-None-Match',
+  'Access-Control-Expose-Headers': 'X-Backup-Updated-At, X-Backup-Label'
 };
 
 const WORKER_SUBREQ_SAFE_CAP = 46; // Safety ceiling below Cloudflare Workers 50-subrequest limit
@@ -53,7 +54,8 @@ const MAX_BOARD_BYTES = 512_000; // 512KB limit for cloud board payload
 const DEFAULT_BOARD_TTL_SECONDS = 2592000; // 30 days
 const MAX_BOARD_TTL_SECONDS = 7776000; // 90 days
 const BACKUP_KEY_PREFIX = 'bak_';
-const BACKUP_KEY = 'bak_latest';
+const BACKUP_SLOT_PREFIX = 'bak_slot_';
+const BACKUP_SLOT_COUNT = 5;
 const MAX_BACKUP_BYTES = 5_000_000; // 5MB max for personal JSON backup
 
 const CATALOG_MANIFEST_KEY = 'cat_manifest_v1';
@@ -4819,71 +4821,102 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
     }
 
 
-    // 7. Personal Cloud Backup (/backup, /backup/meta) — X-API-Key required (GET/PUT/DELETE)
+    // 7. Personal Cloud Backup — Fixed 5 Slots (/backup/slots, /backup/slots/:n)
+    //    X-API-Key required for all methods. No index key needed (parallel metadata reads).
     if (parts[0] === 'backup') {
       const auth = checkHostAuth(request, env);
       if (!auth.ok) return auth.resp;
 
-      // GET /backup/meta : Read metadata only (0 writes, 1 read)
-      if (request.method === 'GET' && parts[1] === 'meta' && !parts[2]) {
-        const { value, metadata } = await env.MEDIA_KV.getWithMetadata(BACKUP_KEY);
-        if (!value) {
-          return jsonResp({ ok: true, exists: false, metadata: null }, 200, { 'Cache-Control': 'no-store' });
-        }
-        return jsonResp({ ok: true, exists: true, metadata: metadata || {} }, 200, { 'Cache-Control': 'no-store' });
+      // GET /backup/slots : Read metadata of all 5 slots in parallel (0 writes, 5 reads)
+      if (request.method === 'GET' && parts[1] === 'slots' && !parts[2]) {
+        const slots = await Promise.all(
+          [1, 2, 3, 4, 5].map(async (slot) => {
+            const { value, metadata } = await env.MEDIA_KV.getWithMetadata(`${BACKUP_SLOT_PREFIX}${slot}`);
+            const exists = value !== null && value !== undefined;
+            return {
+              slot,
+              exists,
+              metadata: exists ? (metadata || {}) : null
+            };
+          })
+        );
+        return jsonResp({ ok: true, slotCount: BACKUP_SLOT_COUNT, slots }, 200, { 'Cache-Control': 'no-store' });
       }
 
-      // GET /backup : Download full backup JSON
-      if (request.method === 'GET' && !parts[1]) {
-        const { value, metadata } = await env.MEDIA_KV.getWithMetadata(BACKUP_KEY);
-        if (!value) {
-          return jsonResp({ ok: false, error: 'Backup not found' }, 404, { 'Cache-Control': 'no-store' });
+      // /backup/slots/:n (n = 1..5)
+      if (parts[1] === 'slots' && parts[2] && !parts[3]) {
+        if (!/^[1-5]$/.test(parts[2])) {
+          return jsonResp({ ok: false, error: 'Invalid slot number (expected 1..5)' }, 400);
         }
-        return new Response(value, {
-          status: 200,
-          headers: {
-            ...CORS_HEADERS,
-            'Content-Type': 'application/json; charset=utf-8',
-            'Cache-Control': 'no-store',
-            'X-Backup-Updated-At': String(metadata?.savedAt || metadata?.updatedAt || '')
+        const slot = Number(parts[2]);
+        const key = `${BACKUP_SLOT_PREFIX}${slot}`;
+
+        // GET /backup/slots/:n : Download backup JSON (0 writes, 1 read)
+        if (request.method === 'GET') {
+          const { value, metadata } = await env.MEDIA_KV.getWithMetadata(key);
+          if (value === null || value === undefined) {
+            return jsonResp({ ok: false, error: 'Backup slot is empty' }, 404, { 'Cache-Control': 'no-store' });
           }
-        });
-      }
-
-      // PUT /backup : Save/overwrite backup JSON + metadata in 1 KV write (no TTL)
-      if (request.method === 'PUT' && !parts[1]) {
-        const rawText = await request.text();
-        const bytes = new TextEncoder().encode(rawText).length;
-        if (bytes === 0 || bytes > MAX_BACKUP_BYTES) {
-          return jsonResp({ ok: false, error: 'Invalid backup payload size' }, 413);
+          return new Response(value, {
+            status: 200,
+            headers: {
+              ...CORS_HEADERS,
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+              'X-Backup-Updated-At': String(metadata?.savedAt || metadata?.updatedAt || ''),
+              'X-Backup-Label': encodeURIComponent(String(metadata?.label || ''))
+            }
+          });
         }
-        let parsed;
-        try { parsed = JSON.parse(rawText); } catch { return jsonResp({ ok: false, error: 'Invalid JSON' }, 400); }
-        const dataRoot = parsed?.app === 'PokeTradeBoard' && parsed?.data ? parsed.data : parsed;
-        if (!dataRoot || !Array.isArray(dataRoot.wants) || !Array.isArray(dataRoot.offers)) {
-          return jsonResp({ ok: false, error: 'Invalid backup structure' }, 400);
+
+        // PUT /backup/slots/:n : Save/overwrite slot JSON + metadata in 1 KV write (no TTL)
+        if (request.method === 'PUT') {
+          const rawText = await request.text();
+          const bytes = new TextEncoder().encode(rawText).length;
+          if (bytes === 0 || bytes > MAX_BACKUP_BYTES) {
+            return jsonResp({ ok: false, error: 'Invalid backup payload size' }, 413);
+          }
+          let parsed;
+          try { parsed = JSON.parse(rawText); } catch { return jsonResp({ ok: false, error: 'Invalid JSON' }, 400); }
+          const dataRoot = parsed?.app === 'PokeTradeBoard' && parsed?.data ? parsed.data : parsed;
+          if (!dataRoot || !Array.isArray(dataRoot.wants) || !Array.isArray(dataRoot.offers)) {
+            return jsonResp({ ok: false, error: 'Invalid backup structure' }, 400);
+          }
+          let headerLabel = '';
+          const rawHeaderLabel = request.headers.get('X-Backup-Label') || '';
+          if (rawHeaderLabel) {
+            try { headerLabel = decodeURIComponent(rawHeaderLabel); } catch { headerLabel = rawHeaderLabel; }
+          }
+          const label = String(parsed?.backupLabel ?? headerLabel ?? '')
+            .replace(/[\u0000-\u001f\u007f]/g, '')
+            .trim()
+            .slice(0, 24);
+          const savedAt = new Date().toISOString();
+          const metadata = {
+            slot,
+            label,
+            schemaVersion: Number(parsed?.schemaVersion || dataRoot.version || 1),
+            appVersion: String(parsed?.appVersion || ''),
+            exportedAt: String(parsed?.exportedAt || savedAt),
+            savedAt,
+            wantCount: dataRoot.wants.length,
+            offerCount: dataRoot.offers.length,
+            bytes
+          };
+          await env.MEDIA_KV.put(key, rawText, { metadata });
+          return jsonResp({ ok: true, slot, metadata }, 200, { 'Cache-Control': 'no-store' });
         }
-        const savedAt = new Date().toISOString();
-        const metadata = {
-          schemaVersion: Number(parsed?.schemaVersion || dataRoot.version || 1),
-          appVersion: String(parsed?.appVersion || ''),
-          exportedAt: String(parsed?.exportedAt || savedAt),
-          savedAt,
-          wantCount: dataRoot.wants.length,
-          offerCount: dataRoot.offers.length,
-          bytes
-        };
-        await env.MEDIA_KV.put(BACKUP_KEY, rawText, { metadata });
-        return jsonResp({ ok: true, metadata }, 200, { 'Cache-Control': 'no-store' });
+
+        // DELETE /backup/slots/:n : Delete slot backup (1 write/delete)
+        if (request.method === 'DELETE') {
+          await env.MEDIA_KV.delete(key);
+          return jsonResp({ ok: true, slot }, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        return jsonResp({ error: 'Method not allowed' }, 405, { Allow: 'GET, PUT, DELETE, OPTIONS' });
       }
 
-      // DELETE /backup : Delete cloud backup
-      if (request.method === 'DELETE' && !parts[1]) {
-        await env.MEDIA_KV.delete(BACKUP_KEY);
-        return jsonResp({ ok: true }, 200, { 'Cache-Control': 'no-store' });
-      }
-
-      return jsonResp({ error: 'Method not allowed' }, 405, { Allow: 'GET, PUT, DELETE, OPTIONS' });
+      return jsonResp({ ok: false, error: 'Not found' }, 404);
     }
 
     return new Response(`PokéTrade Worker ${WORKER_VERSION} OK`, {

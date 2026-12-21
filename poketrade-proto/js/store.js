@@ -11,8 +11,8 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.7.0';
-export const APP_PROTO_TAG = 'proto.2';
+export const APP_VERSION = '1.8.0';
+export const APP_PROTO_TAG = 'proto.1';
 export const APP_BUILD_DATE = '2026-12-21';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -1790,7 +1790,7 @@ export class Store {
     );
   }
 
-  exportCloudBackupJson() {
+  exportCloudBackupJson({ label = '' } = {}) {
     const stripInlineImages = (val) => {
       if (Array.isArray(val)) return val.map(stripInlineImages);
       if (val && typeof val === 'object') {
@@ -1803,6 +1803,7 @@ export class Store {
       }
       return val;
     };
+    const cleanLabel = String(label || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24);
     const cleanData = stripInlineImages({
       ...this.state,
       customImages: {},
@@ -1819,18 +1820,37 @@ export class Store {
       schemaVersion: STATE_SCHEMA_VERSION,
       env: IS_PROTO ? 'proto' : 'prod',
       exportedAt: new Date().toISOString(),
+      backupLabel: cleanLabel,
       cloudLite: true,
       data: cleanData
     });
   }
 
-  importBackupJson(jsonText, { preserveLocalImages = false, preserveConnection = false } = {}) {
+  importBackupJson(jsonText, { preserveLocalImages = false, preserveConnection = false, listsOnly = false } = {}) {
     const parsed = JSON.parse(jsonText);
     const payload = parsed?.app === 'PokeTradeBoard' && parsed?.data ? parsed.data : parsed;
     if (!payload || !Array.isArray(payload.wants) || !Array.isArray(payload.offers)) {
       throw new Error('Invalid backup structure');
     }
     this._loadCorruptGuard = false;
+    if (listsOnly) {
+      this.state.wants = Array.isArray(payload.wants) ? payload.wants : [];
+      this.state.offers = Array.isArray(payload.offers) ? payload.offers : [];
+      if (payload.bgImageKinds && typeof payload.bgImageKinds === 'object') {
+        const incKinds = Object.fromEntries(
+          Object.entries(payload.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')
+        );
+        this.state.bgImageKinds = { ...incKinds, ...(this.state.bgImageKinds || {}) };
+      }
+      if (payload.bgImageLabels && typeof payload.bgImageLabels === 'object') {
+        this.state.bgImageLabels = { ...sanitizeImageLabelsMap(payload.bgImageLabels), ...(this.state.bgImageLabels || {}) };
+      }
+      if (payload.customImageLabels && typeof payload.customImageLabels === 'object') {
+        this.state.customImageLabels = { ...sanitizeImageLabelsMap(payload.customImageLabels), ...(this.state.customImageLabels || {}) };
+      }
+      this._save();
+      return;
+    }
     const base = createEmptyState();
     const keepHostUid =
       (Number(payload.meta?.hostUid) >>> 0) ||

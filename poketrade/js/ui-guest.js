@@ -20,7 +20,7 @@ import {
   encodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox, decodeBoardRef, fetchCloudBoard, isWorkersDevUrl } from './media-sync.js';
+import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox, decodeBoardRef, fetchCloudBoard } from './media-sync.js';
 import { fetchAndApplyCatalogRefToPayload } from './catalog-sync.js';
 import { setGuestRoDisplayOverride } from './store.js';
 import {
@@ -31,7 +31,7 @@ import {
 } from './ui-cards.js';
 
 export class GuestUI {
-  constructor({ store, pokedex, showToast, openFullscreenQr, onOpenPhrases, onDirectDealFromCatalog, onLaunchBoardFromCatalog, onExitPreview, onSimulateHostScan, onScanNextHost, onOpenHostMode, syncModalLock }) {
+  constructor({ store, pokedex, showToast, openFullscreenQr, onOpenPhrases, onDirectDealFromCatalog, onLaunchBoardFromCatalog, onExitPreview, onSimulateHostScan, onScanNextHost, onOpenHostMode, onEnsureFullPokedex, onGuestAssetsSettled, syncModalLock }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
@@ -47,6 +47,8 @@ export class GuestUI {
     this.onSimulateHostScan = onSimulateHostScan;
     this.onScanNextHost = onScanNextHost || (() => {});
     this.onOpenHostMode = onOpenHostMode || (() => {});
+    this.onEnsureFullPokedex = typeof onEnsureFullPokedex === 'function' ? onEnsureFullPokedex : null;
+    this.onGuestAssetsSettled = typeof onGuestAssetsSettled === 'function' ? onGuestAssetsSettled : null;
     this.syncModalLock = syncModalLock || (() => {});
 
     this.lang = 'en';
@@ -317,56 +319,12 @@ export class GuestUI {
     this.syncModalLock();
   }
 
-  _askCloudBoardConfirm(parsed, lang) {
-    return new Promise((resolve) => {
-      const modal = this._el('#modal-guest-cloud-confirm');
-      const okBtn = this._el('#btn-guest-cloud-confirm-ok');
-      const cancelBtn = this._el('#btn-guest-cloud-confirm-cancel');
-      if (!modal || !okBtn || !cancelBtn) {
-        resolve(true);
-        return;
-      }
-      this._el('#guest-cloud-confirm-title').textContent = t('guestCloudConfirmTitle', lang);
-      this._el('#guest-cloud-confirm-desc').textContent = t('guestCloudConfirmDesc', lang);
-      this._el('#guest-cloud-confirm-domain').textContent = parsed.baseUrl;
-      const warnEl = this._el('#guest-cloud-confirm-warn');
-      const nonWorkers = !isWorkersDevUrl(parsed.baseUrl);
-      if (warnEl) {
-        warnEl.hidden = !nonWorkers;
-        if (nonWorkers) warnEl.textContent = t('guestCloudConfirmCustomDomainWarn', lang);
-      }
-      okBtn.textContent = t('btnGuestCloudConfirmOk', lang);
-      cancelBtn.textContent = t('btnCancel', lang);
-
-      const cleanup = (accepted) => {
-        okBtn.removeEventListener('click', onOk);
-        cancelBtn.removeEventListener('click', onCancel);
-        modal.hidden = true;
-        this.syncModalLock();
-        resolve(accepted);
-      };
-      const onOk = () => cleanup(true);
-      const onCancel = () => cleanup(false);
-      okBtn.addEventListener('click', onOk);
-      cancelBtn.addEventListener('click', onCancel);
-
-      modal.hidden = false;
-      this.syncModalLock();
-    });
-  }
-
   async loadFromBoardRef(boardRef, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '' } = {}) {
     const effectiveLang = lang || this.store.getState().prefs.partnerLang || 'en';
     const parsed = decodeBoardRef(boardRef);
     if (!parsed) {
       this.showToast(t('guestDecodeError', effectiveLang));
       return false;
-    }
-
-    const cloudOn = Boolean(this.store.getState().prefs?.cloudSyncEnabled);
-    if (!isPreview && !cloudOn) {
-      const ok = await this._askCloudBoardConfirm(parsed, effectiveLang);
-      if (!ok) return false;
     }
 
     this.showToast(t('toastCloudBoardLoading', effectiveLang));
@@ -512,19 +470,29 @@ export class GuestUI {
         this._openMatchResultPopup();
       }
       setGuestRoDisplayOverride(Boolean(catalogRef));
+      const currentToken = token;
+      const bgAssetTasks = [];
       if (catalogRef) {
-        const currentToken = token;
-        fetchAndApplyCatalogRefToPayload(this.hostPayload, catalogRef).then((res) => {
+        const catJob = fetchAndApplyCatalogRefToPayload(this.hostPayload, catalogRef).then((res) => {
           if (this.activeToken !== currentToken || !this.hostPayload) return;
           if (res && res.ok && res.applied > 0) {
             if (!this.isPreview) this._persistCurrentHostSession();
             this.render();
           }
-        }).catch(() => {});
+          if (!res || !res.ok || (Number(res.failedCount) || 0) > 0) {
+            if (this.showToast) {
+              this.showToast(t('toastCatalogMediaPartialError', this.lang), { duration: 3800 });
+            }
+          }
+        }).catch(() => {
+          if (this.activeToken === currentToken && this.showToast) {
+            this.showToast(t('toastCatalogMediaPartialError', this.lang), { duration: 3800 });
+          }
+        });
+        bgAssetTasks.push(catJob);
       }
       if (mediaRef) {
-        const currentToken = token;
-        fetchMediaBundle(mediaRef).then((res) => {
+        const mediaJob = fetchMediaBundle(mediaRef).then((res) => {
           if (this.activeToken !== currentToken || !this.hostPayload) return;
           if (!res || !res.ok || !res.bundle) {
             if (this.showToast) this.showToast(t('toastMediaFetchError', this.lang));
@@ -535,7 +503,20 @@ export class GuestUI {
             if (!this.isPreview) this._persistCurrentHostSession();
             this.render();
           }
-        });
+        }).catch(() => {});
+        bgAssetTasks.push(mediaJob);
+      }
+      if (this.onGuestAssetsSettled) {
+        const notifySettled = () => {
+          if (this.activeToken === currentToken && this.onGuestAssetsSettled) {
+            this.onGuestAssetsSettled();
+          }
+        };
+        if (bgAssetTasks.length > 0) {
+          Promise.allSettled(bgAssetTasks).then(notifySettled);
+        } else {
+          Promise.resolve().then(notifySettled);
+        }
       }
       return true;
     } catch (err) {
@@ -1035,12 +1016,16 @@ export class GuestUI {
       isPicked
     });
 
-    this._el('#guest-detail-dex').textContent = view.dexText;
+    const dexBadgeEl = this._el('#guest-detail-dex');
+    if (dexBadgeEl) {
+      dexBadgeEl.textContent = '';
+      dexBadgeEl.hidden = true;
+    }
     this._el('#guest-detail-owner').textContent = view.ownerText;
     const artWrap = this._el('#guest-detail-art-wrap');
     artWrap.className = view.artWrapClass;
     artWrap.innerHTML = view.artHtml;
-    this._el('#guest-detail-name-p').textContent = view.namePrimary;
+    this._el('#guest-detail-name-p').innerHTML = view.namePrimaryHtml || escapeHtml(view.namePrimary);
     this._el('#guest-detail-attrs').innerHTML = view.attrsHtml;
     const metaBox = this._el('#guest-detail-meta');
     metaBox.hidden = !view.hasMeta;
@@ -1085,6 +1070,14 @@ export class GuestUI {
     this._renderCustomAddModal();
     this._el('#modal-guest-add').hidden = false;
     this.syncModalLock();
+    if (this.onEnsureFullPokedex) this.onEnsureFullPokedex();
+  }
+
+  refreshCustomAddModalIfOpen() {
+    const modal = this._el('#modal-guest-add');
+    if (modal && !modal.hidden && this.customDraft) {
+      this._renderCustomAddModal();
+    }
   }
 
   _renderCustomAddModal() {
@@ -1106,7 +1099,7 @@ export class GuestUI {
       const names = this.pokedex.getNames(d.dex);
       preview.hidden = false;
       preview.innerHTML = `
-        <img class="poke-sprite-sm" src="${getSpriteUrl(d.dex, d.shiny, { form: d.form, gmax: d.gmax })}" alt="" onerror="this.style.display='none'">
+        <img class="poke-sprite-sm" src="${getSpriteUrl(d.dex, d.shiny, { form: d.form, gmax: d.gmax })}" alt="" onerror="this.style.display='none'" decoding="async">
         <div>
           <div class="mono poke-dex">#${String(d.dex).padStart(4, '0')}</div>
           <div class="poke-name">${escapeHtml(names[lang] || names.en)}</div>
@@ -1135,7 +1128,7 @@ export class GuestUI {
           const iconHtml = picker.multi
             ? ''
             : it.hasArt
-              ? `<img class="picker-chip-thumb" src="${getArtworkUrl(d.dex, d.shiny, { form: it.code })}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});">`
+              ? `<img class="picker-chip-thumb" src="${getArtworkUrl(d.dex, d.shiny, { form: it.code })}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});" decoding="async">`
               : `<span class="swatch-dot" style="background:${it.swatch}"></span>`;
           return `
           <button class="picker-chip ${active ? 'is-active' : ''}${it.hasArt ? ' has-thumb' : ''}" data-gsp-code="${escapeHtml(it.code)}" type="button">
@@ -1196,7 +1189,7 @@ export class GuestUI {
         return `
         <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
                 data-gpick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
-          <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy" onerror="this.style.display='none'">
+          <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy" onerror="this.style.display='none'" decoding="async">
           <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
           ${untradable
             ? `<span class="tag tag-out">🚫 ${escapeHtml(t('badgeUntradable', lang))}</span>`

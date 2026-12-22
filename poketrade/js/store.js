@@ -11,9 +11,9 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.8.1';
 export const APP_PROTO_TAG = '';
-export const APP_BUILD_DATE = '2026-12-21';
+export const APP_BUILD_DATE = '2026-12-22';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
   ? `v${APP_VERSION}${APP_PROTO_TAG ? `-${APP_PROTO_TAG}` : ''}`
@@ -723,8 +723,22 @@ export class Store {
   }
 
   setCatalogWorkerUrl(catalogWorkerUrl) {
-    this.state.prefs.catalogWorkerUrl = String(catalogWorkerUrl || '').trim().replace(/\/+$/, '');
-    this._save();
+    const raw = String(catalogWorkerUrl || '').trim().replace(/\/+$/, '');
+    if (!raw) {
+      this.state.prefs.catalogWorkerUrl = '';
+      this._save();
+      return true;
+    }
+    try {
+      const u = new URL(raw);
+      const isLocal = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+      if (u.protocol !== 'https:' && !(isLocal && u.protocol === 'http:')) return false;
+      this.state.prefs.catalogWorkerUrl = `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
+      this._save();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   updateMediaSettings({ workerUrl = '', apiKey = '', catalogWorkerUrl, enabled } = {}) {

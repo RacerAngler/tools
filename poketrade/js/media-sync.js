@@ -6,12 +6,33 @@
 const UPLOAD_TIMEOUT_MS = 20000;
 const FETCH_TIMEOUT_MS = 6000;
 
-export function normalizeWorkerBaseUrl(raw) {
+function isLoopbackHostname(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return false;
+  return (
+    h === 'localhost' ||
+    h.endsWith('.localhost') ||
+    h === '0.0.0.0' ||
+    h === '::1' ||
+    /^127(?:\.\d{1,3}){3}$/.test(h)
+  );
+}
+
+export function isAppRunningOnLocalhost() {
+  try {
+    return typeof window !== 'undefined' && isLoopbackHostname(window.location?.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeWorkerBaseUrl(raw, { allowLocalhost = true } = {}) {
   const s = String(raw || '').trim().replace(/\/+$/, '');
   if (!s) return '';
   try {
     const u = new URL(s);
-    const isLocal = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    const isLocal = isLoopbackHostname(u.hostname);
+    if (isLocal && !allowLocalhost) return '';
     if (u.protocol !== 'https:' && !(isLocal && u.protocol === 'http:')) return '';
     return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
   } catch {
@@ -51,7 +72,7 @@ export function decodeMediaRef(ref) {
     const body = s.slice(2);
     const pipe = body.lastIndexOf('|');
     if (pipe <= 0) return null;
-    const baseUrl = normalizeWorkerBaseUrl(body.slice(0, pipe));
+    const baseUrl = normalizeWorkerBaseUrl(body.slice(0, pipe), { allowLocalhost: isAppRunningOnLocalhost() });
     const id = body.slice(pipe + 1);
     if (!baseUrl || !/^[a-zA-Z0-9_-]+$/.test(id)) return null;
     return { baseUrl, id };
@@ -367,7 +388,7 @@ export function decodeInboxRef(ref) {
     const body = s.slice(2);
     const pipe = body.lastIndexOf('|');
     if (pipe <= 0) return null;
-    baseUrl = normalizeWorkerBaseUrl(body.slice(0, pipe));
+    baseUrl = normalizeWorkerBaseUrl(body.slice(0, pipe), { allowLocalhost: isAppRunningOnLocalhost() });
     pair = body.slice(pipe + 1);
   } else {
     return null;

@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.8.0';
+const SW_VERSION = 'v1.8.1';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -16,7 +16,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.8.0',
+  './css/design.css?v=1.8.1',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -48,10 +48,15 @@ const OPTIONAL_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
+      // First-time install (no active SW yet): reuse fresh browser HTTP cache from the current page load
+      // to eliminate ~400KB double transfer for new QR guests. Updates keep 'reload' for strict version sync.
+      const isFirstInstall = !self.registration?.active;
+      const precacheMode = isFirstInstall ? 'default' : 'reload';
+
       const appCache = await caches.open(APP_CACHE);
       await Promise.all(
         CORE_ASSETS.map(async (assetUrl) => {
-          const res = await fetch(new Request(assetUrl, { cache: 'reload' }));
+          const res = await fetch(new Request(assetUrl, { cache: precacheMode }));
           if (!res || !res.ok) {
             throw new Error(`Failed to precache ${assetUrl}: ${res?.status || 'network'}`);
           }
@@ -62,7 +67,7 @@ self.addEventListener('install', (event) => {
       const dataCache = await caches.open(DATA_CACHE);
       await Promise.allSettled(
         OPTIONAL_ASSETS.map(async (assetUrl) => {
-          const res = await fetch(assetUrl, { cache: 'reload' });
+          const res = await fetch(new Request(assetUrl, { cache: precacheMode }));
           if (res && res.ok) {
             await dataCache.put(assetUrl, res.clone());
           }

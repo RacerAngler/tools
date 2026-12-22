@@ -25,6 +25,9 @@ import {
   filterCatalogCostumesForPicker,
   filterCatalogBgsForPicker,
   resolveCostumeVariantForShiny,
+  resolveCostumeVariantForGender,
+  isFemaleCatalogCostume,
+  isMaleCatalogCostume,
   resolveItemAssetKeys,
   fetchCatalogAssetsBatch,
   pruneRoAssetCache,
@@ -37,9 +40,45 @@ import {
   renderSlimCard, renderFilterChipLabel
 } from './ui-cards.js';
 
-function isFemaleCostumeEntry(item) {
-  const hay = [item?.label || '', ...(Array.isArray(item?.aliases) ? item.aliases : [])].join(' ').toLowerCase();
-  return /\bfemale\b|♀|メス|めす/.test(hay);
+function splitBulkCsvLine(rawLine) {
+  const line = String(rawLine || '');
+  // TSV mode when tab is present and no quoted CSV commas are used
+  if (line.includes('\t') && !line.includes(',')) {
+    return line.split('\t').map((c) => {
+      const t = c.trim();
+      return t.length >= 2 && t.startsWith('"') && t.endsWith('"')
+        ? t.slice(1, -1).replace(/""/g, '"').trim()
+        : t;
+    });
+  }
+  const cols = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"' && cur.trim() === '') {
+      inQuotes = true;
+      cur = '';
+    } else if (ch === ',' || ch === '\t') {
+      cols.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
 }
 
 function normCsvToken(val) {
@@ -82,15 +121,28 @@ function parseFormToken(val, dex) {
   const picker = getSpecialPickerForDex(dex);
   if (picker) {
     const upper = raw.toUpperCase();
-    const matched = picker.items.find((it) => {
+    // Pass 1: exact match on code, label, or any localized form variant (prevents e.g. Vivillon "Sun" matching German "Monsun")
+    let matched = picker.items.find((it) => {
       if (it.code.toUpperCase() === upper) return true;
-      if (it.label && normCsvToken(it.label).includes(s)) return true;
+      if (normCsvToken(it.code) === s) return true;
+      if (it.label && normCsvToken(it.label) === s) return true;
       const variants = getAllFormLabelVariants(it.code);
       return variants.some((v) => {
         const nv = normCsvToken(v);
-        return nv && (nv === s || nv.includes(s) || (s.length >= 2 && s.includes(nv)));
+        return Boolean(nv && nv === s);
       });
     });
+    // Pass 2: fallback substring match only when Pass 1 finds no exact match
+    if (!matched) {
+      matched = picker.items.find((it) => {
+        if (it.label && normCsvToken(it.label).includes(s)) return true;
+        const variants = getAllFormLabelVariants(it.code);
+        return variants.some((v) => {
+          const nv = normCsvToken(v);
+          return Boolean(nv && (nv.includes(s) || (s.length >= 2 && s.includes(nv))));
+        });
+      });
+    }
     if (matched) {
       return { form: matched.code, formLabel: getSpecialFormLabel(dex, matched.code, 'en') };
     }
@@ -1551,7 +1603,7 @@ export class HostUI {
           .map(({ id, dataUrl, label }) => {
             const isSel = !ed.pendingCustomImage && ed.customImageId === id;
             const cap = label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : '';
-            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-cimg-id="${id}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="">${cap}</button>`;
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-cimg-id="${id}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" decoding="async">${cap}</button>`;
           })
           .join('');
         libGrid.querySelectorAll('[data-cimg-id]').forEach((btn) => {
@@ -1628,7 +1680,7 @@ export class HostUI {
               ? '<span class="bg-kind-badge" aria-hidden="true">🎆</span>'
               : '';
             const cap = label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : '';
-            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-bgimg-id="${id}" data-bgimg-kind="${kind || ''}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" style="object-fit:cover;">${kindBadge}${cap}</button>`;
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-bgimg-id="${id}" data-bgimg-kind="${kind || ''}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" style="object-fit:cover;" decoding="async">${kindBadge}${cap}</button>`;
           })
           .join('');
         bgLibGrid.querySelectorAll('[data-bgimg-id]').forEach((btn) => {
@@ -1669,7 +1721,7 @@ export class HostUI {
       selBox.hidden = false;
       selBox.innerHTML = `
         <img class="poke-sprite-sm" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: ed.form, gmax: ed.gmax, gender: ed.gender })}" alt=""
-             onerror="window.__pokeImgFallback(this, ${ed.selectedDex});">
+             onerror="window.__pokeImgFallback(this, ${ed.selectedDex});" decoding="async">
         <span class="sprite-fallback mono" hidden>#${ed.selectedDex}</span>
         <div>
           <div class="mono poke-dex">#${String(ed.selectedDex).padStart(4, '0')}</div>
@@ -1709,7 +1761,7 @@ export class HostUI {
           const iconHtml = picker.multi
             ? ''
             : it.hasArt
-              ? `<img class="picker-chip-thumb" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: it.code })}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(ed.selectedDex) || 0});">`
+              ? `<img class="picker-chip-thumb" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: it.code })}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(ed.selectedDex) || 0});" decoding="async">`
               : `<span class="swatch-dot" style="background:${it.swatch}"></span>`;
           return `
             <button class="picker-chip ${active ? 'is-active' : ''}${it.hasArt ? ' has-thumb' : ''}" data-special-code="${escapeHtml(it.code)}" type="button">
@@ -1828,7 +1880,7 @@ export class HostUI {
           <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
                   data-pick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
             <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy"
-                 onerror="this.style.display='none'">
+                 onerror="this.style.display='none'" decoding="async">
             <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
             ${untradable
               ? `<span class="tag tag-out">🚫 ${escapeHtml(t('badgeUntradable', lang))}</span>`
@@ -1880,12 +1932,13 @@ export class HostUI {
           dex: ed.selectedDex,
           shiny: ed.shiny,
           query: ed.roCostumeQuery || '',
-          shinyOnly: Boolean(ed.shiny && ed.shinyOnlyCostumes)
+          shinyOnly: Boolean(ed.shiny && ed.shinyOnlyCostumes),
+          gender: ed.gender || ''
         })
       : { items: [], totalForDex: 0, visibleTotalBeforeQuery: 0, shinyRegisteredCount: 0, normalFallbackCount: 0 };
 
-    // Spec 4.3: Hide section when no costumes exist for this Dex (or none valid in Normal mode)
-    if (res.totalForDex === 0 || (!ed.shiny && !ed.roCostumeQuery && res.visibleTotalBeforeQuery === 0)) {
+    // Spec 4.3: Hide section when no costumes exist for this Dex (or none valid in Normal mode without gender filter)
+    if (res.totalForDex === 0 || (!ed.shiny && !ed.roCostumeQuery && !ed.gender && res.visibleTotalBeforeQuery === 0)) {
       this._disconnectLazyRoThumbs('add-ro-costume');
       this._handlePickerHiddenForAutoScroll('costume', { forceClear: Boolean(ed.roCostumeQuery) });
       wrap.hidden = true;
@@ -1942,10 +1995,8 @@ export class HostUI {
       );
     }
 
-    // Prioritize female-labeled costumes when gender === 'f'
-    const orderedCostumeEntries = ed.gender === 'f'
-      ? [...res.items.filter((e) => isFemaleCostumeEntry(e)), ...res.items.filter((e) => !isFemaleCostumeEntry(e))]
-      : res.items;
+    // Gender filtering is applied inside filterCatalogCostumesForPicker()
+    const orderedCostumeEntries = res.items;
     // Spec 5.1: Costume candidate chips (52x52 transparent PNG + clear wrapping label; lazy-loaded on intersect)
     for (const entry of orderedCostumeEntries) {
       const it = entry.item;
@@ -1962,7 +2013,7 @@ export class HostUI {
         : '';
       htmlParts.push(
         `<button class="ro-costume-tile${isSel ? ' is-selected' : ''}${entry.usedNormalFallback ? ' is-fallback-tile' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(entry.label || '')}">` +
-          `<span class="ro-tile-thumb-wrap">${src ? `<img src="${src}" alt="">` : '<span class="ro-thumb-placeholder">🎀</span>'}</span>` +
+          `<span class="ro-tile-thumb-wrap">${src ? `<img src="${src}" alt="" decoding="async">` : '<span class="ro-thumb-placeholder">🎀</span>'}</span>` +
           `${badgeHtml}` +
           `<span class="ro-tile-caption">${escapeHtml(entry.label || '')}</span>` +
         `</button>`
@@ -2040,8 +2091,9 @@ export class HostUI {
         this.editor.customImageId = '';
         this.editor.pendingCustomImage = '';
         this.editor.pendingCustomImageLabel = '';
-        if (isFemaleCostumeEntry(entry) && !this.editor.gender) {
-          this.editor.gender = 'f';
+        if (!this.editor.gender) {
+          if (isFemaleCatalogCostume(entry)) this.editor.gender = 'f';
+          else if (isMaleCatalogCostume(entry)) this.editor.gender = 'm';
         }
         const picker = getSpecialPickerForDex(this.editor.selectedDex);
         if (!picker || picker.allowCostume !== false) {
@@ -2139,7 +2191,7 @@ export class HostUI {
         ? '<span class="ro-bg-kind-badge" aria-hidden="true">🎆</span>'
         : '<span class="ro-bg-kind-badge" aria-hidden="true">🗺️</span>';
       return `<button class="ro-bg-tile${isSel ? ' is-selected' : ''}" type="button" data-ro-bgimg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(it.label || '')}">` +
-        `<span class="ro-bg-thumb-wrap">${src ? `<img src="${src}" alt="">` : '<span class="ro-thumb-placeholder">☁️</span>'}${kindBadge}</span>` +
+        `<span class="ro-bg-thumb-wrap">${src ? `<img src="${src}" alt="" decoding="async">` : '<span class="ro-thumb-placeholder">☁️</span>'}${kindBadge}</span>` +
         `<span class="ro-bg-caption">${escapeHtml(it.label || '')}</span>` +
         `</button>`;
     }).join('');
@@ -2364,7 +2416,7 @@ export class HostUI {
     if (!pikaLabels.length) return basePrompt;
     return (
       basePrompt +
-      '\n\nRegistered Pikachu (#25) Costume Labels (ALWAYS pick the closest exact label from this list for Pikachu costumes, and append "(Female)" if heart-shaped tail):\n' +
+      '\n\nRegistered Pikachu (#25) Costume Labels (ALWAYS pick the closest exact label from this list for Pikachu costumes; append "(Female)" if heart-shaped tail, or "(Male)" when straight-tail male gender is specified):\n' +
       pikaLabels.join(' | ')
     );
   }
@@ -2512,7 +2564,7 @@ export class HostUI {
         const localHtml = savedBgs
           .map(({ id, dataUrl, label }) => {
             const isSel = !this.bulk.selectedRoBgItem && this.bulk.selectedBgImageId === id;
-            return `<button class="custom-img-lib-btn${label ? ' has-caption' : ''}${isSel ? ' is-selected' : ''}" type="button" data-bulk-bg-id="${id}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" style="object-fit:cover;">${label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : ''}</button>`;
+            return `<button class="custom-img-lib-btn${label ? ' has-caption' : ''}${isSel ? ' is-selected' : ''}" type="button" data-bulk-bg-id="${id}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" style="object-fit:cover;" decoding="async">${label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : ''}</button>`;
           })
           .join('');
         const roHtml = roBgs
@@ -2524,7 +2576,7 @@ export class HostUI {
               : '';
             const isSel = this.bulk.selectedRoBgItem?.id === it.id;
             const kindBadge = it.bgKind === 'special' ? '☁️🎆' : '☁️🗺️';
-            return `<button class="custom-img-lib-btn has-caption${isSel ? ' is-selected' : ''}" type="button" data-bulk-ro-bg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="" style="object-fit:cover;">` : `<span class="ro-thumb-placeholder">☁️</span>`}<span class="bg-kind-badge" aria-hidden="true">${kindBadge}</span><span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
+            return `<button class="custom-img-lib-btn has-caption${isSel ? ' is-selected' : ''}" type="button" data-bulk-ro-bg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="" style="object-fit:cover;" decoding="async">` : `<span class="ro-thumb-placeholder">☁️</span>`}<span class="bg-kind-badge" aria-hidden="true">${kindBadge}</span><span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
           })
           .join('');
         bgGrid.innerHTML = localHtml + roHtml;
@@ -2906,7 +2958,7 @@ export class HostUI {
         const pName = entry ? (entry.names[lang] || entry.names.en) : `#${it.dex}`;
         return `
           <div class="crop-item-row" data-crop-row="${idx}">
-            <img class="crop-item-thumb" src="${it.dataUrl}" alt="">
+            <img class="crop-item-thumb" src="${it.dataUrl}" alt="" decoding="async">
             <div class="crop-item-body">
               <div class="crop-item-top">
                 <strong class="crop-item-name">${escapeHtml(pName)}</strong>
@@ -3057,7 +3109,7 @@ export class HostUI {
 
     const explicitBgTargets = new Set();
     for (const rawLine of lines) {
-      const c = rawLine.split(/[,\t]/).map((x) => x.trim());
+      const c = splitBulkCsvLine(rawLine);
       const bgCol = (c[10] || '').trim().toLowerCase();
       if (bgCol) {
         explicitBgTargets.add(bgCol);
@@ -3093,7 +3145,7 @@ export class HostUI {
     };
 
     for (const line of lines) {
-      const cols = line.split(/[,\t]/).map((c) => c.trim());
+      const cols = splitBulkCsvLine(line);
       if (cols.length < 2) {
         parsed.push({ ok: false, raw: line, reason: 'Columns < 2' });
         errCount++;
@@ -3387,7 +3439,8 @@ export class HostUI {
         dex: d.dex,
         shiny: Boolean(d.shiny),
         query: queryText || '',
-        shinyOnly: false
+        shinyOnly: false,
+        gender: d.gender || ''
       });
       rawList = (res.items || []).map((g) => g.item || g).filter(Boolean);
     } else {
@@ -3459,7 +3512,7 @@ export class HostUI {
       const jaHints = rawAl.filter((s) => /[^\x00-\x7F]/.test(s) && !/^(メス|オス|♀|♂|ハート尻尾)$/.test(s)).slice(0, 2);
       const sub = jaHints.join(' / ');
       const isBg = kind === 'bg';
-      return `<button class="ro-cand-card${isBg ? ' is-bg-card' : ''}" type="button" data-ro-pick="${row.rowKey}:${kind}:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img${isBg ? ' is-bg' : ''}" src="${ts}" alt="">` : `<span class="ro-cand-img is-empty">${isBg ? '🖼️' : '🎭'}</span>`}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
+      return `<button class="ro-cand-card${isBg ? ' is-bg-card' : ''}" type="button" data-ro-pick="${row.rowKey}:${kind}:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img${isBg ? ' is-bg' : ''}" src="${ts}" alt="" decoding="async">` : `<span class="ro-cand-img is-empty">${isBg ? '🖼️' : '🎭'}</span>`}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
     }).join('');
     const moreHint = dedup.length > visible.length
       ? `<div class="ro-browse-more">${escapeHtml(t('roBrowseMore', lang, { count: dedup.length - visible.length }))}</div>`
@@ -3676,7 +3729,7 @@ export class HostUI {
                 const ts = ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
                 const shTag = d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
                 const sub = formatCandSub(cand);
-                return `<button class="ro-cand-card" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img" src="${ts}" alt="">` : '<span class="ro-cand-img is-empty">🎭</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
+                return `<button class="ro-cand-card" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img" src="${ts}" alt="" decoding="async">` : '<span class="ro-cand-img is-empty">🎭</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
               ambBlocks.push(`
                 <div class="ro-amb-row">
@@ -3705,7 +3758,7 @@ export class HostUI {
                 const tk = resolveItemAssetKeys(cand, false).thumbKey;
                 const ts = tk ? this.bulk.roThumbMap[tk] || '' : '';
                 const sub = formatCandSub(cand);
-                return `<button class="ro-cand-card is-bg-card" type="button" data-ro-pick="${row.rowKey}:bg:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img is-bg" src="${ts}" alt="">` : '<span class="ro-cand-img is-empty">🖼️</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
+                return `<button class="ro-cand-card is-bg-card" type="button" data-ro-pick="${row.rowKey}:bg:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img is-bg" src="${ts}" alt="" decoding="async">` : '<span class="ro-cand-img is-empty">🖼️</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
               ambBlocks.push(`
                 <div class="ro-amb-row">
@@ -3731,8 +3784,8 @@ export class HostUI {
             return `
               <div class="csv-row is-ok${ambBlocks.length ? ' has-ro-amb' : ''}">
                 <div class="csv-row-main">
-                  ${bgSrc ? `<img class="csv-row-thumb is-bg-thumb" src="${bgSrc}" alt="">` : ''}
-                  ${costumeSrc ? `<img class="csv-row-thumb" src="${costumeSrc}" alt="">` : ''}
+                  ${bgSrc ? `<img class="csv-row-thumb is-bg-thumb" src="${bgSrc}" alt="" decoding="async">` : ''}
+                  ${costumeSrc ? `<img class="csv-row-thumb" src="${costumeSrc}" alt="" decoding="async">` : ''}
                   <span class="mono-pill">${row.type === 'want' ? 'LF' : 'FT'}</span>
                   ${row.willMerge ? `<span class="mono-pill mono-pill-merge">${escapeHtml(t('csvTagMerged', lang))}</span>` : ''}
                   <strong>${escapeHtml(d.name[lang] || d.name.en)}</strong>
@@ -3893,7 +3946,7 @@ export class HostUI {
             ${!untradable && queuedCount > 0 ? `<button class="rapid-dec-btn" type="button" data-rapid-dec="${entry.dex}" aria-label="-1">−</button>` : ''}
             ${untradable ? `<span class="rapid-badge">🚫</span>` : queuedCount ? `<span class="rapid-badge mono">+${queuedCount}</span>` : ''}
             <img class="poke-sprite-sm" src="${getArtworkUrl(entry.dex, shinyOn)}" alt="" loading="lazy"
-                 onerror="window.__pokeImgFallback(this, ${entry.dex});">
+                 onerror="window.__pokeImgFallback(this, ${entry.dex});" decoding="async">
             <span class="sprite-fallback mono" hidden>#${entry.dex}</span>
             <span class="rapid-tile-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
           </div>
@@ -4165,6 +4218,47 @@ export class HostUI {
     [['none', ''], ['m', 'm'], ['f', 'f']].forEach(([suffix, val]) => {
       this._el(`#gender-${suffix}`)?.addEventListener('click', () => {
         this.editor.gender = val;
+        if ((val === 'm' || val === 'f') && this.editor?.roCostume?.roCostumeId && this.editor?.selectedDex) {
+          const manifest = getCachedManifest();
+          const swapped = resolveCostumeVariantForGender(manifest, {
+            dex: this.editor.selectedDex,
+            currentItemId: this.editor.roCostume.roCostumeId,
+            currentLabel: this.editor.roCostume.label || this.editor.customForm || '',
+            shiny: Boolean(this.editor.shiny),
+            gender: val
+          });
+          if (swapped?.item) {
+            this.editor.roCostume = {
+              roCostumeId: swapped.item.id,
+              roCostumeThumbKey: swapped.keys.thumbKey,
+              roCostumeStdKey: swapped.keys.stdKey,
+              roCostumeVer: swapped.keys.v,
+              label: swapped.label || '',
+              usedNormalFallback: Boolean(swapped.usedNormalFallback)
+            };
+            if (this.editor.form === 'costume') {
+              this.editor.customForm = String(swapped.label || '').slice(0, 64);
+            }
+          } else {
+            const curItem = Array.isArray(manifest?.items)
+              ? manifest.items.find((it) => it && it.id === this.editor.roCostume.roCostumeId)
+              : null;
+            const checkTarget = curItem || { label: this.editor.roCostume.label || this.editor.customForm || '' };
+            const isConflict =
+              (val === 'm' && isFemaleCatalogCostume(checkTarget)) ||
+              (val === 'f' && isMaleCatalogCostume(checkTarget));
+            if (isConflict) {
+              this.editor.roCostume = null;
+              if (this.editor.form === 'costume' && !this.editor.customImageId && !this.editor.pendingCustomImage) {
+                this.editor.form = 'normal';
+                this.editor.customForm = '';
+              }
+              if (this.showToast) {
+                this.showToast(t('toastCostumeGenderCleared', this.lang), { duration: 3200 });
+              }
+            }
+          }
+        }
         this._renderAddModal();
       });
     });

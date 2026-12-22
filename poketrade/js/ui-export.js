@@ -18,6 +18,7 @@ import { uploadMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard } from './
 import { resolveCatalogBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
 import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
 import {
+  formatDexNumber,
   resolveDisplayForm,
   stripLeadingEmoji
 } from './ui-cards.js';
@@ -1805,6 +1806,35 @@ export class ExportUI {
     const footH = namePHeight + nameSHeight;
     const footTop = y + cardH - cfg.pad - footH;
 
+    // Plan B adaptive dex pill metrics:
+    // Keep 0025 pill inline before name if name fits with <=10% shrink; otherwise move pill right above name
+    const dexNum = item.isOther ? '' : formatDexNumber(item.dex);
+    const gSym = item.gender === 'm' ? '♂' : item.gender === 'f' ? '♀' : '';
+    const dexFont = Math.max(6.2, Math.round(cfg.nameP * 0.72 * 10) / 10);
+    const dexPadX = tier === 'tier-xs' ? 2.2 : tier === 'tier-sm' ? 2.6 : 3.2;
+    const dexGap = tier === 'tier-xs' ? 2.5 : 3.5;
+    const dexH = Math.max(9.2, Math.min(namePHeight - 1, Math.ceil(cfg.nameP * 0.94)));
+    let dexW = 0;
+    if (dexNum) {
+      ctx.font = `700 ${dexFont}px ${FONT_MONO}`;
+      dexW = Math.ceil(ctx.measureText(dexNum).width + dexPadX * 2);
+    }
+    ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
+    const pNameFullW = ctx.measureText(pName).width;
+    const baseGReserve = gSym ? Math.ceil(cfg.nameP * 1.05) + 2 : 0;
+    const inlineSubAvailW = Math.max(14, iw - (dexNum ? dexW + dexGap : 0));
+    const inlineAvailW = Math.max(14, inlineSubAvailW - baseGReserve);
+    let sNameFullW = 0;
+    if (showSub) {
+      ctx.font = `700 ${cfg.nameS}px ${FONT_UI}`;
+      sNameFullW = ctx.measureText(sName).width;
+    }
+    const dexMovesAbove = Boolean(
+      dexNum && (pNameFullW * 0.90 > inlineAvailW || (showSub && sNameFullW * 0.78 > inlineSubAvailW))
+    );
+    const hasMetaRow = showFormPill || dexMovesAbove;
+    const metaRowH = hasMetaRow ? (showFormPill ? Math.max(formPillH, dexMovesAbove ? dexH : 0) : dexH) : 0;
+
     const bgImgUrl = resolveBgImage(item);
     const bgImg = bgImgUrl ? this.imageCache.get(bgImgUrl) || null : null;
     if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
@@ -1841,8 +1871,8 @@ export class ExportUI {
     const heroPop = this.heroPokemonPop !== false;
     const artTop = heroPop ? Math.max(y + 1, topY - 2) : (topY + 2);
     const artBottom = heroPop
-      ? (footTop + (showFormPill ? Math.round(formPillH * 0.45) : 2))
-      : (footTop - (showFormPill ? Math.round(formPillH * 0.55) : 1));
+      ? (footTop + (hasMetaRow ? Math.round(metaRowH * 0.45) : 2))
+      : (footTop - (hasMetaRow ? Math.round(metaRowH * 0.55) : 1));
     const artH = artBottom - artTop;
     const artUrl = resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender });
     const img = this.imageCache.get(artUrl) || null;
@@ -1936,7 +1966,7 @@ export class ExportUI {
     const attrs = getItemAttrList(item, this.pokedex);
     let ay = topY;
     for (const attr of attrs) {
-      if (ay + cfg.ico > footTop - (showFormPill ? formPillH + 4 : 2)) break;
+      if (ay + cfg.ico > footTop - (hasMetaRow ? metaRowH + 4 : 2)) break;
       drawAttrBadgeCanvas(ctx, attr, ix, ay, cfg.ico);
       ay += cfg.ico + 2;
     }
@@ -1987,7 +2017,7 @@ export class ExportUI {
         const textMaxW = Math.max(...bgLines.map((l) => ctx.measureText(l).width));
         const boxW = Math.min(maxBgBoxW, textMaxW + padX * 2);
         const boxH = bgLines.length * lineH + padY * 2;
-        const maxBottomY = footTop - (showFormPill ? formPillH + 4 : 4);
+        const maxBottomY = footTop - (hasMetaRow ? metaRowH + 4 : 4);
         if (rightRow2Y + boxH <= maxBottomY) {
           const bx = rightEdge - boxW;
           rrectPath(ctx, bx, rightRow2Y, boxW, boxH, 5);
@@ -2007,16 +2037,46 @@ export class ExportUI {
       }
     }
 
-    // 4. Directly ABOVE Pokémon name: Costume / Form pill (left) + optional Note/Move chip (right)
-    const formPillY = showFormPill ? footTop - formPillH - 2 : footTop;
-    let formPillW = 0;
+    const drawDexPill = (dx, dy) => {
+      rrectPath(ctx, dx, dy, dexW, dexH, Math.min(3.5, dexH / 2));
+      ctx.fillStyle = isShiny ? 'rgba(254, 243, 199, 0.92)' : 'rgba(241, 245, 249, 0.92)';
+      ctx.fill();
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = isShiny ? 'rgba(180, 123, 0, 0.48)' : 'rgba(100, 116, 139, 0.45)';
+      ctx.stroke();
+      ctx.font = `700 ${dexFont}px ${FONT_MONO}`;
+      ctx.fillStyle = isShiny ? '#78350F' : '#334155';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillText(dexNum, dx + dexW / 2, dy + dexH / 2 + 0.25);
+      ctx.textAlign = 'left';
+    };
+
+    // 4. Directly ABOVE Pokémon name: escaped 0025 pill (Plan B) + Costume / Form pill + optional Note/Move chip
+    const metaRowY = hasMetaRow ? footTop - metaRowH - 2 : footTop;
+    let leftOccupiedW = 0;
+    let topMetaY = metaRowY;
+    if (dexMovesAbove) {
+      const aboveDexY = metaRowY + Math.max(0, (metaRowH - dexH) / 2);
+      drawDexPill(ix, aboveDexY);
+      leftOccupiedW = dexW;
+    }
+
     if (showFormPill) {
       ctx.font = `800 ${Math.max(6.5, cfg.pill - 0.5)}px ${FONT_UI}`;
       const effectiveFormP = this.compactLabelMode ? shortenExportLabel(formP) : formP;
-      const pillLabel = truncateText(ctx, effectiveFormP, iw - 8);
+      const besideDex = dexMovesAbove && (iw - dexW - 3) >= 26;
+      const formX = besideDex ? ix + dexW + 3 : ix;
+      const formMaxW = besideDex ? Math.max(20, rightEdge - formX) : iw;
+      const formY = besideDex
+        ? metaRowY + Math.max(0, (metaRowH - formPillH) / 2)
+        : dexMovesAbove
+          ? Math.max(topY + cfg.ico + 1, metaRowY - formPillH - 2)
+          : metaRowY;
+      const pillLabel = truncateText(ctx, effectiveFormP, formMaxW - 8);
       if (pillLabel) {
-        formPillW = Math.min(iw, ctx.measureText(pillLabel).width + 8);
-        rrectPath(ctx, ix, formPillY, formPillW, formPillH, formPillH / 2);
+        const formPillW = Math.min(formMaxW, ctx.measureText(pillLabel).width + 8);
+        rrectPath(ctx, formX, formY, formPillW, formPillH, formPillH / 2);
         const pillAlpha = isMuted ? 0.35 : 0.58;
         const baseHex = (item.form === 'costume' || item.formLabel)
           ? '#E11D48'
@@ -2032,7 +2092,12 @@ export class ExportUI {
         ctx.fillStyle = '#FFFFFF';
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'left';
-        ctx.fillText(pillLabel, ix + 4, formPillY + formPillH / 2 + 0.3);
+        ctx.fillText(pillLabel, formX + 4, formY + formPillH / 2 + 0.3);
+        if (besideDex || !dexMovesAbove) {
+          leftOccupiedW = Math.max(leftOccupiedW, (formX - ix) + formPillW);
+        } else {
+          topMetaY = Math.min(topMetaY, formY);
+        }
       }
     }
 
@@ -2044,11 +2109,11 @@ export class ExportUI {
         const chipW = Math.min(maxChipW, ctx.measureText(chipLabel).width + 8);
         const chH = Math.ceil(cfg.chip + 4.5);
         const cx = rightEdge - chipW;
-        const fitsBesideForm = showFormPill && formPillW > 0 && formPillW + 3 + chipW <= iw;
-        const cy = fitsBesideForm
-          ? Math.round(formPillY + (formPillH - chH) / 2)
-          : showFormPill
-            ? Math.max(topY + cfg.ico + 1, formPillY - chH - 2)
+        const fitsOnMetaRow = hasMetaRow && leftOccupiedW > 0 && leftOccupiedW + 3 + chipW <= iw;
+        const cy = fitsOnMetaRow
+          ? Math.round(metaRowY + (metaRowH - chH) / 2)
+          : hasMetaRow
+            ? Math.max(topY + cfg.ico + 1, topMetaY - chH - 2)
             : Math.max(topY + cfg.ico + 1, footTop - chH - 2);
         rrectPath(ctx, cx, cy, chipW, chH, chH / 2);
         ctx.fillStyle = isMuted ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.58)';
@@ -2064,26 +2129,53 @@ export class ExportUI {
       }
     }
 
-    // 5. Primary & secondary Pokémon names (full card width + optional gender symbol)
+    // 5. Primary & secondary Pokémon names (inline 0025 pill when fits, else full-width + auto-fit shrink)
     const curY = footTop;
-    ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
+    let nameStartX = ix;
+    if (dexNum && !dexMovesAbove) {
+      const dexY = curY + Math.max(0, (namePHeight - dexH) / 2 - 0.5);
+      drawDexPill(ix, dexY);
+      nameStartX = ix + dexW + dexGap;
+    }
+
+    const minNamePFont = dexMovesAbove || !dexNum
+      ? Math.max(6.2, cfg.nameP * 0.74)
+      : Math.max(6.5, cfg.nameP * 0.90);
+    let effNamePFont = cfg.nameP;
+    const calcGReserve = (f) => (gSym ? Math.ceil(f * 1.05) + 2 : 0);
+    let availNameW = Math.max(14, rightEdge - nameStartX - calcGReserve(effNamePFont));
+    if (pNameFullW > availNameW) {
+      const targetFont = cfg.nameP * (availNameW / Math.max(1, pNameFullW));
+      effNamePFont = Math.max(minNamePFont, Math.min(cfg.nameP, Math.floor(targetFont * 10) / 10));
+      availNameW = Math.max(14, rightEdge - nameStartX - calcGReserve(effNamePFont));
+    }
+
+    ctx.font = `900 ${effNamePFont}px ${FONT_UI}`;
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    const gSym = item.gender === 'm' ? '♂' : item.gender === 'f' ? '♀' : '';
-    const gReserve = gSym ? Math.ceil(cfg.nameP * 1.15) : 0;
-    const drawnPName = truncateText(ctx, pName, Math.max(16, iw - gReserve));
+    const drawnPName = truncateText(ctx, pName, availNameW);
+    const nameYOffset = Math.max(0, (namePHeight - Math.ceil(effNamePFont * 1.24)) / 2);
     ctx.fillStyle = '#14171F';
-    ctx.fillText(drawnPName, ix, curY);
+    ctx.fillText(drawnPName, nameStartX, curY + nameYOffset);
     if (gSym) {
-      const gx = ix + ctx.measureText(drawnPName).width + 2;
+      const gx = nameStartX + ctx.measureText(drawnPName).width + 2;
       ctx.fillStyle = item.gender === 'm' ? '#2563EB' : '#DB2777';
-      ctx.fillText(gSym, Math.min(rightEdge - cfg.nameP * 0.9, gx), curY);
+      ctx.fillText(gSym, Math.min(rightEdge - effNamePFont * 0.9, gx), curY + nameYOffset);
     }
 
     if (showSub) {
+      const subAvailW = Math.max(14, rightEdge - nameStartX);
       ctx.font = `700 ${cfg.nameS}px ${FONT_UI}`;
+      const sFullW = sNameFullW || ctx.measureText(sName).width;
+      let effNameSFont = cfg.nameS;
+      if (sFullW > subAvailW) {
+        const minSubFont = Math.max(5.8, cfg.nameS * 0.76);
+        const targetSub = cfg.nameS * (subAvailW / Math.max(1, sFullW));
+        effNameSFont = Math.max(minSubFont, Math.min(cfg.nameS, Math.floor(targetSub * 10) / 10));
+        ctx.font = `700 ${effNameSFont}px ${FONT_UI}`;
+      }
       ctx.fillStyle = '#0F766E';
-      ctx.fillText(truncateText(ctx, sName, iw), ix, curY + namePHeight);
+      ctx.fillText(truncateText(ctx, sName, subAvailW), nameStartX, curY + namePHeight);
     }
 
     ctx.restore();

@@ -617,11 +617,36 @@ export class RequestsUI {
     }
   }
 
-  async checkHostInbox() {
-    if (!this._hasKvConfigured()) return;
+  _hashInboxPayload(raw) {
+    const str = String(raw || '');
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b9;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= c + ((i & 0xff) << 1);
+      h2 = Math.imul(h2, 0x85ebca6b);
+    }
+    return `h:${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}-${str.length}`;
+  }
+
+  async checkHostInbox({ silentIfEmpty = false, bypassThrottle = false } = {}) {
+    if (!this._hasKvConfigured()) return 0;
+    if (this._inboxCheckInFlight) return this._inboxCheckInFlight;
     const now = Date.now();
-    if (this._lastInboxCheckAt && now - this._lastInboxCheckAt < 3000) return;
+    if (!bypassThrottle && this._lastInboxCheckAt && now - this._lastInboxCheckAt < 3000) return 0;
     this._lastInboxCheckAt = now;
+    const run = this._runCheckHostInbox({ silentIfEmpty });
+    this._inboxCheckInFlight = run;
+    try {
+      return await run;
+    } finally {
+      if (this._inboxCheckInFlight === run) this._inboxCheckInFlight = null;
+    }
+  }
+
+  async _runCheckHostInbox({ silentIfEmpty = false } = {}) {
 
     const lang = this.hostLang;
     const prefs = this.store.getState().prefs || {};
@@ -629,21 +654,21 @@ export class RequestsUI {
     const key = String(prefs.mediaApiKey || '').trim();
     const cached = this._loadCachedInbox();
     if (!base || !key || !cached || cached.baseUrl !== base) {
-      this.showToast(t('toastInboxEmpty', lang));
-      return;
+      if (!silentIfEmpty) this.showToast(t('toastInboxEmpty', lang));
+      return 0;
     }
     const btn = this._el('#btn-check-inbox');
     if (btn) btn.disabled = true;
     try {
       const res = await fetchHostInbox({ workerUrl: base, apiKey: key, inboxId: cached.inboxId });
       if (!res.ok) {
-        this.showToast(t('toastInboxError', lang));
-        return;
+        if (!silentIfEmpty) this.showToast(t('toastInboxError', lang));
+        return 0;
       }
       const items = res.items || [];
       if (!items.length) {
-        this.showToast(t('toastInboxEmpty', lang));
-        return;
+        if (!silentIfEmpty) this.showToast(t('toastInboxEmpty', lang));
+        return 0;
       }
       const seenList = this._loadSeenInboxIds();
       const seenSet = new Set(seenList);
@@ -651,16 +676,23 @@ export class RequestsUI {
       let seenChanged = false;
       for (const it of items) {
         if (!it?.raw) continue;
+        const rawStr = String(it.raw);
         const itemId = String(it.id || '');
-        if (itemId && seenSet.has(itemId)) continue;
+        const rawHash = this._hashInboxPayload(rawStr);
+        if ((itemId && seenSet.has(itemId)) || seenSet.has(rawHash)) continue;
         try {
-          const decoded = await decodeGuestReturn(String(it.raw));
+          const decoded = await decodeGuestReturn(rawStr);
           const up = this.store.upsertScannedGuest(decoded);
           if (up?.ok) {
             imported += 1;
-            if (itemId) {
+            if (itemId && !seenSet.has(itemId)) {
               seenSet.add(itemId);
               seenList.push(itemId);
+              seenChanged = true;
+            }
+            if (!seenSet.has(rawHash)) {
+              seenSet.add(rawHash);
+              seenList.push(rawHash);
               seenChanged = true;
             }
           }
@@ -675,7 +707,12 @@ export class RequestsUI {
         }).catch(() => {});
       }
       this.render();
-      this.showToast(imported > 0 ? t('toastInboxImported', lang, { count: imported }) : t('toastInboxEmpty', lang));
+      if (imported > 0) {
+        this.showToast(t('toastInboxImported', lang, { count: imported }));
+      } else if (!silentIfEmpty) {
+        this.showToast(t('toastInboxEmpty', lang));
+      }
+      return imported;
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -688,6 +725,8 @@ export class RequestsUI {
     const fallbackScanBtn = this._el('#btn-scan-guest-fallback');
     if (scanBtn) scanBtn.hidden = kvOn;
     if (inboxBtn) inboxBtn.hidden = !kvOn;
+    const pushBellBtn = this._el('#btn-toggle-inbox-push');
+    if (pushBellBtn) pushBellBtn.hidden = !kvOn;
     if (fallbackScanBtn) {
       fallbackScanBtn.hidden = !kvOn;
       fallbackScanBtn.title = t('btnScanGuest', this.hostLang);

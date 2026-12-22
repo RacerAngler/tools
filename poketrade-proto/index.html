@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.1-proto.12">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.2-proto.3">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v181p12';
+      var RECOVER_KEY = 'poketrade_boot_recover_v182p3';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -199,6 +199,7 @@
               <div class="action-toolbar action-toolbar-tight req-toolbar-balanced">
                 <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
                 <button id="btn-check-inbox" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnCheckInbox" hidden></button>
+                <button id="btn-toggle-inbox-push" class="btn btn-ghost btn-sm req-btn-push-bell" type="button" aria-pressed="false" hidden>🔕</button>
                 <button id="btn-scan-guest-fallback" class="btn btn-ghost btn-sm req-btn-qr-fallback" type="button" hidden>📷</button>
                 <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
               </div>
@@ -344,8 +345,14 @@
                     <input id="toggle-cloud-board-qr" type="checkbox">
                     <span data-i18n="toggleCloudBoardQrLabel"></span>
                   </label>
+                  <label class="cloud-sync-toggle-row">
+                    <input id="toggle-web-push" type="checkbox">
+                    <span data-i18n="toggleWebPushLabel"></span>
+                  </label>
+                  <p id="web-push-status" class="field-help web-push-status" role="status" hidden></p>
                   <div class="btn-row" style="margin-bottom:0;">
                     <button id="btn-test-cloud-sync" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestCloudSync"></button>
+                    <button id="btn-test-web-push" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestWebPush" hidden></button>
                     <button id="btn-save-media-settings" class="btn btn-primary btn-sm" type="button" data-i18n="btnSaveMediaSettings"></button>
                     <button id="btn-clear-media-settings" class="btn btn-secondary btn-sm" type="button" data-i18n="btnClearMediaSettings"></button>
                   </div>
@@ -624,6 +631,7 @@
         <div class="guest-footer-actions">
           <button id="btn-guest-phrases" class="btn btn-secondary btn-sm guest-phrases-btn" type="button" aria-label="Phrases">💬</button>
           <button id="btn-generate-return-qr" class="btn btn-primary btn-block req-board-cta" type="button"></button>
+          <button id="btn-guest-show-qr-alt" class="btn btn-secondary btn-sm guest-qr-alt-btn" type="button" hidden>📱 QR</button>
         </div>
       </footer>
     </div>
@@ -1723,7 +1731,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
-    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot } from './js/media-sync.js';
+    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
       getCachedManifest,
@@ -2172,6 +2180,7 @@
         $('#guest-shell').hidden = true;
         $('#host-shell').hidden = false;
         renderAll();
+        flushPendingInboxCheckIfSafe();
       },
       onSimulateHostScan: async (returnPayload) => {
         isGuestMode = false;
@@ -2372,6 +2381,8 @@
       });
       const prevGuestBtn = $('#btn-preview-guest');
       if (prevGuestBtn) prevGuestBtn.hidden = !showTest;
+      if (typeof syncPushLangToSw === 'function') syncPushLangToSw(state.prefs.hostLang || 'ja');
+      if (typeof renderWebPushStatus === 'function') renderWebPushStatus();
       const resetSampleBtn = $('#btn-reset-sample');
       if (resetSampleBtn) resetSampleBtn.hidden = !showTest;
       renderVersionCard();
@@ -2577,6 +2588,645 @@
       requestsUI.render();
     });
 
+
+    // -------------------- PWA Standalone Web Push Controller (v1.8.2) --------------------
+    const WEB_PUSH_PREF_KEY = IS_PROTO ? 'poketrade_proto_web_push_pref_v1' : 'poketrade_web_push_pref_v1';
+    const webPushState = {
+      busy: false,
+      subscribed: false,
+      endpoint: '',
+      statusKey: '',
+      statusTone: '',
+      pendingInboxCheck: false,
+      lastServerSyncAt: 0,
+      cleanupInFlight: null
+    };
+
+    function loadWebPushPref() {
+      try {
+        const raw = window.localStorage.getItem(WEB_PUSH_PREF_KEY);
+        if (!raw) return { desired: false, baseUrl: '', endpoint: '', updatedAt: 0 };
+        const obj = JSON.parse(raw);
+        return {
+          desired: Boolean(obj?.desired),
+          baseUrl: String(obj?.baseUrl || ''),
+          endpoint: String(obj?.endpoint || ''),
+          updatedAt: Number(obj?.updatedAt || 0)
+        };
+      } catch {
+        return { desired: false, baseUrl: '', endpoint: '', updatedAt: 0 };
+      }
+    }
+
+    function saveWebPushPref({ desired = false, baseUrl = '', endpoint = '' } = {}) {
+      try {
+        window.localStorage.setItem(
+          WEB_PUSH_PREF_KEY,
+          JSON.stringify({
+            desired: Boolean(desired),
+            baseUrl: String(baseUrl || ''),
+            endpoint: String(endpoint || ''),
+            updatedAt: Date.now()
+          })
+        );
+      } catch {}
+    }
+
+    function isIosDevice() {
+      const ua = navigator.userAgent || '';
+      return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
+    function getWebPushSupportState() {
+      if (isIosDevice() && !isStandalonePwa()) return 'ios_pwa_required';
+      if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        return 'unsupported';
+      }
+      if (Notification.permission === 'denied') return 'denied';
+      return 'supported';
+    }
+
+    function syncPushLangToSw(lang) {
+      try {
+        const ctrl = navigator.serviceWorker?.controller || swRegistration?.active;
+        if (ctrl && lang) {
+          ctrl.postMessage({ type: 'SET_PUSH_LANG', lang: String(lang) });
+        }
+      } catch {}
+    }
+
+    async function waitForSwRegistrationReady(timeoutMs = 6000) {
+      if (swRegistration?.pushManager) return swRegistration;
+      if (!('serviceWorker' in navigator)) return null;
+      const existing = await navigator.serviceWorker.getRegistration('./').catch(() => null);
+      if (existing?.pushManager) return existing;
+      try {
+        return await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise((_, reject) => setTimeout(() => reject(new Error('sw_ready_timeout')), timeoutMs))
+        ]);
+      } catch {
+        return swRegistration || null;
+      }
+    }
+
+    function isPartnerFacingScreenOpen() {
+      const guestVisible = !($('#guest-shell')?.hidden ?? true);
+      const dealVisible = !($('#deal-shell')?.hidden ?? true);
+      const boardVisible = !($('#modal-trade-board')?.hidden ?? true);
+      const confirmVisible = !($('#modal-trade-confirm')?.hidden ?? true);
+      const handshakeVisible = !($('#modal-handshake')?.hidden ?? true);
+      return guestVisible || dealVisible || boardVisible || confirmVisible || handshakeVisible;
+    }
+
+    function flushPendingInboxCheckIfSafe() {
+      if (!webPushState.pendingInboxCheck || isGuestMode || isPartnerFacingScreenOpen()) return;
+      webPushState.pendingInboxCheck = false;
+      requestsUI.checkHostInbox({ silentIfEmpty: true, bypassThrottle: true });
+    }
+
+    // Awaited, busy-locked cleanup so a fast re-enable can never race with old unsubscribe()
+    async function cleanupPushOnWorkerChange(oldBase, oldKey) {
+      const prevCleanup = webPushState.cleanupInFlight;
+      if (prevCleanup) {
+        await prevCleanup.catch(() => {});
+      }
+      webPushState.busy = true;
+      renderWebPushStatus();
+      const task = (async () => {
+        const savedPref = loadWebPushPref();
+        saveWebPushPref({ desired: false, baseUrl: '', endpoint: '' });
+        try {
+          if ('serviceWorker' in navigator) {
+            const reg = swRegistration || (await navigator.serviceWorker.getRegistration('./').catch(() => null));
+            const sub = reg?.pushManager ? await reg.pushManager.getSubscription().catch(() => null) : null;
+            const ep = sub?.endpoint || webPushState.endpoint || savedPref.endpoint;
+            if (oldBase && oldKey && ep) {
+              await unregisterPushSubscription({ workerUrl: oldBase, apiKey: oldKey, endpoint: ep }).catch(() => {});
+            }
+            if (sub) {
+              await sub.unsubscribe().catch(() => {});
+            }
+          }
+        } catch {}
+        webPushState.subscribed = false;
+        webPushState.endpoint = '';
+        webPushState.statusKey = '';
+        webPushState.statusTone = '';
+      })();
+      webPushState.cleanupInFlight = task;
+      try {
+        await task;
+      } finally {
+        if (webPushState.cleanupInFlight === task) webPushState.cleanupInFlight = null;
+        webPushState.busy = false;
+        renderWebPushStatus();
+      }
+    }
+
+    // Internal helper: subscribe browser (if needed) with server VAPID key and register on Worker
+    async function ensurePushRegisteredWithServer({ base, key, reg, existingSub = null, knownPublicKey = '' }) {
+      let publicKey = knownPublicKey;
+      if (!publicKey) {
+        const pkRes = await fetchPushPublicKey({ workerUrl: base, apiKey: key });
+        if (!pkRes.ok || !pkRes.publicKey) {
+          return { ok: false, reason: pkRes.reason || 'error' };
+        }
+        publicKey = pkRes.publicKey;
+      }
+      const appServerKey = urlBase64ToUint8Array(publicKey);
+      let sub = existingSub || (await reg.pushManager.getSubscription().catch(() => null));
+      let createdFreshSub = false;
+      if (sub) {
+        try {
+          const curKeyBuf = sub.options?.applicationServerKey;
+          if (curKeyBuf) {
+            const curBytes = new Uint8Array(curKeyBuf);
+            const sameKey =
+              curBytes.length === appServerKey.length &&
+              curBytes.every((b, idx) => b === appServerKey[idx]);
+            if (!sameKey) {
+              await sub.unsubscribe().catch(() => {});
+              sub = null;
+            }
+          }
+        } catch {}
+      }
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: appServerKey
+        });
+        createdFreshSub = true;
+      }
+      const regRes = await registerPushSubscription({ workerUrl: base, apiKey: key, subscription: sub });
+      if (!regRes.ok) {
+        if (createdFreshSub) {
+          await sub.unsubscribe().catch(() => {});
+        }
+        return { ok: false, reason: regRes.reason || 'error' };
+      }
+      return { ok: true, sub };
+    }
+
+    async function refreshWebPushSubscriptionState({ syncWithServer = true, forceServerSync = false } = {}) {
+      if (webPushState.busy || webPushState.cleanupInFlight) return;
+      const prefs = store.getState().prefs || {};
+      const lang = prefs.hostLang || 'ja';
+      syncPushLangToSw(lang);
+      const support = getWebPushSupportState();
+      const base = normalizeWorkerBaseUrl(prefs.mediaWorkerUrl);
+      const key = String(prefs.mediaApiKey || '').trim();
+      const kvOn = Boolean(prefs.cloudSyncEnabled && base && key);
+      const pushPref = loadWebPushPref();
+
+      let reg = null;
+      let sub = null;
+      try {
+        reg = swRegistration || ('serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('./') : null);
+        sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+      } catch {
+        sub = null;
+      }
+
+      // External Worker URL change guard (e.g., setup.html or manual localStorage import)
+      if (pushPref.baseUrl && base && pushPref.baseUrl !== base) {
+        saveWebPushPref({ desired: false, baseUrl: '', endpoint: '' });
+        if (sub) await sub.unsubscribe().catch(() => {});
+        webPushState.subscribed = false;
+        webPushState.endpoint = '';
+        renderWebPushStatus();
+        return;
+      }
+
+      if (!kvOn) {
+        webPushState.subscribed = Boolean(sub && sub.endpoint);
+        webPushState.endpoint = sub?.endpoint || '';
+        renderWebPushStatus();
+        return;
+      }
+
+      if (support !== 'supported') {
+        // Keep subscribed=true if browser still holds a live subscription so user can turn it OFF cleanly
+        webPushState.subscribed = Boolean(sub && sub.endpoint);
+        webPushState.endpoint = sub?.endpoint || '';
+        renderWebPushStatus();
+        return;
+      }
+
+      const now = Date.now();
+      const shouldSyncServer =
+        syncWithServer &&
+        navigator.onLine !== false &&
+        (forceServerSync || now - webPushState.lastServerSyncAt >= 60000);
+
+      // Case A: No local subscription right now
+      if (!sub || !sub.endpoint) {
+        if (shouldSyncServer && pushPref.desired && Notification.permission === 'granted' && reg?.pushManager) {
+          // Auto-heal: browser dropped/rotated subscription while closed -> renew seamlessly
+          webPushState.lastServerSyncAt = now;
+          webPushState.busy = true;
+          renderWebPushStatus();
+          try {
+            const healed = await ensurePushRegisteredWithServer({ base, key, reg });
+            if (healed.ok && healed.sub) {
+              webPushState.subscribed = true;
+              webPushState.endpoint = healed.sub.endpoint || '';
+              webPushState.statusKey = 'webPushStatusOn';
+              webPushState.statusTone = 'ok';
+              saveWebPushPref({ desired: true, baseUrl: base, endpoint: webPushState.endpoint });
+            } else {
+              webPushState.subscribed = false;
+              webPushState.endpoint = '';
+              webPushState.statusKey = healed.reason === 'unsupported' ? 'webPushStatusWorkerOld' : 'webPushStatusOff';
+              webPushState.statusTone = healed.reason === 'unsupported' ? 'warn' : '';
+            }
+          } catch {
+            webPushState.subscribed = false;
+            webPushState.endpoint = '';
+          } finally {
+            webPushState.busy = false;
+            renderWebPushStatus();
+          }
+          return;
+        }
+        webPushState.subscribed = false;
+        webPushState.endpoint = '';
+        renderWebPushStatus();
+        return;
+      }
+
+      // Case B: Local subscription exists
+      webPushState.endpoint = sub.endpoint;
+      if (!shouldSyncServer) {
+        webPushState.subscribed = true;
+        renderWebPushStatus();
+        return;
+      }
+
+      webPushState.lastServerSyncAt = now;
+      try {
+        const stRes = await checkPushSubscriptionStatus({ workerUrl: base, apiKey: key, endpoint: sub.endpoint });
+        if (stRes.ok && stRes.registered) {
+          let keyMatches = true;
+          if (stRes.publicKey && sub.options?.applicationServerKey) {
+            try {
+              const serverKeyBytes = urlBase64ToUint8Array(stRes.publicKey);
+              const localKeyBytes = new Uint8Array(sub.options.applicationServerKey);
+              keyMatches =
+                localKeyBytes.length === serverKeyBytes.length &&
+                localKeyBytes.every((b, idx) => b === serverKeyBytes[idx]);
+            } catch {}
+          }
+          if (keyMatches) {
+            webPushState.subscribed = true;
+            webPushState.statusKey = 'webPushStatusOn';
+            webPushState.statusTone = 'ok';
+            if (!pushPref.desired || pushPref.baseUrl !== base || pushPref.endpoint !== sub.endpoint) {
+              saveWebPushPref({ desired: true, baseUrl: base, endpoint: sub.endpoint });
+            }
+          } else if (reg?.pushManager) {
+            // Server VAPID key rotated: auto-renew under new key
+            webPushState.busy = true;
+            renderWebPushStatus();
+            try {
+              const healed = await ensurePushRegisteredWithServer({
+                base,
+                key,
+                reg,
+                existingSub: sub,
+                knownPublicKey: stRes.publicKey
+              });
+              if (healed.ok && healed.sub) {
+                webPushState.subscribed = true;
+                webPushState.endpoint = healed.sub.endpoint || '';
+                webPushState.statusKey = 'webPushStatusOn';
+                webPushState.statusTone = 'ok';
+                saveWebPushPref({ desired: true, baseUrl: base, endpoint: webPushState.endpoint });
+              } else {
+                webPushState.subscribed = false;
+                webPushState.endpoint = '';
+                webPushState.statusKey = 'webPushStatusOff';
+                webPushState.statusTone = '';
+              }
+            } finally {
+              webPushState.busy = false;
+            }
+          }
+        } else if (stRes.ok && !stRes.registered) {
+          if (pushPref.desired && Notification.permission === 'granted' && reg?.pushManager) {
+            // Auto-heal: endpoint was evicted/pruned or rotated while closed -> re-register automatically
+            webPushState.busy = true;
+            renderWebPushStatus();
+            try {
+              const healed = await ensurePushRegisteredWithServer({
+                base,
+                key,
+                reg,
+                existingSub: sub,
+                knownPublicKey: stRes.publicKey || ''
+              });
+              if (healed.ok && healed.sub) {
+                webPushState.subscribed = true;
+                webPushState.endpoint = healed.sub.endpoint || '';
+                webPushState.statusKey = 'webPushStatusOn';
+                webPushState.statusTone = 'ok';
+                saveWebPushPref({ desired: true, baseUrl: base, endpoint: webPushState.endpoint });
+              } else {
+                webPushState.subscribed = false;
+                webPushState.statusKey = healed.reason === 'unsupported' ? 'webPushStatusWorkerOld' : 'webPushStatusOff';
+                webPushState.statusTone = healed.reason === 'unsupported' ? 'warn' : '';
+              }
+            } finally {
+              webPushState.busy = false;
+            }
+          } else {
+            webPushState.subscribed = false;
+            webPushState.statusKey = 'webPushStatusOff';
+            webPushState.statusTone = '';
+          }
+        } else if (stRes.reason === 'unsupported') {
+          webPushState.subscribed = false;
+          webPushState.statusKey = 'webPushStatusWorkerOld';
+          webPushState.statusTone = 'warn';
+        } else {
+          webPushState.subscribed = true;
+        }
+      } catch {
+        webPushState.subscribed = true;
+      }
+      renderWebPushStatus();
+    }
+
+    function renderWebPushStatus() {
+      const state = store.getState();
+      const prefs = state.prefs || {};
+      const lang = prefs.hostLang || 'ja';
+      const showTest = Boolean(prefs.showTestButtons);
+      const kvOn = Boolean(
+        prefs.cloudSyncEnabled &&
+        normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) &&
+        String(prefs.mediaApiKey || '').trim()
+      );
+      const support = getWebPushSupportState();
+
+      const toggleEl = $('#toggle-web-push');
+      if (toggleEl) {
+        toggleEl.checked = webPushState.subscribed;
+        toggleEl.disabled = webPushState.busy || (!kvOn && !webPushState.subscribed);
+      }
+
+      const testBtn = $('#btn-test-web-push');
+      if (testBtn) {
+        // Test Push button appears ONLY when Test Mode is ON (and Cloud Sync is configured)
+        testBtn.hidden = !(showTest && kvOn);
+        testBtn.disabled = webPushState.busy || !webPushState.subscribed;
+      }
+
+      const bellBtn = $('#btn-toggle-inbox-push');
+      if (bellBtn) {
+        bellBtn.hidden = !kvOn;
+        bellBtn.textContent = webPushState.subscribed ? '🔔' : '🔕';
+        bellBtn.classList.toggle('is-push-on', webPushState.subscribed);
+        bellBtn.setAttribute('aria-pressed', String(webPushState.subscribed));
+        const tip = t(webPushState.subscribed ? 'btnPushBellOnTitle' : 'btnPushBellOffTitle', lang);
+        bellBtn.title = tip;
+        bellBtn.setAttribute('aria-label', tip);
+        bellBtn.disabled = webPushState.busy;
+      }
+
+      const stEl = $('#web-push-status');
+      if (stEl) {
+        let msgKey = webPushState.statusKey;
+        let tone = webPushState.statusTone;
+        if (!msgKey) {
+          if (!kvOn && !webPushState.subscribed) {
+            stEl.hidden = true;
+            return;
+          }
+          if (webPushState.subscribed) {
+            msgKey = 'webPushStatusOn';
+            tone = 'ok';
+          } else if (support === 'ios_pwa_required') {
+            msgKey = 'webPushStatusIosPwa';
+            tone = 'warn';
+          } else if (support === 'denied') {
+            msgKey = 'webPushStatusDenied';
+            tone = 'err';
+          } else if (support === 'unsupported') {
+            msgKey = 'webPushStatusUnsupported';
+            tone = 'warn';
+          } else {
+            msgKey = 'webPushStatusOff';
+            tone = '';
+          }
+        }
+        stEl.textContent = t(msgKey, lang);
+        stEl.className = `field-help web-push-status${tone ? ` is-${tone}` : ''}`;
+        stEl.hidden = false;
+      }
+    }
+
+    async function setWebPushEnabled(wantEnable) {
+      if (webPushState.busy || webPushState.cleanupInFlight) return;
+      const prefs = store.getState().prefs || {};
+      const lang = prefs.hostLang || 'ja';
+      const base = normalizeWorkerBaseUrl(prefs.mediaWorkerUrl);
+      const key = String(prefs.mediaApiKey || '').trim();
+
+      if (wantEnable && (!prefs.cloudSyncEnabled || !base || !key)) {
+        webPushState.statusKey = 'webPushStatusNeedCloudSync';
+        webPushState.statusTone = 'warn';
+        renderWebPushStatus();
+        showToast(t('webPushStatusNeedCloudSync', lang), { duration: 3600 });
+        return;
+      }
+
+      // Lock busy BEFORE permission prompt to prevent concurrent toggles during dialog
+      webPushState.busy = true;
+      webPushState.statusKey = '';
+      webPushState.statusTone = '';
+      renderWebPushStatus();
+
+      try {
+        if (!wantEnable) {
+          saveWebPushPref({ desired: false, baseUrl: '', endpoint: '' });
+          const reg = swRegistration || ('serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('./').catch(() => null) : null);
+          const existing = reg?.pushManager ? await reg.pushManager.getSubscription().catch(() => null) : null;
+          const ep = existing?.endpoint || webPushState.endpoint;
+          if (ep && base && key) {
+            await unregisterPushSubscription({ workerUrl: base, apiKey: key, endpoint: ep }).catch(() => {});
+          }
+          if (existing) {
+            await existing.unsubscribe().catch(() => {});
+          }
+          webPushState.subscribed = false;
+          webPushState.endpoint = '';
+          webPushState.statusKey = 'webPushStatusOff';
+          webPushState.statusTone = '';
+          showToast(t('toastWebPushDisabled', lang));
+          return;
+        }
+
+        const support = getWebPushSupportState();
+        if (support === 'ios_pwa_required') {
+          webPushState.statusKey = 'webPushStatusIosPwa';
+          webPushState.statusTone = 'warn';
+          showToast(t('webPushStatusIosPwa', lang), { duration: 4800 });
+          return;
+        }
+        if (support === 'unsupported') {
+          webPushState.statusKey = 'webPushStatusUnsupported';
+          webPushState.statusTone = 'warn';
+          showToast(t('webPushStatusUnsupported', lang), { duration: 4200 });
+          return;
+        }
+        if (support === 'denied') {
+          webPushState.statusKey = 'webPushStatusDenied';
+          webPushState.statusTone = 'err';
+          showToast(t('webPushStatusDenied', lang), { duration: 4600 });
+          return;
+        }
+
+        // CRITICAL for Safari/iOS: call Notification.requestPermission() synchronously inside user gesture
+        let perm = Notification.permission;
+        if (perm !== 'granted') {
+          try {
+            perm = await Notification.requestPermission();
+          } catch {
+            perm = 'denied';
+          }
+        }
+        if (perm !== 'granted') {
+          webPushState.statusKey = 'webPushStatusDenied';
+          webPushState.statusTone = 'err';
+          showToast(t('webPushStatusDenied', lang), { duration: 4600 });
+          return;
+        }
+
+        await registerPwaServiceWorker();
+        const reg = await waitForSwRegistrationReady(6000);
+        if (!reg?.pushManager) {
+          webPushState.statusKey = 'webPushStatusUnsupported';
+          webPushState.statusTone = 'warn';
+          showToast(t('webPushStatusUnsupported', lang), { duration: 4200 });
+          return;
+        }
+
+        const res = await ensurePushRegisteredWithServer({ base, key, reg });
+        if (!res.ok || !res.sub) {
+          const isOld = res.reason === 'unsupported';
+          webPushState.statusKey = isOld ? 'webPushStatusWorkerOld' : '';
+          webPushState.statusTone = isOld ? 'warn' : 'err';
+          showToast(t(isOld ? 'webPushStatusWorkerOld' : 'toastWebPushError', lang), { duration: 4600 });
+          return;
+        }
+
+        syncPushLangToSw(lang);
+        webPushState.subscribed = true;
+        webPushState.endpoint = res.sub.endpoint || '';
+        webPushState.lastServerSyncAt = Date.now();
+        webPushState.statusKey = 'webPushStatusOn';
+        webPushState.statusTone = 'ok';
+        saveWebPushPref({ desired: true, baseUrl: base, endpoint: webPushState.endpoint });
+        showToast(t('toastWebPushEnabled', lang));
+      } catch (err) {
+        console.warn('Web Push toggle error:', err);
+        showToast(t('toastWebPushError', lang), { duration: 4200 });
+      } finally {
+        webPushState.busy = false;
+        renderWebPushStatus();
+      }
+    }
+
+    $('#toggle-web-push')?.addEventListener('change', (e) => {
+      setWebPushEnabled(Boolean(e.target.checked));
+    });
+
+    $('#btn-toggle-inbox-push')?.addEventListener('click', () => {
+      setWebPushEnabled(!webPushState.subscribed);
+    });
+
+    $('#btn-test-web-push')?.addEventListener('click', async () => {
+      if (webPushState.busy || webPushState.cleanupInFlight) return;
+      const prefs = store.getState().prefs || {};
+      const lang = prefs.hostLang || 'ja';
+      const base = normalizeWorkerBaseUrl(prefs.mediaWorkerUrl);
+      const key = String(prefs.mediaApiKey || '').trim();
+      if (!base || !key) return;
+      if (!webPushState.subscribed) {
+        showToast(t('toastWebPushTestNoSubs', lang), { duration: 3600 });
+        return;
+      }
+      const btn = $('#btn-test-web-push');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await sendTestPushNotification({ workerUrl: base, apiKey: key });
+        if (res.ok && res.sent > 0) {
+          showToast(t('toastWebPushTestSent', lang, { sent: res.sent }));
+        } else if (res.total === 0) {
+          webPushState.subscribed = false;
+          renderWebPushStatus();
+          showToast(t('toastWebPushTestNoSubs', lang), { duration: 3600 });
+        } else {
+          showToast(t(res.reason === 'unsupported' ? 'webPushStatusWorkerOld' : 'toastWebPushError', lang), { duration: 4200 });
+        }
+      } finally {
+        if (btn) btn.disabled = !webPushState.subscribed;
+      }
+    });
+
+    function clearPwaAppBadge() {
+      try {
+        if (navigator && typeof navigator.clearAppBadge === 'function') {
+          navigator.clearAppBadge().catch(() => {});
+        }
+      } catch {}
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        clearPwaAppBadge();
+        if (!isGuestMode) {
+          // Refresh OS permission & auto-heal if subscription rotated while app was closed (60s server throttle)
+          refreshWebPushSubscriptionState({ syncWithServer: true, forceServerSync: false });
+          flushPendingInboxCheckIfSafe();
+        }
+      }
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        const msg = event?.data;
+        if (!msg) return;
+        if (msg.type === 'PUSH_SUBSCRIPTION_CHANGED' && !isGuestMode) {
+          refreshWebPushSubscriptionState({ syncWithServer: true, forceServerSync: true });
+          return;
+        }
+        if (msg.type === 'INBOX_PUSH_RECEIVED') {
+          if (isGuestMode || isPartnerFacingScreenOpen()) {
+            webPushState.pendingInboxCheck = true;
+          } else {
+            requestsUI.checkHostInbox({ silentIfEmpty: true, bypassThrottle: true });
+          }
+        } else if (msg.type === 'OPEN_INBOX_FROM_PUSH') {
+          clearPwaAppBadge();
+          if (!($('#guest-shell')?.hidden ?? true) && (guestUI.isPreview || guestUI.canReturnToHost || guestUI.isCatalogMode)) {
+            isGuestMode = false;
+            guestUI.isCatalogMode = false;
+            $('#guest-shell').classList.remove('is-sheet-mode');
+            $('#guest-shell').hidden = true;
+            $('#host-shell').hidden = false;
+          }
+          if (!isGuestMode) {
+            webPushState.pendingInboxCheck = false;
+            switchHostTab('requests');
+            requestsUI.checkHostInbox({ silentIfEmpty: false, bypassThrottle: true });
+          }
+        }
+      });
+    }
+
     $('#btn-test-cloud-sync')?.addEventListener('click', async () => {
       const now = Date.now();
       if (now - lastCloudTestAt < 3000) return;
@@ -2654,10 +3304,19 @@
       showToast(t('toastSaved', stNow.prefs?.hostLang));
     });
 
-    $('#btn-save-media-settings')?.addEventListener('click', () => {
+    $('#btn-save-media-settings')?.addEventListener('click', async () => {
+      const prevPrefs = store.getState().prefs || {};
+      const oldBase = normalizeWorkerBaseUrl(prevPrefs.mediaWorkerUrl);
+      const oldKey = String(prevPrefs.mediaApiKey || '').trim();
       const urlVal = ($('#input-media-worker-url')?.value || '').trim();
       const keyVal = ($('#input-media-api-key')?.value || '').trim();
       const enabledVal = Boolean($('#toggle-cloud-sync')?.checked);
+      const newBase = normalizeWorkerBaseUrl(urlVal);
+      const workerChangedOrOff = !enabledVal || newBase !== oldBase || keyVal !== oldKey;
+      const hadPush = webPushState.subscribed || Boolean(webPushState.endpoint) || loadWebPushPref().desired;
+      if (workerChangedOrOff && (hadPush || oldBase)) {
+        await cleanupPushOnWorkerChange(oldBase, oldKey);
+      }
       store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, enabled: enabledVal });
       if (!enabledVal || !urlVal || !keyVal) {
         store.setUseCloudBoardQr(false);
@@ -2668,16 +3327,24 @@
       hostUI.renderLists();
       requestsUI.render();
       renderRoCatalogStatus();
+      webPushState.statusKey = '';
+      renderWebPushStatus();
       showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
     });
 
-    $('#btn-clear-media-settings')?.addEventListener('click', () => {
+    $('#btn-clear-media-settings')?.addEventListener('click', async () => {
+      const prevPrefs = store.getState().prefs || {};
+      const oldBase = normalizeWorkerBaseUrl(prevPrefs.mediaWorkerUrl);
+      const oldKey = String(prevPrefs.mediaApiKey || '').trim();
+      await cleanupPushOnWorkerChange(oldBase, oldKey);
       store.updateMediaSettings({ workerUrl: '', apiKey: '', enabled: false });
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
+      webPushState.statusKey = '';
+      renderWebPushStatus();
       cloudBackupSlots = null;
       renderCloudBackupStatus();
       hostUI.renderLists();
@@ -2784,8 +3451,17 @@
       const file = e.target.files?.[0];
       if (!file) return;
       try {
+        const preImpPrefs = store.getState().prefs || {};
+        const oldImpBase = normalizeWorkerBaseUrl(preImpPrefs.mediaWorkerUrl);
+        const oldImpKey = String(preImpPrefs.mediaApiKey || '').trim();
         store.importBackupJson(await file.text());
         const impSt = store.getState();
+        const newImpBase = normalizeWorkerBaseUrl(impSt.prefs?.mediaWorkerUrl);
+        const newImpKey = String(impSt.prefs?.mediaApiKey || '').trim();
+        const newImpEnabled = Boolean(impSt.prefs?.cloudSyncEnabled && newImpBase && newImpKey);
+        if (!newImpEnabled || newImpBase !== oldImpBase || newImpKey !== oldImpKey) {
+          await cleanupPushOnWorkerChange(oldImpBase, oldImpKey);
+        }
         maybeLoadThaiNames(
           impSt.prefs.hostLang,
           impSt.prefs.partnerLang,
@@ -3042,12 +3718,21 @@
             });
             if (!window.confirm(driftMsg)) return;
           }
+          const preCbPrefs = store.getState().prefs || {};
+          const oldCbBase = normalizeWorkerBaseUrl(preCbPrefs.mediaWorkerUrl);
+          const oldCbKey = String(preCbPrefs.mediaApiKey || '').trim();
           store.importBackupJson(dl.jsonText, {
             preserveLocalImages: true,
             preserveConnection: true,
             listsOnly
           });
           const impSt = store.getState();
+          const newCbBase = normalizeWorkerBaseUrl(impSt.prefs?.mediaWorkerUrl);
+          const newCbKey = String(impSt.prefs?.mediaApiKey || '').trim();
+          const newCbEnabled = Boolean(impSt.prefs?.cloudSyncEnabled && newCbBase && newCbKey);
+          if (!newCbEnabled || newCbBase !== oldCbBase || newCbKey !== oldCbKey) {
+            await cleanupPushOnWorkerChange(oldCbBase, oldCbKey);
+          }
           maybeLoadThaiNames(
             impSt.prefs.hostLang,
             impSt.prefs.partnerLang,
@@ -3561,6 +4246,9 @@
           window.location.reload();
         });
         renderOfflineReadiness();
+        if (!isGuestMode && typeof refreshWebPushSubscriptionState === 'function') {
+          refreshWebPushSubscriptionState({ syncWithServer: true, forceServerSync: true });
+        }
       } catch (err) {
         console.warn('SW registration skipped:', err);
       }
@@ -3884,7 +4572,19 @@
       });
     } else {
       renderAll();
-      if (!store.getState().meta.tutorialSeen) {
+      clearPwaAppBadge();
+      if (params.get('tab') === 'requests') {
+        switchHostTab('requests');
+      }
+      if (params.get('checkInbox') === '1') {
+        try {
+          const cleanUrl = window.location.origin + window.location.pathname;
+          window.history.replaceState({}, '', cleanUrl);
+        } catch {}
+        setTimeout(() => {
+          requestsUI.checkHostInbox({ silentIfEmpty: false, bypassThrottle: true });
+        }, 250);
+      } else if (!store.getState().meta.tutorialSeen) {
         helpUI.openHostHelp({ lang: store.getState().prefs.hostLang, tab: 'tutorial' });
       }
     }

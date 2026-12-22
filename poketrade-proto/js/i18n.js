@@ -416,7 +416,7 @@ export const UI_STRINGS = {
     bulkTabRapid: '連続タップ登録',
     bulkCsvStepsTitle: '📸 スクショから一括登録する手順（外部送信なし）',
     bulkCsvStep1: '1. 下の「変換用プロンプトをコピー」を押します。',
-    bulkCsvStep2: '2. ご自身のAIアプリ（Gemini等）でスクショと一緒に送信します（※個人情報や場所はトリミング推奨）。',
+    bulkCsvStep2: '2. ご自身のAIアプリ（Claude、Gemini等）でスクショと一緒に送信します（※個人情報や場所はトリミング推奨）。',
     bulkCsvStep3: '3. 出力されたCSVを下に貼り付けてプレビュー確認→一括取り込みします。',
     bulkOverrideLabel: '取り込み先',
     bulkOverrideAuto: 'CSVの区分（欲しい／出せる）に従う',
@@ -816,8 +816,8 @@ export const UI_STRINGS = {
     aiStep3Pill: '④ 登録',
     bulkAdvOptionsLabel: '⚙️ 詳細オプション（差替え・画像まとめ）',
     aiStepExtPill: '🤖 ② 外部AI',
-    bulkAiCopiedNextZip: '✓ コピーしました！外部のAIアプリ（Gemini等）にスクショと一緒に送信し、できたZIPを戻ってから読み込んでください。',
-    bulkAiCopiedNextText: '✓ コピーしました！外部のAIアプリ（Gemini等）にスクショと一緒に送信し、できたCSVを下の欄へ貼り付けてください。',
+    bulkAiCopiedNextZip: '✓ コピーしました！外部のAIアプリ（Claude、Gemini等）にスクショと一緒に送信し、できたZIPを戻ってから読み込んでください。',
+    bulkAiCopiedNextText: '✓ コピーしました！外部のAIアプリ（Claude、Gemini等）にスクショと一緒に送信し、できたCSVを下の欄へ貼り付けてください。',
     guestReturnNextTitle: '📋 このあとの手順',
     guestReturnNextStep1: '{host}に「リクエスト」タブ →「📷 返送QRを読む」で読み取ってもらってください。',
     guestReturnNextStep2: '読み取り後、相手の画面（交換ボード）を見ながら条件を確認して交換を確定します。',
@@ -954,6 +954,25 @@ export const UI_STRINGS = {
     cloudBackupSlotMeta: "{time} · 欲しい {w} / 出せる {o} · {kb}KB",
     btnCloudBackupDelete: "削除",
     promptCloudBackupLabel: "スロット {slot} の名前（セット名・任意・最大24文字）:",
+    toggleWebPushLabel: "🔔 受信箱プッシュ通知（Web Push・別アプリ使用中も通知）",
+    btnTestWebPush: "🔔 テスト通知",
+    btnPushBellOnTitle: "プッシュ通知：ON（タップでOFF）",
+    btnPushBellOffTitle: "プッシュ通知：OFF（タップでON）",
+    webPushStatusOn: "🔔 プッシュ通知 ON（この端末で受信可能）",
+    webPushStatusOff: "🔕 プッシュ通知 OFF",
+    webPushStatusIosPwa: "📱 iPhone/iPadは「ホーム画面に追加」したPWAから開くとプッシュ通知を利用できます。",
+    webPushStatusUnsupported: "⚠️ このブラウザ環境はWeb Push通知に対応していません（通常ブラウザまたはPWAでご利用ください）。",
+    webPushStatusDenied: "🚫 通知権限がブロックされています。ブラウザ／OSの設定から通知を許可してください。",
+    webPushStatusNeedCloudSync: "先に「外部通信（クラウド同期）」をONにしてWorkerを保存してください。",
+    webPushStatusWorkerOld: "⚠️ Workerが旧バージョンのためWeb Push非対応です（v1.8.2へ更新してください）。",
+    toastWebPushEnabled: "🔔 プッシュ通知をONにしました！",
+    toastWebPushDisabled: "🔕 プッシュ通知をOFFにしました",
+    toastWebPushTestSent: "🔔 テスト通知を送信しました（{sent}端末）",
+    toastWebPushTestNoSubs: "通知先端末が登録されていません。先にプッシュ通知をONにしてください。",
+    toastWebPushError: "プッシュ通知の設定に失敗しました（接続・合言葉・Worker版数を確認）",
+    btnInboxSentDone: "✓ 送信済み",
+    btnResendToHostInbox: "📤 変更を再送信",
+    toastInboxAlreadySent: "✓ この内容で送信済みです（変更すると再送信できます）",
     confirmCloudBackupRestoreListsOnly: "スロット {slot}（{label}）のリストのみ差し替えますか？\nクラウド：{time}（欲しい {cw}件 / 出せる {co}件）\nこの端末：欲しい {lw}件 / 出せる {lo}件\n※プロフィール・交換履歴・進行中リクエスト・接続設定は維持されます。",
     confirmCloudBackupRestoreFull: "スロット {slot}（{label}）でフル復元しますか？\nクラウド：{time}（欲しい {cw}件 / 出せる {co}件）\nこの端末：欲しい {lw}件 / 出せる {lo}件\n※リスト・プロフィール・履歴が上書きされます（接続設定は維持）。",
     confirmCloudBackupDelete: "スロット {slot}（{label} · {time}・欲しい {cw}件 / 出せる {co}件）をクラウドから削除しますか？",
@@ -1171,7 +1190,7 @@ export const UI_STRINGS = {
     bulkTabRapid: 'Rapid Tap',
     bulkCsvStepsTitle: '📸 Screenshot to CSV (Zero App Upload)',
     bulkCsvStep1: '1. Tap "Copy AI Conversion Prompt" below.',
-    bulkCsvStep2: '2. Paste it with your Pokémon GO screenshot in your own AI app (crop out private info).',
+    bulkCsvStep2: '2. Paste it with your Pokémon GO screenshot in your own AI app (e.g. Claude, Gemini) (crop out private info).',
     bulkCsvStep3: '3. Paste the CSV output below, preview, and import in 1 tap.',
     bulkOverrideLabel: 'Target List',
     bulkOverrideAuto: 'Follow CSV Type (Want / Offer)',
@@ -1571,8 +1590,8 @@ export const UI_STRINGS = {
     aiStep3Pill: '4. Import',
     bulkAdvOptionsLabel: '⚙️ Advanced Options (Replace / Dedup)',
     aiStepExtPill: '🤖 2. AI App',
-    bulkAiCopiedNextZip: '✓ Copied! Send it with screenshots in your AI app (e.g. Gemini), then return here to load the ZIP.',
-    bulkAiCopiedNextText: '✓ Copied! Send it with screenshots in your AI app (e.g. Gemini), then paste the CSV below.',
+    bulkAiCopiedNextZip: '✓ Copied! Send it with screenshots in your AI app (e.g. Claude, Gemini), then return here to load the ZIP.',
+    bulkAiCopiedNextText: '✓ Copied! Send it with screenshots in your AI app (e.g. Claude, Gemini), then paste the CSV below.',
     guestReturnNextTitle: '📋 Next Steps',
     guestReturnNextStep1: 'Ask {host} to open the "Requests" tab → "📷 Scan Return QR" and scan this code.',
     guestReturnNextStep2: 'Then review the match together on the host’s Trade Board and confirm the trade.',
@@ -1709,6 +1728,25 @@ export const UI_STRINGS = {
     cloudBackupSlotMeta: "{time} · Want {w} / Offer {o} · {kb}KB",
     btnCloudBackupDelete: "Delete",
     promptCloudBackupLabel: "Name for Slot {slot} (optional, max 24 chars):",
+    toggleWebPushLabel: "🔔 Inbox Push Notifications (Web Push — alerts in other apps)",
+    btnTestWebPush: "🔔 Test Push",
+    btnPushBellOnTitle: "Push Notifications: ON (tap to turn OFF)",
+    btnPushBellOffTitle: "Push Notifications: OFF (tap to turn ON)",
+    webPushStatusOn: "🔔 Push notifications ON (active on this device)",
+    webPushStatusOff: "🔕 Push notifications OFF",
+    webPushStatusIosPwa: "📱 On iPhone/iPad, open from the Home Screen PWA icon to use Web Push notifications.",
+    webPushStatusUnsupported: "⚠️ Web Push is not supported in this browser mode (use normal browser or installed PWA).",
+    webPushStatusDenied: "🚫 Notification permission is blocked. Please allow notifications in browser/OS settings.",
+    webPushStatusNeedCloudSync: "Enable Cloud Sync and save your Worker settings first.",
+    webPushStatusWorkerOld: "⚠️ Your Worker does not support Web Push yet (update Worker to v1.8.2).",
+    toastWebPushEnabled: "🔔 Push notifications enabled!",
+    toastWebPushDisabled: "🔕 Push notifications turned off",
+    toastWebPushTestSent: "🔔 Test push sent ({sent} device(s))",
+    toastWebPushTestNoSubs: "No subscribed device found. Enable Push Notifications first.",
+    toastWebPushError: "Failed to update push notifications (check connection, key, or Worker version)",
+    btnInboxSentDone: "✓ Sent",
+    btnResendToHostInbox: "📤 Resend Updated",
+    toastInboxAlreadySent: "✓ Already sent with these selections (change items to resend)",
     confirmCloudBackupRestoreListsOnly: "Replace ONLY your Want/Offer lists with Slot {slot} ({label})?\nCloud: {time} (Want {cw} / Offer {co})\nThis device: Want {lw} / Offer {lo}\n* Profile, history, active requests & connection settings are kept.",
     confirmCloudBackupRestoreFull: "Full restore from Slot {slot} ({label})?\nCloud: {time} (Want {cw} / Offer {co})\nThis device: Want {lw} / Offer {lo}\n* Lists, profile & history will be overwritten (connection settings kept).",
     confirmCloudBackupDelete: "Delete Slot {slot} ({label} · {time}, Want {cw} / Offer {co}) from cloud?",
@@ -1871,7 +1909,7 @@ btnApproach: '出示QR', btnAdd: '+新增', btnAddPokemon: '＋寶可夢', btnBu
     cropCostumeLabel: '服裝',
     btnCropBatchApply: '套用全部',
     btnCropRegister: '✅ 批次登錄 {count} 筆', bulkTabRapid: '連續點擊新增',
-    bulkCsvStepsTitle: '📸 從截圖批次匯入（本程式不上傳圖片）', bulkCsvStep1: '1. 點擊下方複製 AI 轉換提示詞。', bulkCsvStep2: '2. 在自己的 AI 工具貼上提示詞並附上截圖（請裁切個資）。', bulkCsvStep3: '3. 將輸出的 CSV 貼到下方預覽並一鍵匯入。',
+    bulkCsvStepsTitle: '📸 從截圖批次匯入（本程式不上傳圖片）', bulkCsvStep1: '1. 點擊下方複製 AI 轉換提示詞。', bulkCsvStep2: '2. 在自己的 AI 工具（如 Claude、Gemini 等）貼上提示詞並附上截圖（請裁切個資）。', bulkCsvStep3: '3. 將輸出的 CSV 貼到下方預覽並一鍵匯入。',
     bulkOverrideLabel: '匯入目標', bulkOverrideAuto: '依 CSV 欄位（想要／可提供）', bulkOverrideWant: '全部加入「想要」', bulkOverrideOffer: '全部加入「可提供」',
     bulkRapidGuide: '點擊下方寶可夢即可連續加入佇列並一次登錄。', bulkRapidTargetWant: '加入想要', bulkRapidTargetOffer: '加入可提供',
     bulkPopularLabel: '熱門交換', bulkSearchLabel: '圖鑑搜尋結果',
@@ -2245,8 +2283,8 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     aiStep3Pill: '④ 匯入',
     bulkAdvOptionsLabel: '⚙️ 進階選項（覆寫・合併重複圖）',
     aiStepExtPill: '🤖 ② 外部AI',
-    bulkAiCopiedNextZip: '✓ 已複製！請到外部 AI（如 Gemini）附上截圖送出，再回到這裡載入產生的 ZIP。',
-    bulkAiCopiedNextText: '✓ 已複製！請到外部 AI（如 Gemini）附上截圖送出，再將產生的 CSV 貼到下方。',
+    bulkAiCopiedNextZip: '✓ 已複製！請到外部 AI（如 Claude、Gemini 等）附上截圖送出，再回到這裡載入產生的 ZIP。',
+    bulkAiCopiedNextText: '✓ 已複製！請到外部 AI（如 Claude、Gemini 等）附上截圖送出，再將產生的 CSV 貼到下方。',
     guestReturnNextTitle: '📋 接下來的步驟',
     guestReturnNextStep1: '請 {host} 開啟「請求」分頁 →「📷 掃描回傳QR」掃描此 QR 碼。',
     guestReturnNextStep2: '掃描後，一起看著對方的交換看板確認條件並完成交換。',
@@ -2383,6 +2421,25 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     cloudBackupSlotMeta: "{time} · 想要 {w} / 可提供 {o} · {kb}KB",
     btnCloudBackupDelete: "刪除",
     promptCloudBackupLabel: "請輸入插槽 {slot} 名稱（選填・最多 24 字）:",
+    toggleWebPushLabel: "🔔 收件匣推播通知（Web Push・切換其他 App 也能收到）",
+    btnTestWebPush: "🔔 測試通知",
+    btnPushBellOnTitle: "推播通知：開啟（點擊關閉）",
+    btnPushBellOffTitle: "推播通知：關閉（點擊開啟）",
+    webPushStatusOn: "🔔 推播通知已開啟（此裝置可接收）",
+    webPushStatusOff: "🔕 推播通知已關閉",
+    webPushStatusIosPwa: "📱 iPhone/iPad 請先「加入主畫面」並從主畫面 PWA 開啟即可使用推播通知。",
+    webPushStatusUnsupported: "⚠️ 此瀏覽器環境不支援 Web Push（請使用一般瀏覽器或已安裝的 PWA）。",
+    webPushStatusDenied: "🚫 通知權限已被封鎖，請於瀏覽器或系統設定中允許通知。",
+    webPushStatusNeedCloudSync: "請先開啟雲端同步並儲存 Worker 設定。",
+    webPushStatusWorkerOld: "⚠️ 目前 Worker 版本尚未支援 Web Push（請更新至 v1.8.2）。",
+    toastWebPushEnabled: "🔔 已開啟推播通知！",
+    toastWebPushDisabled: "🔕 已關閉推播通知",
+    toastWebPushTestSent: "🔔 已發送測試通知（{sent} 台裝置）",
+    toastWebPushTestNoSubs: "尚未註冊通知裝置，請先開啟推播通知。",
+    toastWebPushError: "推播通知設定失敗（請確認連線、金鑰與 Worker 版本）",
+    btnInboxSentDone: "✓ 已傳送",
+    btnResendToHostInbox: "📤 重新傳送變更",
+    toastInboxAlreadySent: "✓ 此內容已傳送（修改選擇後可重新傳送）",
     confirmCloudBackupRestoreListsOnly: "確定僅以插槽 {slot}（{label}）切換清單嗎？\n雲端：{time}（想要 {cw} / 可提供 {co}）\n本機：想要 {lw} / 可提供 {lo}\n※將保留個人資料、交換紀錄、進行中請求與連線設定。",
     confirmCloudBackupRestoreFull: "確定以插槽 {slot}（{label}）完整還原嗎？\n雲端：{time}（想要 {cw} / 可提供 {co}）\n本機：想要 {lw} / 可提供 {lo}\n※將覆寫清單、個人資料與紀錄（連線設定保留）。",
     confirmCloudBackupDelete: "確定要從雲端刪除插槽 {slot}（{label} · {time}・想要 {cw} / 可提供 {co}）嗎？",
@@ -2545,7 +2602,7 @@ btnApproach: '出示QR', btnAdd: '+添加', btnAddPokemon: '＋宝可梦', btnBu
     cropCostumeLabel: '服装',
     btnCropBatchApply: '应用全部',
     btnCropRegister: '✅ 批量添加 {count} 项', bulkTabRapid: '连续点击添加',
-    bulkCsvStepsTitle: '📸 从截图批量导入（本应用不上传图片）', bulkCsvStep1: '1. 点击下方复制 AI 转换提示词。', bulkCsvStep2: '2. 在自己的 AI 工具中粘贴并附上截图（请裁切隐私信息）。', bulkCsvStep3: '3. 将生成的 CSV 粘贴到下方预览并一键导入。',
+    bulkCsvStepsTitle: '📸 从截图批量导入（本应用不上传图片）', bulkCsvStep1: '1. 点击下方复制 AI 转换提示词。', bulkCsvStep2: '2. 在自己的 AI 工具（如 Claude、Gemini 等）中粘贴并附上截图（请裁切隐私信息）。', bulkCsvStep3: '3. 将生成的 CSV 粘贴到下方预览并一键导入。',
     bulkOverrideLabel: '导入目标', bulkOverrideAuto: '按 CSV 分类（想要／可提供）', bulkOverrideWant: '全部加入“想要”', bulkOverrideOffer: '全部加入“可提供”',
     bulkRapidGuide: '连续点击宝可梦加入队列后一次添加。', bulkRapidTargetWant: '加入想要', bulkRapidTargetOffer: '加入可提供',
     bulkPopularLabel: '热门交换', bulkSearchLabel: '图鉴搜索结果',
@@ -2919,8 +2976,8 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     aiStep3Pill: '④ 导入',
     bulkAdvOptionsLabel: '⚙️ 高级选项（替换・合并重复图）',
     aiStepExtPill: '🤖 ② 外部AI',
-    bulkAiCopiedNextZip: '✓ 已复制！请到外部 AI（如 Gemini）附上截图发送，再回到这里载入生成的 ZIP。',
-    bulkAiCopiedNextText: '✓ 已复制！请到外部 AI（如 Gemini）附上截图发送，再将生成的 CSV 粘贴到下方。',
+    bulkAiCopiedNextZip: '✓ 已复制！请到外部 AI（如 Claude、Gemini 等）附上截图发送，再回到这里载入生成的 ZIP。',
+    bulkAiCopiedNextText: '✓ 已复制！请到外部 AI（如 Claude、Gemini 等）附上截图发送，再将生成的 CSV 粘贴到下方。',
     guestReturnNextTitle: '📋 接下来的步骤',
     guestReturnNextStep1: '请 {host} 打开“请求”标签 →“📷 扫描回传QR”扫描此二维码。',
     guestReturnNextStep2: '扫描后，一起看着对方的交换看板确认条件并完成交换。',
@@ -3057,6 +3114,25 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     cloudBackupSlotMeta: "{time} · 想要 {w} / 可提供 {o} · {kb}KB",
     btnCloudBackupDelete: "删除",
     promptCloudBackupLabel: "请输入槽位 {slot} 名称（选填・最多 24 字）:",
+    toggleWebPushLabel: "🔔 收件箱推送通知（Web Push・切换其他应用也能收到）",
+    btnTestWebPush: "🔔 测试通知",
+    btnPushBellOnTitle: "推送通知：已开启（点击关闭）",
+    btnPushBellOffTitle: "推送通知：已关闭（点击开启）",
+    webPushStatusOn: "🔔 推送通知已开启（此设备可接收）",
+    webPushStatusOff: "🔕 推送通知已关闭",
+    webPushStatusIosPwa: "📱 iPhone/iPad 请先“添加到主屏幕”并从主屏幕 PWA 打开以使用推送通知。",
+    webPushStatusUnsupported: "⚠️ 当前浏览器环境不支持 Web Push（请使用普通浏览器或已安装的 PWA）。",
+    webPushStatusDenied: "🚫 通知权限已被屏蔽，请在浏览器或系统设置中允许通知。",
+    webPushStatusNeedCloudSync: "请先开启云端同步并保存 Worker 设置。",
+    webPushStatusWorkerOld: "⚠️ 当前 Worker 版本暂不支持 Web Push（请更新至 v1.8.2）。",
+    toastWebPushEnabled: "🔔 已开启推送通知！",
+    toastWebPushDisabled: "🔕 已关闭推送通知",
+    toastWebPushTestSent: "🔔 已发送测试通知（{sent} 台设备）",
+    toastWebPushTestNoSubs: "未找到已订阅设备，请先开启推送通知。",
+    toastWebPushError: "推送通知设置失败（请检查网络、密钥与 Worker 版本）",
+    btnInboxSentDone: "✓ 已发送",
+    btnResendToHostInbox: "📤 重新发送变更",
+    toastInboxAlreadySent: "✓ 此内容已发送（修改选项后可重新发送）",
     confirmCloudBackupRestoreListsOnly: "确定仅用槽位 {slot}（{label}）替换列表吗？\n云端：{time}（想要 {cw} / 可提供 {co}）\n本机：想要 {lw} / 可提供 {lo}\n※将保留个人资料、交换记录、进行中请求与连接设置。",
     confirmCloudBackupRestoreFull: "确定用槽位 {slot}（{label}）完整恢复吗？\n云端：{time}（想要 {cw} / 可提供 {co}）\n本机：想要 {lw} / 可提供 {lo}\n※将覆盖列表、个人资料与历史记录（连接设置保留）。",
     confirmCloudBackupDelete: "确定从云端删除槽位 {slot}（{label} · {time}・想要 {cw} / 可提供 {co}）吗？",
@@ -3219,7 +3295,7 @@ btnApproach: 'QR 보여주기', btnAdd: '+추가', btnAddPokemon: '＋포켓몬'
     cropCostumeLabel: '코스튬',
     btnCropBatchApply: '전체 적용',
     btnCropRegister: '✅ {count}건 일괄 등록', bulkTabRapid: '연속 탭 추가',
-    bulkCsvStepsTitle: '📸 스크린샷 일괄 등록 (외부 전송 없음)', bulkCsvStep1: '1. 아래 프롬프트 복사를 누르세요.', bulkCsvStep2: '2. 개인 AI 앱에 스크린샷과 함께 붙여넣으세요.', bulkCsvStep3: '3. 출력된 CSV를 아래에 붙여넣고 미리보기 후 가져옵니다.',
+    bulkCsvStepsTitle: '📸 스크린샷 일괄 등록 (외부 전송 없음)', bulkCsvStep1: '1. 아래 프롬프트 복사를 누르세요.', bulkCsvStep2: '2. 개인 AI 앱(Claude, Gemini 등)에 스크린샷과 함께 붙여넣으세요.', bulkCsvStep3: '3. 출력된 CSV를 아래에 붙여넣고 미리보기 후 가져옵니다.',
     bulkOverrideLabel: '등록 대상', bulkOverrideAuto: 'CSV 구분(구함/교환가능) 유지', bulkOverrideWant: '모두 구함(LF)으로', bulkOverrideOffer: '모두 교환가능(FT)으로',
     bulkRapidGuide: '포켓몬을 연속 탭하여 대기열에 담은 뒤 한 번에 등록합니다.', bulkRapidTargetWant: '구함에 추가', bulkRapidTargetOffer: '교환가능에 추가',
     bulkPopularLabel: '인기 교환 포켓몬', bulkSearchLabel: '도감 검색 결과',
@@ -3593,8 +3669,8 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     aiStep3Pill: '④ 등록',
     bulkAdvOptionsLabel: '⚙️ 상세 옵션 (교체 · 이미지 통합)',
     aiStepExtPill: '🤖 ② 외부AI',
-    bulkAiCopiedNextZip: '✓ 복사 완료! 외부 AI 앱(Gemini 등)에 스크린샷과 함께 보낸 뒤, 생성된 ZIP을 돌아와서 불러오세요.',
-    bulkAiCopiedNextText: '✓ 복사 완료! 외부 AI 앱(Gemini 등)에 스크린샷과 함께 보낸 뒤, 생성된 CSV를 아래에 붙여넣으세요.',
+    bulkAiCopiedNextZip: '✓ 복사 완료! 외부 AI 앱(Claude, Gemini 등)에 스크린샷과 함께 보낸 뒤, 생성된 ZIP을 돌아와서 불러오세요.',
+    bulkAiCopiedNextText: '✓ 복사 완료! 외부 AI 앱(Claude, Gemini 등)에 스크린샷과 함께 보낸 뒤, 생성된 CSV를 아래에 붙여넣으세요.',
     guestReturnNextTitle: '📋 다음 단계',
     guestReturnNextStep1: '{host}님께 "요청" 탭 → "📷 응답 QR 스캔"으로 이 QR을 스캔해 달라고 부탁하세요.',
     guestReturnNextStep2: '스캔 후 상대방의 교환 보드를 함께 보며 조건을 확인하고 교환을 확정합니다.',
@@ -3731,6 +3807,25 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     cloudBackupSlotMeta: "{time} · 구함 {w} / 교환가능 {o} · {kb}KB",
     btnCloudBackupDelete: "삭제",
     promptCloudBackupLabel: "슬롯 {slot} 이름 (세트명, 선택·최대 24자):",
+    toggleWebPushLabel: "🔔 수신함 푸시 알림 (Web Push · 다른 앱 사용 중에도 알림)",
+    btnTestWebPush: "🔔 테스트 알림",
+    btnPushBellOnTitle: "푸시 알림: 켜짐 (탭하여 끄기)",
+    btnPushBellOffTitle: "푸시 알림: 꺼짐 (탭하여 켜기)",
+    webPushStatusOn: "🔔 푸시 알림 켜짐 (이 기기에서 수신 가능)",
+    webPushStatusOff: "🔕 푸시 알림 꺼짐",
+    webPushStatusIosPwa: "📱 iPhone/iPad에서는 '홈 화면에 추가'한 PWA로 열면 푸시 알림을 사용할 수 있습니다.",
+    webPushStatusUnsupported: "⚠️ 이 브라우저 환경은 Web Push를 지원하지 않습니다(일반 브라우저 또는 PWA 사용).",
+    webPushStatusDenied: "🚫 알림 권한이 차단되어 있습니다. 브라우저/OS 설정에서 허용해 주세요.",
+    webPushStatusNeedCloudSync: "먼저 클라우드 동기화를 켜고 Worker 설정을 저장해 주세요.",
+    webPushStatusWorkerOld: "⚠️ 현재 Worker 버전은 Web Push를 지원하지 않습니다(v1.8.2로 업데이트 필요).",
+    toastWebPushEnabled: "🔔 푸시 알림을 켰습니다!",
+    toastWebPushDisabled: "🔕 푸시 알림을 껐습니다",
+    toastWebPushTestSent: "🔔 테스트 알림을 보냈습니다 ({sent}대 기기)",
+    toastWebPushTestNoSubs: "등록된 알림 기기가 없습니다. 먼저 푸시 알림을 켜 주세요.",
+    toastWebPushError: "푸시 알림 설정 실패 (연결, 키, Worker 버전을 확인하세요)",
+    btnInboxSentDone: "✓ 전송 완료",
+    btnResendToHostInbox: "📤 변경 내용 재전송",
+    toastInboxAlreadySent: "✓ 동일한 내용으로 이미 전송했습니다 (변경 시 재전송 가능)",
     confirmCloudBackupRestoreListsOnly: "슬롯 {slot}({label})의 목록만 교체할까요?\n클라우드: {time} (구함 {cw} / 교환가능 {co})\n이 기기: 구함 {lw} / 교환가능 {lo}\n※프로필·교환 기록·진행 중 요청·연결 설정은 유지됩니다.",
     confirmCloudBackupRestoreFull: "슬롯 {slot}({label})에서 전체 복원할까요?\n클라우드: {time} (구함 {cw} / 교환가능 {co})\n이 기기: 구함 {lw} / 교환가능 {lo}\n※목록·프로필·기록이 덮어씌워집니다(연결 설정 유지).",
     confirmCloudBackupDelete: "슬롯 {slot}({label} · {time}, 구함 {cw} / 교환가능 {co})을 클라우드에서 삭제할까요?",
@@ -3893,7 +3988,7 @@ btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnAddPokemon: '＋�
     cropCostumeLabel: 'ชุดคอสตูม',
     btnCropBatchApply: 'ใช้กับทั้งหมด',
     btnCropRegister: '✅ ลงทะเบียน {count} รายการ', bulkTabRapid: 'แตะเพิ่มต่อเนื่อง',
-    bulkCsvStepsTitle: '📸 นำเข้าจากภาพหน้าจอ (ไม่อัปโหลดภาพ)', bulkCsvStep1: '1. กดคัดลอกคำสั่ง AI ด้านล่าง', bulkCsvStep2: '2. ส่งพร้อมภาพหน้าจอในแอป AI ของคุณเอง', bulkCsvStep3: '3. วางผลลัพธ์ CSV ด้านล่างแล้วกดนำเข้า',
+    bulkCsvStepsTitle: '📸 นำเข้าจากภาพหน้าจอ (ไม่อัปโหลดภาพ)', bulkCsvStep1: '1. กดคัดลอกคำสั่ง AI ด้านล่าง', bulkCsvStep2: '2. ส่งพร้อมภาพหน้าจอในแอป AI ของคุณเอง (เช่น Claude, Gemini)', bulkCsvStep3: '3. วางผลลัพธ์ CSV ด้านล่างแล้วกดนำเข้า',
     bulkOverrideLabel: 'เป้าหมาย', bulkOverrideAuto: 'ตาม CSV (ต้องการ/มีแลก)', bulkOverrideWant: 'ลงที่ต้องการทั้งหมด', bulkOverrideOffer: 'ลงที่มีแลกทั้งหมด',
     bulkRapidGuide: 'แตะโปเกมอนต่อเนื่องเพื่อเพิ่มทีละหลายตัว', bulkRapidTargetWant: 'เพิ่มลงที่ต้องการ', bulkRapidTargetOffer: 'เพิ่มลงที่มีแลก',
     bulkPopularLabel: 'ยอดนิยม', bulkSearchLabel: 'ผลการค้นหา',
@@ -4267,8 +4362,8 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     aiStep3Pill: '④ นำเข้า',
     bulkAdvOptionsLabel: '⚙️ ตัวเลือกเพิ่มเติม (แทนที่ / รวมภาพซ้ำ)',
     aiStepExtPill: '🤖 ② แอป AI',
-    bulkAiCopiedNextZip: '✓ คัดลอกแล้ว! ส่งพร้อมภาพหน้าจอในแอป AI (เช่น Gemini) แล้วกลับมาโหลดไฟล์ ZIP ที่นี่',
-    bulkAiCopiedNextText: '✓ คัดลอกแล้ว! ส่งพร้อมภาพหน้าจอในแอป AI (เช่น Gemini) แล้วนำ CSV มาวางด้านล่าง',
+    bulkAiCopiedNextZip: '✓ คัดลอกแล้ว! ส่งพร้อมภาพหน้าจอในแอป AI (เช่น Claude, Gemini) แล้วกลับมาโหลดไฟล์ ZIP ที่นี่',
+    bulkAiCopiedNextText: '✓ คัดลอกแล้ว! ส่งพร้อมภาพหน้าจอในแอป AI (เช่น Claude, Gemini) แล้วนำ CSV มาวางด้านล่าง',
     guestReturnNextTitle: '📋 ขั้นตอนถัดไป',
     guestReturnNextStep1: 'ให้ {host} เปิดแท็บ "คำขอ" → "📷 สแกน QR ตอบกลับ" เพื่อสแกน QR นี้',
     guestReturnNextStep2: 'จากนั้นดูเงื่อนไขร่วมกันบนกระดานแลกเปลี่ยนของอีกฝ่ายแล้วยืนยันการแลก',
@@ -4405,6 +4500,25 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     cloudBackupSlotMeta: "{time} · ต้องการ {w} / มีแลก {o} · {kb}KB",
     btnCloudBackupDelete: "ลบ",
     promptCloudBackupLabel: "ชื่อสำหรับช่อง {slot} (ไม่บังคับ สูงสุด 24 ตัวอักษร):",
+    toggleWebPushLabel: "🔔 แจ้งเตือนกล่องข้อความ (Web Push · แจ้งเตือนแม้เปิดแอปอื่น)",
+    btnTestWebPush: "🔔 ทดสอบแจ้งเตือน",
+    btnPushBellOnTitle: "แจ้งเตือนพุช: เปิดอยู่ (แตะเพื่อปิด)",
+    btnPushBellOffTitle: "แจ้งเตือนพุช: ปิดอยู่ (แตะเพื่อเปิด)",
+    webPushStatusOn: "🔔 เปิดการแจ้งเตือนพุชแล้ว (รับแจ้งเตือนบนเครื่องนี้ได้)",
+    webPushStatusOff: "🔕 ปิดการแจ้งเตือนพุชอยู่",
+    webPushStatusIosPwa: "📱 สำหรับ iPhone/iPad โปรด 'เพิ่มไปยังหน้าจอโฮม' และเปิดผ่าน PWA เพื่อใช้แจ้งเตือนพุช",
+    webPushStatusUnsupported: "⚠️ เบราว์เซอร์โหมดนี้ไม่รองรับ Web Push (โปรดใช้เบราว์เซอร์ปกติหรือ PWA)",
+    webPushStatusDenied: "🚫 สิทธิ์การแจ้งเตือนถูกปิดกั้น โปรดอนุญาตในการตั้งค่าเบราว์เซอร์/ระบบ",
+    webPushStatusNeedCloudSync: "โปรดเปิดการซิงก์คลาวด์และบันทึกการตั้งค่า Worker ก่อน",
+    webPushStatusWorkerOld: "⚠️ Worker เวอร์ชันเดิมยังไม่รองรับ Web Push (โปรดอัปเดตเป็น v1.8.2)",
+    toastWebPushEnabled: "🔔 เปิดการแจ้งเตือนพุชเรียบร้อยแล้ว!",
+    toastWebPushDisabled: "🔕 ปิดการแจ้งเตือนพุชแล้ว",
+    toastWebPushTestSent: "🔔 ส่งแจ้งเตือนทดสอบแล้ว ({sent} เครื่อง)",
+    toastWebPushTestNoSubs: "ไม่พบเครื่องที่ลงทะเบียนรับแจ้งเตือน โปรดเปิดการแจ้งเตือนก่อน",
+    toastWebPushError: "ตั้งค่าการแจ้งเตือนไม่สำเร็จ (ตรวจสอบการเชื่อมต่อ คีย์ หรือเวอร์ชัน Worker)",
+    btnInboxSentDone: "✓ ส่งแล้ว",
+    btnResendToHostInbox: "📤 ส่งรายการที่แก้ไขใหม่",
+    toastInboxAlreadySent: "✓ ส่งรายการนี้ไปแล้ว (แก้ไขตัวเลือกเพื่อส่งใหม่ได้)",
     confirmCloudBackupRestoreListsOnly: "สลับเฉพาะรายการด้วยข้อมูลจากช่อง {slot} ({label}) หรือไม่?\nคลาวด์: {time} (ต้องการ {cw} / มีแลก {co})\nเครื่องนี้: ต้องการ {lw} / มีแลก {lo}\n* คงโปรไฟล์ ประวัติ คำขอที่กำลังเจรจา และการตั้งค่าการเชื่อมต่อไว้",
     confirmCloudBackupRestoreFull: "กู้คืนทั้งหมดจากช่อง {slot} ({label}) หรือไม่?\nคลาวด์: {time} (ต้องการ {cw} / มีแลก {co})\nเครื่องนี้: ต้องการ {lw} / มีแลก {lo}\n* รายการ โปรไฟล์ และประวัติจะถูกเขียนทับ (คงการตั้งค่าการเชื่อมต่อไว้)",
     confirmCloudBackupDelete: "ลบข้อมูลสำรองช่อง {slot} ({label} · {time}, ต้องการ {cw} / มีแลก {co}) ออกจากคลาวด์หรือไม่?",
@@ -4567,7 +4681,7 @@ btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnAddPokemon: '＋ Pokémon'
     cropCostumeLabel: 'Kostüm',
     btnCropBatchApply: 'Auf alle anwenden',
     btnCropRegister: '✅ {count} Einträge hinzufügen', bulkTabRapid: 'Schnell-Tippen',
-    bulkCsvStepsTitle: '📸 Screenshot zu CSV (ohne Upload)', bulkCsvStep1: '1. KI-Prompt unten kopieren.', bulkCsvStep2: '2. In deiner eigenen KI-App mit Screenshot einfügen (Privatdaten beschneiden).', bulkCsvStep3: '3. CSV-Ausgabe unten einfügen, prüfen und importieren.',
+    bulkCsvStepsTitle: '📸 Screenshot zu CSV (ohne Upload)', bulkCsvStep1: '1. KI-Prompt unten kopieren.', bulkCsvStep2: '2. In deiner eigenen KI-App (z. B. Claude, Gemini) mit Screenshot einfügen (Privatdaten beschneiden).', bulkCsvStep3: '3. CSV-Ausgabe unten einfügen, prüfen und importieren.',
     bulkOverrideLabel: 'Ziel-Liste', bulkOverrideAuto: 'Laut CSV (Gesucht / Biete)', bulkOverrideWant: 'Alle zu Gesucht (LF)', bulkOverrideOffer: 'Alle zu Biete (FT)',
     bulkRapidGuide: 'Pokémon nacheinander antippen und gesammelt hinzufügen.', bulkRapidTargetWant: 'Zu Gesucht', bulkRapidTargetOffer: 'Zu Biete',
     bulkPopularLabel: 'Beliebte Tausch-Pokémon', bulkSearchLabel: 'Suchergebnisse',
@@ -4941,8 +5055,8 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     aiStep3Pill: '4. Importieren',
     bulkAdvOptionsLabel: '⚙️ Erweiterte Optionen (Ersetzen / Zusammenführen)',
     aiStepExtPill: '🤖 2. KI-App',
-    bulkAiCopiedNextZip: '✓ Kopiert! In deiner KI-App (z. B. Gemini) mit Screenshots senden und die fertige ZIP hier laden.',
-    bulkAiCopiedNextText: '✓ Kopiert! In deiner KI-App (z. B. Gemini) mit Screenshots senden und die CSV unten einfügen.',
+    bulkAiCopiedNextZip: '✓ Kopiert! In deiner KI-App (z. B. Claude, Gemini) mit Screenshots senden und die fertige ZIP hier laden.',
+    bulkAiCopiedNextText: '✓ Kopiert! In deiner KI-App (z. B. Claude, Gemini) mit Screenshots senden und die CSV unten einfügen.',
     guestReturnNextTitle: '📋 Nächste Schritte',
     guestReturnNextStep1: 'Bitte {host}, den Tab „Anfragen“ → „📷 Antwort-QR scannen“ zu öffnen und diesen Code zu scannen.',
     guestReturnNextStep2: 'Prüft danach gemeinsam das Tausch-Board des Hosts und bestätigt den Tausch.',
@@ -5079,6 +5193,25 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     cloudBackupSlotMeta: "{time} · Gesucht {w} / Biete {o} · {kb}KB",
     btnCloudBackupDelete: "Löschen",
     promptCloudBackupLabel: "Name für Platz {slot} (optional, max. 24 Zeichen):",
+    toggleWebPushLabel: "🔔 Posteingang-Push (Web Push – auch in anderen Apps)",
+    btnTestWebPush: "🔔 Test-Push",
+    btnPushBellOnTitle: "Push-Benachrichtigungen: AN (tippen zum Ausschalten)",
+    btnPushBellOffTitle: "Push-Benachrichtigungen: AUS (tippen zum Einschalten)",
+    webPushStatusOn: "🔔 Push-Benachrichtigungen AN (auf diesem Gerät aktiv)",
+    webPushStatusOff: "🔕 Push-Benachrichtigungen AUS",
+    webPushStatusIosPwa: "📱 Auf iPhone/iPad bitte über „Zum Home-Bildschirm“ als PWA öffnen, um Web Push zu nutzen.",
+    webPushStatusUnsupported: "⚠️ Web Push wird in diesem Browsermodus nicht unterstützt (normalen Browser oder PWA nutzen).",
+    webPushStatusDenied: "🚫 Benachrichtigungen sind blockiert. Bitte in den Browser-/Systemeinstellungen erlauben.",
+    webPushStatusNeedCloudSync: "Bitte zuerst Cloud-Sync aktivieren und Worker-Einstellungen speichern.",
+    webPushStatusWorkerOld: "⚠️ Dein Worker unterstützt noch kein Web Push (bitte auf v1.8.2 aktualisieren).",
+    toastWebPushEnabled: "🔔 Push-Benachrichtigungen aktiviert!",
+    toastWebPushDisabled: "🔕 Push-Benachrichtigungen deaktiviert",
+    toastWebPushTestSent: "🔔 Test-Push gesendet ({sent} Gerät(e))",
+    toastWebPushTestNoSubs: "Kein abonniertes Gerät gefunden. Bitte zuerst Push aktivieren.",
+    toastWebPushError: "Push-Einstellung fehlgeschlagen (Verbindung, Schlüssel oder Worker-Version prüfen)",
+    btnInboxSentDone: "✓ Gesendet",
+    btnResendToHostInbox: "📤 Änderungen erneut senden",
+    toastInboxAlreadySent: "✓ Bereits mit dieser Auswahl gesendet (für erneutes Senden Auswahl ändern)",
     confirmCloudBackupRestoreListsOnly: "Nur deine Listen durch Platz {slot} ({label}) ersetzen?\nCloud: {time} (Gesucht {cw} / Biete {co})\nDieses Gerät: Gesucht {lw} / Biete {lo}\n* Profil, Verlauf, offene Anfragen & Verbindung bleiben erhalten.",
     confirmCloudBackupRestoreFull: "Vollständige Wiederherstellung aus Platz {slot} ({label})?\nCloud: {time} (Gesucht {cw} / Biete {co})\nDieses Gerät: Gesucht {lw} / Biete {lo}\n* Listen, Profil & Verlauf werden überschrieben (Verbindung bleibt erhalten).",
     confirmCloudBackupDelete: "Platz {slot} ({label} · {time}, Gesucht {cw} / Biete {co}) aus der Cloud löschen?",
@@ -5089,58 +5222,33 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
   }
 };
 
-export const AI_CSV_PROMPT_EN = `Read the Pokémon GO screenshot(s), collage(s), or printed trade list photo(s) and convert ONLY the visible trade Pokémon into headerless CSV rows inside a single code block (1 Pokémon per line).
+export const AI_CSV_PROMPT_EN = `Read the Pokémon GO screenshot(s) and convert the visible trade Pokémon into headerless CSV rows inside a single code block (1 Pokémon per line).
 
 Format:
 Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note
 
-First, understand the layout before reading any Pokémon:
-- Inspect the entire image, including small annotations written under each icon.
-- Determine WANT vs OFFER in this priority order:
-  1) Section headings first: "I Want" / "Looking For" / "LF" / "欲しいポケモン" = WANT; "Can be given" / "For Trade" / "FT" / "出せるポケモン" = OFFER.
-  2) Pasted individual screenshots showing CP values are owned Pokémon, so they are OFFER even without a heading.
-  3) Section borders/frame colors only as a supporting cue (for example, one common template uses a green frame for WANT and a red frame for OFFER, though other templates may differ).
-- If sections overlap across multiple images, count each visible Pokémon once unless clearly separate individuals.
-
-Count check (mandatory BEFORE writing the CSV):
-- Count the visible icons in each section (WANT / OFFER / background screenshots) first.
-- The CSV must account for exactly those icons: 1 row per icon, except (a) identical Pokémon may merge into 1 row with summed Qty, and (b) a gender/stock annotation may split 1 icon into 2 rows. Never output more Pokémon than are visible.
-- NEVER enumerate a complete set. Do not list all Unown letters, all Vivillon patterns, or unused labels from any candidate list below. Output ONLY what is visibly present.
-
 Rules:
 - Type: WANT (Looking For) or OFFER (For Trade; default OFFER). LF / FT are also accepted.
 - Do not crop, create, or export any images or ZIP files. Output only the CSV.
-- Never put a comma inside any field. Keep Note short (<=24 chars) and comma-free.
-- PokemonName: Official English Pokémon name (e.g., Rayquaza, Zapdos, Unown, Kartana). Put regional prefix in Form, not PokemonName (e.g., Alolan Vulpix -> Vulpix,Alola).
-- Form (Standard / Regional / Special): Normal / Alola / Galar / Hisui / Paldea / Origin / Crowned Sword (Zacian) / Crowned Shield (Zamazenta).
-- Form (Costumes): Write the concise specific costume name directly (e.g. Safari Hat, GO Fest 2026 Blue Cap). NEVER write the generic word "Costume". If unidentifiable, use a short visual label or numbered placeholder (e.g. Unknown Red Hat, Unknown Costume 1, Unknown Costume 2) so distinct unknown costumes do not collapse into one row, and list them in your final report.
-- Form (Multi-form species): Unown letter (A-Z,!,?) / Vivillon pattern (incl. Scatterbug/Spewpa) / Furfrou trim / Spinda pattern (#1-9, Heart) / Oricorio style / Flabébé color (incl. Floette/Florges) / Rotom form (Heat/Wash/Frost/Fan/Mow) / Incarnate or Therian (Tornadus/Thundurus/Landorus/Enamorus) / Paldean Tauros breed (Combat/Blaze/Aqua) / Lycanroc (Midday/Midnight/Dusk) / Toxtricity (Amped/Low Key) / Pumpkaboo & Gourgeist size (Small/Average/Large/Super) / Urshifu (Single Strike/Rapid Strike) / Castform, Burmy/Wormadam, Cherrim, Shellos/Gastrodon, Basculin, Deerling/Sawsbuck, Sinistea/Polteageist, Maushold, Squawkabilly, Tatsugiri, Dudunsparce, Poltchageist/Sinistcha form / Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core).
-- Vivillon patterns: use exact full names only: Archipelago / Continental / Elegant / Garden / High Plains / Icy Snow / Jungle / Marine / Meadow / Modern / Monsoon / Ocean / Polar / River / Sandstorm / Savanna / Sun / Tundra. "Sun" and "Monsoon" are distinct patterns; never shorten or swap them.
-- Unown: read each glyph carefully and output only visible letters. If a glyph is unreadable, omit it or report it in your final report instead of guessing.
-- Gender: append exactly "(Male)" or "(Female)" to the end of Form whenever gender matters (e.g. Safari Hat (Female), Alola (Male), Normal (Female)). Never write gender in Note, and never use abbreviations like "2M 2F", "1M", or "3F".
-- Small annotations under icons (often in red text):
-  - "NoShy" / "NoShiny" means NOT shiny: set Shiny=No even if sparkles are drawn. Do not copy "NoShy" into Note.
-  - Remaining-stock annotations such as "残♂2♀2", "♂1♀2", "♀3", "残♂1" specify stock by gender. Split into 1 row per gender with "(Male)"/"(Female)" in Form and the count in Qty (e.g. 残♂2♀2 -> two rows with Qty 2 each). "残" means remaining stock, not an extra Pokémon.
-- Shiny: Yes / No. Priority order: (1) "NoShy" annotation -> No; (2) clearly normal coloration -> No; (3) shiny coloration or sparkle effects -> Yes.
+- PokemonName: Official English Pokémon name (e.g., Rayquaza, Zapdos, Unown, Kartana)
+- Put regional prefix in Form, not PokemonName (e.g., Alolan Vulpix -> Vulpix,Alola)
+- Form: Normal / Alola / Galar / Hisui / Paldea / Origin / concise Costume name directly (e.g. Safari Hat, GO Fest 2026 Blue Cap; avoid generic "Costume") / Unown letter (A-Z,!,?) / Vivillon pattern (incl. Scatterbug/Spewpa) / Furfrou trim / Spinda pattern (#1-9, Heart) / Oricorio style / Flabébé color (incl. Floette/Florges) / Rotom form (Heat/Wash/Frost/Fan/Mow) / Incarnate or Therian (Tornadus/Thundurus/Landorus/Enamorus) / Paldean Tauros breed (Combat/Blaze/Aqua) / Lycanroc (Midday/Midnight/Dusk) / Toxtricity (Amped/Low Key) / Pumpkaboo & Gourgeist size (Small/Average/Large/Super) / Urshifu (Single Strike/Rapid Strike) / Castform, Burmy/Wormadam, Cherrim, Shellos/Gastrodon, Basculin, Deerling/Sawsbuck, Sinistea/Polteageist, Maushold, Squawkabilly, Tatsugiri, Dudunsparce, Poltchageist/Sinistcha form / Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core) / Gender: append (Male) or (Female) (or ♂/♀) to ANY Form when gender matters (e.g. Safari Hat (Female), Alola (Male), Female)
+- Shiny: Yes / No (set to Yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise No)
 - Background: Location BG / Special BG / No
 - Gigantamax: Yes / No
 - SpecialMove: Yes / No (No if unknown)
 - Qty: Integer count (sum identical Pokémon if multiple appear; default 1)
-- Note (REQUIRED for Location BG / Special BG; <=24 chars, no commas):
-  - For Location BG: write the official in-game event city or landmark name (e.g., Osaka BG, Chiba, Tennozu, Sendai, Tokyo, Tainan) ONLY if identifiable with confidence. Official Location BG city names are public event names, NOT private GPS data. NEVER guess a city from a generic skyline; if uncertain, write "Unknown BG" (or "Unknown BG 1", "Unknown BG 2" if distinct) and note it in your final report.
-  - For Special BG: write the short event/theme/species background name (e.g., Wild Area, GO Fest, Zamazenta BG, Lunala BG). If a word such as "Light" is printed on the background, set Background=Special BG and Note=Light.
+- Note (REQUIRED for Location BG / Special BG):
+  - When Background is "Location BG": ALWAYS write the official in-game event city or landmark name (e.g., Osaka BG, Chiba, Tennozu, Sendai, Tokyo, Tainan) in Note. Official Pokémon GO Location Background city names are public event names, NOT private GPS data.
+  - When Background is "Special BG": ALWAYS write the short event/theme/species background name if identifiable (e.g., Wild Area, GO Fest, Zamazenta BG, Lunala BG).
   - For privacy, exclude ONLY personal info such as Trainer Name, nicknames, or the personal catch address/map at the bottom of the screen.
-- If a species cannot be identified with confidence, do not invent one: omit it from the CSV and list its position in your final report.
 - IMPORTANT: Exclude untradable Mythical Pokémon (such as Mew, Celebi, Jirachi, Deoxys, Darkrai, Genesect, Hoopa, Zarude). Meltan and Melmetal ARE tradable and may be included.
 
 Example:
 FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG
 WANT,Zapdos,Galar,No,No,No,No,1,
 OFFER,Unown,G,Yes,No,No,No,1,
-OFFER,Pikachu,Safari Hat,Yes,No,No,No,1,
-OFFER,Pikachu,Kurta,No,No,No,No,1,
-OFFER,Kyogre,Normal,No,Special BG,No,No,1,Light
-OFFER,Xerneas,Normal,Yes,Location BG,No,No,1,Unknown BG`;
+OFFER,Pikachu,Safari Hat,Yes,No,No,No,1,`;
 
 // Always returns the English prompt for highest cross-language accuracy
 const PROMPT_REPORT_LANG_MAP = {
@@ -5161,7 +5269,7 @@ export function getAiCsvPrompt(lang = 'en') {
   const reportLang = getPromptReportLangName(lang);
   return (
     AI_CSV_PROMPT_EN +
-    `\n\nLanguage Rule:\n- Keep all CSV data and internal processing in English.\n- Write all progress updates and your final processing report in the language of the user's most recent message (if the message has only images and no text, use ${reportLang} or your system/app UI language).\n- In your final report, always include: visible icon counts per section (WANT / OFFER / background screenshots), total CSV rows, reconciliation of merges/gender splits, and any uncertain items (Unknown Costume, Unknown BG, unreadable Unown, unidentified species).`
+    `\n\nLanguage Rule:\n- Keep all CSV data and internal processing in English.\n- Write all progress updates and your final processing report in ${reportLang}.`
   );
 }
 

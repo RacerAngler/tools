@@ -449,9 +449,14 @@ export async function submitToHostInbox({ inboxRef, returnPayload }) {
       body: JSON.stringify({ writeToken: parsed.writeToken, raw: String(returnPayload) }),
       signal: ctrl.signal
     });
-    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    if (!resp.ok) return { ok: false, status: resp.status, reason: resp.status === 429 ? 'rate_limit' : `http_${resp.status}` };
     const data = await resp.json();
-    return { ok: Boolean(data?.ok), count: Number(data?.count || 0) };
+    return {
+      ok: Boolean(data?.ok),
+      duplicate: Boolean(data?.duplicate),
+      id: String(data?.id || ''),
+      count: Number(data?.count || 0)
+    };
   } catch (err) {
     return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
   } finally {
@@ -855,6 +860,167 @@ export async function deleteCloudBackupSlot({ workerUrl, apiKey, slot }) {
     return { ok: true, slot: s };
   } catch (err) {
     return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+
+// ============================================================================
+// Web Push Subscription & Test Client Helpers (v1.8.2)
+// ============================================================================
+export function urlBase64ToUint8Array(base64String) {
+  const s = String(base64String || '').trim();
+  const padding = '='.repeat((4 - (s.length % 4)) % 4);
+  const b64 = (s + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(b64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+export async function fetchPushPublicKey({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/public-key`, {
+      method: 'GET',
+      headers: { 'X-API-Key': key },
+      cache: 'no-store',
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 404) return { ok: false, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    if (!data?.ok || !data?.publicKey) return { ok: false, reason: 'bad_response' };
+    return { ok: true, publicKey: String(data.publicKey), subCount: Number(data.subCount || 0) };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function registerPushSubscription({ workerUrl, apiKey, subscription }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  const subJson = subscription && typeof subscription.toJSON === 'function' ? subscription.toJSON() : subscription;
+  if (!base || !key || !subJson?.endpoint) return { ok: false, reason: 'invalid' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: JSON.stringify({
+        subscription: { endpoint: subJson.endpoint },
+        ua: String(navigator.userAgent || '').slice(0, 64)
+      }),
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 404) return { ok: false, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    return { ok: Boolean(data?.ok), subCount: Number(data?.subCount || 0) };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function unregisterPushSubscription({ workerUrl, apiKey, endpoint = '', all = false }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/unsubscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: JSON.stringify(all ? { all: true } : { endpoint: String(endpoint || '') }),
+      signal: ctrl.signal
+    });
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    return { ok: Boolean(data?.ok), subCount: Number(data?.subCount || 0) };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function sendTestPushNotification({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: '{}',
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 404) return { ok: false, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    return {
+      ok: Boolean(data?.ok),
+      sent: Number(data?.sent || 0),
+      failed: Number(data?.failed || 0),
+      pruned: Number(data?.pruned || 0),
+      total: Number(data?.total || 0)
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+
+export async function checkPushSubscriptionStatus({ workerUrl, apiKey, endpoint }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  const ep = String(endpoint || '').trim();
+  if (!base || !key || !ep) return { ok: false, reason: 'not_configured', registered: false };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: JSON.stringify({ endpoint: ep }),
+      cache: 'no-store',
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth', registered: false };
+    if (resp.status === 404) return { ok: false, reason: 'unsupported', registered: false };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}`, registered: false };
+    const data = await resp.json();
+    return {
+      ok: Boolean(data?.ok),
+      registered: Boolean(data?.registered),
+      subCount: Number(data?.subCount || 0),
+      publicKey: String(data?.publicKey || '')
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network', registered: false };
   } finally {
     clearTimeout(timer);
   }

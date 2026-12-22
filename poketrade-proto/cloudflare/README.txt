@@ -22,7 +22,7 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
   「Create application」→「Deploy Hello World」→「Deploy」で Worker を作成し、
   Overview のタブ右端「…」→「Edit code」から `worker.js` を開きます。
   見本コードを消して同フォルダの `worker-user.js`（一般ユーザー向け軽量版）を貼り付け、
-  Preview 更新（↻）で `PokéTrade User Worker v1.8.0 OK` を確認後、「Deploy」して
+  Preview 更新（↻）で `PokéTrade User Worker v1.8.2 OK` を確認後、「Deploy」して
   左上の `<`（Worker名）で Overview へ戻ります。
   （※管理機能や共有カタログ配信まで含める場合は `worker.js` を使用します）
 - STEP 4（合言葉生成・Secret / Binding 設定・URL 取得）:
@@ -39,7 +39,7 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
   3. （任意）Worker 名を変えたい場合は Settings 下部の General > Name を変更し、
      下部 Unsaved changes バーの「Deploy」を押します。
   4. Overview へ戻り、上部リンク（`〇〇.<サブドメイン>.workers.dev`）をタップして
-     `PokéTrade User Worker v1.8.0 OK` を確認し、アドレスバーから `https://` 付き URL をコピーします。
+     `PokéTrade User Worker v1.8.2 OK` を確認し、アドレスバーから `https://` 付き URL をコピーします。
 - STEP 5（接続テスト・保存）:
   ./setup.html の STEP 5（またはアプリ内「設定」タブ）に Worker URL と UPLOAD_KEY を入力し、
   「🔌 自動接続テストを実行」で 1/2・2/2 ともに OK を確認して保存します。
@@ -226,3 +226,16 @@ v1.8.1 Guest Pinpoint Resolver & KV Read Optimization (worker.js)
   * MEM_PACK_MAX_ENTRIES: 20 -> 40 (32MB total cap), MEM_THUMB_MAX_ENTRIES: 400 -> 800 (16MB total cap).
   * Public TTLs (manifest/pack/thumb/city-aliases): 3 min -> 10 min.
   * Added Access-Control-Max-Age: 86400 to CORS headers to cache OPTIONS preflights.
+
+===============================================================================
+v1.8.2 PWA Standalone Web Push & Duplicate Request Guard (worker.js / worker-user.js)
+===============================================================================
+- Added RFC 8292 payloadless Web Push notifications for Host Inbox (no extra Secrets):
+  * Auto-generates ECDSA P-256 VAPID keypair in MEDIA_KV (push_vapid_v1) on first use.
+  * Endpoints (X-API-Key required): GET /push/public-key, POST /push/subscribe (max 3 devices,
+    SSRF allowlist for FCM / Apple / Mozilla / WNS / Samsung / Huawei), POST /push/unsubscribe,
+    POST /push/test.
+  * Dispatched asynchronously via ctx.waitUntil() on new inbox submissions; auto-prunes 404/410.
+- Added exact duplicate submission short-circuit on POST /inbox/:id/submit:
+  * Identical payloads return { ok: true, duplicate: true } with 0 KV Write and 0 Web Push.
+  * Added NAT-friendly per-IP submit rate limit (20 requests / 60s).

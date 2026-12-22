@@ -6,7 +6,7 @@
 import { SUPPORTED_LANGS, t } from './i18n.js';
 import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
 import { getArtworkUrl } from './pokedex.js';
-import { escapeHtml, resolveDisplayForm, renderSlimCard } from './ui-cards.js';
+import { escapeHtml, renderDexPillHtml, resolveDisplayForm, renderSlimCard } from './ui-cards.js';
 import {
   DEFAULT_QR_ECC,
   RETURN_QR_PREFIX,
@@ -711,11 +711,13 @@ export class RequestsUI {
     this._renderGuestList(container, ranked);
   }
 
-  _formatCandidatePreview(items, lang) {
+  _formatCandidatePreviewHtml(items, lang) {
     if (!Array.isArray(items) || items.length === 0) return '';
-    const first = this._formatSnapLabel(items[0], lang);
+    const firstItem = items[0];
+    const dexPill = renderDexPillHtml(firstItem, 'preview-dex-pill');
+    const first = escapeHtml(this._formatSnapLabel(firstItem, lang));
     const extra = items.length - 1;
-    return extra > 0 ? `${first} +${extra}` : first;
+    return `${dexPill}<strong>${first}${extra > 0 ? ` +${extra}` : ''}</strong>`;
   }
 
   _renderGuestList(container, ranked) {
@@ -794,7 +796,7 @@ export class RequestsUI {
               : (guest.nickname || t('guestNoNick', lang));
             const timeStr = guest.scannedAt ? new Date(guest.scannedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
 
-            const hostWantPreview = this._formatCandidatePreview(
+            const hostWantPreviewHtml = this._formatCandidatePreviewHtml(
               requestedOffers.map((r) => r.item),
               lang
             );
@@ -802,14 +804,14 @@ export class RequestsUI {
               ...matchedWants.map((w) => w.item),
               ...customOffers.map((c) => c.item)
             ];
-            const guestOfferPreview = this._formatCandidatePreview(guestOfferItems, lang);
+            const guestOfferPreviewHtml = this._formatCandidatePreviewHtml(guestOfferItems, lang);
 
             const previewRows = [];
-            if (hostWantPreview) {
-              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('catalogPreviewHostWant', lang))}:</span> <strong>${escapeHtml(hostWantPreview)}</strong></div>`);
+            if (hostWantPreviewHtml) {
+              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('catalogPreviewHostWant', lang))}:</span> <span class="inperson-preview-val">${hostWantPreviewHtml}</span></div>`);
             }
-            if (guestOfferPreview) {
-              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('catalogPreviewGuestOffer', lang))}:</span> <strong>${escapeHtml(guestOfferPreview)}</strong></div>`);
+            if (guestOfferPreviewHtml) {
+              previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('catalogPreviewGuestOffer', lang))}:</span> <span class="inperson-preview-val">${guestOfferPreviewHtml}</span></div>`);
             }
             if (!isCatalog && memoStr) {
               previewRows.push(`<div class="inperson-preview-line"><span class="inperson-preview-lbl">${escapeHtml(t('guestMemoLabel', lang))}:</span> ${escapeHtml(memoStr)}</div>`);
@@ -917,7 +919,7 @@ export class RequestsUI {
                     <span class="history-poke-unit">
                       ${this._renderHistoryPokeThumb(tr.hostOfferSnap)}
                       <span class="history-poke">
-                        ${escapeHtml(hostSide)}
+                        <span class="history-poke-main">${renderDexPillHtml(tr.hostOfferSnap, 'history-dex-pill')}<span>${escapeHtml(hostSide)}</span></span>
                         ${hostSideSub && hostSideSub !== hostSide ? `<span class="history-poke-sub">${escapeHtml(hostSideSub)}</span>` : ''}
                       </span>
                     </span>
@@ -925,7 +927,7 @@ export class RequestsUI {
                     <span class="history-poke-unit">
                       ${this._renderHistoryPokeThumb(tr.guestOfferSnap)}
                       <span class="history-poke">
-                        ${escapeHtml(guestSide)}
+                        <span class="history-poke-main">${renderDexPillHtml(tr.guestOfferSnap, 'history-dex-pill')}<span>${escapeHtml(guestSide)}</span></span>
                         ${guestSideSub && guestSideSub !== guestSide ? `<span class="history-poke-sub">${escapeHtml(guestSideSub)}</span>` : ''}
                       </span>
                     </span>

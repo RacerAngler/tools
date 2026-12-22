@@ -1016,12 +1016,16 @@ export class GuestUI {
       isPicked
     });
 
-    this._el('#guest-detail-dex').textContent = view.dexText;
+    const dexBadgeEl = this._el('#guest-detail-dex');
+    if (dexBadgeEl) {
+      dexBadgeEl.textContent = '';
+      dexBadgeEl.hidden = true;
+    }
     this._el('#guest-detail-owner').textContent = view.ownerText;
     const artWrap = this._el('#guest-detail-art-wrap');
     artWrap.className = view.artWrapClass;
     artWrap.innerHTML = view.artHtml;
-    this._el('#guest-detail-name-p').textContent = view.namePrimary;
+    this._el('#guest-detail-name-p').innerHTML = view.namePrimaryHtml || escapeHtml(view.namePrimary);
     this._el('#guest-detail-attrs').innerHTML = view.attrsHtml;
     const metaBox = this._el('#guest-detail-meta');
     metaBox.hidden = !view.hasMeta;

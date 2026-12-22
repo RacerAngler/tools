@@ -10751,3 +10751,165 @@ html[data-theme="dark"] .gender-badge.is-f { color: #F472B6; }
     gap: 5px;
   }
 }
+
+/* ==================== v1.8.1-proto.9: 0025 Rounded Dex Number Label Before Name ==================== */
+.dex-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  background: rgba(241, 245, 249, 0.96);
+  color: #334155;
+  border: 1px solid rgba(100, 116, 139, 0.36);
+  vertical-align: middle;
+}
+
+html[data-theme="dark"] .dex-pill {
+  background: rgba(51, 65, 85, 0.88);
+  color: #CBD5E1;
+  border-color: rgba(148, 163, 184, 0.34);
+}
+
+/* Tile Card (light/dark + shiny/bg) */
+.tile-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tile-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.tile-name .gender-badge {
+  margin-left: 0;
+  flex-shrink: 0;
+}
+.tile-dex-pill {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+}
+.tile-card.is-pdf-tile.is-shiny .tile-dex-pill {
+  background: rgba(254, 243, 199, 0.96);
+  color: #78350F;
+  border-color: rgba(180, 123, 0, 0.42);
+}
+html[data-theme="dark"] .tile-card.is-pdf-tile.is-shiny .tile-dex-pill {
+  background: rgba(120, 53, 15, 0.55);
+  color: #FDE68A;
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+/* Slim List Card */
+.slim-line-top {
+  align-items: center;
+  gap: 5px;
+}
+.slim-dex-pill {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.7rem;
+}
+
+/* Catalog Detail Modal */
+.catalog-detail-name-p {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.detail-dex-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+}
+
+/* Confirmed / Deal Sheet Card */
+.cc-name-p {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cc-dex-pill {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.74rem;
+}
+
+/* Export-Style Zoom Card (always light card surface) */
+.ezc-name-p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ezc-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.ezc-name-p .gender-badge {
+  margin-left: 0;
+  flex-shrink: 0;
+}
+.ezc-dex-pill,
+html[data-theme="dark"] .ezc-dex-pill {
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  background: rgba(241, 245, 249, 0.96);
+  color: #334155;
+  border-color: rgba(100, 116, 139, 0.4);
+}
+.export-zoom-card.is-shiny .ezc-dex-pill,
+html[data-theme="dark"] .export-zoom-card.is-shiny .ezc-dex-pill {
+  background: rgba(254, 243, 199, 0.96);
+  color: #78350F;
+  border-color: rgba(180, 123, 0, 0.45);
+}
+
+/* Face-to-Face Trade Board Card */
+.board-card-primary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.board-dex-pill {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.74rem;
+}
+
+/* Trade History & Incoming Request Preview */
+.history-poke-main {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.history-dex-pill,
+.preview-dex-pill {
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+}
+.inperson-preview-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}

@@ -18,6 +18,7 @@ import { uploadMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard } from './
 import { resolveCatalogBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
 import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
 import {
+  formatDexNumber,
   resolveDisplayForm,
   stripLeadingEmoji
 } from './ui-cards.js';
@@ -2064,18 +2065,44 @@ export class ExportUI {
       }
     }
 
-    // 5. Primary & secondary Pokémon names (full card width + optional gender symbol)
+    // 5. Primary & secondary Pokémon names (0025 rounded dex pill directly before name + optional gender symbol)
     const curY = footTop;
+    const dexNum = item.isOther ? '' : formatDexNumber(item.dex);
+    let nameStartX = ix;
+    if (dexNum) {
+      const dexFont = Math.max(6.2, Math.round(cfg.nameP * 0.72 * 10) / 10);
+      const dexPadX = tier === 'tier-xs' ? 2.2 : tier === 'tier-sm' ? 2.6 : 3.2;
+      const dexGap = tier === 'tier-xs' ? 2.5 : 3.5;
+      const dexH = Math.max(9.2, Math.min(namePHeight - 1, Math.ceil(cfg.nameP * 0.94)));
+      const dexY = curY + Math.max(0, (namePHeight - dexH) / 2 - 0.5);
+      ctx.font = `700 ${dexFont}px ${FONT_MONO}`;
+      const dexTw = ctx.measureText(dexNum).width;
+      const dexW = Math.ceil(dexTw + dexPadX * 2);
+      rrectPath(ctx, ix, dexY, dexW, dexH, Math.min(3.5, dexH / 2));
+      ctx.fillStyle = isShiny ? 'rgba(254, 243, 199, 0.96)' : 'rgba(241, 245, 249, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = isShiny ? 'rgba(180, 123, 0, 0.48)' : 'rgba(100, 116, 139, 0.45)';
+      ctx.stroke();
+      ctx.fillStyle = isShiny ? '#78350F' : '#334155';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillText(dexNum, ix + dexW / 2, dexY + dexH / 2 + 0.25);
+      ctx.textAlign = 'left';
+      nameStartX = ix + dexW + dexGap;
+    }
+
     ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     const gSym = item.gender === 'm' ? '♂' : item.gender === 'f' ? '♀' : '';
     const gReserve = gSym ? Math.ceil(cfg.nameP * 1.15) : 0;
-    const drawnPName = truncateText(ctx, pName, Math.max(16, iw - gReserve));
+    const availNameW = Math.max(14, rightEdge - nameStartX - gReserve);
+    const drawnPName = truncateText(ctx, pName, availNameW);
     ctx.fillStyle = '#14171F';
-    ctx.fillText(drawnPName, ix, curY);
+    ctx.fillText(drawnPName, nameStartX, curY);
     if (gSym) {
-      const gx = ix + ctx.measureText(drawnPName).width + 2;
+      const gx = nameStartX + ctx.measureText(drawnPName).width + 2;
       ctx.fillStyle = item.gender === 'm' ? '#2563EB' : '#DB2777';
       ctx.fillText(gSym, Math.min(rightEdge - cfg.nameP * 0.9, gx), curY);
     }

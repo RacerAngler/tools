@@ -17,6 +17,7 @@ import { resolveCustomImage, resolveBgImage } from './store.js';
 import { renderQrToCanvas, buildDealShareUrl, DEFAULT_QR_ECC } from './qr.js';
 import {
   escapeHtml,
+  renderDexPillHtml,
   renderGenderBadgeHtml,
   resolveDisplayForm,
   formatPokeDisplayName,
@@ -384,7 +385,7 @@ export class BoardAndToolsUI {
           ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
         </div>
         <div class="board-card-body">
-          <div class="board-card-primary">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}${renderGenderBadgeHtml(item)}</div>
+          <div class="board-card-primary">${renderDexPillHtml(item, 'board-dex-pill')}<span class="board-card-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>${renderGenderBadgeHtml(item)}</div>
           ${hLang !== pLang ? `<div class="board-card-sub">${escapeHtml(hName)}</div>` : ''}
           ${meta ? `<div class="poke-meta">${escapeHtml(meta)}</div>` : ''}
           <div class="tag-row" style="margin-top:4px;">${badges}</div>

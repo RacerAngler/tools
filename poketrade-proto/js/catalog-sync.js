@@ -8,7 +8,7 @@
 // ==========================================================================
 
 import { IS_PROTO, setActiveRoAsset, getActiveRoAsset, deleteActiveRoAsset, setActiveRoBgLabels } from './store.js';
-import { normalizeWorkerBaseUrl } from './media-sync.js';
+import { normalizeWorkerBaseUrl, isAppRunningOnLocalhost } from './media-sync.js';
 
 export const CATALOG_CLIENT_KEY = 'v1:ptb_cat_pub_v1_9k4m2x8p1q';
 export const DEFAULT_CATALOG_BASE_URL = 'https://poketrade-media.racerangler.workers.dev';
@@ -1923,7 +1923,7 @@ export function decodeCatalogQrRef(ref) {
     if (!/^[a-zA-Z0-9.-]+$/.test(sub)) return null;
     baseUrl = `https://${sub}.workers.dev`;
   } else if (hostPart.startsWith('u:')) {
-    baseUrl = normalizeWorkerBaseUrl(hostPart.slice(2));
+    baseUrl = normalizeWorkerBaseUrl(hostPart.slice(2), { allowLocalhost: isAppRunningOnLocalhost() });
   }
   if (!baseUrl) return null;
 

@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.1-proto.6">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.1-proto.8">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v181p6';
+      var RECOVER_KEY = 'poketrade_boot_recover_v181p8';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1092,22 +1092,6 @@
         </div>
 
         <button id="btn-save-guest-add" class="btn btn-primary btn-block" type="button"></button>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL: GUEST CLOUD BOARD 1-TAP CONFIRM (OPTION 1) ==================== -->
-    <div id="modal-guest-cloud-confirm" class="modal-backdrop is-center is-top-layer" hidden>
-      <div class="modal-sheet guest-match-popup-sheet">
-        <div class="modal-header">
-          <h2 class="modal-title" id="guest-cloud-confirm-title"></h2>
-        </div>
-        <p id="guest-cloud-confirm-desc" class="field-help" style="margin:0 0 8px;"></p>
-        <div id="guest-cloud-confirm-domain" class="cloud-confirm-domain mono"></div>
-        <p id="guest-cloud-confirm-warn" class="qr-alert is-warn" style="margin:0 0 10px;" hidden></p>
-        <div class="btn-row" style="margin-bottom:0;">
-          <button id="btn-guest-cloud-confirm-cancel" class="btn btn-secondary btn-sm" type="button"></button>
-          <button id="btn-guest-cloud-confirm-ok" class="btn btn-primary btn-sm" type="button"></button>
-        </div>
       </div>
     </div>
 
@@ -3548,6 +3532,9 @@
       swRegisterStarted = true;
       if (!('serviceWorker' in navigator)) return;
       if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') return;
+      // Record whether this page was already controlled by an older SW before registration.
+      // First-time install (null -> new SW via clients.claim()) must NEVER trigger a page reload.
+      const hadController = Boolean(navigator.serviceWorker.controller);
       try {
         swRegistration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
         if (swRegistration.waiting) {
@@ -3566,6 +3553,9 @@
         });
         let swReloading = false;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
+          renderOfflineReadiness();
+          // Never auto-reload on initial SW claim or while guest/deal screen is active
+          if (!hadController || isGuestMode || dealState.active) return;
           if (swReloading) return;
           swReloading = true;
           window.location.reload();
@@ -3903,8 +3893,12 @@
     // Phase 1: Defer SW precache (cache:'reload') on guest/deal boot until host list & assets settle + idle
     if (isGuestMode) {
       if (bootGuestPromise) {
-        const waitGuestReady = bootGuestPromise.then((ok) => (ok ? guestAssetsSettledPromise : undefined));
-        scheduleDeferredServiceWorkerRegister(waitGuestReady, 4000);
+        // Wait for cloud board fetch & decode first, then wait up to 4s for RO/media assets + idle
+        bootGuestPromise.then((ok) => {
+          if (ok) {
+            scheduleDeferredServiceWorkerRegister(guestAssetsSettledPromise, 4000);
+          }
+        }).catch(() => {});
       } else {
         scheduleDeferredServiceWorkerRegister(bootDealPromise, 2000);
       }

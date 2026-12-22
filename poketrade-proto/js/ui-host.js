@@ -40,6 +40,47 @@ import {
   renderSlimCard, renderFilterChipLabel
 } from './ui-cards.js';
 
+function splitBulkCsvLine(rawLine) {
+  const line = String(rawLine || '');
+  // TSV mode when tab is present and no quoted CSV commas are used
+  if (line.includes('\t') && !line.includes(',')) {
+    return line.split('\t').map((c) => {
+      const t = c.trim();
+      return t.length >= 2 && t.startsWith('"') && t.endsWith('"')
+        ? t.slice(1, -1).replace(/""/g, '"').trim()
+        : t;
+    });
+  }
+  const cols = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"' && cur.trim() === '') {
+      inQuotes = true;
+      cur = '';
+    } else if (ch === ',' || ch === '\t') {
+      cols.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
 function normCsvToken(val) {
   let s = String(val || '').trim().normalize('NFKC');
   s = s.replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
@@ -80,15 +121,28 @@ function parseFormToken(val, dex) {
   const picker = getSpecialPickerForDex(dex);
   if (picker) {
     const upper = raw.toUpperCase();
-    const matched = picker.items.find((it) => {
+    // Pass 1: exact match on code, label, or any localized form variant (prevents e.g. Vivillon "Sun" matching German "Monsun")
+    let matched = picker.items.find((it) => {
       if (it.code.toUpperCase() === upper) return true;
-      if (it.label && normCsvToken(it.label).includes(s)) return true;
+      if (normCsvToken(it.code) === s) return true;
+      if (it.label && normCsvToken(it.label) === s) return true;
       const variants = getAllFormLabelVariants(it.code);
       return variants.some((v) => {
         const nv = normCsvToken(v);
-        return nv && (nv === s || nv.includes(s) || (s.length >= 2 && s.includes(nv)));
+        return Boolean(nv && nv === s);
       });
     });
+    // Pass 2: fallback substring match only when Pass 1 finds no exact match
+    if (!matched) {
+      matched = picker.items.find((it) => {
+        if (it.label && normCsvToken(it.label).includes(s)) return true;
+        const variants = getAllFormLabelVariants(it.code);
+        return variants.some((v) => {
+          const nv = normCsvToken(v);
+          return Boolean(nv && (nv.includes(s) || (s.length >= 2 && s.includes(nv))));
+        });
+      });
+    }
     if (matched) {
       return { form: matched.code, formLabel: getSpecialFormLabel(dex, matched.code, 'en') };
     }
@@ -465,9 +519,12 @@ function getAiCropCsvPrompt(lang = 'en') {
     '',
     'Language Rule:',
     '- Perform all internal processing and CSV formatting in English.',
-    `- Write all progress updates and your final processing report in ${reportLang}.`,
+    `- Write all progress updates and your final processing report in the language of the user\'s most recent message (if image-only, use ${reportLang} or your system/app UI language).`,
+    '- In your final report, include section icon counts (WANT / OFFER), CSV row count, merge/gender-split reconciliation, and any uncertain items.',
     '',
-    'Step 0 — Classify EVERY Pokémon first before creating any image:',
+    'Step 0 — Count & Classify EVERY visible Pokémon first before creating any image:',
+    '- Count visible icons per section first. NEVER enumerate full sets (Unown/Vivillon/unused costume labels). Output ONLY visible Pokémon.',
+    '- Determine WANT vs OFFER by: (1) section headings first, (2) CP visible = owned = OFFER, (3) frame colors only as a supporting cue.',
     '- Costume check: Is this a Costume Pokémon (hat/outfit/event costume)? If NO (standard/normal/regional/origin/Unown/Vivillon/Furfrou/Spinda/Oricorio/Gigantamax), DO NOT crop or export a Pokémon PNG. Leave ImageFile BLANK.',
     '- Background check: Does the screenshot show a Location Background or Special Background? If YES, you MUST create a background image file and link it in BgImageFile.',
     '',
@@ -493,12 +550,13 @@ function getAiCropCsvPrompt(lang = 'en') {
     'Rules:',
     '- Type: OFFER (For Trade; default) or WANT (Looking For). FT / LF are also accepted.',
     '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
-    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio/Flabébé/Rotom/Incarnate/Therian/Paldean Tauros (Combat/Blaze/Aqua)/Lycanroc/Toxtricity/Pumpkaboo size/Urshifu/Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core) or other multi-form name, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume". Append (Male)/(Female) (or ♂/♀) to Form for ANY Pokémon when gender matters (e.g. Safari Hat (Female), Alola (Male), Female).',
-    '- Shiny: set to yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise no.',
+    '- Never put a comma inside any field. Keep Note short (<=24 chars) and comma-free.',
+    '- Form: normal, alola, galar, hisui, paldea, origin, Crowned Sword (Zacian), Crowned Shield (Zamazenta), Unown letter (A-Z,!,?), exact Vivillon pattern (Sun != Monsoon), Furfrou/Spinda/Oricorio/Flabébé/Rotom/Incarnate/Therian/Paldean Tauros (Combat/Blaze/Aqua)/Lycanroc/Toxtricity/Pumpkaboo size/Urshifu/Minior core, OR for Costume Pokémon write the concise specific costume name directly (NEVER generic "costume"; use numbered/visual labels like Unknown Costume 1 if unidentifiable). Append "(Male)" or "(Female)" to the end of Form when gender matters (e.g. Safari Hat (Female), Normal (Female)); split stock annotations like "残♂2♀2" into 1 row per gender with Qty.',
+    '- Shiny: yes or no. Priority: (1) "NoShy"/"NoShiny" annotation -> no (do not copy into Note); (2) clearly normal coloration -> no; (3) shiny coloration or sparkles -> yes.',
     '- Gigantamax / SpecialMove: yes or no',
     '- Background: none, location, or special',
     '- Qty: Integer count (merge identical rows with summed Qty; default 1)',
-    '- Note (REQUIRED when Background is location or special): For Location BG, ALWAYS write the official in-game event city/landmark name (e.g. Tokyo LBG, Chiba, Tennozu, Sendai, Tainan)—official Location BG city names are NOT private GPS info. For Special BG, ALWAYS write the event/theme/species background name (e.g. Wild Area, GO Fest, Zamazenta BG). Exclude ONLY personal info like Trainer Name or the personal catch address/map at the bottom of the screen.',
+    '- Note (REQUIRED when Background is location or special; <=24 chars, no commas): For Location BG, write the official event city/landmark name ONLY if identifiable with confidence (e.g. Tokyo LBG, Chiba, Tennozu, Sendai, Tainan; NOT private GPS info); if uncertain, write "Unknown BG" (numbered if distinct). For Special BG, write the short event/theme/species name (e.g. Wild Area, GO Fest, Zamazenta BG, Light). Exclude ONLY personal info (Trainer Name, personal catch address/map).',
     '- ImageFile (10th column): exact costume PNG filename from the ZIP ONLY for Costume Pokémon; MUST be BLANK for non-costume Pokémon.',
     '- BgImageFile (11th column): exact shared background filename from the ZIP (e.g. bg_tokyo.jpg) when a Location/Special background image is created; otherwise BLANK.',
     '- Always include all 11 columns (10 commas per row) even when ImageFile or BgImageFile is blank.',
@@ -2359,11 +2417,16 @@ export class HostUI {
       seen.add(low);
       pikaLabels.push(clean);
     }
-    if (!pikaLabels.length) return basePrompt;
+    const finalCheckFooter =
+      '\n\nFinal Check (before answering):\n' +
+      '- Output ONLY Pokémon actually visible in the image (never enumerate full sets or unused candidate labels).\n' +
+      '- Verify section icon counts match CSV rows (accounting for identical merges and gender splits), keep every field comma-free (Note <=24 chars), and include the reconciliation + uncertain items in your final report.';
+    if (!pikaLabels.length) return basePrompt + finalCheckFooter;
     return (
       basePrompt +
-      '\n\nRegistered Pikachu (#25) Costume Labels (ALWAYS pick the closest exact label from this list for Pikachu costumes; append "(Female)" if heart-shaped tail, or "(Male)" when straight-tail male gender is specified):\n' +
-      pikaLabels.join(' | ')
+      '\n\nRegistered Pikachu (#25) Costume Labels (candidate labels only: pick the closest exact label from this list ONLY for a Pikachu costume actually visible in the image; NEVER output labels that are not visible; append "(Female)" if heart-shaped tail, or "(Male)" when straight-tail male gender is specified):\n' +
+      pikaLabels.join(' | ') +
+      finalCheckFooter
     );
   }
 
@@ -3055,7 +3118,7 @@ export class HostUI {
 
     const explicitBgTargets = new Set();
     for (const rawLine of lines) {
-      const c = rawLine.split(/[,\t]/).map((x) => x.trim());
+      const c = splitBulkCsvLine(rawLine);
       const bgCol = (c[10] || '').trim().toLowerCase();
       if (bgCol) {
         explicitBgTargets.add(bgCol);
@@ -3091,7 +3154,7 @@ export class HostUI {
     };
 
     for (const line of lines) {
-      const cols = line.split(/[,\t]/).map((c) => c.trim());
+      const cols = splitBulkCsvLine(line);
       if (cols.length < 2) {
         parsed.push({ ok: false, raw: line, reason: 'Columns < 2' });
         errCount++;

@@ -5089,33 +5089,58 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
   }
 };
 
-export const AI_CSV_PROMPT_EN = `Read the Pokémon GO screenshot(s) and convert the visible trade Pokémon into headerless CSV rows inside a single code block (1 Pokémon per line).
+export const AI_CSV_PROMPT_EN = `Read the Pokémon GO screenshot(s), collage(s), or printed trade list photo(s) and convert ONLY the visible trade Pokémon into headerless CSV rows inside a single code block (1 Pokémon per line).
 
 Format:
 Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note
 
+First, understand the layout before reading any Pokémon:
+- Inspect the entire image, including small annotations written under each icon.
+- Determine WANT vs OFFER in this priority order:
+  1) Section headings first: "I Want" / "Looking For" / "LF" / "欲しいポケモン" = WANT; "Can be given" / "For Trade" / "FT" / "出せるポケモン" = OFFER.
+  2) Pasted individual screenshots showing CP values are owned Pokémon, so they are OFFER even without a heading.
+  3) Section borders/frame colors only as a supporting cue (for example, one common template uses a green frame for WANT and a red frame for OFFER, though other templates may differ).
+- If sections overlap across multiple images, count each visible Pokémon once unless clearly separate individuals.
+
+Count check (mandatory BEFORE writing the CSV):
+- Count the visible icons in each section (WANT / OFFER / background screenshots) first.
+- The CSV must account for exactly those icons: 1 row per icon, except (a) identical Pokémon may merge into 1 row with summed Qty, and (b) a gender/stock annotation may split 1 icon into 2 rows. Never output more Pokémon than are visible.
+- NEVER enumerate a complete set. Do not list all Unown letters, all Vivillon patterns, or unused labels from any candidate list below. Output ONLY what is visibly present.
+
 Rules:
 - Type: WANT (Looking For) or OFFER (For Trade; default OFFER). LF / FT are also accepted.
 - Do not crop, create, or export any images or ZIP files. Output only the CSV.
-- PokemonName: Official English Pokémon name (e.g., Rayquaza, Zapdos, Unown, Kartana)
-- Put regional prefix in Form, not PokemonName (e.g., Alolan Vulpix -> Vulpix,Alola)
-- Form: Normal / Alola / Galar / Hisui / Paldea / Origin / concise Costume name directly (e.g. Safari Hat, GO Fest 2026 Blue Cap; avoid generic "Costume") / Unown letter (A-Z,!,?) / Vivillon pattern (incl. Scatterbug/Spewpa) / Furfrou trim / Spinda pattern (#1-9, Heart) / Oricorio style / Flabébé color (incl. Floette/Florges) / Rotom form (Heat/Wash/Frost/Fan/Mow) / Incarnate or Therian (Tornadus/Thundurus/Landorus/Enamorus) / Paldean Tauros breed (Combat/Blaze/Aqua) / Lycanroc (Midday/Midnight/Dusk) / Toxtricity (Amped/Low Key) / Pumpkaboo & Gourgeist size (Small/Average/Large/Super) / Urshifu (Single Strike/Rapid Strike) / Castform, Burmy/Wormadam, Cherrim, Shellos/Gastrodon, Basculin, Deerling/Sawsbuck, Sinistea/Polteageist, Maushold, Squawkabilly, Tatsugiri, Dudunsparce, Poltchageist/Sinistcha form / Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core) / Gender: append (Male) or (Female) (or ♂/♀) to ANY Form when gender matters (e.g. Safari Hat (Female), Alola (Male), Female)
-- Shiny: Yes / No (set to Yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise No)
+- Never put a comma inside any field. Keep Note short (<=24 chars) and comma-free.
+- PokemonName: Official English Pokémon name (e.g., Rayquaza, Zapdos, Unown, Kartana). Put regional prefix in Form, not PokemonName (e.g., Alolan Vulpix -> Vulpix,Alola).
+- Form (Standard / Regional / Special): Normal / Alola / Galar / Hisui / Paldea / Origin / Crowned Sword (Zacian) / Crowned Shield (Zamazenta).
+- Form (Costumes): Write the concise specific costume name directly (e.g. Safari Hat, GO Fest 2026 Blue Cap). NEVER write the generic word "Costume". If unidentifiable, use a short visual label or numbered placeholder (e.g. Unknown Red Hat, Unknown Costume 1, Unknown Costume 2) so distinct unknown costumes do not collapse into one row, and list them in your final report.
+- Form (Multi-form species): Unown letter (A-Z,!,?) / Vivillon pattern (incl. Scatterbug/Spewpa) / Furfrou trim / Spinda pattern (#1-9, Heart) / Oricorio style / Flabébé color (incl. Floette/Florges) / Rotom form (Heat/Wash/Frost/Fan/Mow) / Incarnate or Therian (Tornadus/Thundurus/Landorus/Enamorus) / Paldean Tauros breed (Combat/Blaze/Aqua) / Lycanroc (Midday/Midnight/Dusk) / Toxtricity (Amped/Low Key) / Pumpkaboo & Gourgeist size (Small/Average/Large/Super) / Urshifu (Single Strike/Rapid Strike) / Castform, Burmy/Wormadam, Cherrim, Shellos/Gastrodon, Basculin, Deerling/Sawsbuck, Sinistea/Polteageist, Maushold, Squawkabilly, Tatsugiri, Dudunsparce, Poltchageist/Sinistcha form / Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core).
+- Vivillon patterns: use exact full names only: Archipelago / Continental / Elegant / Garden / High Plains / Icy Snow / Jungle / Marine / Meadow / Modern / Monsoon / Ocean / Polar / River / Sandstorm / Savanna / Sun / Tundra. "Sun" and "Monsoon" are distinct patterns; never shorten or swap them.
+- Unown: read each glyph carefully and output only visible letters. If a glyph is unreadable, omit it or report it in your final report instead of guessing.
+- Gender: append exactly "(Male)" or "(Female)" to the end of Form whenever gender matters (e.g. Safari Hat (Female), Alola (Male), Normal (Female)). Never write gender in Note, and never use abbreviations like "2M 2F", "1M", or "3F".
+- Small annotations under icons (often in red text):
+  - "NoShy" / "NoShiny" means NOT shiny: set Shiny=No even if sparkles are drawn. Do not copy "NoShy" into Note.
+  - Remaining-stock annotations such as "残♂2♀2", "♂1♀2", "♀3", "残♂1" specify stock by gender. Split into 1 row per gender with "(Male)"/"(Female)" in Form and the count in Qty (e.g. 残♂2♀2 -> two rows with Qty 2 each). "残" means remaining stock, not an extra Pokémon.
+- Shiny: Yes / No. Priority order: (1) "NoShy" annotation -> No; (2) clearly normal coloration -> No; (3) shiny coloration or sparkle effects -> Yes.
 - Background: Location BG / Special BG / No
 - Gigantamax: Yes / No
 - SpecialMove: Yes / No (No if unknown)
 - Qty: Integer count (sum identical Pokémon if multiple appear; default 1)
-- Note (REQUIRED for Location BG / Special BG):
-  - When Background is "Location BG": ALWAYS write the official in-game event city or landmark name (e.g., Osaka BG, Chiba, Tennozu, Sendai, Tokyo, Tainan) in Note. Official Pokémon GO Location Background city names are public event names, NOT private GPS data.
-  - When Background is "Special BG": ALWAYS write the short event/theme/species background name if identifiable (e.g., Wild Area, GO Fest, Zamazenta BG, Lunala BG).
+- Note (REQUIRED for Location BG / Special BG; <=24 chars, no commas):
+  - For Location BG: write the official in-game event city or landmark name (e.g., Osaka BG, Chiba, Tennozu, Sendai, Tokyo, Tainan) ONLY if identifiable with confidence. Official Location BG city names are public event names, NOT private GPS data. NEVER guess a city from a generic skyline; if uncertain, write "Unknown BG" (or "Unknown BG 1", "Unknown BG 2" if distinct) and note it in your final report.
+  - For Special BG: write the short event/theme/species background name (e.g., Wild Area, GO Fest, Zamazenta BG, Lunala BG). If a word such as "Light" is printed on the background, set Background=Special BG and Note=Light.
   - For privacy, exclude ONLY personal info such as Trainer Name, nicknames, or the personal catch address/map at the bottom of the screen.
+- If a species cannot be identified with confidence, do not invent one: omit it from the CSV and list its position in your final report.
 - IMPORTANT: Exclude untradable Mythical Pokémon (such as Mew, Celebi, Jirachi, Deoxys, Darkrai, Genesect, Hoopa, Zarude). Meltan and Melmetal ARE tradable and may be included.
 
 Example:
 FT,Rayquaza,Normal,Yes,Location BG,No,Yes,2,Osaka BG
 WANT,Zapdos,Galar,No,No,No,No,1,
 OFFER,Unown,G,Yes,No,No,No,1,
-OFFER,Pikachu,Safari Hat,Yes,No,No,No,1,`;
+OFFER,Pikachu,Safari Hat,Yes,No,No,No,1,
+OFFER,Pikachu,Kurta,No,No,No,No,1,
+OFFER,Kyogre,Normal,No,Special BG,No,No,1,Light
+OFFER,Xerneas,Normal,Yes,Location BG,No,No,1,Unknown BG`;
 
 // Always returns the English prompt for highest cross-language accuracy
 const PROMPT_REPORT_LANG_MAP = {
@@ -5136,7 +5161,7 @@ export function getAiCsvPrompt(lang = 'en') {
   const reportLang = getPromptReportLangName(lang);
   return (
     AI_CSV_PROMPT_EN +
-    `\n\nLanguage Rule:\n- Keep all CSV data and internal processing in English.\n- Write all progress updates and your final processing report in ${reportLang}.`
+    `\n\nLanguage Rule:\n- Keep all CSV data and internal processing in English.\n- Write all progress updates and your final processing report in the language of the user's most recent message (if the message has only images and no text, use ${reportLang} or your system/app UI language).\n- In your final report, always include: visible icon counts per section (WANT / OFFER / background screenshots), total CSV rows, reconciliation of merges/gender splits, and any uncertain items (Unknown Costume, Unknown BG, unreadable Unown, unidentified species).`
   );
 }
 

@@ -1822,8 +1822,16 @@ export class ExportUI {
     ctx.font = `900 ${cfg.nameP}px ${FONT_UI}`;
     const pNameFullW = ctx.measureText(pName).width;
     const baseGReserve = gSym ? Math.ceil(cfg.nameP * 1.05) + 2 : 0;
-    const inlineAvailW = Math.max(14, iw - (dexNum ? dexW + dexGap : 0) - baseGReserve);
-    const dexMovesAbove = Boolean(dexNum && pNameFullW * 0.90 > inlineAvailW);
+    const inlineSubAvailW = Math.max(14, iw - (dexNum ? dexW + dexGap : 0));
+    const inlineAvailW = Math.max(14, inlineSubAvailW - baseGReserve);
+    let sNameFullW = 0;
+    if (showSub) {
+      ctx.font = `700 ${cfg.nameS}px ${FONT_UI}`;
+      sNameFullW = ctx.measureText(sName).width;
+    }
+    const dexMovesAbove = Boolean(
+      dexNum && (pNameFullW * 0.90 > inlineAvailW || (showSub && sNameFullW * 0.78 > inlineSubAvailW))
+    );
     const hasMetaRow = showFormPill || dexMovesAbove;
     const metaRowH = hasMetaRow ? (showFormPill ? Math.max(formPillH, dexMovesAbove ? dexH : 0) : dexH) : 0;
 
@@ -2156,17 +2164,18 @@ export class ExportUI {
     }
 
     if (showSub) {
+      const subAvailW = Math.max(14, rightEdge - nameStartX);
       ctx.font = `700 ${cfg.nameS}px ${FONT_UI}`;
-      const sFullW = ctx.measureText(sName).width;
+      const sFullW = sNameFullW || ctx.measureText(sName).width;
       let effNameSFont = cfg.nameS;
-      if (sFullW > iw) {
+      if (sFullW > subAvailW) {
         const minSubFont = Math.max(5.8, cfg.nameS * 0.76);
-        const targetSub = cfg.nameS * (iw / Math.max(1, sFullW));
+        const targetSub = cfg.nameS * (subAvailW / Math.max(1, sFullW));
         effNameSFont = Math.max(minSubFont, Math.min(cfg.nameS, Math.floor(targetSub * 10) / 10));
         ctx.font = `700 ${effNameSFont}px ${FONT_UI}`;
       }
       ctx.fillStyle = '#0F766E';
-      ctx.fillText(truncateText(ctx, sName, iw), ix, curY + namePHeight);
+      ctx.fillText(truncateText(ctx, sName, subAvailW), nameStartX, curY + namePHeight);
     }
 
     ctx.restore();

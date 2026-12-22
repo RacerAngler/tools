@@ -208,6 +208,7 @@ export function renderSlimCard(
     const uiBottomHtml = rightBottomHtml || '';
     const hasTopRightStack = Boolean(uiTopHtml || uiBottomHtml || bgLabelText);
 
+    const tileDexPill = renderDexPillHtml(item, 'tile-dex-pill');
     // 6-layer stack (bottom -> top):
     // z:0 Background -> z:1 Large Pokemon -> z:2 Bottom Gradient -> z:3 Text -> z:4 Badges -> z:5 Top-Right UI
     const tileBodyInner = `
@@ -227,8 +228,9 @@ export function renderSlimCard(
             ${tileChipHtml}
           </div>
         ` : ''}
-        <div class="tile-name-wrap">
-          <div class="tile-name">${renderDexPillHtml(item, 'tile-dex-pill')}<span class="tile-name-text">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>${renderGenderBadgeHtml(item)}</div>
+        <div class="tile-name-wrap${tileDexPill ? ' has-dex-pill' : ''}">
+          ${tileDexPill}
+          <div class="tile-name"><span class="tile-name-text">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>${renderGenderBadgeHtml(item)}</div>
           ${showSubName && subLang && subLang !== primaryLang && sName ? `<div class="tile-sub-name">${escapeHtml(sName)}</div>` : ''}
         </div>
         ${extraBottomHtml ? `<div class="tile-extra-row">${extraBottomHtml}</div>` : ''}
@@ -270,6 +272,12 @@ export function renderSlimCard(
     .filter(Boolean)
     .join(' ');
 
+  const slimDexNum = item.isOther ? '' : formatDexNumber(item.dex);
+  const slimDexPill = renderDexPillHtml(item, 'slim-dex-pill');
+  const showSlimSub = Boolean(showSubName && subLang && subLang !== primaryLang && sName);
+  const slimSubSpacer = slimDexNum && showSlimSub
+    ? `<span class="dex-pill slim-dex-pill is-dex-spacer mono" aria-hidden="true">${slimDexNum}</span>`
+    : '';
   const bodyInner = `
     <div class="slim-icon-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
       ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy" decoding="async">` : ''}
@@ -279,12 +287,13 @@ export function renderSlimCard(
       ${isUnown ? `<span class="unown-badge unown-badge-xs mono">${escapeHtml(item.form)}</span>` : ''}
     </div>
     <div class="slim-line-top">
-      ${renderDexPillHtml(item, 'slim-dex-pill')}
+      ${slimDexPill}
       <span class="slim-name">${escapeHtml(pName)}${renderGenderBadgeHtml(item)}</span>
       ${formInline ? `<span class="slim-form">${escapeHtml(formInline)}</span>` : ''}
     </div>
     <div class="slim-line-bottom">
-      ${showSubName && subLang && subLang !== primaryLang && sName ? `<span class="slim-sub-name">${escapeHtml(sName)}</span>` : ''}
+      ${slimSubSpacer}
+      ${showSlimSub ? `<span class="slim-sub-name">${escapeHtml(sName)}</span>` : ''}
       ${icons ? `<span class="slim-icons">${icons}</span>` : ''}
       ${bgLabelText ? `<span class="slim-bg-chip" title="${escapeHtml(bgLabelText)}">${escapeHtml(bgLabelText)}</span>` : ''}
       ${extraBottomHtml}
@@ -656,6 +665,7 @@ export function renderConfirmedCard(
   const unownClass = isBoard ? 'unown-badge mono' : 'unown-badge unown-badge-sm mono';
 
   const ccBg = resolveBgImage(item);
+  const ccDexPill = renderDexPillHtml(item, 'cc-dex-pill');
   return `
     <article class="confirmed-card ${variantClass} ${item.shiny ? 'is-shiny-card' : ''} ${confirmed ? 'is-agreed' : ''} ${animClass} ${ccBg ? 'has-card-bg' : ''}" data-confirmed-side="${escapeHtml(side)}">
       ${ccBg ? `<img class="card-bg-img" src="${ccBg}" alt="" loading="lazy" decoding="async">` : ''}
@@ -677,8 +687,9 @@ export function renderConfirmedCard(
           ${isUnown ? `<span class="${unownClass}">${escapeHtml(item.form)}</span>` : ''}
         </div>
         <div class="cc-detail-col">
-          <div class="cc-name-row">
-            <span class="cc-name-p">${renderDexPillHtml(item, 'cc-dex-pill')}<span class="cc-name-text">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>${renderGenderBadgeHtml(item)}</span>
+          <div class="cc-name-row${ccDexPill ? ' has-dex-pill' : ''}">
+            ${ccDexPill}
+            <span class="cc-name-p"><span class="cc-name-text">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>${renderGenderBadgeHtml(item)}</span>
             ${subLang && subLang !== primaryLang ? `<span class="cc-name-s">${escapeHtml(sName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>` : ''}
           </div>
           <div class="cc-pills">
@@ -803,6 +814,7 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
   const bgLabelText = resolveBgLabel(item);
   const moveLabel = String(t('attrMove', primaryLang) || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim() || t('attrMove', primaryLang);
   const chipText = noteText || (item.move ? moveLabel : '');
+  const ezcDexPill = renderDexPillHtml(item, 'ezc-dex-pill');
 
   return `
     <div class="export-zoom-card ${isShiny ? 'is-shiny' : ''} ${bgUrl ? 'has-bg' : ''}">
@@ -817,8 +829,9 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
           ${chipText ? `<span class="ezc-chip">${escapeHtml(chipText)}</span>` : ''}
         </div>
         ${showFormPill ? `<div class="ezc-form-row"><span class="ezc-form-pill" style="background:${formColor};">${escapeHtml(formP)}</span></div>` : ''}
-        <div class="ezc-foot">
-          <div class="ezc-name-p">${renderDexPillHtml(item, 'ezc-dex-pill')}<span class="ezc-name-text">${escapeHtml(pName)}</span>${renderGenderBadgeHtml(item)}</div>
+        <div class="ezc-foot${ezcDexPill ? ' has-dex-pill' : ''}">
+          ${ezcDexPill}
+          <div class="ezc-name-p"><span class="ezc-name-text">${escapeHtml(pName)}</span>${renderGenderBadgeHtml(item)}</div>
           ${showSub ? `<div class="ezc-name-s">${escapeHtml(sName)}</div>` : ''}
         </div>
       </div>

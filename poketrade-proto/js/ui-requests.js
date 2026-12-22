@@ -899,6 +899,8 @@ export class RequestsUI {
               const gLang = tr.guestLang || this.partnerLang;
               const hostSideSub = gLang !== lang ? this._formatSnapLabel(tr.hostOfferSnap, gLang) : '';
               const guestSideSub = gLang !== lang ? this._formatSnapLabel(tr.guestOfferSnap, gLang) : '';
+              const hostDexPill = renderDexPillHtml(tr.hostOfferSnap, 'history-dex-pill');
+              const guestDexPill = renderDexPillHtml(tr.guestOfferSnap, 'history-dex-pill');
               const timeStr = tr.completedAt
                 ? new Date(tr.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                 : '';
@@ -918,16 +920,18 @@ export class RequestsUI {
                   <div class="history-pair">
                     <span class="history-poke-unit">
                       ${this._renderHistoryPokeThumb(tr.hostOfferSnap)}
-                      <span class="history-poke">
-                        <span class="history-poke-main">${renderDexPillHtml(tr.hostOfferSnap, 'history-dex-pill')}<span>${escapeHtml(hostSide)}</span></span>
+                      <span class="history-poke${hostDexPill ? ' has-dex-pill' : ''}">
+                        ${hostDexPill}
+                        <span class="history-poke-main">${escapeHtml(hostSide)}</span>
                         ${hostSideSub && hostSideSub !== hostSide ? `<span class="history-poke-sub">${escapeHtml(hostSideSub)}</span>` : ''}
                       </span>
                     </span>
                     <span class="history-arrow">⇄</span>
                     <span class="history-poke-unit">
                       ${this._renderHistoryPokeThumb(tr.guestOfferSnap)}
-                      <span class="history-poke">
-                        <span class="history-poke-main">${renderDexPillHtml(tr.guestOfferSnap, 'history-dex-pill')}<span>${escapeHtml(guestSide)}</span></span>
+                      <span class="history-poke${guestDexPill ? ' has-dex-pill' : ''}">
+                        ${guestDexPill}
+                        <span class="history-poke-main">${escapeHtml(guestSide)}</span>
                         ${guestSideSub && guestSideSub !== guestSide ? `<span class="history-poke-sub">${escapeHtml(guestSideSub)}</span>` : ''}
                       </span>
                     </span>

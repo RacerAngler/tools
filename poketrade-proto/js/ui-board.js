@@ -372,6 +372,7 @@ export class BoardAndToolsUI {
         : ''
     ].join('');
 
+    const boardDexPill = renderDexPillHtml(item, 'board-dex-pill');
     return `
       <button class="board-card ${bgUrl ? 'has-card-bg' : ''} ${isSelected ? 'is-highlighted' : ''} ${disabled ? 'is-disabled' : ''} ${guestLocked ? 'is-guest-locked' : ''}"
               data-board-side="${side}" data-board-key="${escapeHtml(entry.key)}"
@@ -385,8 +386,11 @@ export class BoardAndToolsUI {
           ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}
         </div>
         <div class="board-card-body">
-          <div class="board-card-primary">${renderDexPillHtml(item, 'board-dex-pill')}<span class="board-card-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>${renderGenderBadgeHtml(item)}</div>
-          ${hLang !== pLang ? `<div class="board-card-sub">${escapeHtml(hName)}</div>` : ''}
+          <div class="board-card-titles${boardDexPill ? ' has-dex-pill' : ''}">
+            ${boardDexPill}
+            <div class="board-card-primary"><span class="board-card-name">${escapeHtml(pName)}${isUnown ? ` (${escapeHtml(item.form)})` : ''}</span>${renderGenderBadgeHtml(item)}</div>
+            ${hLang !== pLang ? `<div class="board-card-sub">${escapeHtml(hName)}</div>` : ''}
+          </div>
           ${meta ? `<div class="poke-meta">${escapeHtml(meta)}</div>` : ''}
           <div class="tag-row" style="margin-top:4px;">${badges}</div>
         </div>

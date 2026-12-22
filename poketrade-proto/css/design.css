@@ -10913,3 +10913,132 @@ html[data-theme="dark"] .export-zoom-card.is-shiny .ezc-dex-pill {
   gap: 4px;
   flex-wrap: wrap;
 }
+
+/* ==================== v1.8.1-proto.11: Align Secondary Language Name Head with Primary Name ==================== */
+.dex-pill.is-dex-spacer {
+  visibility: hidden;
+  height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Tile Card: 2-column grid aligns .tile-sub-name directly under .tile-name */
+.tile-name-wrap.has-dex-pill {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 4px;
+  row-gap: 0;
+  align-items: center;
+}
+.tile-name-wrap.has-dex-pill > .tile-dex-pill {
+  grid-column: 1;
+  grid-row: 1;
+}
+.tile-name-wrap.has-dex-pill > .tile-name {
+  grid-column: 2;
+  grid-row: 1;
+}
+.tile-name-wrap.has-dex-pill > .tile-sub-name {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+/* Slim List Card: match gap on top & bottom rows so .slim-sub-name aligns with .slim-name */
+.slim-card .slim-line-top {
+  align-items: center;
+  gap: 5px;
+}
+.slim-card .slim-line-bottom {
+  gap: 5px;
+}
+
+/* Confirmed / Deal Sheet Card: 2-column grid aligns .cc-name-s directly under .cc-name-p */
+.cc-name-row.has-dex-pill,
+.confirmed-card.is-variant-board .cc-name-row.has-dex-pill {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 5px;
+  row-gap: 2px;
+  align-items: center;
+}
+.cc-name-row.has-dex-pill > .cc-dex-pill {
+  grid-column: 1;
+  grid-row: 1;
+}
+.cc-name-row.has-dex-pill > .cc-name-p {
+  grid-column: 2;
+  grid-row: 1;
+}
+.cc-name-row.has-dex-pill > .cc-name-s {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+/* Export-Style Zoom Card: 2-column grid aligns .ezc-name-s directly under .ezc-name-p */
+.ezc-foot.has-dex-pill {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 6px;
+  row-gap: 2px;
+  align-items: center;
+}
+.ezc-foot.has-dex-pill > .ezc-dex-pill {
+  grid-column: 1;
+  grid-row: 1;
+}
+.ezc-foot.has-dex-pill > .ezc-name-p {
+  grid-column: 2;
+  grid-row: 1;
+}
+.ezc-foot.has-dex-pill > .ezc-name-s {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: 0;
+}
+
+/* Face-to-Face Trade Board Card: 2-column grid aligns .board-card-sub directly under .board-card-primary */
+.board-card-titles.has-dex-pill {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 5px;
+  row-gap: 1px;
+  align-items: center;
+}
+.board-card-titles.has-dex-pill > .board-dex-pill {
+  grid-column: 1;
+  grid-row: 1;
+}
+.board-card-titles.has-dex-pill > .board-card-primary {
+  grid-column: 2;
+  grid-row: 1;
+}
+.board-card-titles.has-dex-pill > .board-card-sub {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+/* Trade History Card: 2-column inline-grid aligns .history-poke-sub directly under .history-poke-main */
+.history-poke.has-dex-pill {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 4px;
+  row-gap: 1px;
+  align-items: center;
+}
+.history-poke.has-dex-pill > .history-dex-pill {
+  grid-column: 1;
+  grid-row: 1;
+}
+.history-poke.has-dex-pill > .history-poke-main {
+  grid-column: 2;
+  grid-row: 1;
+}
+.history-poke.has-dex-pill > .history-poke-sub {
+  grid-column: 2;
+  grid-row: 2;
+}

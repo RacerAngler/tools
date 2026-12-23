@@ -421,12 +421,14 @@ export async function createHostInbox({ workerUrl, apiKey, ttlSeconds = 86400 })
     if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
     const data = await resp.json();
     if (!data?.inboxId || !data?.writeToken) return { ok: false, reason: 'bad_response' };
+    const effTtl = Number(data.ttlSeconds) > 0 ? Number(data.ttlSeconds) : ttlSeconds;
     return {
       ok: true,
       baseUrl: base,
       inboxId: String(data.inboxId),
       writeToken: String(data.writeToken),
-      expiresAt: Number(data.expiresAt) || (Date.now() + ttlSeconds * 1000),
+      ttlSeconds: effTtl,
+      expiresAt: Number(data.expiresAt) || (Date.now() + effTtl * 1000),
       inboxRef: encodeInboxRef(base, data.inboxId, data.writeToken)
     };
   } catch (err) {
@@ -570,7 +572,8 @@ export async function publishCloudBoard({
   catalogRef = '',
   history = [],
   maxHistory = 10,
-  ttlSeconds = 2592000
+  ttlSeconds = 2592000,
+  minRemainingMs = 86400 * 1000
 }) {
   const baseUrl = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
@@ -593,7 +596,7 @@ export async function publishCloudBoard({
       ent.hash === hash &&
       typeof ent.boardId === 'string' &&
       ent.boardId &&
-      Number(ent.expiresAt) > now + 86400 * 1000
+      Number(ent.expiresAt) > now + Math.max(60000, Number(minRemainingMs) || 86400 * 1000)
   );
   if (existing) {
     return {
@@ -1024,4 +1027,164 @@ export async function checkPushSubscriptionStatus({ workerUrl, apiKey, endpoint 
   } finally {
     clearTimeout(timer);
   }
+}
+
+
+// ============================================================================
+// 30-Day Printed Board Inbox Storage Helpers (separate from 24h screen inbox)
+// ============================================================================
+const BOARD_INBOX_MAX_STORED = 5;
+
+export function getBoardInboxesStorageKey(isProto = false) {
+  return isProto ? 'poketrade_proto_board_inboxes_v1' : 'poketrade_board_inboxes_v1';
+}
+
+export function loadBoardInboxes(isProto = false) {
+  try {
+    const raw = window.localStorage.getItem(getBoardInboxesStorageKey(isProto));
+    const arr = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(arr)) return [];
+    const now = Date.now();
+    const seen = new Set();
+    const valid = [];
+    for (const ent of arr) {
+      if (!ent || !ent.inboxId || !ent.writeToken || !ent.baseUrl) continue;
+      const exp = Number(ent.expiresAt) || 0;
+      if (exp && now > exp - 60000) continue;
+      const id = String(ent.inboxId);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      valid.push({
+        baseUrl: normalizeWorkerBaseUrl(ent.baseUrl),
+        inboxId: id,
+        writeToken: String(ent.writeToken),
+        createdAt: Number(ent.createdAt || 0),
+        expiresAt: exp
+      });
+      if (valid.length >= BOARD_INBOX_MAX_STORED) break;
+    }
+    return valid;
+  } catch {
+    return [];
+  }
+}
+
+function canPersistBoardInboxes(isProto = false) {
+  try {
+    const probeKey = `${getBoardInboxesStorageKey(isProto)}__probe`;
+    window.localStorage.setItem(probeKey, '1');
+    const ok = window.localStorage.getItem(probeKey) === '1';
+    window.localStorage.removeItem(probeKey);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function saveBoardInboxes(isProto = false, list = []) {
+  try {
+    const now = Date.now();
+    const seen = new Set();
+    const clean = [];
+    for (const ent of Array.isArray(list) ? list : []) {
+      if (!ent || !ent.inboxId || !ent.writeToken || !ent.baseUrl) continue;
+      const exp = Number(ent.expiresAt) || 0;
+      if (exp && now > exp - 60000) continue;
+      const id = String(ent.inboxId);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      clean.push({
+        baseUrl: normalizeWorkerBaseUrl(ent.baseUrl),
+        inboxId: id,
+        writeToken: String(ent.writeToken),
+        createdAt: Number(ent.createdAt || now),
+        expiresAt: exp
+      });
+      if (clean.length >= BOARD_INBOX_MAX_STORED) break;
+    }
+    const storageKey = getBoardInboxesStorageKey(isProto);
+    const serialized = JSON.stringify(clean);
+    window.localStorage.setItem(storageKey, serialized);
+    if (window.localStorage.getItem(storageKey) !== serialized) {
+      return { ok: false, reason: 'storage_failed', list: [] };
+    }
+    return { ok: true, list: clean };
+  } catch {
+    return { ok: false, reason: 'storage_failed', list: [] };
+  }
+}
+
+export function pruneBoardInboxById(isProto = false, inboxId = '') {
+  const target = String(inboxId || '').trim();
+  if (!target) return;
+  const cur = loadBoardInboxes(isProto);
+  const next = cur.filter((ent) => ent.inboxId !== target);
+  if (next.length !== cur.length) {
+    saveBoardInboxes(isProto, next);
+  }
+}
+
+export async function ensureBoardInbox({
+  isProto = false,
+  workerUrl,
+  apiKey,
+  ttlSeconds = 2592000,
+  minRemainingMs = 21 * 24 * 60 * 60 * 1000
+} = {}) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const now = Date.now();
+  const list = loadBoardInboxes(isProto);
+  const reusable = list.find((ent) => {
+    if (ent.baseUrl !== base) return false;
+    const rem = (Number(ent.expiresAt) || 0) - now;
+    if (rem >= minRemainingMs) return true;
+    const age = now - (Number(ent.createdAt) || 0);
+    return age >= 0 && age < 86400 * 1000 && rem > 7 * 24 * 60 * 60 * 1000;
+  });
+  if (reusable) {
+    return {
+      ok: true,
+      reused: true,
+      baseUrl: base,
+      inboxId: reusable.inboxId,
+      writeToken: reusable.writeToken,
+      expiresAt: reusable.expiresAt,
+      inboxRef: encodeInboxRef(base, reusable.inboxId, reusable.writeToken)
+    };
+  }
+
+  // Pre-flight check: abort BEFORE creating a KV inbox if localStorage is blocked/full
+  if (!canPersistBoardInboxes(isProto)) {
+    return { ok: false, reason: 'storage_failed' };
+  }
+
+  const created = await createHostInbox({ workerUrl: base, apiKey: key, ttlSeconds });
+  if (!created.ok) return created;
+
+  const entry = {
+    baseUrl: base,
+    inboxId: created.inboxId,
+    writeToken: created.writeToken,
+    createdAt: now,
+    expiresAt: created.expiresAt
+  };
+  const saved = saveBoardInboxes(isProto, [entry, ...list.filter((x) => x.inboxId !== entry.inboxId)]);
+  const persisted = Boolean(
+    saved?.ok &&
+    loadBoardInboxes(isProto).some((x) => x.inboxId === entry.inboxId)
+  );
+  if (!persisted) {
+    // Refuse to return inboxRef if local persistence failed — prevents permanent orphaned printed QR
+    return { ok: false, reason: 'storage_failed' };
+  }
+  return {
+    ok: true,
+    reused: false,
+    ...entry,
+    ttlSeconds: created.ttlSeconds,
+    inboxRef: created.inboxRef
+  };
 }

@@ -26,7 +26,7 @@ const MAX_INBOX_SUBMIT_BYTES = 16_384;   // 16KB per guest inbox submission
 const MAX_INBOX_ITEMS = 30;
 const MIN_TTL_SECONDS = 60;
 const DEFAULT_TTL_SECONDS = 86400;       // 24 hours
-const MAX_TTL_SECONDS = 1209600;         // 14 days
+const MAX_TTL_SECONDS = 2592000;         // 30 days
 
 const BOARD_KEY_PREFIX = 'brd_';
 const BOARD_ID_RE = /^[a-zA-Z0-9_-]{8,32}$/;

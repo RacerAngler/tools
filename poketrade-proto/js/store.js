@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.8.2';
-export const APP_PROTO_TAG = 'proto.3';
+export const APP_PROTO_TAG = 'proto.5';
 export const APP_BUILD_DATE = '2026-12-23';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -215,6 +215,30 @@ function generateGuestId() {
 }
 
 const QR_SNAPSHOT_HISTORY_LIMIT = 10;
+const QR_PINNED_SNAPSHOT_LIMIT = 5;
+
+function pruneQrSnapshots(list) {
+  const arr = Array.isArray(list) ? list.filter((s) => s && Number(s.snapId) > 0) : [];
+  const seenIds = new Set();
+  const unique = [];
+  for (const s of arr) {
+    const id = Number(s.snapId) & 0xffff;
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
+    unique.push(s);
+  }
+  const timeVal = (s) => Date.parse(s?.generatedAt || s?.pinnedAt || 0) || 0;
+  const pinnedTimeVal = (s) => Date.parse(s?.pinnedAt || s?.generatedAt || 0) || 0;
+  const pinned = unique
+    .filter((s) => Boolean(s.pinned))
+    .sort((a, b) => pinnedTimeVal(b) - pinnedTimeVal(a))
+    .slice(0, QR_PINNED_SNAPSHOT_LIMIT);
+  const unpinned = unique
+    .filter((s) => !s.pinned)
+    .sort((a, b) => timeVal(b) - timeVal(a))
+    .slice(0, QR_SNAPSHOT_HISTORY_LIMIT);
+  return [...pinned, ...unpinned].sort((a, b) => timeVal(b) - timeVal(a));
+}
 export const CLOUD_BOARD_HISTORY_LIMIT = 10;
 
 function generateHostUid() {
@@ -483,9 +507,7 @@ export class Store {
     const base = createEmptyState();
     const existingHostUid = Number(parsed.meta?.hostUid) >>> 0;
     const hostUid = existingHostUid || base.meta.hostUid;
-    const qrSnapshots = Array.isArray(parsed.meta?.qrSnapshots)
-      ? parsed.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
-      : [];
+    const qrSnapshots = pruneQrSnapshots(parsed.meta?.qrSnapshots);
     const cloudBoardHistory = Array.isArray(parsed.meta?.cloudBoardHistory)
       ? parsed.meta.cloudBoardHistory.slice(0, CLOUD_BOARD_HISTORY_LIMIT)
       : [];
@@ -844,7 +866,7 @@ export class Store {
     this._save();
   }
 
-  saveQrSnapshot() {
+  saveQrSnapshot({ pinned = false } = {}) {
     const activeWants = this.state.wants.filter((w) => !w.paused);
     const activeOffers = this.state.offers.filter((o) => !o.paused && (Number(o.qty) || 0) >= 1);
     const wantIds = activeWants.map((w) => w.id);
@@ -869,6 +891,11 @@ export class Store {
       latest.wantSnaps = wantSnaps;
       latest.offerSnaps = offerSnaps;
       latest.generatedAt = now;
+      if (pinned) {
+        latest.pinned = true;
+        latest.pinnedAt = now;
+      }
+      this.state.meta.qrSnapshots = pruneQrSnapshots(this.state.meta.qrSnapshots);
     } else {
       snapId = ((Number(this.state.meta.nextSnapId) || 1) & 0xffff) || 1;
       const next = snapId >= 0xffff ? 1 : snapId + 1;
@@ -879,11 +906,10 @@ export class Store {
         offerIds,
         wantSnaps,
         offerSnaps,
-        generatedAt: now
+        generatedAt: now,
+        ...(pinned ? { pinned: true, pinnedAt: now } : {})
       });
-      if (this.state.meta.qrSnapshots.length > QR_SNAPSHOT_HISTORY_LIMIT) {
-        this.state.meta.qrSnapshots = this.state.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT);
-      }
+      this.state.meta.qrSnapshots = pruneQrSnapshots(this.state.meta.qrSnapshots);
     }
 
     this.state.meta.lastQrSnapshot = {
@@ -1875,9 +1901,7 @@ export class Store {
       (Number(payload.meta?.hostUid) >>> 0) ||
       (Number(this.state?.meta?.hostUid) >>> 0) ||
       base.meta.hostUid;
-    const qrSnapshots = Array.isArray(payload.meta?.qrSnapshots)
-      ? payload.meta.qrSnapshots.slice(0, QR_SNAPSHOT_HISTORY_LIMIT)
-      : [];
+    const qrSnapshots = pruneQrSnapshots(payload.meta?.qrSnapshots);
     this.state = {
       ...base,
       ...payload,

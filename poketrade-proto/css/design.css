@@ -11099,3 +11099,24 @@ html[data-theme="dark"] #btn-generate-return-qr.is-sent-done {
   white-space: nowrap;
   padding: 0 10px;
 }
+
+/* ==================== v1.8.2-proto.4: Printed Board Inbox Option ==================== */
+.export-inbox-opt-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.export-inbox-toggle {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.export-inbox-warn {
+  margin-top: 2px;
+}
+
+/* ==================== v1.8.2-proto.5: Persistent Export Fallback Warning ==================== */
+.export-ready-warn {
+  margin: -4px 0 10px;
+  white-space: pre-line;
+}

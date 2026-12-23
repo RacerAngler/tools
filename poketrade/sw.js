@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.8.1';
+const SW_VERSION = 'v1.8.2';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -16,7 +16,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.8.1',
+  './css/design.css?v=1.8.2',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -96,10 +96,41 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+let cachedHostPushLang = '';
+const PUSH_LANG_CACHE_KEY = './__poketrade_push_lang__';
+
+async function saveHostPushLang(lang) {
+  const clean = String(lang || '').trim();
+  if (!clean) return;
+  cachedHostPushLang = clean;
+  try {
+    const cache = await caches.open(DATA_CACHE);
+    await cache.put(PUSH_LANG_CACHE_KEY, new Response(clean, { headers: { 'Content-Type': 'text/plain' } }));
+  } catch {}
+}
+
+async function resolveHostPushLang() {
+  if (cachedHostPushLang) return cachedHostPushLang;
+  try {
+    const cache = await caches.open(DATA_CACHE);
+    const res = await cache.match(PUSH_LANG_CACHE_KEY);
+    if (res) {
+      const txt = (await res.text()).trim();
+      if (txt) {
+        cachedHostPushLang = txt;
+        return txt;
+      }
+    }
+  } catch {}
+  return String(self.navigator?.language || 'en');
+}
+
 self.addEventListener('message', (event) => {
   if (!event.data) return;
   if (event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  } else if (event.data.type === 'SET_PUSH_LANG' && event.data.lang) {
+    event.waitUntil(saveHostPushLang(event.data.lang));
   }
 });
 
@@ -232,4 +263,137 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+
+// ============================================================================
+// Web Push Notification, Subscription Change & Click Handlers (v1.8.2)
+// Always displays a visible notification (required by Safari/iOS Web Push).
+// ============================================================================
+function getPushNotificationCopy(langCode) {
+  const navLang = String(langCode || self.navigator?.language || 'en').toLowerCase();
+  if (navLang.startsWith('ja')) {
+    return { title: 'PokéTrade Board', body: '📥 新しい交換リクエストが届きました' };
+  }
+  if (navLang === 'zh-tw' || navLang === 'zh-hk' || navLang.includes('hant')) {
+    return { title: 'PokéTrade Board', body: '📥 收到新的交換請求' };
+  }
+  if (navLang.startsWith('zh')) {
+    return { title: 'PokéTrade Board', body: '📥 收到新的交换请求' };
+  }
+  if (navLang.startsWith('ko')) {
+    return { title: 'PokéTrade Board', body: '📥 새로운 교환 요청이 도착했습니다' };
+  }
+  if (navLang.startsWith('th')) {
+    return { title: 'PokéTrade Board', body: '📥 มีคำขอแลกเปลี่ยนใหม่เข้ามา' };
+  }
+  if (navLang.startsWith('de')) {
+    return { title: 'PokéTrade Board', body: '📥 Neue Tauschanfrage eingegangen' };
+  }
+  return { title: 'PokéTrade Board', body: '📥 New trade request received' };
+}
+
+function isMainHostAppUrl(clientUrl) {
+  try {
+    const scopeUrl = new URL(self.registration.scope);
+    const cUrl = new URL(clientUrl);
+    if (cUrl.origin !== scopeUrl.origin) return false;
+    const base = scopeUrl.pathname.endsWith('/') ? scopeUrl.pathname : `${scopeUrl.pathname}/`;
+    const isMainPath = cUrl.pathname === base || cUrl.pathname === `${base}index.html`;
+    if (!isMainPath) return false;
+    const mode = cUrl.searchParams.get('mode');
+    return mode !== 'guest' && mode !== 'deal';
+  } catch {
+    return false;
+  }
+}
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      const lang = await resolveHostPushLang();
+      const copy = getPushNotificationCopy(lang);
+      const targetUrl = new URL('./?tab=requests&checkInbox=1', self.registration.scope).href;
+
+      try {
+        if (self.navigator && typeof self.navigator.setAppBadge === 'function') {
+          await self.navigator.setAppBadge();
+        }
+      } catch {}
+
+      try {
+        const winClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of winClients) {
+          if (isMainHostAppUrl(client.url)) {
+            client.postMessage({ type: 'INBOX_PUSH_RECEIVED', at: Date.now() });
+          }
+        }
+      } catch {}
+
+      await self.registration.showNotification(copy.title, {
+        body: copy.body,
+        icon: './icons/icon-192.png',
+        badge: './icons/icon-192.png',
+        tag: 'poketrade-inbox',
+        renotify: true,
+        data: { url: targetUrl }
+      });
+    })()
+  );
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      // Proactively renew browser subscription even when app is closed;
+      // server re-registration runs immediately if a host window is open or on next launch.
+      try {
+        if (!event.newSubscription && self.registration?.pushManager) {
+          const oldKey = event.oldSubscription?.options?.applicationServerKey;
+          if (oldKey) {
+            await self.registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: oldKey
+            }).catch(() => {});
+          }
+        }
+      } catch {}
+      try {
+        const winClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of winClients) {
+          if (isMainHostAppUrl(client.url)) {
+            client.postMessage({ type: 'PUSH_SUBSCRIPTION_CHANGED', at: Date.now() });
+          }
+        }
+      } catch {}
+    })()
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      try {
+        if (self.navigator && typeof self.navigator.clearAppBadge === 'function') {
+          await self.navigator.clearAppBadge();
+        }
+      } catch {}
+
+      const targetUrl = (event.notification?.data && event.notification.data.url)
+        || new URL('./?tab=requests&checkInbox=1', self.registration.scope).href;
+
+      const winClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of winClients) {
+        if (isMainHostAppUrl(client.url)) {
+          if (typeof client.focus === 'function') await client.focus();
+          client.postMessage({ type: 'OPEN_INBOX_FROM_PUSH', at: Date.now() });
+          return;
+        }
+      }
+      if (typeof self.clients.openWindow === 'function') {
+        await self.clients.openWindow(targetUrl);
+      }
+    })()
+  );
 });

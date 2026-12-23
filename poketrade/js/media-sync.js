@@ -421,12 +421,14 @@ export async function createHostInbox({ workerUrl, apiKey, ttlSeconds = 86400 })
     if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
     const data = await resp.json();
     if (!data?.inboxId || !data?.writeToken) return { ok: false, reason: 'bad_response' };
+    const effTtl = Number(data.ttlSeconds) > 0 ? Number(data.ttlSeconds) : ttlSeconds;
     return {
       ok: true,
       baseUrl: base,
       inboxId: String(data.inboxId),
       writeToken: String(data.writeToken),
-      expiresAt: Number(data.expiresAt) || (Date.now() + ttlSeconds * 1000),
+      ttlSeconds: effTtl,
+      expiresAt: Number(data.expiresAt) || (Date.now() + effTtl * 1000),
       inboxRef: encodeInboxRef(base, data.inboxId, data.writeToken)
     };
   } catch (err) {
@@ -449,9 +451,14 @@ export async function submitToHostInbox({ inboxRef, returnPayload }) {
       body: JSON.stringify({ writeToken: parsed.writeToken, raw: String(returnPayload) }),
       signal: ctrl.signal
     });
-    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    if (!resp.ok) return { ok: false, status: resp.status, reason: resp.status === 429 ? 'rate_limit' : `http_${resp.status}` };
     const data = await resp.json();
-    return { ok: Boolean(data?.ok), count: Number(data?.count || 0) };
+    return {
+      ok: Boolean(data?.ok),
+      duplicate: Boolean(data?.duplicate),
+      id: String(data?.id || ''),
+      count: Number(data?.count || 0)
+    };
   } catch (err) {
     return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
   } finally {
@@ -565,7 +572,8 @@ export async function publishCloudBoard({
   catalogRef = '',
   history = [],
   maxHistory = 10,
-  ttlSeconds = 2592000
+  ttlSeconds = 2592000,
+  minRemainingMs = 86400 * 1000
 }) {
   const baseUrl = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
@@ -588,7 +596,7 @@ export async function publishCloudBoard({
       ent.hash === hash &&
       typeof ent.boardId === 'string' &&
       ent.boardId &&
-      Number(ent.expiresAt) > now + 86400 * 1000
+      Number(ent.expiresAt) > now + Math.max(60000, Number(minRemainingMs) || 86400 * 1000)
   );
   if (existing) {
     return {
@@ -858,4 +866,325 @@ export async function deleteCloudBackupSlot({ workerUrl, apiKey, slot }) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+
+// ============================================================================
+// Web Push Subscription & Test Client Helpers (v1.8.2)
+// ============================================================================
+export function urlBase64ToUint8Array(base64String) {
+  const s = String(base64String || '').trim();
+  const padding = '='.repeat((4 - (s.length % 4)) % 4);
+  const b64 = (s + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(b64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+export async function fetchPushPublicKey({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/public-key`, {
+      method: 'GET',
+      headers: { 'X-API-Key': key },
+      cache: 'no-store',
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 404) return { ok: false, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    if (!data?.ok || !data?.publicKey) return { ok: false, reason: 'bad_response' };
+    return { ok: true, publicKey: String(data.publicKey), subCount: Number(data.subCount || 0) };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function registerPushSubscription({ workerUrl, apiKey, subscription }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  const subJson = subscription && typeof subscription.toJSON === 'function' ? subscription.toJSON() : subscription;
+  if (!base || !key || !subJson?.endpoint) return { ok: false, reason: 'invalid' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: JSON.stringify({
+        subscription: { endpoint: subJson.endpoint },
+        ua: String(navigator.userAgent || '').slice(0, 64)
+      }),
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 404) return { ok: false, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    return { ok: Boolean(data?.ok), subCount: Number(data?.subCount || 0) };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function unregisterPushSubscription({ workerUrl, apiKey, endpoint = '', all = false }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/unsubscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: JSON.stringify(all ? { all: true } : { endpoint: String(endpoint || '') }),
+      signal: ctrl.signal
+    });
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    return { ok: Boolean(data?.ok), subCount: Number(data?.subCount || 0) };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function sendTestPushNotification({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: '{}',
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 404) return { ok: false, reason: 'unsupported' };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    const data = await resp.json();
+    return {
+      ok: Boolean(data?.ok),
+      sent: Number(data?.sent || 0),
+      failed: Number(data?.failed || 0),
+      pruned: Number(data?.pruned || 0),
+      total: Number(data?.total || 0)
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+
+export async function checkPushSubscriptionStatus({ workerUrl, apiKey, endpoint }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  const ep = String(endpoint || '').trim();
+  if (!base || !key || !ep) return { ok: false, reason: 'not_configured', registered: false };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/push/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: JSON.stringify({ endpoint: ep }),
+      cache: 'no-store',
+      signal: ctrl.signal
+    });
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth', registered: false };
+    if (resp.status === 404) return { ok: false, reason: 'unsupported', registered: false };
+    if (!resp.ok) return { ok: false, reason: `http_${resp.status}`, registered: false };
+    const data = await resp.json();
+    return {
+      ok: Boolean(data?.ok),
+      registered: Boolean(data?.registered),
+      subCount: Number(data?.subCount || 0),
+      publicKey: String(data?.publicKey || '')
+    };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network', registered: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+
+// ============================================================================
+// 30-Day Printed Board Inbox Storage Helpers (separate from 24h screen inbox)
+// ============================================================================
+const BOARD_INBOX_MAX_STORED = 5;
+
+export function getBoardInboxesStorageKey(isProto = false) {
+  return isProto ? 'poketrade_proto_board_inboxes_v1' : 'poketrade_board_inboxes_v1';
+}
+
+export function loadBoardInboxes(isProto = false) {
+  try {
+    const raw = window.localStorage.getItem(getBoardInboxesStorageKey(isProto));
+    const arr = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(arr)) return [];
+    const now = Date.now();
+    const seen = new Set();
+    const valid = [];
+    for (const ent of arr) {
+      if (!ent || !ent.inboxId || !ent.writeToken || !ent.baseUrl) continue;
+      const exp = Number(ent.expiresAt) || 0;
+      if (exp && now > exp - 60000) continue;
+      const id = String(ent.inboxId);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      valid.push({
+        baseUrl: normalizeWorkerBaseUrl(ent.baseUrl),
+        inboxId: id,
+        writeToken: String(ent.writeToken),
+        createdAt: Number(ent.createdAt || 0),
+        expiresAt: exp
+      });
+      if (valid.length >= BOARD_INBOX_MAX_STORED) break;
+    }
+    return valid;
+  } catch {
+    return [];
+  }
+}
+
+function canPersistBoardInboxes(isProto = false) {
+  try {
+    const probeKey = `${getBoardInboxesStorageKey(isProto)}__probe`;
+    window.localStorage.setItem(probeKey, '1');
+    const ok = window.localStorage.getItem(probeKey) === '1';
+    window.localStorage.removeItem(probeKey);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function saveBoardInboxes(isProto = false, list = []) {
+  try {
+    const now = Date.now();
+    const seen = new Set();
+    const clean = [];
+    for (const ent of Array.isArray(list) ? list : []) {
+      if (!ent || !ent.inboxId || !ent.writeToken || !ent.baseUrl) continue;
+      const exp = Number(ent.expiresAt) || 0;
+      if (exp && now > exp - 60000) continue;
+      const id = String(ent.inboxId);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      clean.push({
+        baseUrl: normalizeWorkerBaseUrl(ent.baseUrl),
+        inboxId: id,
+        writeToken: String(ent.writeToken),
+        createdAt: Number(ent.createdAt || now),
+        expiresAt: exp
+      });
+      if (clean.length >= BOARD_INBOX_MAX_STORED) break;
+    }
+    const storageKey = getBoardInboxesStorageKey(isProto);
+    const serialized = JSON.stringify(clean);
+    window.localStorage.setItem(storageKey, serialized);
+    if (window.localStorage.getItem(storageKey) !== serialized) {
+      return { ok: false, reason: 'storage_failed', list: [] };
+    }
+    return { ok: true, list: clean };
+  } catch {
+    return { ok: false, reason: 'storage_failed', list: [] };
+  }
+}
+
+export function pruneBoardInboxById(isProto = false, inboxId = '') {
+  const target = String(inboxId || '').trim();
+  if (!target) return;
+  const cur = loadBoardInboxes(isProto);
+  const next = cur.filter((ent) => ent.inboxId !== target);
+  if (next.length !== cur.length) {
+    saveBoardInboxes(isProto, next);
+  }
+}
+
+export async function ensureBoardInbox({
+  isProto = false,
+  workerUrl,
+  apiKey,
+  ttlSeconds = 2592000,
+  minRemainingMs = 21 * 24 * 60 * 60 * 1000
+} = {}) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+
+  const now = Date.now();
+  const list = loadBoardInboxes(isProto);
+  const reusable = list.find((ent) => {
+    if (ent.baseUrl !== base) return false;
+    const rem = (Number(ent.expiresAt) || 0) - now;
+    if (rem >= minRemainingMs) return true;
+    const age = now - (Number(ent.createdAt) || 0);
+    return age >= 0 && age < 86400 * 1000 && rem > 7 * 24 * 60 * 60 * 1000;
+  });
+  if (reusable) {
+    return {
+      ok: true,
+      reused: true,
+      baseUrl: base,
+      inboxId: reusable.inboxId,
+      writeToken: reusable.writeToken,
+      expiresAt: reusable.expiresAt,
+      inboxRef: encodeInboxRef(base, reusable.inboxId, reusable.writeToken)
+    };
+  }
+
+  // Pre-flight check: abort BEFORE creating a KV inbox if localStorage is blocked/full
+  if (!canPersistBoardInboxes(isProto)) {
+    return { ok: false, reason: 'storage_failed' };
+  }
+
+  const created = await createHostInbox({ workerUrl: base, apiKey: key, ttlSeconds });
+  if (!created.ok) return created;
+
+  const entry = {
+    baseUrl: base,
+    inboxId: created.inboxId,
+    writeToken: created.writeToken,
+    createdAt: now,
+    expiresAt: created.expiresAt
+  };
+  const saved = saveBoardInboxes(isProto, [entry, ...list.filter((x) => x.inboxId !== entry.inboxId)]);
+  const persisted = Boolean(
+    saved?.ok &&
+    loadBoardInboxes(isProto).some((x) => x.inboxId === entry.inboxId)
+  );
+  if (!persisted) {
+    // Refuse to return inboxRef if local persistence failed — prevents permanent orphaned printed QR
+    return { ok: false, reason: 'storage_failed' };
+  }
+  return {
+    ok: true,
+    reused: false,
+    ...entry,
+    ttlSeconds: created.ttlSeconds,
+    inboxRef: created.inboxRef
+  };
 }

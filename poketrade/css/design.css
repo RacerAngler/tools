@@ -11042,3 +11042,88 @@ html[data-theme="dark"] .export-zoom-card.is-shiny .ezc-dex-pill {
   grid-column: 2;
   grid-row: 2;
 }
+
+/* ==================== v1.8.2-proto.1: Web Push Controls & Guest Duplicate-Submit UX ==================== */
+.web-push-status {
+  margin: 2px 0 8px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.web-push-status.is-ok {
+  color: var(--confirm-teal, #0F766E);
+  font-weight: 700;
+}
+.web-push-status.is-warn {
+  color: #B45309;
+  font-weight: 700;
+}
+.web-push-status.is-err {
+  color: #DC2626;
+  font-weight: 700;
+}
+html[data-theme="dark"] .web-push-status.is-ok { color: #5EEAD4; }
+html[data-theme="dark"] .web-push-status.is-warn { color: #FCD34D; }
+html[data-theme="dark"] .web-push-status.is-err { color: #FCA5A5; }
+
+.req-btn-push-bell {
+  min-width: 38px;
+  padding: 0 8px;
+  flex-shrink: 0;
+  font-size: 1rem;
+  line-height: 1;
+}
+.req-btn-push-bell.is-push-on {
+  background: rgba(15, 118, 110, 0.14);
+  border-color: rgba(15, 118, 110, 0.45);
+  color: #0F766E;
+}
+html[data-theme="dark"] .req-btn-push-bell.is-push-on {
+  background: rgba(20, 184, 166, 0.22);
+  border-color: rgba(94, 234, 212, 0.45);
+  color: #5EEAD4;
+}
+
+#btn-generate-return-qr.is-sent-done {
+  background: #0F766E;
+  border-color: #0F766E;
+  color: #FFFFFF;
+}
+html[data-theme="dark"] #btn-generate-return-qr.is-sent-done {
+  background: #0D9488;
+  border-color: #14B8A6;
+  color: #FFFFFF;
+}
+
+.guest-qr-alt-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0 10px;
+}
+
+/* ==================== v1.8.2-proto.4: Printed Board Inbox Option ==================== */
+.export-inbox-opt-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.export-inbox-toggle {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.export-inbox-warn {
+  margin: 0;
+  padding-left: 2px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--ink-muted, #64748B);
+}
+html[data-theme="dark"] .export-inbox-warn {
+  color: #94A3B8;
+}
+
+/* ==================== v1.8.2-proto.5: Persistent Export Fallback Warning ==================== */
+.export-ready-warn {
+  margin: -4px 0 10px;
+  white-space: pre-line;
+}

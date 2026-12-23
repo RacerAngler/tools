@@ -15,7 +15,7 @@ import {
   decodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef, publishCloudBoard } from './media-sync.js';
+import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef, publishCloudBoard, loadBoardInboxes, pruneBoardInboxById } from './media-sync.js';
 import { resolveCatalogBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
 
 
@@ -566,9 +566,12 @@ export class RequestsUI {
 
   _saveCachedInbox(obj) {
     try {
-      window.localStorage.setItem(this._getInboxStorageKey(), JSON.stringify(obj));
+      const storageKey = this._getInboxStorageKey();
+      const serialized = JSON.stringify(obj);
+      window.localStorage.setItem(storageKey, serialized);
+      return window.localStorage.getItem(storageKey) === serialized;
     } catch {
-      // ignore
+      return false;
     }
   }
 
@@ -584,12 +587,13 @@ export class RequestsUI {
     }
     const created = await createHostInbox({ workerUrl: base, apiKey: key, ttlSeconds: 86400 });
     if (created.ok) {
-      this._saveCachedInbox({
+      const saved = this._saveCachedInbox({
         baseUrl: base,
         inboxId: created.inboxId,
         writeToken: created.writeToken,
         expiresAt: created.expiresAt
       });
+      if (!saved) return '';
       return created.inboxRef;
     }
     return '';
@@ -617,50 +621,130 @@ export class RequestsUI {
     }
   }
 
-  async checkHostInbox() {
-    if (!this._hasKvConfigured()) return;
-    const now = Date.now();
-    if (this._lastInboxCheckAt && now - this._lastInboxCheckAt < 3000) return;
-    this._lastInboxCheckAt = now;
+  _hashInboxPayload(raw) {
+    const str = String(raw || '');
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b9;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= c + ((i & 0xff) << 1);
+      h2 = Math.imul(h2, 0x85ebca6b);
+    }
+    return `h:${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}-${str.length}`;
+  }
 
+  async checkHostInbox({ silentIfEmpty = false, bypassThrottle = false } = {}) {
+    if (!this._hasKvConfigured()) return 0;
+    if (this._inboxCheckInFlight) return this._inboxCheckInFlight;
+    const now = Date.now();
+    if (!bypassThrottle && this._lastInboxCheckAt && now - this._lastInboxCheckAt < 3000) return 0;
+    this._lastInboxCheckAt = now;
+    const run = this._runCheckHostInbox({ silentIfEmpty });
+    this._inboxCheckInFlight = run;
+    try {
+      return await run;
+    } finally {
+      if (this._inboxCheckInFlight === run) this._inboxCheckInFlight = null;
+    }
+  }
+
+  async _runCheckHostInbox({ silentIfEmpty = false } = {}) {
     const lang = this.hostLang;
     const prefs = this.store.getState().prefs || {};
     const base = normalizeWorkerBaseUrl(prefs.mediaWorkerUrl);
     const key = String(prefs.mediaApiKey || '').trim();
-    const cached = this._loadCachedInbox();
-    if (!base || !key || !cached || cached.baseUrl !== base) {
-      this.showToast(t('toastInboxEmpty', lang));
-      return;
+    if (!base || !key) {
+      if (!silentIfEmpty) this.showToast(t('toastInboxEmpty', lang));
+      return 0;
     }
+
+    // Gather all active inbox targets for this Worker: 24h screen inbox + 30-day printed board inboxes
+    const targets = [];
+    const seenInboxIds = new Set();
+    const cachedScreen = this._loadCachedInbox();
+    if (cachedScreen && cachedScreen.baseUrl === base && cachedScreen.inboxId) {
+      seenInboxIds.add(cachedScreen.inboxId);
+      targets.push({ inboxId: cachedScreen.inboxId, kind: 'screen' });
+    }
+    const boardInboxes = loadBoardInboxes(IS_PROTO);
+    for (const bi of boardInboxes) {
+      if (bi.baseUrl !== base || !bi.inboxId || seenInboxIds.has(bi.inboxId)) continue;
+      seenInboxIds.add(bi.inboxId);
+      targets.push({ inboxId: bi.inboxId, kind: 'board' });
+    }
+
+    if (!targets.length) {
+      if (!silentIfEmpty) this.showToast(t('toastInboxEmpty', lang));
+      return 0;
+    }
+
     const btn = this._el('#btn-check-inbox');
     if (btn) btn.disabled = true;
     try {
-      const res = await fetchHostInbox({ workerUrl: base, apiKey: key, inboxId: cached.inboxId });
-      if (!res.ok) {
-        this.showToast(t('toastInboxError', lang));
-        return;
+      const results = await Promise.all(
+        targets.map(async (target) => ({
+          target,
+          res: await fetchHostInbox({ workerUrl: base, apiKey: key, inboxId: target.inboxId })
+        }))
+      );
+
+      let anyOk = false;
+      let anyErr = false;
+      const mergedItems = [];
+      for (const { target, res } of results) {
+        if (!res.ok) {
+          anyErr = true;
+          continue;
+        }
+        anyOk = true;
+        if (res.expired) {
+          if (target.kind === 'board') {
+            pruneBoardInboxById(IS_PROTO, target.inboxId);
+          } else if (target.kind === 'screen') {
+            try { window.localStorage.removeItem(this._getInboxStorageKey()); } catch {}
+          }
+          continue;
+        }
+        for (const it of res.items || []) {
+          if (it && it.raw) mergedItems.push(it);
+        }
       }
-      const items = res.items || [];
-      if (!items.length) {
-        this.showToast(t('toastInboxEmpty', lang));
-        return;
+
+      if (!anyOk) {
+        if (!silentIfEmpty) this.showToast(t('toastInboxError', lang));
+        return 0;
       }
+      if (!mergedItems.length) {
+        if (!silentIfEmpty) this.showToast(t(anyErr ? 'toastInboxError' : 'toastInboxEmpty', lang));
+        return 0;
+      }
+      // Sort chronologically so newer updates from the same guest apply last
+      const items = mergedItems.sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
       const seenList = this._loadSeenInboxIds();
       const seenSet = new Set(seenList);
       let imported = 0;
       let seenChanged = false;
       for (const it of items) {
         if (!it?.raw) continue;
+        const rawStr = String(it.raw);
         const itemId = String(it.id || '');
-        if (itemId && seenSet.has(itemId)) continue;
+        const rawHash = this._hashInboxPayload(rawStr);
+        if ((itemId && seenSet.has(itemId)) || seenSet.has(rawHash)) continue;
         try {
-          const decoded = await decodeGuestReturn(String(it.raw));
+          const decoded = await decodeGuestReturn(rawStr);
           const up = this.store.upsertScannedGuest(decoded);
           if (up?.ok) {
             imported += 1;
-            if (itemId) {
+            if (itemId && !seenSet.has(itemId)) {
               seenSet.add(itemId);
               seenList.push(itemId);
+              seenChanged = true;
+            }
+            if (!seenSet.has(rawHash)) {
+              seenSet.add(rawHash);
+              seenList.push(rawHash);
               seenChanged = true;
             }
           }
@@ -675,7 +759,12 @@ export class RequestsUI {
         }).catch(() => {});
       }
       this.render();
-      this.showToast(imported > 0 ? t('toastInboxImported', lang, { count: imported }) : t('toastInboxEmpty', lang));
+      if (imported > 0) {
+        this.showToast(t('toastInboxImported', lang, { count: imported }));
+      } else if (!silentIfEmpty) {
+        this.showToast(t('toastInboxEmpty', lang));
+      }
+      return imported;
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -688,6 +777,8 @@ export class RequestsUI {
     const fallbackScanBtn = this._el('#btn-scan-guest-fallback');
     if (scanBtn) scanBtn.hidden = kvOn;
     if (inboxBtn) inboxBtn.hidden = !kvOn;
+    const pushBellBtn = this._el('#btn-toggle-inbox-push');
+    if (pushBellBtn) pushBellBtn.hidden = !kvOn;
     if (fallbackScanBtn) {
       fallbackScanBtn.hidden = !kvOn;
       fallbackScanBtn.title = t('btnScanGuest', this.hostLang);

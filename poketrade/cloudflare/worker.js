@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.8.1
+// PokéTrade Board — Cloudflare Worker v1.8.2
 // Modules:
 //   1. Personal Media Relay, One-Way QR Inbox & Cloud Board Share (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,7 +20,7 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.1';
+const WORKER_VERSION = 'v1.8.2';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -50,7 +50,7 @@ const MAX_INBOX_SUBMIT_BYTES = 16_384; // 16KB limit per guest submission
 const MAX_INBOX_ITEMS = 30;
 const MIN_TTL_SECONDS = 60;
 const DEFAULT_TTL_SECONDS = 86400; // 24 hours
-const MAX_TTL_SECONDS = 1209600; // 14 days
+const MAX_TTL_SECONDS = 2592000; // 30 days
 const BOARD_KEY_PREFIX = 'brd_';
 const BOARD_ID_RE = /^[a-zA-Z0-9_-]{8,32}$/;
 const MAX_BOARD_BYTES = 512_000; // 512KB limit for cloud board payload
@@ -1592,8 +1592,416 @@ async function queryCloudflareKvQuota(env, kvMode) {
   };
 }
 
+
+// ============================================================================
+// Web Push (RFC 8292 VAPID Payloadless Wake-Up) & Media/Inbox Guards (v1.8.2)
+// Zero extra Cloudflare Secrets required: ECDSA P-256 VAPID keypair auto-generated
+// on first use and stored in MEDIA_KV (push_vapid_v1).
+// Subscriptions are stored as per-endpoint keys (push_sub_<hash24>) so concurrent
+// subscribe / unsubscribe / prune operations never overwrite each other.
+// ============================================================================
+const PUSH_KEY_PREFIX = 'push_';
+const PUSH_VAPID_KEY = 'push_vapid_v1';
+const PUSH_SUB_KEY_PREFIX = 'push_sub_';
+const PUSH_LEGACY_SUBS_KEY = 'push_subs_v1';
+const PUSH_MAX_SUBS = 3;
+const PUSH_VAPID_MEM_TTL_MS = 60 * 1000;
+const PUSH_LIST_OVERLAY_TTL_MS = 60 * 1000;
+const PUSH_VAPID_SUBJECT = 'https://racerangler.github.io/tools/poketrade/';
+const INBOX_SUBMIT_WINDOW_MS = 60 * 1000;
+const INBOX_SUBMIT_MAX_PER_WINDOW = 20;
+const INBOX_AUTH_FAIL_MAX_PER_WINDOW = 10;
+
+// Strict media bundle key allowlist: randomId(7) produces [a-z0-9] only (never '_').
+// Structurally blocks all reserved prefixes (cat_, ibx_, brd_, bak_, push_, push_sub_, etc.).
+function isSafeMediaKey(id) {
+  const s = String(id || '').trim();
+  if (!/^[a-zA-Z0-9-]{4,32}$/.test(s)) return false;
+  if (
+    s.startsWith('cat_') ||
+    s.startsWith('ibx_') ||
+    s.startsWith(BOARD_KEY_PREFIX) ||
+    s.startsWith(BACKUP_KEY_PREFIX) ||
+    s.startsWith(PUSH_KEY_PREFIX)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+const ALLOWED_PUSH_HOST_SUFFIXES = [
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'push.apple.com',
+  'push.services.mozilla.com',
+  'notify.windows.com',
+  'push.samsungosp.com',
+  'push-api.cloud.huawei.com',
+  'webpush.opera.com'
+];
+
+let memPushVapidCache = null; // { publicKey, privateJwk, expiresAt }
+// Short 60s isolate overlay to bridge Cloudflare KV list() eventual consistency
+const memRecentPushSubs = new Map();  // key -> { record, expiresAt }
+const memDeletedPushKeys = new Map(); // key -> expiresAt
+const memInboxSubmitMap = new Map();   // ip -> { count, resetAt }
+const memInboxAuthFailMap = new Map(); // ip -> { count, resetAt }
+
+function checkMapWindowLimit(map, key, maxPerWindow, windowMs) {
+  const now = Date.now();
+  const k = String(key || 'unknown');
+  if (map.size > 1500) {
+    for (const [ek, ev] of map.entries()) {
+      if (!ev || now >= ev.resetAt) map.delete(ek);
+    }
+  }
+  const cur = map.get(k);
+  if (!cur || now >= cur.resetAt) {
+    map.set(k, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (cur.count >= maxPerWindow) return false;
+  cur.count += 1;
+  return true;
+}
+
+function isMapWindowExceeded(map, key, maxPerWindow) {
+  const now = Date.now();
+  const cur = map.get(String(key || 'unknown'));
+  if (!cur || now >= cur.resetAt) return false;
+  return cur.count >= maxPerWindow;
+}
+
+function checkInboxSubmitRateLimit(ip) {
+  return checkMapWindowLimit(memInboxSubmitMap, ip, INBOX_SUBMIT_MAX_PER_WINDOW, INBOX_SUBMIT_WINDOW_MS);
+}
+
+function recordInboxAuthFail(ip) {
+  return checkMapWindowLimit(memInboxAuthFailMap, ip, INBOX_AUTH_FAIL_MAX_PER_WINDOW, INBOX_SUBMIT_WINDOW_MS);
+}
+
+function isInboxAuthLocked(ip) {
+  return isMapWindowExceeded(memInboxAuthFailMap, ip, INBOX_AUTH_FAIL_MAX_PER_WINDOW);
+}
+
+function isAllowedPushEndpoint(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s || s.length > 2048) return false;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:') return false;
+    if (u.port !== '') return false;
+    if (u.username || u.password) return false;
+    const host = u.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host.endsWith('.localhost') || /^\d+(?:\.\d+){3}$/.test(host) || host.includes(':')) {
+      return false;
+    }
+    return ALLOWED_PUSH_HOST_SUFFIXES.some((suffix) => host === suffix || host.endsWith('.' + suffix));
+  } catch {
+    return false;
+  }
+}
+
+function bytesToBase64Url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(b64url) {
+  const s = String(b64url || '').trim();
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) return null;
+  try {
+    const pad = '='.repeat((4 - (s.length % 4)) % 4);
+    const bin = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function strToBase64Url(str) {
+  return bytesToBase64Url(new TextEncoder().encode(str));
+}
+
+async function pushSubKeyForEndpoint(endpoint) {
+  const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(endpoint || '').trim()));
+  const bytes = new Uint8Array(hashBuf);
+  let hex = '';
+  for (let i = 0; i < 12; i++) hex += bytes[i].toString(16).padStart(2, '0');
+  return `${PUSH_SUB_KEY_PREFIX}${hex}`;
+}
+
+function sweepPushMemOverlays(now = Date.now()) {
+  for (const [k, v] of memRecentPushSubs.entries()) {
+    if (!v || now >= v.expiresAt) memRecentPushSubs.delete(k);
+  }
+  for (const [k, exp] of memDeletedPushKeys.entries()) {
+    if (!exp || now >= exp) memDeletedPushKeys.delete(k);
+  }
+}
+
+function isValidVapidRecord(parsed) {
+  if (!parsed || typeof parsed.publicKey !== 'string' || !parsed.privateJwk || typeof parsed.privateJwk !== 'object') {
+    return false;
+  }
+  const pubBytes = base64UrlToBytes(parsed.publicKey);
+  if (!pubBytes || pubBytes.length !== 65 || pubBytes[0] !== 0x04) return false;
+  const jwk = parsed.privateJwk;
+  if (jwk.kty !== 'EC' || jwk.crv !== 'P-256') return false;
+  const dBytes = base64UrlToBytes(jwk.d);
+  const xBytes = base64UrlToBytes(jwk.x);
+  const yBytes = base64UrlToBytes(jwk.y);
+  if (!dBytes || dBytes.length !== 32 || !xBytes || xBytes.length !== 32 || !yBytes || yBytes.length !== 32) {
+    return false;
+  }
+  for (let i = 0; i < 32; i++) {
+    if (pubBytes[1 + i] !== xBytes[i] || pubBytes[33 + i] !== yBytes[i]) return false;
+  }
+  return true;
+}
+
+function derEcdsaToRaw64(sigBytes) {
+  if (sigBytes.length === 64) return sigBytes;
+  if (sigBytes.length < 8 || sigBytes[0] !== 0x30) return sigBytes;
+  let offset = 2;
+  if (sigBytes[1] & 0x80) {
+    offset = 2 + (sigBytes[1] & 0x7f);
+  }
+  if (sigBytes[offset] !== 0x02) return sigBytes;
+  const rLen = sigBytes[offset + 1];
+  const rStart = offset + 2;
+  const rBytes = sigBytes.slice(rStart, rStart + rLen);
+  offset = rStart + rLen;
+  if (sigBytes[offset] !== 0x02) return sigBytes;
+  const sLen = sigBytes[offset + 1];
+  const sStart = offset + 2;
+  const sBytes = sigBytes.slice(sStart, sStart + sLen);
+
+  const out = new Uint8Array(64);
+  const rTrim = rBytes.length > 32 ? rBytes.slice(rBytes.length - 32) : rBytes;
+  const sTrim = sBytes.length > 32 ? sBytes.slice(sBytes.length - 32) : sBytes;
+  out.set(rTrim, 32 - rTrim.length);
+  out.set(sTrim, 64 - sTrim.length);
+  return out;
+}
+
+async function loadExistingVapidKeys(env, { bypassMemCache = false } = {}) {
+  const now = Date.now();
+  if (!bypassMemCache && memPushVapidCache && memPushVapidCache.expiresAt > now) {
+    return memPushVapidCache;
+  }
+  if (!env.MEDIA_KV) return null;
+  const existingStr = await env.MEDIA_KV.get(PUSH_VAPID_KEY);
+  if (!existingStr) return null;
+  try {
+    const parsed = JSON.parse(existingStr);
+    if (isValidVapidRecord(parsed)) {
+      memPushVapidCache = {
+        publicKey: parsed.publicKey,
+        privateJwk: parsed.privateJwk,
+        expiresAt: now + PUSH_VAPID_MEM_TTL_MS
+      };
+      return memPushVapidCache;
+    }
+  } catch {}
+  return null;
+}
+
+async function getOrCreateVapidKeys(env, { bypassMemCache = false } = {}) {
+  if (!env.MEDIA_KV) throw new Error('MEDIA_KV not bound');
+  const existing = await loadExistingVapidKeys(env, { bypassMemCache });
+  if (existing) return existing;
+
+  const now = Date.now();
+  const kp = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const pubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const publicKey = bytesToBase64Url(pubRaw);
+  const privateJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  const stored = { v: 1, publicKey, privateJwk, createdAt: now };
+  await env.MEDIA_KV.put(PUSH_VAPID_KEY, JSON.stringify(stored));
+  memPushVapidCache = { publicKey, privateJwk, expiresAt: now + PUSH_VAPID_MEM_TTL_MS };
+  return memPushVapidCache;
+}
+
+// Per-endpoint key listing (race-free across devices) with 60s isolate overlay for list() lag
+async function listHostPushSubs(env) {
+  if (!env.MEDIA_KV) return [];
+  const now = Date.now();
+  sweepPushMemOverlays(now);
+
+  const keyMetaMap = new Map(); // key -> updatedAt
+  if (typeof env.MEDIA_KV.list === 'function') {
+    const listed = await env.MEDIA_KV.list({ prefix: PUSH_SUB_KEY_PREFIX, limit: 32 });
+    for (const k of listed?.keys || []) {
+      if (!k?.name || memDeletedPushKeys.has(k.name)) continue;
+      keyMetaMap.set(k.name, Number(k.metadata?.updatedAt || 0));
+    }
+  }
+  for (const [k, entry] of memRecentPushSubs.entries()) {
+    if (entry && entry.expiresAt > now && !memDeletedPushKeys.has(k)) {
+      keyMetaMap.set(k, Number(entry.record?.updatedAt || 0));
+    }
+  }
+
+  const keys = Array.from(keyMetaMap.keys());
+  const rows = await Promise.all(
+    keys.map(async (key) => {
+      const mem = memRecentPushSubs.get(key);
+      if (mem && mem.expiresAt > now && mem.record && isAllowedPushEndpoint(mem.record.endpoint)) {
+        return { key, ...mem.record };
+      }
+      const raw = await env.MEDIA_KV.get(key);
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && isAllowedPushEndpoint(parsed.endpoint)) {
+          return {
+            key,
+            endpoint: parsed.endpoint,
+            ua: String(parsed.ua || '').slice(0, 64),
+            updatedAt: Number(parsed.updatedAt || keyMetaMap.get(key) || 0)
+          };
+        }
+      } catch {}
+      return null;
+    })
+  );
+
+  return rows
+    .filter(Boolean)
+    .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
+}
+
+async function putHostPushSub(env, { endpoint, ua = '' }) {
+  const now = Date.now();
+  const key = await pushSubKeyForEndpoint(endpoint);
+  const record = {
+    endpoint,
+    ua: String(ua || '').slice(0, 64),
+    updatedAt: now
+  };
+  await env.MEDIA_KV.put(key, JSON.stringify(record), { metadata: { updatedAt: now } });
+  memDeletedPushKeys.delete(key);
+  memRecentPushSubs.set(key, { record, expiresAt: now + PUSH_LIST_OVERLAY_TTL_MS });
+
+  // Enforce PUSH_MAX_SUBS by deleting ONLY oldest excess keys (never overwriting another device's key)
+  const allSubs = await listHostPushSubs(env);
+  if (allSubs.length > PUSH_MAX_SUBS) {
+    const excessCount = allSubs.length - PUSH_MAX_SUBS;
+    const evictTargets = allSubs
+      .filter((s) => s.key !== key)
+      .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0))
+      .slice(0, excessCount);
+    await Promise.all(
+      evictTargets.map(async (target) => {
+        memRecentPushSubs.delete(target.key);
+        memDeletedPushKeys.set(target.key, now + PUSH_LIST_OVERLAY_TTL_MS);
+        try {
+          await env.MEDIA_KV.delete(target.key);
+        } catch {}
+      })
+    );
+    return { key, subCount: Math.max(1, allSubs.length - evictTargets.length) };
+  }
+  return { key, subCount: Math.max(1, allSubs.length) };
+}
+
+async function deleteHostPushSubByKey(env, key) {
+  const now = Date.now();
+  memRecentPushSubs.delete(key);
+  memDeletedPushKeys.set(key, now + PUSH_LIST_OVERLAY_TTL_MS);
+  await env.MEDIA_KV.delete(key);
+}
+
+async function buildVapidAuthHeader(endpoint, vapid) {
+  const aud = new URL(endpoint).origin;
+  const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
+  const headerB64 = strToBase64Url(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const payloadB64 = strToBase64Url(JSON.stringify({ aud, exp, sub: PUSH_VAPID_SUBJECT }));
+  const signingInput = `${headerB64}.${payloadB64}`;
+  const key = await crypto.subtle.importKey(
+    'jwk',
+    vapid.privateJwk,
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign']
+  );
+  const sigBuf = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    key,
+    new TextEncoder().encode(signingInput)
+  );
+  const rawSig = derEcdsaToRaw64(new Uint8Array(sigBuf));
+  const jwt = `${signingInput}.${bytesToBase64Url(rawSig)}`;
+  return `vapid t=${jwt}, k=${vapid.publicKey}`;
+}
+
+async function sendWebPushToAllHostSubs(env, { topic = 'poketrade-inbox', ttl = 3600 } = {}) {
+  if (!env.MEDIA_KV) return { sent: 0, failed: 0, pruned: 0, total: 0 };
+  const subs = await listHostPushSubs(env);
+  if (!subs.length) return { sent: 0, failed: 0, pruned: 0, total: 0 };
+  const vapid = await getOrCreateVapidKeys(env);
+  const safeTopic = String(topic || 'poketrade-inbox').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'poketrade-inbox';
+  const safeTtl = Math.max(60, Math.min(86400, Math.round(Number(ttl) || 3600)));
+
+  let sent = 0;
+  let failed = 0;
+  const deadKeys = [];
+
+  await Promise.all(
+    subs.map(async (sub) => {
+      try {
+        const authHeader = await buildVapidAuthHeader(sub.endpoint, vapid);
+        const resp = await fetch(sub.endpoint, {
+          method: 'POST',
+          redirect: 'error',
+          headers: {
+            Authorization: authHeader,
+            TTL: String(safeTtl),
+            Urgency: 'high',
+            Topic: safeTopic,
+            'Content-Length': '0'
+          }
+        });
+        if (resp.status >= 200 && resp.status < 300) {
+          sent += 1;
+        } else if (resp.status === 401 || resp.status === 403 || resp.status === 404 || resp.status === 410) {
+          deadKeys.push(sub.key);
+          failed += 1;
+        } else {
+          failed += 1;
+        }
+      } catch {
+        failed += 1;
+      }
+    })
+  );
+
+  let pruned = 0;
+  if (deadKeys.length > 0) {
+    // Delete only each dead endpoint's own key: zero race with concurrent subscribes on other devices
+    await Promise.all(
+      deadKeys.map(async (deadKey) => {
+        try {
+          await deleteHostPushSubByKey(env, deadKey);
+          pruned += 1;
+        } catch {}
+      })
+    );
+  }
+
+  return { sent, failed, pruned, total: subs.length };
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
@@ -4915,7 +5323,7 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
       const id = randomId(7);
       await env.MEDIA_KV.put(id, JSON.stringify(parsed), { expirationTtl: ttlSeconds });
 
-      if (prevId && prevId !== id && /^[a-zA-Z0-9_-]{4,32}$/.test(prevId) && !prevId.startsWith('cat_') && !prevId.startsWith('ibx_') && !prevId.startsWith(BOARD_KEY_PREFIX) && !prevId.startsWith(BACKUP_KEY_PREFIX)) {
+      if (prevId && prevId !== id && isSafeMediaKey(prevId)) {
         try {
           await env.MEDIA_KV.delete(prevId);
         } catch {
@@ -4928,7 +5336,7 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
 
     // GET /media/:id : Guest fetches host-cropped personal image bundle asynchronously
     if (request.method === 'GET' && parts[0] === 'media' && parts[1]) {
-      if (parts[1].startsWith('cat_') || parts[1].startsWith('ibx_') || parts[1].startsWith(BOARD_KEY_PREFIX) || parts[1].startsWith(BACKUP_KEY_PREFIX)) {
+      if (!isSafeMediaKey(parts[1])) {
         return jsonResp({ error: 'Not found' }, 404);
       }
       if (!env.MEDIA_KV) return jsonResp({ error: 'MEDIA_KV not bound' }, 500);
@@ -4990,10 +5398,15 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
         return jsonResp({ error: 'Missing writeToken or payload' }, 400);
       }
 
+      const clientIp = getClientIp(request);
+      if (isInboxAuthLocked(clientIp)) {
+        return jsonResp({ error: 'Too many failed attempts' }, 429, { 'Retry-After': '60' });
+      }
       if (!env.MEDIA_KV) return jsonResp({ error: 'MEDIA_KV not bound' }, 500);
       const key = `ibx_${inboxId}`;
       const existingStr = await env.MEDIA_KV.get(key);
       if (!existingStr) {
+        recordInboxAuthFail(clientIp);
         return jsonResp({ error: 'Inbox not found or expired' }, 404);
       }
       let record;
@@ -5003,20 +5416,34 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
         return jsonResp({ error: 'Corrupted inbox' }, 500);
       }
       if (record.writeToken !== writeToken) {
+        recordInboxAuthFail(clientIp);
         return jsonResp({ error: 'Invalid writeToken' }, 403);
       }
 
       const items = Array.isArray(record.items) ? record.items : [];
-      const filtered = items.filter((it) => it && it.raw !== returnPayload);
-      filtered.push({ id: randomId(6), raw: returnPayload, at: Date.now() });
-      record.items = filtered.slice(-MAX_INBOX_ITEMS);
+      const existingDup = items.find((it) => it && it.raw === returnPayload);
+      if (existingDup) {
+        // Exact duplicate payload: 0 KV Write, 0 Web Push, and does not consume submit rate-limit quota
+        return jsonResp({ ok: true, duplicate: true, id: existingDup.id, count: items.length }, 200);
+      }
+      if (!checkInboxSubmitRateLimit(clientIp)) {
+        return jsonResp({ error: 'Too many submissions' }, 429, { 'Retry-After': '60' });
+      }
+      const newItem = { id: randomId(6), raw: returnPayload, at: Date.now() };
+      items.push(newItem);
+      record.items = items.slice(-MAX_INBOX_ITEMS);
 
       const remSec = Math.max(
         MIN_TTL_SECONDS,
         Math.min(MAX_TTL_SECONDS, Math.round(((record.expiresAt || Date.now() + DEFAULT_TTL_SECONDS * 1000) - Date.now()) / 1000))
       );
       await env.MEDIA_KV.put(key, JSON.stringify(record), { expirationTtl: remSec });
-      return jsonResp({ ok: true, count: record.items.length }, 200);
+
+      const pushTask = sendWebPushToAllHostSubs(env, { topic: 'poketrade-inbox', ttl: 3600 }).catch(() => {});
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(pushTask);
+      }
+      return jsonResp({ ok: true, duplicate: false, id: newItem.id, count: record.items.length }, 200);
     }
 
     // GET /inbox/:id : Host fetches received guest requests (X-API-Key required)
@@ -5152,6 +5579,118 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
       return jsonResp({ error: 'Not found' }, 404);
     }
 
+
+
+    // ======================================================================
+    // Web Push Subscription, Status & Test Endpoints (Host-only, X-API-Key required)
+    // ======================================================================
+    if (parts[0] === 'push') {
+      const auth = checkHostAuth(request, env);
+      if (!auth.ok) return auth.resp;
+
+      try {
+        // GET /push/public-key : Return (or auto-generate/repair) VAPID public key + active sub count
+        if (request.method === 'GET' && parts[1] === 'public-key' && !parts[2]) {
+          const vapid = await getOrCreateVapidKeys(env, { bypassMemCache: true });
+          const subs = await listHostPushSubs(env);
+          return jsonResp(
+            { ok: true, publicKey: vapid.publicKey, subCount: subs.length },
+            200,
+            { 'Cache-Control': 'no-store' }
+          );
+        }
+
+        // POST /push/status : Direct O(1) KV get for this endpoint (0 KV list, no VAPID creation)
+        if (request.method === 'POST' && parts[1] === 'status' && !parts[2]) {
+          let body = {};
+          try {
+            body = await request.json();
+          } catch {}
+          const endpoint = String(body?.endpoint || '').trim();
+          let registered = false;
+          if (endpoint && isAllowedPushEndpoint(endpoint)) {
+            const key = await pushSubKeyForEndpoint(endpoint);
+            const now = Date.now();
+            sweepPushMemOverlays(now);
+            if (!memDeletedPushKeys.has(key)) {
+              const mem = memRecentPushSubs.get(key);
+              if (mem && mem.expiresAt > now) {
+                registered = true;
+              } else {
+                const raw = await env.MEDIA_KV.get(key);
+                if (raw) {
+                  try {
+                    const parsed = JSON.parse(raw);
+                    registered = Boolean(parsed && parsed.endpoint === endpoint);
+                  } catch {}
+                }
+              }
+            }
+          }
+          const existingVapid = await loadExistingVapidKeys(env, { bypassMemCache: true });
+          return jsonResp(
+            { ok: true, registered, publicKey: existingVapid?.publicKey || '' },
+            200,
+            { 'Cache-Control': 'no-store' }
+          );
+        }
+
+        // POST /push/subscribe : Register or refresh this device's own KV key (race-free)
+        if (request.method === 'POST' && parts[1] === 'subscribe' && !parts[2]) {
+          let body;
+          try {
+            body = await request.json();
+          } catch {
+            return jsonResp({ ok: false, error: 'Invalid JSON' }, 400);
+          }
+          const subObj = body?.subscription && typeof body.subscription === 'object' ? body.subscription : body;
+          const endpoint = String(subObj?.endpoint || '').trim();
+          if (!isAllowedPushEndpoint(endpoint)) {
+            return jsonResp({ ok: false, error: 'Invalid or unsupported push endpoint' }, 400);
+          }
+          const res = await putHostPushSub(env, { endpoint, ua: body?.ua || '' });
+          return jsonResp({ ok: true, subCount: res.subCount }, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        // POST /push/unsubscribe : Delete only target endpoint key (0 KV write/delete on no-op)
+        if (request.method === 'POST' && parts[1] === 'unsubscribe' && !parts[2]) {
+          let body = {};
+          try {
+            body = await request.json();
+          } catch {}
+          if (body?.all) {
+            const allSubs = await listHostPushSubs(env);
+            await Promise.all(allSubs.map((s) => deleteHostPushSubByKey(env, s.key).catch(() => {})));
+            try { await env.MEDIA_KV.delete(PUSH_LEGACY_SUBS_KEY); } catch {}
+            return jsonResp({ ok: true, removed: allSubs.length > 0, subCount: 0 }, 200, { 'Cache-Control': 'no-store' });
+          }
+          const targetEp = String(body?.endpoint || '').trim();
+          if (!targetEp || !isAllowedPushEndpoint(targetEp)) {
+            return jsonResp({ ok: true, removed: false }, 200, { 'Cache-Control': 'no-store' });
+          }
+          const key = await pushSubKeyForEndpoint(targetEp);
+          const now = Date.now();
+          sweepPushMemOverlays(now);
+          const existsInMem = memRecentPushSubs.has(key);
+          const existsInKv = existsInMem ? true : Boolean(await env.MEDIA_KV.get(key));
+          if (!existsInKv) {
+            return jsonResp({ ok: true, removed: false }, 200, { 'Cache-Control': 'no-store' });
+          }
+          await deleteHostPushSubByKey(env, key);
+          return jsonResp({ ok: true, removed: true }, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        // POST /push/test : Send a test wake-up push to all subscribed host devices
+        if (request.method === 'POST' && parts[1] === 'test' && !parts[2]) {
+          const res = await sendWebPushToAllHostSubs(env, { topic: 'poketrade-test', ttl: 300 });
+          return jsonResp({ ok: res.sent > 0, ...res }, 200, { 'Cache-Control': 'no-store' });
+        }
+
+        return jsonResp({ ok: false, error: 'Not found' }, 404);
+      } catch (err) {
+        return jsonResp({ ok: false, error: err?.message || 'Push service error' }, 500, { 'Cache-Control': 'no-store' });
+      }
+    }
 
     // 7. Personal Cloud Backup — Fixed 5 Slots (/backup/slots, /backup/slots/:n)
     //    X-API-Key required for all methods. No index key needed (parallel metadata reads).

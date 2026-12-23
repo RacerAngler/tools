@@ -6,7 +6,7 @@
   <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
   <title>PokéTrade — Cloudflare KV セットアップ</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./css/design.css?v=1.8.1">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.2">
   <script>
     (function () {
       try {
@@ -300,12 +300,37 @@
         }
       });
 
-      $('#btn-save-and-return')?.addEventListener('click', () => {
+      $('#btn-save-and-return')?.addEventListener('click', async () => {
         const base = normalizeWorkerBaseUrl($('#input-setup-url')?.value || '');
         const key = $('#input-setup-key')?.value.trim() || '';
         if (!base || !key || !diagPassed) return;
+        const saveBtn = $('#btn-save-and-return');
+        if (saveBtn) saveBtn.disabled = true;
         const raw = loadStateRaw() || {};
         if (!raw.prefs) raw.prefs = {};
+        const oldBase = normalizeWorkerBaseUrl(raw.prefs.mediaWorkerUrl || '');
+        const oldKey = String(raw.prefs.mediaApiKey || '').trim();
+        if (oldBase && (oldBase !== base || oldKey !== key)) {
+          try {
+            const pushPrefKey = IS_PROTO ? 'poketrade_proto_web_push_pref_v1' : 'poketrade_web_push_pref_v1';
+            window.localStorage.removeItem(pushPrefKey);
+            if ('serviceWorker' in navigator) {
+              const reg = await navigator.serviceWorker.getRegistration('./').catch(() => null);
+              const sub = reg?.pushManager ? await reg.pushManager.getSubscription().catch(() => null) : null;
+              if (sub?.endpoint && oldKey) {
+                const ctrl = new AbortController();
+                const tmr = setTimeout(() => ctrl.abort(), 2500);
+                await fetch(`${oldBase}/push/unsubscribe`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'X-API-Key': oldKey },
+                  body: JSON.stringify({ endpoint: sub.endpoint }),
+                  signal: ctrl.signal
+                }).catch(() => {}).finally(() => clearTimeout(tmr));
+              }
+              if (sub) await sub.unsubscribe().catch(() => {});
+            }
+          } catch {}
+        }
         raw.prefs.mediaWorkerUrl = base;
         raw.prefs.mediaApiKey = key;
         raw.prefs.cloudSyncEnabled = true;
@@ -326,9 +351,9 @@
 
       const container = $('#setup-content');
       try {
-        let res = await fetch(`./data/setup/${currentLang}.json?v=1.8.1`, { cache: 'no-store' });
+        let res = await fetch(`./data/setup/${currentLang}.json?v=1.8.2`, { cache: 'no-store' });
         if (!res.ok && currentLang !== 'en') {
-          res = await fetch(`./data/setup/en.json?v=1.8.1`, { cache: 'no-store' });
+          res = await fetch(`./data/setup/en.json?v=1.8.2`, { cache: 'no-store' });
         }
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const pack = await res.json();

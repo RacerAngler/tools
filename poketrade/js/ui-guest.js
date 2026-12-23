@@ -882,22 +882,126 @@ export class GuestUI {
     this._persistCurrentHostSession();
     this._renderHostTabs(lang);
 
-    // Footer CTA with live counts (unified 1-row pill style with Request Detail)
+    // Footer CTA with live counts & duplicate-submit state
+    this._syncGuestFooterCta();
+  }
+
+  _getSentInboxStorageKey() {
+    return IS_PROTO ? 'poketrade_proto_guest_sent_v1' : 'poketrade_guest_sent_v1';
+  }
+
+  _loadSentInboxMap() {
+    try {
+      const raw = window.localStorage.getItem(this._getSentInboxStorageKey());
+      const obj = raw ? JSON.parse(raw) : {};
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch {
+      return {};
+    }
+  }
+
+  _saveSentInboxEntry(inboxRef, sig) {
+    if (!inboxRef || !sig) return;
+    try {
+      const now = Date.now();
+      const cutoff = now - 24 * 60 * 60 * 1000;
+      const map = this._loadSentInboxMap();
+      map[inboxRef] = { sig, at: now };
+      const entries = Object.entries(map)
+        .filter(([, v]) => v && v.sig && (Number(v.at) || 0) >= cutoff)
+        .sort((a, b) => (Number(b[1]?.at) || 0) - (Number(a[1]?.at) || 0))
+        .slice(0, 20);
+      window.localStorage.setItem(this._getSentInboxStorageKey(), JSON.stringify(Object.fromEntries(entries)));
+    } catch {}
+  }
+
+  _getSortedSelectedIndices() {
+    return {
+      wantOfferIndices: Array.from(this.selectedOfferIdx).map(Number).sort((a, b) => a - b),
+      haveWantIndices: Array.from(this.selectedWantIdx).map(Number).sort((a, b) => a - b)
+    };
+  }
+
+  _computeGuestSubmissionSig() {
+    const state = this.store.getState();
+    const { wantOfferIndices, haveWantIndices } = this._getSortedSelectedIndices();
+    const customs = this.customOffers
+      .filter((c) => c && c.selected !== false)
+      .map((c) => [
+        Number(c.dex) || 0,
+        String(c.form || 'normal'),
+        String(c.formLabel || ''),
+        String(c.gender || ''),
+        c.shiny ? 1 : 0,
+        String(c.bg || 'none'),
+        c.gmax ? 1 : 0,
+        c.move ? 1 : 0,
+        String(c.note || '')
+      ]);
+    return JSON.stringify([
+      Number(this.hostPayload?.hostUid) || 0,
+      Number(this.hostPayload?.snapId) || 0,
+      String(state.guestSession?.id || 'A1'),
+      String(state.guestSession?.nickname || '').trim().slice(0, 20),
+      String(this.lang || 'en'),
+      wantOfferIndices,
+      haveWantIndices,
+      customs
+    ]);
+  }
+
+  _getInboxSentState() {
+    if (!this.activeInboxRef || this.isPreview) {
+      return { isInbox: false, hasSentBefore: false, isAlreadySent: false, sig: '' };
+    }
+    const sig = this._computeGuestSubmissionSig();
+    const rec = this._loadSentInboxMap()[this.activeInboxRef];
+    const notExpired = Boolean(rec && rec.sig && (!rec.at || (Date.now() - Number(rec.at)) < 24 * 60 * 60 * 1000));
+    const hasSentBefore = notExpired;
+    const isAlreadySent = Boolean(hasSentBefore && rec.sig === sig);
+    return { isInbox: true, hasSentBefore, isAlreadySent, sig };
+  }
+
+  _syncGuestFooterCta() {
+    const lang = this.lang;
     const genBtn = this._el('#btn-generate-return-qr');
+    if (!genBtn) return;
+    const qrAltBtn = this._el('#btn-guest-show-qr-alt');
+    const checkedCustomCount = this.customOffers.filter((c) => c && c.selected !== false).length;
     const wCount = this.selectedOfferIdx.size;
-    const oCount = youOfferTotal;
+    const oCount = this.selectedWantIdx.size + checkedCustomCount;
     const pillHtml = (wCount > 0 || oCount > 0)
       ? `<span class="req-mutual-pill mono">★${wCount} ⇄${oCount}</span>`
       : '';
+
     if (this.isCatalogMode) {
       const isDirectPair = Boolean(this.onDirectDealFromCatalog && wCount === 1 && oCount === 1);
       const ctaKey = isDirectPair ? 'btnDirectDealPair' : 'catalogBtnToBoard';
       genBtn.disabled = (wCount === 0 && oCount === 0);
+      genBtn.classList.remove('is-sent-done');
       genBtn.innerHTML = `<span>${escapeHtml(t(ctaKey, lang))}</span>${pillHtml}`;
+      if (qrAltBtn) qrAltBtn.hidden = true;
+      return;
+    }
+
+    const sentState = this._getInboxSentState();
+    genBtn.disabled = false;
+    genBtn.classList.toggle('is-sent-done', sentState.isAlreadySent);
+    if (sentState.isInbox) {
+      const ctaKey = sentState.isAlreadySent
+        ? 'btnInboxSentDone'
+        : sentState.hasSentBefore
+          ? 'btnResendToHostInbox'
+          : 'btnSendToHostInbox';
+      genBtn.innerHTML = `<span>${escapeHtml(t(ctaKey, lang))}</span>${pillHtml}`;
+      if (qrAltBtn) {
+        qrAltBtn.hidden = !sentState.isAlreadySent;
+        qrAltBtn.title = t('btnGenerateReturnQr', lang);
+        qrAltBtn.setAttribute('aria-label', t('btnGenerateReturnQr', lang));
+      }
     } else {
-      genBtn.disabled = false;
-      genBtn.innerHTML =
-        `<span>${escapeHtml(t((this.activeInboxRef && !this.isPreview) ? 'btnSendToHostInbox' : 'btnGenerateReturnQr', lang))}</span>${pillHtml}`;
+      genBtn.innerHTML = `<span>${escapeHtml(t('btnGenerateReturnQr', lang))}</span>${pillHtml}`;
+      if (qrAltBtn) qrAltBtn.hidden = true;
     }
   }
 
@@ -1204,12 +1308,19 @@ export class GuestUI {
     if (!this.activeInboxRef || this.isPreview) {
       return this._openReturnQrModal();
     }
+    const lang = this.lang;
+    const sentState = this._getInboxSentState();
+    if (sentState.isAlreadySent) {
+      // Zero-network duplicate guard: identical payload already delivered for this inbox
+      this.showToast(t('toastInboxAlreadySent', lang), { duration: 3200 });
+      return;
+    }
     const now = Date.now();
     if (now - this._lastInboxSubmitAt < 3000) return;
     this._lastInboxSubmitAt = now;
 
-    const lang = this.lang;
     const state = this.store.getState();
+    const { wantOfferIndices, haveWantIndices } = this._getSortedSelectedIndices();
     const btn = this._el('#btn-generate-return-qr');
     if (btn) btn.disabled = true;
     try {
@@ -1219,14 +1330,17 @@ export class GuestUI {
         guestId: state.guestSession.id,
         guestNickname: state.guestSession.nickname,
         guestLang: lang,
-        wantOfferIndices: Array.from(this.selectedOfferIdx),
-        haveWantIndices: Array.from(this.selectedWantIdx),
+        wantOfferIndices,
+        haveWantIndices,
         customOffers: this.customOffers.filter((c) => c && c.selected !== false)
       });
       this.lastReturnPayload = res.payload;
       const sub = await submitToHostInbox({ inboxRef: this.activeInboxRef, returnPayload: res.payload });
       if (sub.ok) {
-        this.showToast(t('toastInboxSent', lang));
+        this._saveSentInboxEntry(this.activeInboxRef, sentState.sig);
+        this._persistCurrentHostSession();
+        this._syncGuestFooterCta();
+        this.showToast(t(sub.duplicate ? 'toastInboxAlreadySent' : 'toastInboxSent', lang));
         return;
       }
       this.showToast(t('toastInboxSendFallback', lang));
@@ -1242,14 +1356,15 @@ export class GuestUI {
     const state = this.store.getState();
     const hostNick = this.hostPayload?.nickname || t('roleHost', lang);
 
+    const { wantOfferIndices, haveWantIndices } = this._getSortedSelectedIndices();
     const res = await encodeGuestReturn({
       hostUid: this.hostPayload?.hostUid || 0,
       snapId: this.hostPayload?.snapId || 0,
       guestId: state.guestSession.id,
       guestNickname: state.guestSession.nickname,
       guestLang: lang,
-      wantOfferIndices: Array.from(this.selectedOfferIdx),
-      haveWantIndices: Array.from(this.selectedWantIdx),
+      wantOfferIndices,
+      haveWantIndices,
       customOffers: this.customOffers.filter((c) => c && c.selected !== false)
     });
 
@@ -1391,6 +1506,7 @@ export class GuestUI {
       this.store.setGuestNickname(val);
       const topNick = this._el('#input-guest-nickname');
       if (topNick && topNick.value !== val) topNick.value = val;
+      this._syncGuestFooterCta();
     });
 
     const nickInputEl = this._el('#input-guest-nickname');
@@ -1398,6 +1514,7 @@ export class GuestUI {
       this.store.setGuestNickname(e.target.value);
       const doneBtn = this._el('#btn-guest-nick-done');
       if (doneBtn) doneBtn.hidden = !String(e.target.value || '').trim();
+      this._syncGuestFooterCta();
     });
     nickInputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -1687,6 +1804,9 @@ export class GuestUI {
       } else {
         this._handleGuestSubmitOrQr();
       }
+    });
+    this._el('#btn-guest-show-qr-alt')?.addEventListener('click', () => {
+      this._openReturnQrModal();
     });
     this._el('#btn-close-guest-return').addEventListener('click', () => {
       this._el('#modal-guest-return').hidden = true;

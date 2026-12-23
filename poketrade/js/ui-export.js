@@ -14,7 +14,7 @@ import {
   buildHostShareUrl,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard } from './media-sync.js';
+import { uploadMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard, ensureBoardInbox } from './media-sync.js';
 import { resolveCatalogBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
 import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
 import {
@@ -496,6 +496,17 @@ function buildPdfBlobFromJpegs(pages) {
   return new Blob(chunks, { type: 'application/pdf' });
 }
 
+function formatExpiryDateIso(expiresAtMs) {
+  const ts = Number(expiresAtMs) || 0;
+  if (ts <= 0) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  const yyyy = String(d.getFullYear());
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export class ExportUI {
   constructor({ store, pokedex, showToast, syncModalLock }) {
     this.store = store;
@@ -518,6 +529,7 @@ export class ExportUI {
       subLang: null,
       qrLangChoice: 'primary',
       includeQr: true,
+      includeBoardInbox: true,
       customTitle: savedNote.title,
       freeText: savedNote.text
     };
@@ -581,6 +593,11 @@ export class ExportUI {
     this.lastResult = null;
     const box = this._el('#export-ready-box');
     if (box) box.hidden = true;
+    const warnEl = this._el('#export-ready-warn');
+    if (warnEl) {
+      warnEl.hidden = true;
+      warnEl.textContent = '';
+    }
   }
 
   _syncDefaultLangs(force = false) {
@@ -613,6 +630,7 @@ export class ExportUI {
   }
 
   open() {
+    this.opts.includeBoardInbox = true;
     this._clearLastResult();
     this._syncDefaultLangs(false);
     this._ensureThaiNamesIfNeeded();
@@ -759,7 +777,7 @@ export class ExportUI {
     // 2.5cm x 2.5cm (95px) only when server/KV board QR is active; 5cm x 5cm (189px) for offline QR
     const qrImgSize = hasServerBoardQr ? 95 : 189;
     const qrBoxW = includeQr ? (hasServerBoardQr ? 105 : 199) : 0;
-    const qrBoxH = includeQr ? (hasServerBoardQr ? 146 : 240) : 0;
+    const qrBoxH = includeQr ? (hasServerBoardQr ? 154 : 240) : 0;
     const qrGap = includeQr ? 12 : 0;
     const qrBoxX = pageW - padX - qrBoxW;
     const qrBoxY = padY;
@@ -1153,6 +1171,24 @@ export class ExportUI {
     syncGroup('data-exp-qr-lang', this.opts.qrLangChoice || 'primary');
     syncGroup('data-exp-qr', this.opts.includeQr ? 'on' : 'off');
 
+    const canBoardInbox = Boolean(this.opts.includeQr && kvReady);
+    if (!canBoardInbox && this.opts.includeBoardInbox) {
+      this.opts.includeBoardInbox = false;
+    }
+    const inboxWrap = this._el('#export-qr-inbox-wrap');
+    if (inboxWrap) {
+      inboxWrap.hidden = !canBoardInbox;
+      const chk = this._el('#chk-export-qr-inbox');
+      const lbl = this._el('#lbl-export-qr-inbox');
+      const warn = this._el('#export-qr-inbox-warn');
+      if (chk) chk.checked = Boolean(this.opts.includeBoardInbox);
+      if (lbl) lbl.textContent = t('exportQrInboxLabel', hLang);
+      if (warn) {
+        warn.hidden = !this.opts.includeBoardInbox;
+        warn.textContent = t('exportQrInboxWarn', hLang);
+      }
+    }
+
     const setTxt = (sel, key) => {
       const el = this._el(sel);
       if (el) el.textContent = t(key, hLang);
@@ -1335,7 +1371,8 @@ export class ExportUI {
     if (!this.opts.includeQr) return null;
     const state = this.store.getState();
     const { qrLang } = this._getDisplayLangs();
-    const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
+    // Pin printed-board snapshot so trip-time list edits don't evict it from history
+    const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot({ pinned: true });
     const baseUrl = window.location.origin + window.location.pathname;
 
     const qrStats = this.store.getQrTargetStats();
@@ -1358,6 +1395,12 @@ export class ExportUI {
       ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
       : '';
 
+    const BOARD_TTL_SEC = 2592000; // 30 days
+    const BOARD_MIN_REMAINING_MS = 21 * 24 * 60 * 60 * 1000; // Guarantee >=21d remaining on printed boards
+    const expiryCandidates = [];
+    const warnings = [];
+    const hLang = state.prefs.hostLang || 'ja';
+
     let boardRef = '';
     if (needsCloudQr) {
       const pub = await publishCloudBoard({
@@ -1367,20 +1410,20 @@ export class ExportUI {
         catalogRef,
         history: this.store.getCloudBoardHistory(),
         maxHistory: CLOUD_BOARD_HISTORY_LIMIT,
-        ttlSeconds: 2592000
+        ttlSeconds: BOARD_TTL_SEC,
+        minRemainingMs: BOARD_MIN_REMAINING_MS
       });
       if (!pub.ok || !pub.boardRef) {
-        if (this.showToast) {
-          const errKey =
-            pub.reason === 'auth' ? 'toastCloudBoardAuthError' :
-            pub.reason === 'too_large' ? 'toastCloudBoardTooLarge' :
-            pub.reason === 'unsupported' ? 'toastCloudBoardUnsupported' :
-            'toastCloudBoardPublishError';
-          this.showToast(t(errKey, state.prefs.hostLang));
-        }
-        return null;
+        const errKey =
+          pub.reason === 'auth' ? 'toastCloudBoardAuthError' :
+          pub.reason === 'too_large' ? 'toastCloudBoardTooLarge' :
+          pub.reason === 'unsupported' ? 'toastCloudBoardUnsupported' :
+          'toastCloudBoardPublishError';
+        warnings.push(t(errKey, hLang));
+        return { canvas: null, expiresAt: 0, hasInbox: false, warnings };
       }
       boardRef = pub.boardRef;
+      if (Number(pub.expiresAt) > 0) expiryCandidates.push(Number(pub.expiresAt));
       if (!pub.reused) {
         this.store.recordCloudBoardPublish({
           boardId: pub.boardId,
@@ -1401,13 +1444,14 @@ export class ExportUI {
         offers: activeOffers,
         customImages: state.customImages || {},
         bgImages: state.bgImages || {},
-        ttlSeconds: 1209600,
+        ttlSeconds: BOARD_TTL_SEC,
         cachedEntry: cachedBoard,
         reuseWindowMs: 0,
-        minRemainingMs: 7 * 24 * 60 * 60 * 1000
+        minRemainingMs: BOARD_MIN_REMAINING_MS
       });
       if (up.ok && up.mediaRef) {
         mediaRef = up.mediaRef;
+        if (Number(up.expiresAt) > 0) expiryCandidates.push(Number(up.expiresAt));
         if (!up.reused && up.id) {
           if (typeof this.store.setLastBoardMediaId === 'function') {
             this.store.setLastBoardMediaId(up.id);
@@ -1422,15 +1466,36 @@ export class ExportUI {
             });
           }
         }
-      } else if (!up.skipped && this.showToast) {
+      } else if (!up.skipped) {
         const msgKey =
           up.reason === 'no_key' ? 'toastMediaNoKey' :
           up.reason === 'auth' ? 'toastMediaAuthError' :
           up.reason === 'too_large' ? 'toastMediaTooLarge' :
           'toastMediaUploadFallback';
-        this.showToast(t(msgKey, state.prefs.hostLang));
+        warnings.push(t(msgKey, hLang));
       }
     }
+
+    let inboxRef = '';
+    if (this.opts.includeBoardInbox && kvReady) {
+      const ibx = await ensureBoardInbox({
+        isProto: IS_PROTO,
+        workerUrl: prefs.mediaWorkerUrl,
+        apiKey: prefs.mediaApiKey || '',
+        ttlSeconds: BOARD_TTL_SEC,
+        minRemainingMs: BOARD_MIN_REMAINING_MS
+      });
+      if (ibx.ok && ibx.inboxRef) {
+        inboxRef = ibx.inboxRef;
+        if (Number(ibx.expiresAt) > 0) expiryCandidates.push(Number(ibx.expiresAt));
+      } else {
+        const ibxWarnKey = ibx.reason === 'storage_failed'
+          ? 'toastExportInboxStorageFailed'
+          : 'toastExportInboxFailed';
+        warnings.push(t(ibxWarnKey, hLang));
+      }
+    }
+
     const res = await buildHostShareUrl({
       baseUrl,
       hostUid,
@@ -1442,6 +1507,7 @@ export class ExportUI {
       offers: activeOffers,
       mediaRef,
       catalogRef: boardRef ? '' : catalogRef,
+      inboxRef,
       boardRef,
       preEncoded: encoded
     });
@@ -1462,7 +1528,13 @@ export class ExportUI {
       }
       qCtx.putImageData(imgData, 0, 0);
     }
-    return qrCanvas;
+    const expiresAt = expiryCandidates.length ? Math.min(...expiryCandidates) : 0;
+    return {
+      canvas: qrCanvas,
+      expiresAt,
+      hasInbox: Boolean(inboxRef),
+      warnings
+    };
   }
 
   _drawCenteredMessageBox(ctx, { x, y, w, h, text }) {
@@ -1484,9 +1556,12 @@ export class ExportUI {
     ctx.restore();
   }
 
-  _drawQrBlock(ctx, { x, y, w, h, qrImgSize, qrCanvas, primaryLang, subLang, qrLang }) {
+  _drawQrBlock(ctx, { x, y, w, h, qrImgSize, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, primaryLang, subLang, qrLang }) {
     if (!qrCanvas) return;
     const cx = x + w / 2;
+    const expIso = formatExpiryDateIso(qrExpiresAt);
+    const expText = expIso ? `EXP ${expIso}` : '';
+    const isCompactQr = w < 140;
 
     rrectPath(ctx, x, y + 3, w, h, 10);
     ctx.fillStyle = '#14171F';
@@ -1499,14 +1574,40 @@ export class ExportUI {
     ctx.strokeStyle = '#14171F';
     ctx.stroke();
 
-    ctx.font = `900 9.5px ${FONT_MONO}`;
-    ctx.fillStyle = '#0F172A';
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText('HOST QR', cx, y + 3.5);
+    let qy = y + 15;
+    if (expText && isCompactQr) {
+      // Compact Cloud Board QR (w=105, h=154): 2 crisp centered header lines above 95x95 QR
+      ctx.font = `900 8.5px ${FONT_MONO}`;
+      ctx.fillStyle = '#0F172A';
+      ctx.textAlign = 'center';
+      ctx.fillText('HOST QR', cx, y + 3);
+
+      ctx.font = `700 7.6px ${FONT_MONO}`;
+      ctx.fillStyle = qrHasInbox ? '#0F766E' : '#475569';
+      ctx.fillText(expText, cx, y + 12.5);
+      qy = y + 23;
+    } else if (expText) {
+      // Wide QR (w=199, h=240): HOST QR left + EXP YYYY-MM-DD right on single header row
+      ctx.font = `900 9.2px ${FONT_MONO}`;
+      ctx.fillStyle = '#0F172A';
+      ctx.textAlign = 'left';
+      ctx.fillText('HOST QR', x + 7, y + 3.5);
+
+      ctx.font = `700 8.2px ${FONT_MONO}`;
+      ctx.fillStyle = qrHasInbox ? '#0F766E' : '#475569';
+      ctx.textAlign = 'right';
+      ctx.fillText(expText, x + w - 7, y + 4);
+      ctx.textAlign = 'left';
+    } else {
+      // Pure offline QR (no cloud expiry): centered HOST QR only
+      ctx.font = `900 9.5px ${FONT_MONO}`;
+      ctx.fillStyle = '#0F172A';
+      ctx.textAlign = 'center';
+      ctx.fillText('HOST QR', cx, y + 3.5);
+    }
 
     const padQr = Math.round((w - qrImgSize) / 2);
-    const qy = y + 15;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#FFFFFF';
@@ -2209,7 +2310,7 @@ export class ExportUI {
     return { canvas, ctx };
   }
 
-  _renderAllCanvases({ wants, offers, qrCanvas, forceOnePage = false }) {
+  _renderAllCanvases({ wants, offers, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, forceOnePage = false }) {
     const { primaryLang, subLang, qrLang } = this._getDisplayLangs();
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
     const scale = 3;
@@ -2249,6 +2350,8 @@ export class ExportUI {
             h: plan.qrBoxH,
             qrImgSize: plan.qrImgSize,
             qrCanvas,
+            qrExpiresAt,
+            qrHasInbox,
             primaryLang,
             subLang,
             qrLang
@@ -2321,6 +2424,8 @@ export class ExportUI {
         h: layout.qrBoxH,
         qrImgSize: layout.qrImgSize,
         qrCanvas,
+        qrExpiresAt,
+        qrHasInbox,
         primaryLang,
         subLang,
         qrLang
@@ -2492,12 +2597,14 @@ export class ExportUI {
   _showReadyBox(result, previewCanvas, hLang) {
     this._clearLastResult();
     const previewUrl = previewCanvas.toDataURL('image/jpeg', 0.72);
-    this.lastResult = { ...result, previewUrl };
+    const warnings = Array.isArray(result.warnings) ? result.warnings.filter(Boolean) : [];
+    this.lastResult = { ...result, warnings, previewUrl };
 
     const box = this._el('#export-ready-box');
     const thumb = this._el('#export-ready-thumb');
     const info = this._el('#export-ready-info');
     const btn = this._el('#btn-export-ready-share');
+    const warnEl = this._el('#export-ready-warn');
     if (thumb) thumb.src = previewUrl;
     if (info) {
       const kb = Math.max(1, Math.round(result.blob.size / 1024));
@@ -2505,6 +2612,15 @@ export class ExportUI {
     }
     if (btn) btn.textContent = t('exportReadyShareBtn', hLang);
     if (box) box.hidden = false;
+    if (warnEl) {
+      if (warnings.length > 0) {
+        warnEl.textContent = warnings.join('\n');
+        warnEl.hidden = false;
+      } else {
+        warnEl.hidden = true;
+        warnEl.textContent = '';
+      }
+    }
   }
 
   async runExport(format = 'pdf') {
@@ -2532,11 +2648,13 @@ export class ExportUI {
       this._setStatus(t('exportStatusRender', hLang), true);
       await new Promise((r) => requestAnimationFrame(r));
 
-      const qrCanvas = await this._generateHostQrCanvas();
+      const qrMeta = await this._generateHostQrCanvas();
       const { canvases, isLand } = this._renderAllCanvases({
         wants,
         offers,
-        qrCanvas,
+        qrCanvas: qrMeta?.canvas || null,
+        qrExpiresAt: qrMeta?.expiresAt || 0,
+        qrHasInbox: Boolean(qrMeta?.hasInbox),
         forceOnePage: format === 'png'
       });
 
@@ -2567,9 +2685,13 @@ export class ExportUI {
         mimeType = 'application/pdf';
       }
 
-      this._showReadyBox({ blob, filename, mimeType }, canvases[0], hLang);
+      const exportWarnings = Array.isArray(qrMeta?.warnings) ? qrMeta.warnings.filter(Boolean) : [];
+      this._showReadyBox({ blob, filename, mimeType, warnings: exportWarnings }, canvases[0], hLang);
       const outcome = await this._deliverFile(blob, filename, mimeType, { fromFreshTap: false });
-      if (outcome === 'needs-tap') {
+      if (exportWarnings.length > 0) {
+        // Never clobber fallback warnings with a generic success toast
+        this.showToast(exportWarnings.join(' / '), { duration: 6000 });
+      } else if (outcome === 'needs-tap') {
         this.showToast(t('exportReadyTapHint', hLang));
       } else if (outcome !== 'cancelled') {
         this.showToast(t(format === 'png' ? 'exportSuccessPng' : 'exportSuccessPdf', hLang));
@@ -2653,6 +2775,12 @@ export class ExportUI {
       this._clearLastResult();
     });
 
+    this._el('#chk-export-qr-inbox')?.addEventListener('change', (e) => {
+      this.opts.includeBoardInbox = Boolean(e.target.checked);
+      this._clearLastResult();
+      this._renderModal();
+    });
+
     this._el('#btn-run-export-pdf')?.addEventListener('click', () => this.runExport('pdf'));
     this._el('#btn-run-export-png')?.addEventListener('click', () => this.runExport('png'));
     const unownChk = this._el('#chk-export-unown-group');
@@ -2686,10 +2814,14 @@ export class ExportUI {
     this._el('#btn-export-ready-share')?.addEventListener('click', async () => {
       if (!this.lastResult) return;
       const hLang = this.store.getState().prefs.hostLang || 'ja';
-      const { blob, filename, mimeType } = this.lastResult;
+      const { blob, filename, mimeType, warnings = [] } = this.lastResult;
       const outcome = await this._deliverFile(blob, filename, mimeType, { fromFreshTap: true });
       if (outcome !== 'cancelled') {
-        this.showToast(t(mimeType === 'image/png' ? 'exportSuccessPng' : 'exportSuccessPdf', hLang));
+        if (warnings.length > 0) {
+          this.showToast(warnings.join(' / '), { duration: 6000 });
+        } else {
+          this.showToast(t(mimeType === 'image/png' ? 'exportSuccessPng' : 'exportSuccessPdf', hLang));
+        }
       }
     });
   }

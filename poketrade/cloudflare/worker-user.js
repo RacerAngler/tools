@@ -12,7 +12,7 @@
 //   - Secret (NOT plain text): UPLOAD_KEY
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.3';
+const WORKER_VERSION = 'v1.8.4';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -501,7 +501,7 @@ async function sendWebPushToAllHostSubs(env, { topic = 'poketrade-inbox', ttl = 
         const authHeader = await buildVapidAuthHeader(sub.endpoint, vapid);
         const resp = await fetch(sub.endpoint, {
           method: 'POST',
-          redirect: 'error',
+          redirect: 'manual',
           headers: {
             Authorization: authHeader,
             TTL: String(safeTtl),

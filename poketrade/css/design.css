@@ -1541,14 +1541,19 @@ body.modal-open {
   background: var(--ink-primary);
   color: #FFFFFF;
   padding: 10px 16px;
-  border-radius: 99px;
+  border-radius: 16px;
   font-size: 0.84rem;
   font-weight: 700;
+  line-height: 1.4;
   box-shadow: var(--shadow-hard);
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  max-width: 92vw;
+  width: max-content;
+  max-width: min(92vw, 420px);
+  max-height: 45vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .toast-action {

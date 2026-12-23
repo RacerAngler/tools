@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.8.3
+// PokéTrade Board — Cloudflare Worker v1.8.4
 // Modules:
 //   1. Personal Media Relay, One-Way QR Inbox & Cloud Board Share (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,7 +20,7 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.3';
+const WORKER_VERSION = 'v1.8.4';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -1965,7 +1965,7 @@ async function sendWebPushToAllHostSubs(env, { topic = 'poketrade-inbox', ttl = 
         const authHeader = await buildVapidAuthHeader(sub.endpoint, vapid);
         const resp = await fetch(sub.endpoint, {
           method: 'POST',
-          redirect: 'error',
+          redirect: 'manual',
           headers: {
             Authorization: authHeader,
             TTL: String(safeTtl),

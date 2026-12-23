@@ -977,16 +977,25 @@ export async function sendTestPushNotification({ workerUrl, apiKey }) {
       body: '{}',
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
-    if (resp.status === 404) return { ok: false, reason: 'unsupported' };
-    if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
+    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth', status: resp.status };
+    if (resp.status === 404) return { ok: false, reason: 'unsupported', status: resp.status };
+    if (!resp.ok) {
+      const errData = await resp.json().catch(() => null);
+      return {
+        ok: false,
+        reason: `http_${resp.status}`,
+        status: resp.status,
+        error: String(errData?.error || '').slice(0, 140)
+      };
+    }
     const data = await resp.json();
     return {
       ok: Boolean(data?.ok),
       sent: Number(data?.sent || 0),
       failed: Number(data?.failed || 0),
       pruned: Number(data?.pruned || 0),
-      total: Number(data?.total || 0)
+      total: Number(data?.total || 0),
+      details: Array.isArray(data?.details) ? data.details : []
     };
   } catch (err) {
     return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };

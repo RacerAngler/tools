@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.8.2';
+const SW_VERSION = 'v1.8.3';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -16,7 +16,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.8.2',
+  './css/design.css?v=1.8.3',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -314,30 +314,34 @@ self.addEventListener('push', (event) => {
       const lang = await resolveHostPushLang();
       const copy = getPushNotificationCopy(lang);
       const targetUrl = new URL('./?tab=requests&checkInbox=1', self.registration.scope).href;
+      const iconUrl = new URL('./icons/icon-192.png', self.registration.scope).href;
 
-      try {
+      // Show notification in parallel so badge/client errors or stalls never delay iOS Web Push display
+      const showTask = self.registration.showNotification(copy.title, {
+        body: copy.body,
+        icon: iconUrl,
+        badge: iconUrl,
+        tag: 'poketrade-inbox',
+        renotify: true,
+        data: { url: targetUrl }
+      });
+
+      const badgeTask = (async () => {
         if (self.navigator && typeof self.navigator.setAppBadge === 'function') {
           await self.navigator.setAppBadge();
         }
-      } catch {}
+      })();
 
-      try {
+      const notifyClientsTask = (async () => {
         const winClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         for (const client of winClients) {
           if (isMainHostAppUrl(client.url)) {
             client.postMessage({ type: 'INBOX_PUSH_RECEIVED', at: Date.now() });
           }
         }
-      } catch {}
+      })();
 
-      await self.registration.showNotification(copy.title, {
-        body: copy.body,
-        icon: './icons/icon-192.png',
-        badge: './icons/icon-192.png',
-        tag: 'poketrade-inbox',
-        renotify: true,
-        data: { url: targetUrl }
-      });
+      await Promise.allSettled([showTask, badgeTask, notifyClientsTask]);
     })()
   );
 });

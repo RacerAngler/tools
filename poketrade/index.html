@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.2">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.3">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v182';
+      var RECOVER_KEY = 'poketrade_boot_recover_v183';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -3171,14 +3171,37 @@
       if (btn) btn.disabled = true;
       try {
         const res = await sendTestPushNotification({ workerUrl: base, apiKey: key });
+        const diagParts = [];
+        if (Array.isArray(res.details) && res.details.length > 0) {
+          for (const d of res.details) {
+            if (!d || (d.status >= 200 && d.status < 300)) continue;
+            diagParts.push(`${d.host || 'push'} ${d.status || 'ERR'}${d.err ? ' ' + String(d.err).slice(0, 100) : ''}`);
+          }
+        }
+        if (!diagParts.length && res.error) {
+          diagParts.push(`${res.reason || 'err'}: ${String(res.error).slice(0, 120)}`);
+        } else if (!diagParts.length && res.reason && !res.ok) {
+          diagParts.push(String(res.reason));
+        }
+        const diagStr = diagParts.join(' / ').slice(0, 200);
+
         if (res.ok && res.sent > 0) {
-          showToast(t('toastWebPushTestSent', lang, { sent: res.sent }));
+          const msg = t('toastWebPushTestSent', lang, { sent: res.sent });
+          showToast(diagStr ? `${msg} [${diagStr}]` : msg, { duration: diagStr ? 7000 : 3200 });
+        } else if (res.reason === 'unsupported') {
+          showToast(t('webPushStatusWorkerOld', lang), { duration: 4800 });
+        } else if (res.pruned > 0 && res.sent === 0 && res.pruned >= res.total) {
+          webPushState.subscribed = false;
+          webPushState.statusKey = 'webPushStatusOff';
+          webPushState.statusTone = '';
+          renderWebPushStatus();
+          showToast(`${t('toastWebPushError', lang)} [pruned:${res.pruned}${diagStr ? ' ' + diagStr : ''}]`, { duration: 9000 });
         } else if (res.total === 0) {
           webPushState.subscribed = false;
           renderWebPushStatus();
           showToast(t('toastWebPushTestNoSubs', lang), { duration: 3600 });
         } else {
-          showToast(t(res.reason === 'unsupported' ? 'webPushStatusWorkerOld' : 'toastWebPushError', lang), { duration: 4200 });
+          showToast(`${t('toastWebPushError', lang)}${diagStr ? ` [${diagStr}]` : ''}`, { duration: 9000 });
         }
       } finally {
         if (btn) btn.disabled = !webPushState.subscribed;

@@ -12,7 +12,7 @@
 //   - Secret (NOT plain text): UPLOAD_KEY
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.2';
+const WORKER_VERSION = 'v1.8.3';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -490,9 +490,13 @@ async function sendWebPushToAllHostSubs(env, { topic = 'poketrade-inbox', ttl = 
   let sent = 0;
   let failed = 0;
   const deadKeys = [];
+  const details = [];
 
   await Promise.all(
     subs.map(async (sub) => {
+      const pushHost = (() => {
+        try { return new URL(sub.endpoint).host; } catch { return 'invalid-host'; }
+      })();
       try {
         const authHeader = await buildVapidAuthHeader(sub.endpoint, vapid);
         const resp = await fetch(sub.endpoint, {
@@ -507,15 +511,24 @@ async function sendWebPushToAllHostSubs(env, { topic = 'poketrade-inbox', ttl = 
           }
         });
         if (resp.status >= 200 && resp.status < 300) {
+          console.log('push_ok', pushHost, resp.status);
           sent += 1;
-        } else if (resp.status === 401 || resp.status === 403 || resp.status === 404 || resp.status === 410) {
-          deadKeys.push(sub.key);
-          failed += 1;
+          details.push({ host: pushHost, status: resp.status });
         } else {
+          const rawErr = await resp.text().catch(() => '');
+          const errText = rawErr.replace(/\s+/g, ' ').trim().slice(0, 160);
+          console.log('push_fail', pushHost, resp.status, errText);
+          if (resp.status === 401 || resp.status === 403 || resp.status === 404 || resp.status === 410) {
+            deadKeys.push(sub.key);
+          }
           failed += 1;
+          details.push({ host: pushHost, status: resp.status, ...(errText ? { err: errText } : {}) });
         }
-      } catch {
+      } catch (err) {
+        const errMsg = String(err?.message || err).replace(/\s+/g, ' ').trim().slice(0, 160);
+        console.log('push_err', pushHost, errMsg);
         failed += 1;
+        details.push({ host: pushHost, status: 0, err: errMsg || 'fetch_error' });
       }
     })
   );
@@ -533,7 +546,7 @@ async function sendWebPushToAllHostSubs(env, { topic = 'poketrade-inbox', ttl = 
     );
   }
 
-  return { sent, failed, pruned, total: subs.length };
+  return { sent, failed, pruned, total: subs.length, details };
 }
 
 export default {
@@ -661,7 +674,7 @@ export default {
       );
       await env.MEDIA_KV.put(key, JSON.stringify(record), { expirationTtl: remSec });
 
-      const pushTask = sendWebPushToAllHostSubs(env, { topic: 'poketrade-inbox', ttl: 3600 }).catch(() => {});
+      const pushTask = sendWebPushToAllHostSubs(env, { topic: 'poketrade-inbox', ttl: 3600 }).catch((err) => { console.log('push_task_err', String(err?.message || err).slice(0, 160)); });
       if (ctx && typeof ctx.waitUntil === 'function') {
         ctx.waitUntil(pushTask);
       }
@@ -875,6 +888,7 @@ export default {
 
         return jsonResp({ ok: false, error: 'Not found' }, 404);
       } catch (err) {
+        console.log('push_route_err', String(err?.message || err).slice(0, 200));
         return jsonResp({ ok: false, error: err?.message || 'Push service error' }, 500, { 'Cache-Control': 'no-store' });
       }
     }

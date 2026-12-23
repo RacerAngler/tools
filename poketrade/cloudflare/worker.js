@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.8.4
+// PokéTrade Board — Cloudflare Worker v1.8.6
 // Modules:
 //   1. Personal Media Relay, One-Way QR Inbox & Cloud Board Share (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -20,7 +20,7 @@
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.4';
+const WORKER_VERSION = 'v1.8.6';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -1611,6 +1611,21 @@ const PUSH_VAPID_SUBJECT = 'https://racerangler.github.io/tools/poketrade/';
 const INBOX_SUBMIT_WINDOW_MS = 60 * 1000;
 const INBOX_SUBMIT_MAX_PER_WINDOW = 20;
 const INBOX_AUTH_FAIL_MAX_PER_WINDOW = 10;
+// Plan A (v1.8.6): Worker-only tiered silent BAN + Push stop/cooldown + host admin API
+// Uses salted SHA-256 hash of CF-Connecting-IP (never stores raw IP; no X-Forwarded-For fallback for hashing)
+const INBOX_BURST_WINDOW_MS = 15 * 1000;           // Per-isolate burst window
+const INBOX_BURST_MAX_PER_WINDOW = 3;              // 4th+ within 15s -> silent drop (0 KV Write)
+const INBOX_PUSH_COOLDOWN_MS = 2 * 60 * 1000;      // Save edit, skip Push within 2m of last Push
+const INBOX_SHORT_WINDOW_MS = 10 * 60 * 1000;      // 10-minute rolling window
+const INBOX_SHORT_PUSH_STOP_MAX = 6;               // 1..6 in 10m: save + Push (2m cd); 7..10: save only (Push stop)
+const INBOX_SHORT_WINDOW_MAX = 10;                 // 11th+ in 10m -> silent BAN
+const INBOX_DAY_WINDOW_MS = 24 * 60 * 60 * 1000;   // 24-hour rolling window
+const INBOX_DAY_WINDOW_MAX = 15;                   // 16th+ in 24h -> silent BAN
+const INBOX_MUTE_FIRST_MS = 30 * 60 * 1000;        // 1st silent BAN: 30 minutes
+const INBOX_MUTE_REPEAT_MS = 6 * 60 * 60 * 1000;   // Repeat silent BAN: 6 hours
+const MEM_INBOX_MUTE_OVERLAY_MS = 60 * 1000;       // 60s RAM overlay so cross-isolate unban takes effect <=60s
+const INBOX_MAX_SEND_LOG_ENTRIES = 64;             // Cap tracked senders inside ibx_<id>
+const INBOX_SENDER_HASH_RE = /^[0-9a-f]{12,24}$/;
 
 // Strict media bundle key allowlist: randomId(7) produces [a-z0-9] only (never '_').
 // Structurally blocks all reserved prefixes (cat_, ibx_, brd_, bak_, push_, push_sub_, etc.).
@@ -1646,6 +1661,8 @@ const memRecentPushSubs = new Map();  // key -> { record, expiresAt }
 const memDeletedPushKeys = new Map(); // key -> expiresAt
 const memInboxSubmitMap = new Map();   // ip -> { count, resetAt }
 const memInboxAuthFailMap = new Map(); // ip -> { count, resetAt }
+const memInboxBurstMap = new Map();    // `${inboxId}:${senderHash}` -> { count, resetAt }
+const memInboxMuteMap = new Map();     // `${inboxId}:${senderHash}` -> mutedUntilMs
 
 function checkMapWindowLimit(map, key, maxPerWindow, windowMs) {
   const now = Date.now();
@@ -1682,6 +1699,195 @@ function recordInboxAuthFail(ip) {
 
 function isInboxAuthLocked(ip) {
   return isMapWindowExceeded(memInboxAuthFailMap, ip, INBOX_AUTH_FAIL_MAX_PER_WINDOW);
+}
+
+function getInboxClientIp(request) {
+  return String(request.headers.get('CF-Connecting-IP') || '').trim();
+}
+
+async function hashInboxSender(salt, inboxId, clientIp) {
+  const src = `${String(salt || 'poketrade-inbox')}:${String(inboxId || '')}:${String(clientIp || 'unknown')}`;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(src));
+  const bytes = new Uint8Array(buf);
+  let hex = '';
+  for (let i = 0; i < 8; i++) hex += bytes[i].toString(16).padStart(2, '0');
+  return hex;
+}
+
+function getInboxSenderMemMutedUntil(inboxId, senderHash, now = Date.now()) {
+  const key = `${inboxId}:${senderHash}`;
+  const exp = memInboxMuteMap.get(key);
+  if (!exp) return 0;
+  if (now >= exp) {
+    memInboxMuteMap.delete(key);
+    return 0;
+  }
+  return exp;
+}
+
+function setInboxSenderMemMutedUntil(inboxId, senderHash, mutedUntil, now = Date.now()) {
+  if (memInboxMuteMap.size > 1500) {
+    for (const [k, exp] of memInboxMuteMap.entries()) {
+      if (!exp || now >= exp) memInboxMuteMap.delete(k);
+    }
+    if (memInboxMuteMap.size > 3000) memInboxMuteMap.clear();
+  }
+  // Cap RAM mute overlay to 60s so cross-isolate host unban propagates promptly
+  const cappedUntil = Math.min(mutedUntil, now + MEM_INBOX_MUTE_OVERLAY_MS);
+  if (cappedUntil > now) {
+    memInboxMuteMap.set(`${inboxId}:${senderHash}`, cappedUntil);
+  }
+}
+
+function clearInboxSenderMemState(inboxId, senderHash = '') {
+  if (senderHash) {
+    const key = `${inboxId}:${senderHash}`;
+    memInboxMuteMap.delete(key);
+    memInboxBurstMap.delete(key);
+    return;
+  }
+  const prefix = `${inboxId}:`;
+  for (const k of Array.from(memInboxMuteMap.keys())) {
+    if (k.startsWith(prefix)) memInboxMuteMap.delete(k);
+  }
+  for (const k of Array.from(memInboxBurstMap.keys())) {
+    if (k.startsWith(prefix)) memInboxBurstMap.delete(k);
+  }
+}
+
+function checkInboxBurstLimit(inboxId, senderHash) {
+  return checkMapWindowLimit(
+    memInboxBurstMap,
+    `${inboxId}:${senderHash}`,
+    INBOX_BURST_MAX_PER_WINDOW,
+    INBOX_BURST_WINDOW_MS
+  );
+}
+
+function pruneAndNormalizeInboxSendLog(rawLog, now = Date.now()) {
+  const out = {};
+  if (!rawLog || typeof rawLog !== 'object' || Array.isArray(rawLog)) return out;
+  const kept = [];
+  for (const [hash, ent] of Object.entries(rawLog)) {
+    if (!INBOX_SENDER_HASH_RE.test(hash) || !ent || typeof ent !== 'object') continue;
+    const rawMu = Number(ent.mu) || 0;
+    const muteExpired = rawMu > 0 && rawMu <= now;
+    const mu = rawMu > now ? rawMu : 0;
+    // Clear pre-ban history once a mute expires (including legacy v1.8.5 records) to prevent instant re-BAN
+    const h = muteExpired
+      ? []
+      : (Array.isArray(ent.h) ? ent.h : [])
+          .map((t) => Number(t))
+          .filter((t) => Number.isFinite(t) && t > 0 && now - t < INBOX_DAY_WINDOW_MS)
+          .sort((a, b) => a - b)
+          .slice(-(INBOX_DAY_WINDOW_MAX + 2));
+    const lpRaw = Number(ent.lp) || 0;
+    const lp = lpRaw > 0 && now - lpRaw < INBOX_DAY_WINDOW_MS ? lpRaw : 0;
+    const lsRaw = Number(ent.ls) || (muteExpired ? rawMu : 0);
+    const ls = lsRaw > 0 && (lsRaw > now || now - lsRaw < INBOX_DAY_WINDOW_MS) ? lsRaw : 0;
+    const scRaw = Math.max(0, Math.min(10, Math.floor(Number(ent.sc) || 0)));
+    const sc = (mu > 0 || ls > 0 || h.length > 0) ? scRaw : 0;
+    if (!h.length && !mu && !lp && !ls) continue;
+    const latestTs = Math.max(h.length ? h[h.length - 1] : 0, lp, mu, ls);
+    kept.push([hash, { h, lp, mu, sc, ls }, latestTs]);
+  }
+  kept.sort((a, b) => b[2] - a[2]);
+  for (const [hash, val] of kept.slice(0, INBOX_MAX_SEND_LOG_ENTRIES)) {
+    out[hash] = val;
+  }
+  return out;
+}
+
+function buildInboxPolicySummary() {
+  return {
+    burstWindowSec: Math.round(INBOX_BURST_WINDOW_MS / 1000),
+    burstMax: INBOX_BURST_MAX_PER_WINDOW,
+    pushCooldownSec: Math.round(INBOX_PUSH_COOLDOWN_MS / 1000),
+    shortWindowSec: Math.round(INBOX_SHORT_WINDOW_MS / 1000),
+    shortPushStopMax: INBOX_SHORT_PUSH_STOP_MAX,
+    shortBanMax: INBOX_SHORT_WINDOW_MAX,
+    dayWindowSec: Math.round(INBOX_DAY_WINDOW_MS / 1000),
+    dayBanMax: INBOX_DAY_WINDOW_MAX,
+    muteFirstSec: Math.round(INBOX_MUTE_FIRST_MS / 1000),
+    muteRepeatSec: Math.round(INBOX_MUTE_REPEAT_MS / 1000)
+  };
+}
+
+function summarizeInboxSendLog(rawLog, now = Date.now()) {
+  const sendLog = pruneAndNormalizeInboxSendLog(rawLog, now);
+  const senders = [];
+  let activeBanCount = 0;
+  for (const [hash, ent] of Object.entries(sendLog)) {
+    const count10m = ent.h.filter((t) => now - t < INBOX_SHORT_WINDOW_MS).length;
+    const count24h = ent.h.length;
+    const muted = ent.mu > now;
+    if (muted) activeBanCount += 1;
+    const lastAt = Math.max(ent.h.length ? ent.h[ent.h.length - 1] : 0, ent.lp || 0, ent.mu || 0, ent.ls || 0);
+    senders.push({
+      hash,
+      muted,
+      mutedUntil: muted ? ent.mu : 0,
+      remainingSec: muted ? Math.ceil((ent.mu - now) / 1000) : 0,
+      strikes: ent.sc || 0,
+      lastStrikeAt: ent.ls || 0,
+      count10m,
+      count24h,
+      pushStopped: muted || count10m >= INBOX_SHORT_PUSH_STOP_MAX,
+      lastPushAt: ent.lp || 0,
+      lastAt
+    });
+  }
+  senders.sort((a, b) => {
+    if (a.muted !== b.muted) return a.muted ? -1 : 1;
+    if (a.muted && b.muted && a.mutedUntil !== b.mutedUntil) return b.mutedUntil - a.mutedUntil;
+    return (b.lastAt || 0) - (a.lastAt || 0);
+  });
+  return { sendLog, senders, activeBanCount, totalTracked: senders.length };
+}
+
+function evaluateInboxSenderPolicy(record, inboxId, senderHash, now = Date.now()) {
+  const sendLog = pruneAndNormalizeInboxSendLog(record?.sendLog, now);
+  const cur = sendLog[senderHash] || { h: [], lp: 0, mu: 0, sc: 0, ls: 0 };
+
+  if (cur.mu > now) {
+    setInboxSenderMemMutedUntil(inboxId, senderHash, cur.mu, now);
+    return { action: 'muted_kv', mutedUntil: cur.mu, sendLog };
+  }
+
+  const recent10m = cur.h.filter((t) => now - t < INBOX_SHORT_WINDOW_MS);
+  const recent24h = cur.h.filter((t) => now - t < INBOX_DAY_WINDOW_MS);
+  if (recent10m.length >= INBOX_SHORT_WINDOW_MAX || recent24h.length >= INBOX_DAY_WINDOW_MAX) {
+    const strikes = Math.min(10, (cur.sc || 0) + 1);
+    const muteMs = strikes >= 2 ? INBOX_MUTE_REPEAT_MS : INBOX_MUTE_FIRST_MS;
+    const mutedUntil = now + muteMs;
+    // Reset h on BAN so post-mute submissions recover cleanly while keeping sc/ls for 24h escalation
+    sendLog[senderHash] = { h: [], lp: cur.lp || 0, mu: mutedUntil, sc: strikes, ls: mutedUntil };
+    setInboxSenderMemMutedUntil(inboxId, senderHash, mutedUntil, now);
+    return {
+      action: 'ban_now',
+      mutedUntil,
+      strikes,
+      sendLog: pruneAndNormalizeInboxSendLog(sendLog, now)
+    };
+  }
+
+  const shouldPushByCount = recent10m.length < INBOX_SHORT_PUSH_STOP_MAX;
+  const shouldPushByCooldown = !cur.lp || (now - cur.lp) >= INBOX_PUSH_COOLDOWN_MS;
+  const shouldPush = shouldPushByCount && shouldPushByCooldown;
+  const pushReason = shouldPush ? '' : (!shouldPushByCount ? 'push_stop' : 'cooldown');
+  sendLog[senderHash] = {
+    h: [...recent24h, now],
+    lp: shouldPush ? now : (cur.lp || 0),
+    mu: 0,
+    sc: cur.sc || 0,
+    ls: cur.ls || 0
+  };
+  return {
+    action: 'allow',
+    shouldPush,
+    pushReason,
+    sendLog: pruneAndNormalizeInboxSendLog(sendLog, now)
+  };
 }
 
 function isAllowedPushEndpoint(rawUrl) {
@@ -5439,24 +5645,205 @@ function findDuplicateCostumeByDexLabel(items, dex, label, excludeId = '') {
         // Exact duplicate payload: 0 KV Write, 0 Web Push, and does not consume submit rate-limit quota
         return jsonResp({ ok: true, duplicate: true, id: existingDup.id, count: items.length }, 200);
       }
+      const fakeOkResp = () =>
+        jsonResp({ ok: true, duplicate: false, id: randomId(6), count: Math.min(MAX_INBOX_ITEMS, items.length + 1) }, 200);
+
+      // Global per-IP submit rate limit: return silent 200 instead of 429 so spammers do not get tipped off
       if (!checkInboxSubmitRateLimit(clientIp)) {
-        return jsonResp({ error: 'Too many submissions' }, 429, { 'Retry-After': '60' });
+        console.log('inbox_silent_drop', 'ip_rate', inboxId.slice(0, 4));
+        return fakeOkResp();
       }
-      const newItem = { id: randomId(6), raw: returnPayload, at: Date.now() };
+
+      const now = Date.now();
+      const remSec = Math.max(
+        MIN_TTL_SECONDS,
+        Math.min(MAX_TTL_SECONDS, Math.round(((record.expiresAt || now + DEFAULT_TTL_SECONDS * 1000) - now) / 1000))
+      );
+      let shouldPush = true;
+      // Use CF-Connecting-IP strictly for sender hashing to prevent X-Forwarded-For spoofing
+      const inboxIp = getInboxClientIp(request);
+      if (inboxIp) {
+        const senderHash = await hashInboxSender(env.UPLOAD_KEY, inboxId, inboxIp);
+        if (getInboxSenderMemMutedUntil(inboxId, senderHash, now) > now) {
+          console.log('inbox_silent_drop', 'mem_mute', inboxId.slice(0, 4), senderHash.slice(0, 8));
+          return fakeOkResp();
+        }
+        if (!checkInboxBurstLimit(inboxId, senderHash)) {
+          console.log('inbox_silent_drop', 'burst', inboxId.slice(0, 4), senderHash.slice(0, 8));
+          return fakeOkResp();
+        }
+        const policy = evaluateInboxSenderPolicy(record, inboxId, senderHash, now);
+        if (policy.action === 'muted_kv') {
+          console.log('inbox_silent_drop', 'kv_mute', inboxId.slice(0, 4), senderHash.slice(0, 8));
+          return fakeOkResp();
+        }
+        record.sendLog = policy.sendLog;
+        if (policy.action === 'ban_now') {
+          try {
+            await env.MEDIA_KV.put(key, JSON.stringify(record), { expirationTtl: remSec });
+          } catch {}
+          console.log('inbox_silent_ban', inboxId.slice(0, 4), senderHash.slice(0, 8), `strikes=${policy.strikes}`, `${Math.round((policy.mutedUntil - now) / 60000)}m`);
+          return fakeOkResp();
+        }
+        shouldPush = policy.shouldPush;
+        if (!shouldPush) {
+          console.log('inbox_push_suppressed', policy.pushReason || 'cooldown', inboxId.slice(0, 4), senderHash.slice(0, 8));
+        }
+      }
+
+      const newItem = { id: randomId(6), raw: returnPayload, at: now };
       items.push(newItem);
       record.items = items.slice(-MAX_INBOX_ITEMS);
 
-      const remSec = Math.max(
-        MIN_TTL_SECONDS,
-        Math.min(MAX_TTL_SECONDS, Math.round(((record.expiresAt || Date.now() + DEFAULT_TTL_SECONDS * 1000) - Date.now()) / 1000))
-      );
       await env.MEDIA_KV.put(key, JSON.stringify(record), { expirationTtl: remSec });
 
-      const pushTask = sendWebPushToAllHostSubs(env, { topic: 'poketrade-inbox', ttl: 3600 }).catch((err) => { console.log('push_task_err', String(err?.message || err).slice(0, 160)); });
-      if (ctx && typeof ctx.waitUntil === 'function') {
-        ctx.waitUntil(pushTask);
+      if (shouldPush) {
+        const pushTask = sendWebPushToAllHostSubs(env, { topic: 'poketrade-inbox', ttl: 3600 }).catch((err) => { console.log('push_task_err', String(err?.message || err).slice(0, 160)); });
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(pushTask);
+        }
       }
       return jsonResp({ ok: true, duplicate: false, id: newItem.id, count: record.items.length }, 200);
+    }
+
+    // GET /inbox/:id/bans : Host views active silent bans & tracked sender hashes (X-API-Key required, 0 KV Write)
+    if (request.method === 'GET' && parts[0] === 'inbox' && parts[1] && parts[2] === 'bans' && !parts[3]) {
+      const auth = checkHostAuth(request, env);
+      if (!auth.ok) return auth.resp;
+
+      const inboxId = parts[1];
+      if (!/^[a-zA-Z0-9_-]{4,32}$/.test(inboxId)) {
+        return jsonResp({ ok: false, error: 'Invalid inbox ID' }, 400, { 'Cache-Control': 'no-store' });
+      }
+      const existingStr = await env.MEDIA_KV.get(`ibx_${inboxId}`);
+      if (!existingStr) {
+        return jsonResp(
+          { ok: true, inboxId, expired: true, activeBanCount: 0, totalTracked: 0, policy: buildInboxPolicySummary(), senders: [] },
+          200,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+      let record;
+      try {
+        record = JSON.parse(existingStr);
+      } catch {
+        return jsonResp({ ok: false, error: 'Corrupted inbox' }, 500, { 'Cache-Control': 'no-store' });
+      }
+      const summary = summarizeInboxSendLog(record.sendLog, Date.now());
+      return jsonResp(
+        {
+          ok: true,
+          inboxId,
+          expired: false,
+          expiresAt: record.expiresAt || 0,
+          activeBanCount: summary.activeBanCount,
+          totalTracked: summary.totalTracked,
+          policy: buildInboxPolicySummary(),
+          senders: summary.senders
+        },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    // POST /inbox/:id/unban : Host clears one sender hash or all sendLog entries (X-API-Key required)
+    if (request.method === 'POST' && parts[0] === 'inbox' && parts[1] && parts[2] === 'unban' && !parts[3]) {
+      const auth = checkHostAuth(request, env);
+      if (!auth.ok) return auth.resp;
+
+      const inboxId = parts[1];
+      if (!/^[a-zA-Z0-9_-]{4,32}$/.test(inboxId)) {
+        return jsonResp({ ok: false, error: 'Invalid inbox ID' }, 400, { 'Cache-Control': 'no-store' });
+      }
+      let body = {};
+      try {
+        const txt = await request.text();
+        if (txt.trim()) body = JSON.parse(txt);
+      } catch {
+        return jsonResp({ ok: false, error: 'Invalid JSON' }, 400, { 'Cache-Control': 'no-store' });
+      }
+      const clearAll = body?.all === true;
+      const targetHash = String(body?.hash ?? body?.senderHash ?? '').trim().toLowerCase();
+      if (!clearAll && !INBOX_SENDER_HASH_RE.test(targetHash)) {
+        return jsonResp({ ok: false, error: 'Specify { all: true } or a valid hex hash' }, 400, { 'Cache-Control': 'no-store' });
+      }
+
+      const key = `ibx_${inboxId}`;
+      const existingStr = await env.MEDIA_KV.get(key);
+      if (!existingStr) {
+        clearInboxSenderMemState(inboxId, clearAll ? '' : targetHash);
+        return jsonResp({ ok: false, error: 'Inbox not found or expired' }, 404, { 'Cache-Control': 'no-store' });
+      }
+      let record;
+      try {
+        record = JSON.parse(existingStr);
+      } catch {
+        return jsonResp({ ok: false, error: 'Corrupted inbox' }, 500, { 'Cache-Control': 'no-store' });
+      }
+
+      const now = Date.now();
+      const remSec = Math.max(
+        MIN_TTL_SECONDS,
+        Math.min(MAX_TTL_SECONDS, Math.round(((record.expiresAt || now + DEFAULT_TTL_SECONDS * 1000) - now) / 1000))
+      );
+      const rawLog = (record.sendLog && typeof record.sendLog === 'object' && !Array.isArray(record.sendLog))
+        ? record.sendLog
+        : {};
+
+      if (clearAll) {
+        clearInboxSenderMemState(inboxId);
+        const removed = Object.keys(rawLog).length;
+        if (removed > 0) {
+          delete record.sendLog;
+          await env.MEDIA_KV.put(key, JSON.stringify(record), { expirationTtl: remSec });
+          console.log('inbox_unban_all', inboxId.slice(0, 4), `removed=${removed}`);
+        }
+        return jsonResp(
+          { ok: true, inboxId, removed, kvWritten: removed > 0, activeBanCount: 0, totalTracked: 0 },
+          200,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+
+      clearInboxSenderMemState(inboxId, targetHash);
+      const existed = Object.prototype.hasOwnProperty.call(rawLog, targetHash);
+      if (!existed) {
+        const curSummary = summarizeInboxSendLog(rawLog, now);
+        return jsonResp(
+          {
+            ok: true,
+            inboxId,
+            hash: targetHash,
+            removed: 0,
+            kvWritten: false,
+            activeBanCount: curSummary.activeBanCount,
+            totalTracked: curSummary.totalTracked
+          },
+          200,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+
+      const nextRaw = { ...rawLog };
+      delete nextRaw[targetHash];
+      const nextSummary = summarizeInboxSendLog(nextRaw, now);
+      if (nextSummary.totalTracked > 0) record.sendLog = nextSummary.sendLog;
+      else delete record.sendLog;
+      await env.MEDIA_KV.put(key, JSON.stringify(record), { expirationTtl: remSec });
+      console.log('inbox_unban', inboxId.slice(0, 4), targetHash.slice(0, 8));
+      return jsonResp(
+        {
+          ok: true,
+          inboxId,
+          hash: targetHash,
+          removed: 1,
+          kvWritten: true,
+          activeBanCount: nextSummary.activeBanCount,
+          totalTracked: nextSummary.totalTracked
+        },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
     }
 
     // GET /inbox/:id : Host fetches received guest requests (X-API-Key required)

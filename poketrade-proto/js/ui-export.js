@@ -26,6 +26,16 @@ import {
 const FONT_UI = "'Space Grotesk', 'Noto Sans JP', 'Noto Sans TC', 'Noto Sans SC', 'Noto Sans KR', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif";
 const FONT_MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
 
+// Paper size presets:
+// - a4:     210 x 297 mm  (595.28 x 841.89 pt), canvas 794 x 1123 px @ 96dpi
+// - b5:     182 x 257 mm  (515.91 x 728.50 pt, JIS B5), shares exact A4 layout scaled smoothly to B5 PDF
+// - letter: 215.9 x 279.4 mm (612.00 x 792.00 pt), native 816 x 1056 px canvas @ 96dpi (zero distortion / zero extra margins)
+const EXPORT_PAPER_SPECS = {
+  a4: { key: 'a4', label: 'A4', canvasW: 794, canvasH: 1123, ptW: 595.28, ptH: 841.89 },
+  b5: { key: 'b5', label: 'B5', canvasW: 794, canvasH: 1123, ptW: 515.91, ptH: 728.50 },
+  letter: { key: 'letter', label: 'Letter', canvasW: 816, canvasH: 1056, ptW: 612.0, ptH: 792.0 }
+};
+
 const FORM_COLORS = {
   galar: '#9333EA',
   hisui: '#C2410C',
@@ -661,6 +671,7 @@ export class ExportUI {
     const savedNote = this._loadSavedNote();
 
     this.opts = {
+      paperSize: 'a4',
       orientation: 'auto',
       fitMode: 'onepage',
       targetPages: 1,
@@ -905,7 +916,12 @@ export class ExportUI {
     return 'tier-xs';
   }
 
-  _getLShapeMetrics({ orientation, totalCount, includeQr, freeText }) {
+  _getPaperSpec(paperSize = this.opts?.paperSize) {
+    return EXPORT_PAPER_SPECS[paperSize] || EXPORT_PAPER_SPECS.a4;
+  }
+
+  _getLShapeMetrics({ paperSize, orientation, totalCount, includeQr, freeText }) {
+    const paper = this._getPaperSpec(paperSize);
     const effOrient =
       orientation === 'portrait' || orientation === 'landscape'
         ? orientation
@@ -915,8 +931,10 @@ export class ExportUI {
     const isLand = effOrient === 'landscape';
     const hasNote = Boolean(String(freeText || '').trim());
 
-    const pageW = isLand ? 1123 : 794;
-    const pageH = isLand ? 794 : 1123;
+    const pageW = isLand ? paper.canvasH : paper.canvasW;
+    const pageH = isLand ? paper.canvasW : paper.canvasH;
+    const pdfPtW = isLand ? paper.ptH : paper.ptW;
+    const pdfPtH = isLand ? paper.ptW : paper.ptH;
     const padX = isLand ? 20 : 22;
     const padY = isLand ? 18 : 20;
     const fullInnerW = pageW - padX * 2;
@@ -948,12 +966,15 @@ export class ExportUI {
     const maxBottom = pageH - padY - footerH - 4;
 
     return {
+      paperSize: paper.key,
       effOrient,
       isLand,
       hasNote,
       includeQr: Boolean(includeQr),
       pageW,
       pageH,
+      pdfPtW,
+      pdfPtH,
       padX,
       padY,
       fullInnerW,
@@ -972,9 +993,9 @@ export class ExportUI {
     };
   }
 
-  _computeAutoFitLayout(wantsCount, offersCount, { orientation, landscapeLayout, includeQr, freeText }) {
+  _computeAutoFitLayout(wantsCount, offersCount, { paperSize, orientation, landscapeLayout, includeQr, freeText }) {
     const totalCount = wantsCount + offersCount;
-    const m = this._getLShapeMetrics({ orientation, totalCount, includeQr, freeText });
+    const m = this._getLShapeMetrics({ paperSize, orientation, totalCount, includeQr, freeText });
     const secHeadH = 26;
     const secGap = 8;
 
@@ -1248,9 +1269,9 @@ export class ExportUI {
     return pageCount;
   }
 
-  _computeMultiPagePlan(wants, offers, { orientation, includeQr, freeText }) {
+  _computeMultiPagePlan(wants, offers, { paperSize, orientation, includeQr, freeText }) {
     const totalCount = wants.length + offers.length;
-    const m = this._getLShapeMetrics({ orientation, totalCount, includeQr, freeText });
+    const m = this._getLShapeMetrics({ paperSize, orientation, totalCount, includeQr, freeText });
     const headerHNext = 34;
     const cardGap = 8;
     const secHeadH = 26;
@@ -1287,12 +1308,12 @@ export class ExportUI {
     };
   }
 
-  _computeTargetPagePlan(wants, offers, { orientation, includeQr, freeText, targetPages }) {
+  _computeTargetPagePlan(wants, offers, { paperSize, orientation, includeQr, freeText, targetPages }) {
     const wantsCount = wants.length;
     const offersCount = offers.length;
     const totalCount = wantsCount + offersCount;
     const requestedPages = Math.max(2, this._clampTargetPages(targetPages));
-    const m = this._getLShapeMetrics({ orientation, totalCount, includeQr, freeText });
+    const m = this._getLShapeMetrics({ paperSize, orientation, totalCount, includeQr, freeText });
     const headerHNext = 34;
     const secHeadH = 26;
     const minCols = m.isLand ? 4 : 3;
@@ -1417,6 +1438,8 @@ export class ExportUI {
     const total = wants.length + offers.length;
 
     this._el('#export-modal-title').textContent = t('exportModalTitle', hLang);
+    const paperLbl = this._el('#lbl-export-paper');
+    if (paperLbl) paperLbl.textContent = t('exportPaperLabel', hLang);
     this._el('#lbl-export-orient').textContent = t('exportOrientLabel', hLang);
     this._el('#lbl-export-fit').textContent = t('exportFitLabel', hLang);
     this._el('#lbl-export-land-layout').textContent = t('exportLandLayoutLabel', hLang);
@@ -1489,6 +1512,7 @@ export class ExportUI {
     };
     const targetPages = this._getTargetPages();
     this.opts.targetPages = targetPages;
+    syncGroup('data-exp-paper', this._getPaperSpec().key);
     syncGroup('data-exp-orient', this.opts.orientation);
     syncGroup('data-exp-fit', this.opts.fitMode);
     syncGroup('data-exp-pages', targetPages);
@@ -1559,6 +1583,9 @@ export class ExportUI {
       const el = this._el(sel);
       if (el) el.textContent = t(key, hLang);
     };
+    setTxt('[data-exp-paper="a4"]', 'exportPaperA4');
+    setTxt('[data-exp-paper="b5"]', 'exportPaperB5');
+    setTxt('[data-exp-paper="letter"]', 'exportPaperLetter');
     setTxt('[data-exp-orient="auto"]', 'exportOrientAuto');
     setTxt('[data-exp-orient="portrait"]', 'exportOrientPortrait');
     setTxt('[data-exp-orient="landscape"]', 'exportOrientLandscape');
@@ -1590,10 +1617,11 @@ export class ExportUI {
       summaryEl.classList.add('is-warn');
     } else {
       summaryEl.classList.remove('is-warn');
-      const orientText = t(
+      const paperLabel = this._getPaperSpec().label;
+      const orientText = `${paperLabel} ${t(
         effOrient === 'landscape' ? 'exportOrientLandscape' : 'exportOrientPortrait',
         hLang
-      );
+      )}`;
       let detail = '';
       let isTinyCard = false;
       if (this.opts.fitMode === 'multipage') {
@@ -3104,8 +3132,8 @@ export class ExportUI {
           ? this._computeMultiPagePlan(wants, offers, this.opts)
           : this._computeTargetPagePlan(wants, offers, this.opts);
       const totalPages = plan.pages.length;
-      const ptW = plan.isLand ? 841.89 : 595.28;
-      const ptH = plan.isLand ? 595.28 : 841.89;
+      const ptW = plan.pdfPtW;
+      const ptH = plan.pdfPtH;
       const jpegPages = [];
       let previewUrl = '';
 
@@ -3167,8 +3195,8 @@ export class ExportUI {
         const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
         return { blob, previewUrl, isLand: layout.isLand };
       }
-      const ptW = layout.isLand ? 841.89 : 595.28;
-      const ptH = layout.isLand ? 595.28 : 841.89;
+      const ptW = layout.pdfPtW;
+      const ptH = layout.pdfPtH;
       const pxW = canvas.width;
       const pxH = canvas.height;
       const bytes = await canvasToJpegBytes(canvas, 0.92);
@@ -3310,7 +3338,10 @@ export class ExportUI {
       const btn = e.target.closest('button');
       if (!btn) return;
       let changed = false;
-      if (btn.dataset.expOrient) {
+      if (btn.dataset.expPaper) {
+        this.opts.paperSize = EXPORT_PAPER_SPECS[btn.dataset.expPaper] ? btn.dataset.expPaper : 'a4';
+        changed = true;
+      } else if (btn.dataset.expOrient) {
         this.opts.orientation = btn.dataset.expOrient;
         changed = true;
       } else if (btn.dataset.expFit) {

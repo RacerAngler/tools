@@ -21,7 +21,7 @@
 //   - Var (optional):    ALLOWED_ORIGINS     (Comma-separated allowed Origin list for public /catalog/*; unset = '*')
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.7-proto.9';
+const WORKER_VERSION = 'v1.8.7-proto.10';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

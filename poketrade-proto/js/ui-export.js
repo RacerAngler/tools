@@ -174,6 +174,103 @@ function truncateText(ctx, text, maxWidth) {
   return str.slice(0, Math.max(1, lo)) + ell;
 }
 
+function splitGraphemeClustersSimple(str) {
+  const arr = [];
+  for (const ch of Array.from(String(str || ''))) {
+    // Keep combining marks (e.g. Thai vowel/tone marks, diacritics) attached to base char
+    if (arr.length > 0 && /[\u0300-\u036F\u0E31\u0E34-\u0E3A\u0E47-\u0E4E\uFE00-\uFE0F]/.test(ch)) {
+      arr[arr.length - 1] += ch;
+    } else {
+      arr.push(ch);
+    }
+  }
+  return arr;
+}
+
+function wrapBalancedLinesNoEllipsis(ctx, text, maxWidth) {
+  const raw = String(text || '').trim();
+  if (!raw || maxWidth <= 8) return [];
+  if (ctx.measureText(raw).width <= maxWidth) return [raw];
+
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length >= 2 && words.every((w) => ctx.measureText(w).width <= maxWidth)) {
+    const greedy = [];
+    let cur = '';
+    for (const w of words) {
+      const cand = cur ? `${cur} ${w}` : w;
+      if (ctx.measureText(cand).width <= maxWidth) {
+        cur = cand;
+      } else {
+        if (cur) greedy.push(cur);
+        cur = w;
+      }
+    }
+    if (cur) greedy.push(cur);
+
+    if (greedy.length === 2) {
+      let best = null;
+      for (let k = 1; k < words.length; k++) {
+        const l1 = words.slice(0, k).join(' ');
+        const l2 = words.slice(k).join(' ');
+        const w1 = ctx.measureText(l1).width;
+        const w2 = ctx.measureText(l2).width;
+        if (w1 <= maxWidth && w2 <= maxWidth) {
+          const diff = Math.abs(w1 - w2);
+          if (!best || diff < best.diff) best = { diff, lines: [l1, l2] };
+        }
+      }
+      if (best) return best.lines;
+    }
+    return greedy;
+  }
+
+  const units = splitGraphemeClustersSimple(raw);
+  const greedy = [];
+  let cur = '';
+  for (const u of units) {
+    const cand = cur + u;
+    if (cur && ctx.measureText(cand).width > maxWidth) {
+      greedy.push(cur);
+      cur = u;
+    } else {
+      cur = cand;
+    }
+  }
+  if (cur) greedy.push(cur);
+
+  if (greedy.length === 2 && units.length >= 4) {
+    let best = null;
+    for (let k = 2; k <= units.length - 2; k++) {
+      const l1 = units.slice(0, k).join('');
+      const l2 = units.slice(k).join('');
+      const w1 = ctx.measureText(l1).width;
+      const w2 = ctx.measureText(l2).width;
+      if (w1 <= maxWidth && w2 <= maxWidth) {
+        const diff = Math.abs(w1 - w2);
+        if (!best || diff < best.diff) best = { diff, lines: [l1, l2] };
+      }
+    }
+    if (best) return best.lines;
+  }
+  return greedy;
+}
+
+function fitQrHintBlock(ctx, text, { maxWidth, maxLines, startFont, minFont, weight = 700 }) {
+  const raw = String(text || '').trim();
+  if (!raw) return { font: startFont, lines: [] };
+  for (let f = startFont; f >= minFont - 0.01; f -= 0.4) {
+    const rf = Math.round(f * 10) / 10;
+    ctx.font = `${weight} ${rf}px ${FONT_UI}`;
+    const lines = wrapBalancedLinesNoEllipsis(ctx, raw, maxWidth);
+    if (lines.length <= maxLines && lines.every((l) => ctx.measureText(l).width <= maxWidth + 0.5)) {
+      return { font: rf, lines };
+    }
+  }
+  ctx.font = `${weight} ${minFont}px ${FONT_UI}`;
+  const fallback = wrapCanvasTextLines(ctx, raw, maxWidth, maxLines);
+  return { font: minFont, lines: fallback.length ? fallback : [truncateText(ctx, raw, maxWidth)] };
+}
+
 function drawPokeballIcon(ctx, cx, cy, radius) {
   ctx.save();
   ctx.beginPath();
@@ -785,10 +882,13 @@ export class ExportUI {
       this.store?.getState?.()?.prefs?.useCloudBoardQr ||
       qrStats?.isOverMax
     );
+    const hasSubLang = Boolean(this._getDisplayLangs?.()?.hasSub);
     // 2.5cm x 2.5cm (95px) only when server/KV board QR is active; 5cm x 5cm (189px) for offline QR
     const qrImgSize = hasServerBoardQr ? 95 : 189;
     const qrBoxW = includeQr ? (hasServerBoardQr ? 105 : 199) : 0;
-    const qrBoxH = includeQr ? (hasServerBoardQr ? 154 : 240) : 0;
+    const qrBoxH = includeQr
+      ? (hasServerBoardQr ? (hasSubLang ? 172 : 158) : (hasSubLang ? 250 : 242))
+      : 0;
     const qrGap = includeQr ? 12 : 0;
     const qrBoxX = pageW - padX - qrBoxW;
     const qrBoxY = padY;
@@ -1865,27 +1965,80 @@ export class ExportUI {
     const qrHint = t('pdfQrScanHint', qrHintLang);
     const qrHintSub = otherLang ? t('pdfQrScanHint', otherLang) : '';
     const hy = qy + qrImgSize + 4;
-    const hh = Math.max(22, y + h - hy - 4);
-    rrectPath(ctx, x + 5, hy, w - 10, hh, 6);
+    const hh = Math.max(24, y + h - hy - 4);
+    const boxPadX = isCompactQr ? 4 : 5;
+    rrectPath(ctx, x + boxPadX, hy, w - boxPadX * 2, hh, 6);
     ctx.fillStyle = '#EFF6FF';
     ctx.fill();
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#93C5FD';
     ctx.stroke();
 
+    const textMaxW = Math.max(40, w - boxPadX * 2 - 6);
+    const innerH = Math.max(14, hh - 4);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    if (qrHintSub && qrHintSub !== qrHint && hh >= 24) {
-      ctx.font = `700 8.5px ${FONT_UI}`;
+
+    if (qrHintSub && qrHintSub !== qrHint && hh >= 26) {
+      const startPri = isCompactQr ? 7.4 : 8.4;
+      const minPri = isCompactQr ? 5.2 : 6.0;
+      const startSub = isCompactQr ? 6.8 : 7.8;
+      const minSub = isCompactQr ? 5.0 : 5.8;
+      const maxLinesEach = 2;
+
+      let priFit = fitQrHintBlock(ctx, qrHint, { maxWidth: textMaxW, maxLines: maxLinesEach, startFont: startPri, minFont: minPri });
+      let subFit = fitQrHintBlock(ctx, qrHintSub, { maxWidth: textMaxW, maxLines: maxLinesEach, startFont: startSub, minFont: minSub });
+
+      // Shrink proportionally if combined line height exceeds box height
+      const lineFactor = 1.2;
+      const langGap = 1.5;
+      let totalH = priFit.lines.length * (priFit.font * lineFactor) + subFit.lines.length * (subFit.font * lineFactor) + langGap;
+      if (totalH > innerH) {
+        const scaleDown = innerH / totalH;
+        const nextPri = Math.max(4.8, Math.floor(priFit.font * scaleDown * 10) / 10);
+        const nextSub = Math.max(4.6, Math.floor(subFit.font * scaleDown * 10) / 10);
+        priFit = fitQrHintBlock(ctx, qrHint, { maxWidth: textMaxW, maxLines: maxLinesEach, startFont: nextPri, minFont: 4.8 });
+        subFit = fitQrHintBlock(ctx, qrHintSub, { maxWidth: textMaxW, maxLines: maxLinesEach, startFont: nextSub, minFont: 4.6 });
+        totalH = priFit.lines.length * (priFit.font * lineFactor) + subFit.lines.length * (subFit.font * lineFactor) + langGap;
+      }
+
+      const priLH = priFit.font * lineFactor;
+      const subLH = subFit.font * lineFactor;
+      let curY = hy + (hh - totalH) / 2;
+
+      ctx.font = `700 ${priFit.font}px ${FONT_UI}`;
       ctx.fillStyle = '#1E40AF';
-      ctx.fillText(truncateText(ctx, qrHint, w - 18), cx, hy + hh * 0.32);
-      ctx.font = `700 8px ${FONT_UI}`;
+      for (const line of priFit.lines) {
+        ctx.fillText(line, cx, curY + priLH / 2);
+        curY += priLH;
+      }
+      curY += langGap;
+      ctx.font = `700 ${subFit.font}px ${FONT_UI}`;
       ctx.fillStyle = '#3B82F6';
-      ctx.fillText(truncateText(ctx, qrHintSub, w - 18), cx, hy + hh * 0.72);
+      for (const line of subFit.lines) {
+        ctx.fillText(line, cx, curY + subLH / 2);
+        curY += subLH;
+      }
     } else {
-      ctx.font = `700 9px ${FONT_UI}`;
+      const startFont = isCompactQr ? 8.2 : 9.0;
+      const minFont = isCompactQr ? 5.6 : 6.6;
+      const maxLines = isCompactQr ? 3 : 2;
+      let fit = fitQrHintBlock(ctx, qrHint, { maxWidth: textMaxW, maxLines, startFont, minFont });
+      const lineFactor = 1.24;
+      let totalH = fit.lines.length * (fit.font * lineFactor);
+      if (totalH > innerH) {
+        const nextFont = Math.max(5.2, Math.floor(fit.font * (innerH / totalH) * 10) / 10);
+        fit = fitQrHintBlock(ctx, qrHint, { maxWidth: textMaxW, maxLines, startFont: nextFont, minFont: 5.2 });
+        totalH = fit.lines.length * (fit.font * lineFactor);
+      }
+      const lh = fit.font * lineFactor;
+      let curY = hy + (hh - totalH) / 2;
+      ctx.font = `700 ${fit.font}px ${FONT_UI}`;
       ctx.fillStyle = '#1E40AF';
-      ctx.fillText(truncateText(ctx, qrHint, w - 18), cx, hy + hh / 2);
+      for (const line of fit.lines) {
+        ctx.fillText(line, cx, curY + lh / 2);
+        curY += lh;
+      }
     }
     ctx.textAlign = 'left';
   }

@@ -22,7 +22,7 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
   「Create application」→「Deploy Hello World」→「Deploy」で Worker を作成し、
   Overview のタブ右端「…」→「Edit code」から `worker.js` を開きます。
   見本コードを消して同フォルダの `worker-user.js`（一般ユーザー向け軽量版）を貼り付け、
-  Preview 更新（↻）で `PokéTrade User Worker v1.8.2 OK` を確認後、「Deploy」して
+  Preview 更新（↻）で `PokéTrade User Worker (バージョン番号) OK` を確認後、「Deploy」して
   左上の `<`（Worker名）で Overview へ戻ります。
   （※管理機能や共有カタログ配信まで含める場合は `worker.js` を使用します）
 - STEP 4（合言葉生成・Secret / Binding 設定・URL 取得）:
@@ -39,7 +39,7 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
   3. （任意）Worker 名を変えたい場合は Settings 下部の General > Name を変更し、
      下部 Unsaved changes バーの「Deploy」を押します。
   4. Overview へ戻り、上部リンク（`〇〇.<サブドメイン>.workers.dev`）をタップして
-     `PokéTrade User Worker v1.8.2 OK` を確認し、アドレスバーから `https://` 付き URL をコピーします。
+     `PokéTrade User Worker (バージョン番号) OK` を確認し、アドレスバーから `https://` 付き URL をコピーします。
 - STEP 5（接続テスト・保存）:
   ./setup.html の STEP 5（またはアプリ内「設定」タブ）に Worker URL と UPLOAD_KEY を入力し、
   「🔌 自動接続テストを実行」で 1/2・2/2 ともに OK を確認して保存します。
@@ -239,3 +239,16 @@ v1.8.2 PWA Standalone Web Push & Duplicate Request Guard (worker.js / worker-use
 - Added exact duplicate submission short-circuit on POST /inbox/:id/submit:
   * Identical payloads return { ok: true, duplicate: true } with 0 KV Write and 0 Web Push.
   * Added NAT-friendly per-IP submit rate limit (20 requests / 60s).
+
+===============================================================================
+v1.8.7 Public Catalog Origin Restriction (worker.js)
+===============================================================================
+- Added optional ALLOWED_ORIGINS environment variable (comma-separated origins,
+  e.g. "https://racerangler.github.io") for public read-only catalog endpoints
+  (/catalog/manifest, /catalog/city-aliases, /catalog/asset/*, /catalog/assets,
+  /catalog/tpack/*, /catalog/resolve, and their OPTIONS preflights).
+- When ALLOWED_ORIGINS is unset or "*", behavior remains fully backward-compatible
+  (Access-Control-Allow-Origin: *). When set, non-matching origins receive 403
+  and allowed responses return the matched origin with Vary: Origin.
+- Admin routes (/catalog/admin/*) and personal relay/inbox/board/push/backup
+  routes are unaffected so local ro-catalog-admin tools continue to work.

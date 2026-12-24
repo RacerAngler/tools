@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Cloudflare Worker v1.8.6
+// PokéTrade Board — Cloudflare Worker v1.8.7
 // Modules:
 //   1. Personal Media Relay, One-Way QR Inbox & Cloud Board Share (MEDIA_KV + UPLOAD_KEY + 401 rate limit)
 //   2. Read-Only Shared Asset Catalog (CATALOG_KV || MEDIA_KV, no listing endpoint,
@@ -18,9 +18,10 @@
 //   - Var (optional):    CF_ACCOUNT_ID       (Cloudflare Account ID for GET /catalog/admin/quota)
 //   - Secret (optional): CF_API_TOKEN        (Read-only token with "Account Analytics: Read" for quota)
 //   - Var (optional):    CF_KV_NAMESPACE_ID  (If set, scopes quota to one KV namespace; default = account-wide)
+//   - Var (optional):    ALLOWED_ORIGINS     (Comma-separated allowed Origin list for public /catalog/*; unset = '*')
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.6';
+const WORKER_VERSION = 'v1.8.7-proto.7';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -29,6 +30,45 @@ const CORS_HEADERS = {
   'Access-Control-Expose-Headers': 'X-Backup-Updated-At, X-Backup-Label',
   'Access-Control-Max-Age': '86400'
 };
+
+function checkPublicCatalogOrigin(request, env) {
+  const rawAllowed = String(env.ALLOWED_ORIGINS || '').trim();
+  if (!rawAllowed) return { ok: true, corsOverride: {} };
+  const allowedList = rawAllowed.split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
+  if (!allowedList.length || allowedList.includes('*')) return { ok: true, corsOverride: {} };
+  const reqOrigin = String(request.headers.get('Origin') || '').trim().replace(/\/+$/, '');
+  if (!reqOrigin || !allowedList.includes(reqOrigin)) {
+    return {
+      ok: false,
+      resp: new Response(JSON.stringify({ error: 'Origin forbidden' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json', Vary: 'Origin' }
+      })
+    };
+  }
+  return {
+    ok: true,
+    corsOverride: {
+      'Access-Control-Allow-Origin': reqOrigin,
+      Vary: 'Origin'
+    }
+  };
+}
+
+function applyOriginCors(resp, corsOverride) {
+  if (!resp || !corsOverride || !corsOverride['Access-Control-Allow-Origin']) return resp;
+  const headers = new Headers(resp.headers);
+  headers.set('Access-Control-Allow-Origin', corsOverride['Access-Control-Allow-Origin']);
+  const curVary = headers.get('Vary') || '';
+  if (!curVary.toLowerCase().split(',').map((s) => s.trim()).includes('origin')) {
+    headers.set('Vary', curVary ? `${curVary}, Origin` : 'Origin');
+  }
+  return new Response(resp.body, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers
+  });
+}
 
 const WORKER_SUBREQ_SAFE_CAP = 46; // Safety ceiling below Cloudflare Workers 50-subrequest limit
 const IMPORT_VERIFY_RECEIPT_TTL_MS = 60 * 1000; // 60 seconds short-lived verify receipt TTL
@@ -2221,12 +2261,17 @@ async function sendWebPushToAllHostSubs(env, { topic = 'poketrade-inbox', ttl = 
 
 export default {
   async fetch(request, env, ctx) {
-    if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
-    }
-
     const url = new URL(request.url);
     const parts = url.pathname.split('/').filter(Boolean);
+
+    if (request.method === 'OPTIONS') {
+      if (parts[0] === 'catalog' && parts[1] !== 'admin') {
+        const originCheck = checkPublicCatalogOrigin(request, env);
+        if (!originCheck.ok) return originCheck.resp;
+        return new Response(null, { status: 204, headers: { ...CORS_HEADERS, ...originCheck.corsOverride } });
+      }
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
 
     // ======================================================================
     // SECTION A: Read-Only Public Catalog Routes
@@ -2236,6 +2281,9 @@ export default {
     // Strict security: NO listing endpoint; /catalog and /catalog/ return 404.
     // ======================================================================
     if (parts[0] === 'catalog' && parts[1] !== 'admin') {
+      const originCheck = checkPublicCatalogOrigin(request, env);
+      if (!originCheck.ok) return originCheck.resp;
+      const catalogResp = await (async () => {
       const ip = getClientIp(request);
       if (!checkRateLimit(ip)) {
         return jsonResp({ error: 'Too many requests' }, 429, { 'Retry-After': '60' });
@@ -2695,6 +2743,8 @@ export default {
       // Any other /catalog/* path -> 404
       checkRateLimit(ip, { recordMiss: true });
       return jsonResp({ error: 'Not found' }, 404);
+      })();
+      return applyOriginCors(catalogResp, originCheck.corsOverride);
     }
 
     // ======================================================================

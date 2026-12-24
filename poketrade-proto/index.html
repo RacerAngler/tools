@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.7-proto.3">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.7-proto.7">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v187p3';
+      var RECOVER_KEY = 'poketrade_boot_recover_v187p7';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -592,6 +592,13 @@
         <div id="guest-scroll-body" class="panel-scroll-body guest-scroll-body-framed">
           <div class="guest-list-frame is-connected-top">
             <div class="guest-frame-body">
+          <div id="guest-ro-load-bar" class="guest-ro-load-bar" hidden>
+            <div class="guest-ro-load-info">
+              <span id="guest-ro-load-label" class="guest-ro-load-label"></span>
+              <span id="guest-ro-load-note" class="guest-ro-load-note"></span>
+            </div>
+            <button id="btn-guest-load-images" class="btn btn-secondary btn-xs guest-ro-load-btn" type="button"></button>
+          </div>
           <section id="guest-panel-host-offers" class="tab-panel guest-tab-panel is-active">
             <p class="guide-caption" id="guide-guest-host-offers"></p>
             <div id="list-guest-host-offers" class="slim-list"></div>
@@ -1756,6 +1763,7 @@
     import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
+      resolveCatalogManifestBaseUrl,
       getCachedManifest,
       getCityAliasesStats,
       syncCatalogManifest,
@@ -4719,6 +4727,12 @@
         }
       }
       if (!isGuestMode) {
+        const roManifestBase = resolveCatalogManifestBaseUrl(store.getState().prefs);
+        if (roManifestBase && navigator.onLine !== false) {
+          syncCatalogManifest(roManifestBase, { ifMissingOnly: true, skipCityAliases: true }).then(() => {
+            renderRoCatalogStatus();
+          }).catch(() => {});
+        }
         const roRes = await hydrateStoreRoAssets(store, { retryPendingStd: navigator.onLine !== false }).catch(() => null);
         if (roRes && (roRes.loaded > 0 || roRes.upgradedStd > 0)) {
           hostUI.renderLists();

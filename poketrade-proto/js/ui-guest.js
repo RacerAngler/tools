@@ -60,6 +60,10 @@ export class GuestUI {
     this.activeHostKey = '';
     this.activeToken = '';
     this.activeInboxRef = '';
+    this.activeCatalogRef = '';
+    this.activeMediaRef = '';
+    this.guestImagesLoaded = false;
+    this.guestImagesLoading = false;
     this._lastInboxSubmitAt = 0;
     this.savedHosts = this._loadSavedHosts();
     this.selectedOfferIdx = new Set(); // indices into hostPayload.offers
@@ -159,6 +163,9 @@ export class GuestUI {
       nickname: this.hostPayload.nickname || '',
       token: this.activeToken || '',
       inboxRef: this.activeInboxRef || '',
+      catalogRef: this.activeCatalogRef || '',
+      mediaRef: this.activeMediaRef || '',
+      guestImagesLoaded: Boolean(this.guestImagesLoaded),
       hostPayload: this.hostPayload,
       selectedOfferIdx: Array.from(this.selectedOfferIdx),
       selectedWantIdx: Array.from(this.selectedWantIdx),
@@ -180,6 +187,11 @@ export class GuestUI {
     this.activeHostKey = entry.key;
     this.activeToken = entry.token || '';
     this.activeInboxRef = entry.inboxRef || '';
+    this.activeCatalogRef = entry.catalogRef || '';
+    this.activeMediaRef = entry.mediaRef || '';
+    this.guestImagesLoaded = Boolean(entry.guestImagesLoaded);
+    this.guestImagesLoading = false;
+    setGuestRoDisplayOverride(Boolean(this.guestImagesLoaded && this.activeCatalogRef));
     this.hostPayload = entry.hostPayload;
     this.selectedOfferIdx = new Set(Array.isArray(entry.selectedOfferIdx) ? entry.selectedOfferIdx : []);
     this.selectedWantIdx = new Set(Array.isArray(entry.selectedWantIdx) ? entry.selectedWantIdx : []);
@@ -360,6 +372,10 @@ export class GuestUI {
     this.isPreview = false;
     this.canReturnToHost = true;
     this.activeInboxRef = '';
+    this.activeCatalogRef = '';
+    this.activeMediaRef = '';
+    this.guestImagesLoaded = false;
+    this.guestImagesLoading = false;
     this.activeToken = '';
     this.activeHostKey = '';
     this.lang = partnerLang || state.prefs.partnerLang || 'en';
@@ -448,6 +464,11 @@ export class GuestUI {
       const payload = await decodeHostPayload(token);
       this.hostPayload = payload;
       this.activeToken = token;
+      this.activeCatalogRef = String(catalogRef || '');
+      this.activeMediaRef = String(mediaRef || '');
+      this.guestImagesLoaded = false;
+      this.guestImagesLoading = false;
+
       if (!isPreview) {
         this.savedHosts = this._loadSavedHosts();
         const key = this._makeHostKey(payload, token);
@@ -458,6 +479,24 @@ export class GuestUI {
             this.selectedOfferIdx = new Set(Array.isArray(existing.selectedOfferIdx) ? existing.selectedOfferIdx : []);
             this.selectedWantIdx = new Set(Array.isArray(existing.selectedWantIdx) ? existing.selectedWantIdx : []);
             this.lastReturnPayload = existing.lastReturnPayload || '';
+            if (
+              existing.guestImagesLoaded &&
+              (existing.catalogRef || '') === this.activeCatalogRef &&
+              (existing.mediaRef || '') === this.activeMediaRef &&
+              existing.hostPayload
+            ) {
+              const copyImgs = (srcList, dstList) => {
+                if (!Array.isArray(srcList) || !Array.isArray(dstList)) return;
+                for (let i = 0; i < dstList.length && i < srcList.length; i++) {
+                  if (srcList[i]?.customImage) dstList[i].customImage = srcList[i].customImage;
+                  if (srcList[i]?.bgImage) dstList[i].bgImage = srcList[i].bgImage;
+                  if (srcList[i]?.roBgLabel) dstList[i].roBgLabel = srcList[i].roBgLabel;
+                }
+              };
+              copyImgs(existing.hostPayload.wants, this.hostPayload.wants);
+              copyImgs(existing.hostPayload.offers, this.hostPayload.offers);
+              this.guestImagesLoaded = true;
+            }
           }
           this.customOffers = Array.isArray(existing.customOffers) ? existing.customOffers : [];
         }
@@ -465,58 +504,19 @@ export class GuestUI {
       } else {
         this.activeHostKey = '';
       }
+
+      setGuestRoDisplayOverride(Boolean(this.guestImagesLoaded && this.activeCatalogRef));
       this.render();
       if (showMatchPopup && !isPreview && this.autoMatch?.hasLocalList) {
         this._openMatchResultPopup();
       }
-      setGuestRoDisplayOverride(Boolean(catalogRef));
-      const currentToken = token;
-      const bgAssetTasks = [];
-      if (catalogRef) {
-        const catJob = fetchAndApplyCatalogRefToPayload(this.hostPayload, catalogRef).then((res) => {
-          if (this.activeToken !== currentToken || !this.hostPayload) return;
-          if (res && res.ok && res.applied > 0) {
-            if (!this.isPreview) this._persistCurrentHostSession();
-            this.render();
-          }
-          if (!res || !res.ok || (Number(res.failedCount) || 0) > 0) {
-            if (this.showToast) {
-              this.showToast(t('toastCatalogMediaPartialError', this.lang), { duration: 3800 });
-            }
-          }
-        }).catch(() => {
-          if (this.activeToken === currentToken && this.showToast) {
-            this.showToast(t('toastCatalogMediaPartialError', this.lang), { duration: 3800 });
-          }
-        });
-        bgAssetTasks.push(catJob);
-      }
-      if (mediaRef) {
-        const mediaJob = fetchMediaBundle(mediaRef).then((res) => {
-          if (this.activeToken !== currentToken || !this.hostPayload) return;
-          if (!res || !res.ok || !res.bundle) {
-            if (this.showToast) this.showToast(t('toastMediaFetchError', this.lang));
-            return;
-          }
-          const count = applyMediaBundleToPayload(this.hostPayload, res.bundle);
-          if (count > 0) {
-            if (!this.isPreview) this._persistCurrentHostSession();
-            this.render();
-          }
-        }).catch(() => {});
-        bgAssetTasks.push(mediaJob);
-      }
       if (this.onGuestAssetsSettled) {
-        const notifySettled = () => {
+        const currentToken = token;
+        Promise.resolve().then(() => {
           if (this.activeToken === currentToken && this.onGuestAssetsSettled) {
             this.onGuestAssetsSettled();
           }
-        };
-        if (bgAssetTasks.length > 0) {
-          Promise.allSettled(bgAssetTasks).then(notifySettled);
-        } else {
-          Promise.resolve().then(notifySettled);
-        }
+        });
       }
       return true;
     } catch (err) {
@@ -532,6 +532,107 @@ export class GuestUI {
     this.pokedex.loadThaiNames().then((changed) => {
       if (changed) this.render();
     }).catch(() => {});
+  }
+
+  _hasDeferredGuestImages() {
+    return Boolean(!this.isCatalogMode && (this.activeCatalogRef || this.activeMediaRef));
+  }
+
+  _renderGuestImageLoadBar(lang) {
+    const bar = this._el('#guest-ro-load-bar');
+    if (!bar) return;
+    const show = Boolean(this._hasDeferredGuestImages() && !this.guestImagesLoaded);
+    bar.hidden = !show;
+    if (!show) return;
+    const lblEl = this._el('#guest-ro-load-label');
+    const noteEl = this._el('#guest-ro-load-note');
+    const btnEl = this._el('#btn-guest-load-images');
+    if (lblEl) lblEl.textContent = t('guestLoadImagesLabel', lang);
+    if (noteEl) noteEl.textContent = t('guestLoadImagesNote', lang);
+    if (btnEl) {
+      btnEl.disabled = Boolean(this.guestImagesLoading);
+      btnEl.textContent = t(this.guestImagesLoading ? 'guestLoadImagesLoading' : 'guestLoadImagesBtn', lang);
+    }
+  }
+
+  async _loadGuestImagesOnDemand() {
+    if (this.guestImagesLoading || this.guestImagesLoaded || !this.hostPayload) return;
+    if (!this._hasDeferredGuestImages()) return;
+
+    const currentToken = this.activeToken;
+    const catalogRef = this.activeCatalogRef;
+    const mediaRef = this.activeMediaRef;
+
+    this.guestImagesLoading = true;
+    this._renderGuestImageLoadBar(this._getDisplayLangs().primaryLang);
+
+    let anySuccess = false;
+    let anyFailed = false;
+    let partialFailed = false;
+
+    try {
+      setGuestRoDisplayOverride(Boolean(catalogRef));
+      const tasks = [];
+
+      if (catalogRef) {
+        tasks.push(
+          fetchAndApplyCatalogRefToPayload(this.hostPayload, catalogRef)
+            .then((res) => {
+              if (this.activeToken !== currentToken || !this.hostPayload) return;
+              if (res && res.ok) {
+                if ((Number(res.applied) || 0) > 0 || (Number(res.failedCount) || 0) === 0) {
+                  anySuccess = true;
+                }
+                if ((Number(res.failedCount) || 0) > 0) {
+                  partialFailed = true;
+                }
+              } else {
+                anyFailed = true;
+              }
+            })
+            .catch(() => {
+              anyFailed = true;
+            })
+        );
+      }
+
+      if (mediaRef) {
+        tasks.push(
+          fetchMediaBundle(mediaRef)
+            .then((res) => {
+              if (this.activeToken !== currentToken || !this.hostPayload) return;
+              if (res && res.ok && res.bundle) {
+                applyMediaBundleToPayload(this.hostPayload, res.bundle);
+                anySuccess = true;
+              } else {
+                anyFailed = true;
+              }
+            })
+            .catch(() => {
+              anyFailed = true;
+            })
+        );
+      }
+
+      await Promise.allSettled(tasks);
+      if (this.activeToken !== currentToken || !this.hostPayload) return;
+
+      if (anySuccess) {
+        this.guestImagesLoaded = true;
+        if (partialFailed || anyFailed) {
+          this.showToast(t('toastCatalogMediaPartialError', this.lang), { duration: 3800 });
+        }
+      } else {
+        setGuestRoDisplayOverride(false);
+        this.showToast(t('guestLoadImagesFail', this.lang), { duration: 3800 });
+      }
+    } finally {
+      if (this.activeToken === currentToken) {
+        this.guestImagesLoading = false;
+        if (!this.isPreview) this._persistCurrentHostSession();
+        this.render();
+      }
+    }
   }
 
   setLanguage(lang) {
@@ -879,6 +980,7 @@ export class GuestUI {
     const legacyCustomSec = this._el('.guest-custom-section');
     if (legacyCustomSec) legacyCustomSec.hidden = true;
 
+    this._renderGuestImageLoadBar(lang);
     this._persistCurrentHostSession();
     this._renderHostTabs(lang);
 
@@ -1402,6 +1504,10 @@ export class GuestUI {
   _bindEvents() {
     this._el('#select-guest-lang').addEventListener('change', (e) => {
       this.setLanguage(e.target.value);
+    });
+
+    this._el('#btn-guest-load-images')?.addEventListener('click', () => {
+      this._loadGuestImagesOnDemand();
     });
 
     this._el('#btn-guest-scan-host')?.addEventListener('click', () => {

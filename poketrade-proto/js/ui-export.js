@@ -15,7 +15,7 @@ import {
   renderQrToCanvas
 } from './qr.js';
 import { uploadMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard, ensureBoardInbox } from './media-sync.js';
-import { resolveCatalogBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
+import { resolveCatalogManifestBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
 import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
 import {
   formatDexNumber,
@@ -1551,6 +1551,7 @@ export class ExportUI {
         hLang
       );
       let detail = '';
+      let isTinyCard = false;
       if (this.opts.fitMode === 'multipage') {
         const plan = this._computeMultiPagePlan(wants, offers, this.opts);
         detail = t('exportSummaryMulti', hLang, {
@@ -1573,6 +1574,9 @@ export class ExportUI {
         if (actualPages > targetPages) {
           summaryEl.classList.add('is-warn');
         }
+        if (plan.cardH < 56) {
+          isTinyCard = true;
+        }
         detail = t(sumKey, hLang, {
           total,
           w: wants.length,
@@ -1584,6 +1588,9 @@ export class ExportUI {
         });
       } else {
         const layout = this._computeAutoFitLayout(wants.length, offers.length, this.opts);
+        if (layout.cardH < 56) {
+          isTinyCard = true;
+        }
         if (layout.mode === 'side') {
           detail = t('exportSummarySide', hLang, {
             total,
@@ -1602,6 +1609,10 @@ export class ExportUI {
             cols: layout.cols
           });
         }
+      }
+      if (isTinyCard) {
+        summaryEl.classList.add('is-warn');
+        detail = `${detail} ${t('exportSummaryTinyWarn', hLang)}`;
       }
       summaryEl.textContent = detail;
     }
@@ -1734,7 +1745,7 @@ export class ExportUI {
       offers: activeOffers
     });
 
-    const catalogBaseUrl = resolveCatalogBaseUrl(state.prefs);
+    const catalogBaseUrl = resolveCatalogManifestBaseUrl(state.prefs);
     const catalogRef = catalogBaseUrl
       ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
       : '';
@@ -1932,7 +1943,7 @@ export class ExportUI {
       ctx.fillText(expText, cx, y + 12.5);
       qy = y + 23;
     } else if (expText) {
-      // Wide QR (w=199, h=240): HOST QR left + EXP YYYY-MM-DD right on single header row
+      // Wide QR (w=199, h=242/250): HOST QR left + EXP YYYY-MM-DD right on single header row
       ctx.font = `900 9.2px ${FONT_MONO}`;
       ctx.fillStyle = '#0F172A';
       ctx.textAlign = 'left';
@@ -2707,98 +2718,110 @@ export class ExportUI {
     return { canvas, ctx };
   }
 
-  _renderAllCanvases({ wants, offers, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, forceOnePage = false }) {
-    const { primaryLang, subLang, qrLang } = this._getDisplayLangs();
-    const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
-    const scale = 3;
-    const freeText = this.opts.freeText || '';
-    const customTitle = this.opts.customTitle || '';
+  _releaseCanvas(canvas) {
+    if (!canvas) return;
+    try {
+      canvas.width = 0;
+      canvas.height = 0;
+    } catch {}
+  }
 
-    const useTargetMulti = effectiveFit === 'onepage' && !forceOnePage && this._getTargetPages() > 1;
-    if (effectiveFit === 'multipage' || useTargetMulti) {
-      const plan =
-        effectiveFit === 'multipage'
-          ? this._computeMultiPagePlan(wants, offers, this.opts)
-          : this._computeTargetPagePlan(wants, offers, this.opts);
-      const totalPages = plan.pages.length;
-      const canvases = [];
+  _makePreviewDataUrl(sourceCanvas, maxSide = 360) {
+    if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) return '';
+    try {
+      const ratio = Math.min(1, maxSide / Math.max(sourceCanvas.width, sourceCanvas.height));
+      const tw = Math.max(1, Math.round(sourceCanvas.width * ratio));
+      const th = Math.max(1, Math.round(sourceCanvas.height * ratio));
+      const tmp = document.createElement('canvas');
+      tmp.width = tw;
+      tmp.height = th;
+      const tctx = tmp.getContext('2d');
+      tctx.fillStyle = '#FFFFFF';
+      tctx.fillRect(0, 0, tw, th);
+      tctx.imageSmoothingEnabled = true;
+      tctx.imageSmoothingQuality = 'high';
+      tctx.drawImage(sourceCanvas, 0, 0, tw, th);
+      const url = tmp.toDataURL('image/jpeg', 0.78);
+      this._releaseCanvas(tmp);
+      return url;
+    } catch {
+      return sourceCanvas.toDataURL('image/jpeg', 0.72);
+    }
+  }
 
-      plan.pages.forEach((pg, idx) => {
-        const { canvas, ctx } = this._createPageCanvas(plan.pageW, plan.pageH, scale);
-        const pageNum = idx + 1;
+  _renderPlanPageCanvas(plan, pg, { pageNum, totalPages, wantsCount, offersCount, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, primaryLang, subLang, qrLang, freeText, customTitle, scale = 3 }) {
+    const { canvas, ctx } = this._createPageCanvas(plan.pageW, plan.pageH, scale);
 
-        this._drawPageHeader(ctx, {
-          x: plan.padX,
-          y: plan.padY,
-          w: pg.isFirst ? plan.headerW : plan.fullInnerW,
-          h: pg.isFirst ? plan.headerH : plan.headerHNext,
-          isFirst: pg.isFirst,
-          pageNum,
-          totalPages,
-          wantsCount: wants.length,
-          offersCount: offers.length,
-          isLand: plan.isLand,
-          primaryLang,
-          freeText,
-          customTitle
-        });
+    this._drawPageHeader(ctx, {
+      x: plan.padX,
+      y: plan.padY,
+      w: pg.isFirst ? plan.headerW : plan.fullInnerW,
+      h: pg.isFirst ? plan.headerH : plan.headerHNext,
+      isFirst: pg.isFirst,
+      pageNum,
+      totalPages,
+      wantsCount,
+      offersCount,
+      isLand: plan.isLand,
+      primaryLang,
+      freeText,
+      customTitle
+    });
 
-        if (pg.isFirst && plan.includeQr && qrCanvas) {
-          this._drawQrBlock(ctx, {
-            x: plan.qrBoxX,
-            y: plan.qrBoxY,
-            w: plan.qrBoxW,
-            h: plan.qrBoxH,
-            qrImgSize: plan.qrImgSize,
-            qrCanvas,
-            qrExpiresAt,
-            qrHasInbox,
-            primaryLang,
-            subLang,
-            qrLang
-          });
-        }
-
-        pg.blocks.forEach((blk) => {
-          this._drawSectionHeading(ctx, {
-            x: plan.padX,
-            y: blk.headY,
-            w: blk.headW,
-            kind: blk.kind,
-            count: blk.totalInKind,
-            primaryLang,
-            subLang,
-            isCont: blk.isCont
-          });
-          blk.rows.forEach((rw) => {
-            rw.items.forEach((it, cIdx) => {
-              this._drawCard(ctx, it, {
-                x: plan.padX + cIdx * (plan.cardW + plan.cardGap),
-                y: rw.y,
-                w: plan.cardW,
-                h: plan.cardH,
-                kind: blk.kind,
-                primaryLang,
-                subLang,
-                tier: plan.tier
-              });
-            });
-          });
-        });
-
-        this._drawPageFooter(ctx, {
-          pageW: plan.pageW,
-          pageH: plan.pageH,
-          padX: plan.padX,
-          padY: plan.padY
-        });
-        canvases.push(canvas);
+    if (pg.isFirst && plan.includeQr && qrCanvas) {
+      this._drawQrBlock(ctx, {
+        x: plan.qrBoxX,
+        y: plan.qrBoxY,
+        w: plan.qrBoxW,
+        h: plan.qrBoxH,
+        qrImgSize: plan.qrImgSize,
+        qrCanvas,
+        qrExpiresAt,
+        qrHasInbox,
+        primaryLang,
+        subLang,
+        qrLang
       });
-
-      return { canvases, isLand: plan.isLand };
     }
 
-    const layout = this._computeAutoFitLayout(wants.length, offers.length, this.opts);
+    pg.blocks.forEach((blk) => {
+      this._drawSectionHeading(ctx, {
+        x: plan.padX,
+        y: blk.headY,
+        w: blk.headW,
+        kind: blk.kind,
+        count: blk.totalInKind,
+        primaryLang,
+        subLang,
+        isCont: blk.isCont
+      });
+      blk.rows.forEach((rw) => {
+        rw.items.forEach((it, cIdx) => {
+          this._drawCard(ctx, it, {
+            x: plan.padX + cIdx * (plan.cardW + plan.cardGap),
+            y: rw.y,
+            w: plan.cardW,
+            h: plan.cardH,
+            kind: blk.kind,
+            primaryLang,
+            subLang,
+            tier: plan.tier
+          });
+        });
+      });
+    });
+
+    this._drawPageFooter(ctx, {
+      pageW: plan.pageW,
+      pageH: plan.pageH,
+      padX: plan.padX,
+      padY: plan.padY
+    });
+
+    return canvas;
+  }
+
+  _renderOnePageCanvas(layout, { wants, offers, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, primaryLang, subLang, qrLang, freeText, customTitle, scale = 3 }) {
     const { canvas, ctx } = this._createPageCanvas(layout.pageW, layout.pageH, scale);
 
     this._drawPageHeader(ctx, {
@@ -2965,7 +2988,148 @@ export class ExportUI {
       padY: layout.padY
     });
 
+    return canvas;
+  }
+
+  _renderAllCanvases({ wants, offers, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, forceOnePage = false }) {
+    const { primaryLang, subLang, qrLang } = this._getDisplayLangs();
+    const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
+    const scale = 3;
+    const freeText = this.opts.freeText || '';
+    const customTitle = this.opts.customTitle || '';
+
+    const useTargetMulti = effectiveFit === 'onepage' && !forceOnePage && this._getTargetPages() > 1;
+    if (effectiveFit === 'multipage' || useTargetMulti) {
+      const plan =
+        effectiveFit === 'multipage'
+          ? this._computeMultiPagePlan(wants, offers, this.opts)
+          : this._computeTargetPagePlan(wants, offers, this.opts);
+      const totalPages = plan.pages.length;
+      const canvases = plan.pages.map((pg, idx) =>
+        this._renderPlanPageCanvas(plan, pg, {
+          pageNum: idx + 1,
+          totalPages,
+          wantsCount: wants.length,
+          offersCount: offers.length,
+          qrCanvas,
+          qrExpiresAt,
+          qrHasInbox,
+          primaryLang,
+          subLang,
+          qrLang,
+          freeText,
+          customTitle,
+          scale
+        })
+      );
+      return { canvases, isLand: plan.isLand };
+    }
+
+    const layout = this._computeAutoFitLayout(wants.length, offers.length, this.opts);
+    const canvas = this._renderOnePageCanvas(layout, {
+      wants,
+      offers,
+      qrCanvas,
+      qrExpiresAt,
+      qrHasInbox,
+      primaryLang,
+      subLang,
+      qrLang,
+      freeText,
+      customTitle,
+      scale
+    });
     return { canvases: [canvas], isLand: layout.isLand };
+  }
+
+  async _exportPagesSequentially({ wants, offers, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, format = 'pdf', hLang = 'ja' }) {
+    const { primaryLang, subLang, qrLang } = this._getDisplayLangs();
+    const forceOnePage = format === 'png';
+    const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
+    const scale = 3;
+    const freeText = this.opts.freeText || '';
+    const customTitle = this.opts.customTitle || '';
+
+    const useTargetMulti = effectiveFit === 'onepage' && !forceOnePage && this._getTargetPages() > 1;
+    if (effectiveFit === 'multipage' || useTargetMulti) {
+      const plan =
+        effectiveFit === 'multipage'
+          ? this._computeMultiPagePlan(wants, offers, this.opts)
+          : this._computeTargetPagePlan(wants, offers, this.opts);
+      const totalPages = plan.pages.length;
+      const ptW = plan.isLand ? 841.89 : 595.28;
+      const ptH = plan.isLand ? 595.28 : 841.89;
+      const jpegPages = [];
+      let previewUrl = '';
+
+      for (let i = 0; i < totalPages; i++) {
+        if (totalPages > 1) {
+          this._setStatus(t('exportStatusPage', hLang, { cur: i + 1, total: totalPages }), true);
+          await new Promise((r) => requestAnimationFrame(r));
+        }
+        const canvas = this._renderPlanPageCanvas(plan, plan.pages[i], {
+          pageNum: i + 1,
+          totalPages,
+          wantsCount: wants.length,
+          offersCount: offers.length,
+          qrCanvas,
+          qrExpiresAt,
+          qrHasInbox,
+          primaryLang,
+          subLang,
+          qrLang,
+          freeText,
+          customTitle,
+          scale
+        });
+        try {
+          if (i === 0) {
+            previewUrl = this._makePreviewDataUrl(canvas);
+          }
+          const pxW = canvas.width;
+          const pxH = canvas.height;
+          const bytes = await canvasToJpegBytes(canvas, 0.92);
+          jpegPages.push({ bytes, pxW, pxH, ptW, ptH });
+        } finally {
+          // Immediately release ~30MB backing store before allocating the next page
+          this._releaseCanvas(canvas);
+        }
+      }
+
+      const blob = buildPdfBlobFromJpegs(jpegPages);
+      return { blob, previewUrl, isLand: plan.isLand };
+    }
+
+    const layout = this._computeAutoFitLayout(wants.length, offers.length, this.opts);
+    const canvas = this._renderOnePageCanvas(layout, {
+      wants,
+      offers,
+      qrCanvas,
+      qrExpiresAt,
+      qrHasInbox,
+      primaryLang,
+      subLang,
+      qrLang,
+      freeText,
+      customTitle,
+      scale
+    });
+    try {
+      const previewUrl = this._makePreviewDataUrl(canvas);
+      if (format === 'png') {
+        const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+        return { blob, previewUrl, isLand: layout.isLand };
+      }
+      const ptW = layout.isLand ? 841.89 : 595.28;
+      const ptH = layout.isLand ? 595.28 : 841.89;
+      const pxW = canvas.width;
+      const pxH = canvas.height;
+      const bytes = await canvasToJpegBytes(canvas, 0.92);
+      const blob = buildPdfBlobFromJpegs([{ bytes, pxW, pxH, ptW, ptH }]);
+      return { blob, previewUrl, isLand: layout.isLand };
+    } finally {
+      this._releaseCanvas(canvas);
+    }
   }
 
   async _deliverFile(blob, filename, mimeType, { fromFreshTap = false } = {}) {
@@ -2995,9 +3159,12 @@ export class ExportUI {
     return 'downloaded';
   }
 
-  _showReadyBox(result, previewCanvas, hLang) {
+  _showReadyBox(result, previewOrCanvas, hLang) {
     this._clearLastResult();
-    const previewUrl = previewCanvas.toDataURL('image/jpeg', 0.72);
+    const previewUrl =
+      typeof previewOrCanvas === 'string'
+        ? previewOrCanvas
+        : this._makePreviewDataUrl(previewOrCanvas);
     const warnings = Array.isArray(result.warnings) ? result.warnings.filter(Boolean) : [];
     this.lastResult = { ...result, warnings, previewUrl };
 
@@ -3038,6 +3205,7 @@ export class ExportUI {
     this.isExporting = true;
     this._renderModal();
 
+    let qrMeta = null;
     try {
       await this._ensureThaiNamesIfNeeded();
       this._setStatus(t('exportStatusImgs', hLang, { done: 0, total: allItems.length }), true);
@@ -3049,45 +3217,24 @@ export class ExportUI {
       this._setStatus(t('exportStatusRender', hLang), true);
       await new Promise((r) => requestAnimationFrame(r));
 
-      const qrMeta = await this._generateHostQrCanvas();
-      const { canvases, isLand } = this._renderAllCanvases({
+      qrMeta = await this._generateHostQrCanvas();
+      const { blob, previewUrl } = await this._exportPagesSequentially({
         wants,
         offers,
         qrCanvas: qrMeta?.canvas || null,
         qrExpiresAt: qrMeta?.expiresAt || 0,
         qrHasInbox: Boolean(qrMeta?.hasInbox),
-        forceOnePage: format === 'png'
+        format,
+        hLang
       });
 
       const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const prefix = IS_PROTO ? 'poketrade-proto-list' : 'poketrade-list';
-
-      let blob;
-      let filename;
-      let mimeType;
-
-      if (format === 'png') {
-        blob = await new Promise((res) => canvases[0].toBlob(res, 'image/png'));
-        filename = `${prefix}-${dateTag}.png`;
-        mimeType = 'image/png';
-      } else {
-        const ptW = isLand ? 841.89 : 595.28;
-        const ptH = isLand ? 595.28 : 841.89;
-        const jpegPages = [];
-        for (let i = 0; i < canvases.length; i++) {
-          if (canvases.length > 1) {
-            this._setStatus(t('exportStatusPage', hLang, { cur: i + 1, total: canvases.length }), true);
-          }
-          const bytes = await canvasToJpegBytes(canvases[i], 0.92);
-          jpegPages.push({ bytes, pxW: canvases[i].width, pxH: canvases[i].height, ptW, ptH });
-        }
-        blob = buildPdfBlobFromJpegs(jpegPages);
-        filename = `${prefix}-${dateTag}.pdf`;
-        mimeType = 'application/pdf';
-      }
+      const filename = format === 'png' ? `${prefix}-${dateTag}.png` : `${prefix}-${dateTag}.pdf`;
+      const mimeType = format === 'png' ? 'image/png' : 'application/pdf';
 
       const exportWarnings = Array.isArray(qrMeta?.warnings) ? qrMeta.warnings.filter(Boolean) : [];
-      this._showReadyBox({ blob, filename, mimeType, warnings: exportWarnings }, canvases[0], hLang);
+      this._showReadyBox({ blob, filename, mimeType, warnings: exportWarnings }, previewUrl, hLang);
       const outcome = await this._deliverFile(blob, filename, mimeType, { fromFreshTap: false });
       if (exportWarnings.length > 0) {
         // Never clobber fallback warnings with a generic success toast
@@ -3101,6 +3248,7 @@ export class ExportUI {
       console.error('Export failed:', err);
       this.showToast(t('exportError', hLang));
     } finally {
+      if (qrMeta?.canvas) this._releaseCanvas(qrMeta.canvas);
       this.isExporting = false;
       this._setStatus('', false);
       this._renderModal();

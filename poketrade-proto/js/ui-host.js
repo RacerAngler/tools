@@ -18,6 +18,7 @@ import { makeItemDedupKey, extractImageKeyword, resolveCustomImage, resolveBgIma
 import { normalizeWorkerBaseUrl } from './media-sync.js';
 import {
   resolveCatalogBaseUrl,
+  resolveCatalogManifestBaseUrl,
   getCachedManifest,
   syncCatalogManifest,
   needsThumbPackMigrationSync,
@@ -2437,9 +2438,9 @@ export class HostUI {
     this.bulk.roThumbMap = {};
     this.bulk.roBrowseRow = null;
     document.getElementById('ro-browse-portal')?.remove();
-    const roBase = resolveCatalogBaseUrl(this.store.getState().prefs);
-    if (roBase && navigator.onLine !== false) {
-      syncCatalogManifest(roBase, { ifMissingOnly: true }).catch(() => {});
+    const roManifestBase = resolveCatalogManifestBaseUrl(this.store.getState().prefs);
+    if (roManifestBase && navigator.onLine !== false) {
+      syncCatalogManifest(roManifestBase, { ifMissingOnly: true }).catch(() => {});
     }
     this.bulk.cropImg = null;
     this.bulk.cropSelected = new Set();
@@ -2477,8 +2478,7 @@ export class HostUI {
     let enabledJustNow = false;
     if (!prefs.roCatalogEnabled) {
       if (!askEnableIfOff) return { synced: false, enabledJustNow: false };
-      const confirmMsg =
-        'このCSVには衣装または背景が含まれています。カタログをONにして読み込み・更新しますか？\n（キャンセルした場合はカタログを使わずにそのまま取り込みます）';
+      const confirmMsg = t('csvCatalogSyncConfirm', this.lang);
       const approved = typeof window !== 'undefined' && typeof window.confirm === 'function'
         ? window.confirm(confirmMsg)
         : false;
@@ -3091,12 +3091,13 @@ export class HostUI {
     const cleaned = rawText.replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '');
     const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-    // Ensure RO Catalog manifest is available when a Worker URL is configured
+    // Ensure RO Catalog manifest is available for metadata normalization even when image display is OFF
     const state = this.store.getState();
     const roBaseUrl = resolveCatalogBaseUrl(state.prefs);
-    let roManifest = roBaseUrl ? getCachedManifest() : null;
-    if (roBaseUrl && (!roManifest || roManifest.baseUrl !== roBaseUrl || needsThumbPackMigrationSync(roManifest, roBaseUrl)) && navigator.onLine !== false) {
-      const syncRes = await syncCatalogManifest(roBaseUrl, { ifMissingOnly: true });
+    const roManifestBaseUrl = resolveCatalogManifestBaseUrl(state.prefs);
+    let roManifest = roManifestBaseUrl ? getCachedManifest() : null;
+    if (roManifestBaseUrl && (!roManifest || roManifest.baseUrl !== roManifestBaseUrl || needsThumbPackMigrationSync(roManifest, roManifestBaseUrl)) && navigator.onLine !== false) {
+      const syncRes = await syncCatalogManifest(roManifestBaseUrl, { ifMissingOnly: true });
       if (this.bulk.roParseSeq !== parseSeq) return;
       if (syncRes.manifest) roManifest = syncRes.manifest;
     }
@@ -3428,7 +3429,8 @@ export class HostUI {
     const lang = this.lang;
     const d = row.data;
     const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
-    const manifest = roBaseUrl ? getCachedManifest() : null;
+    const roManifestBaseUrl = resolveCatalogManifestBaseUrl(this.store.getState().prefs);
+    const manifest = roManifestBaseUrl ? getCachedManifest() : null;
     if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) {
       return `<div class="ro-browse-empty">${escapeHtml(t('roBrowseEmpty', lang))}</div>`;
     }
@@ -3742,7 +3744,7 @@ export class HostUI {
                   
                 </div>
               `);
-            } else if (row.needsCostumeAsset && row.roCostumeStatus === 'none' && resolveCatalogBaseUrl(this.store.getState().prefs)) {
+            } else if (row.needsCostumeAsset && row.roCostumeStatus === 'none' && resolveCatalogManifestBaseUrl(this.store.getState().prefs)) {
               ambBlocks.push(`
                 <div class="ro-amb-row is-soft">
                   <div class="ro-amb-actions">
@@ -3771,7 +3773,7 @@ export class HostUI {
                   
                 </div>
               `);
-            } else if (row.needsBgAsset && row.roBgStatus === 'none' && resolveCatalogBaseUrl(this.store.getState().prefs)) {
+            } else if (row.needsBgAsset && row.roBgStatus === 'none' && resolveCatalogManifestBaseUrl(this.store.getState().prefs)) {
               ambBlocks.push(`
                 <div class="ro-amb-row is-soft">
                   <div class="ro-amb-actions">
@@ -4994,6 +4996,7 @@ export class HostUI {
             cleanData.roBgThumbKey = k.thumbKey;
             cleanData.roBgStdKey = k.stdKey;
             cleanData.roBgVer = k.v;
+            if (bItem.label) cleanData.roBgLabel = String(bItem.label).trim().slice(0, 64);
             if (k.stdKey && stdResultMap.get(k.stdKey) === false) {
               cleanData.roBgPendingStd = true;
             }

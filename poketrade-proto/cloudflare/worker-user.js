@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade Board — Personal User Worker v1.8.6 (Lightweight Edition)
+// PokéTrade Board — Personal User Worker v1.8.7 (Lightweight Edition)
 // For individual PokéTrade Board users (NO RO Catalog / NO Admin API).
 //
 // Features:
@@ -12,7 +12,7 @@
 //   - Secret (NOT plain text): UPLOAD_KEY
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.6';
+const WORKER_VERSION = 'v1.8.7-proto.7';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

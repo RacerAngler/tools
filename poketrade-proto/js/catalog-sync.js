@@ -313,11 +313,15 @@ let lastManualSyncBaseUrl = '';
 const inflightAssets = new Map();
 const inflightPacks = new Map();
 
-export function resolveCatalogBaseUrl(prefs = {}) {
-  if (prefs?.roCatalogEnabled !== true) return '';
-  const custom = normalizeWorkerBaseUrl(prefs.catalogWorkerUrl || '');
+export function resolveCatalogManifestBaseUrl(prefs = {}) {
+  const custom = normalizeWorkerBaseUrl(prefs?.catalogWorkerUrl || '');
   if (custom) return custom;
   return normalizeWorkerBaseUrl(DEFAULT_CATALOG_BASE_URL);
+}
+
+export function resolveCatalogBaseUrl(prefs = {}) {
+  if (prefs?.roCatalogEnabled !== true) return '';
+  return resolveCatalogManifestBaseUrl(prefs);
 }
 
 // -------------------- Normalization, Synonyms & Fuzzy Matching --------------------
@@ -1796,6 +1800,12 @@ export async function hydrateStoreRoAssets(store, { retryPendingStd = false, for
   let upgradedStd = 0;
   let updatedFromManifest = false;
 
+  const batchFetchKeys = new Map(); // stdKey -> ver
+  const pendingCostumeItems = [];
+  const pendingBgItems = [];
+  const missingStdCostumeKeys = new Set();
+  const missingStdBgKeys = new Set();
+
   for (const it of roItems) {
     // Check if manifest updated the asset version/keys
     if (it.roCostumeId && manifestMap.has(it.roCostumeId)) {
@@ -1824,45 +1834,61 @@ export async function hydrateStoreRoAssets(store, { retryPendingStd = false, for
       }
     }
 
-    // Hydrate costume
+    // Hydrate costume (cache first, queue missing std for batch fetch)
     if (it.roCostumeStdKey && !it.roCostumePendingStd) {
       const c = await readAssetFromCache(it.roCostumeStdKey, it.roCostumeVer);
       if (c) loaded++;
       else if (baseUrl && navigator.onLine !== false) {
-        const f = await fetchCatalogAsset(baseUrl, it.roCostumeStdKey, it.roCostumeVer);
-        if (f.ok) loaded++;
+        batchFetchKeys.set(it.roCostumeStdKey, it.roCostumeVer || 1);
+        missingStdCostumeKeys.add(it.roCostumeStdKey);
       }
     } else if (it.roCostumeThumbKey) {
       const c = await readAssetFromCache(it.roCostumeThumbKey, it.roCostumeVer);
       if (c) loaded++;
       if (retryPendingStd && it.roCostumePendingStd && it.roCostumeStdKey && baseUrl && navigator.onLine !== false) {
-        const f = await fetchCatalogAsset(baseUrl, it.roCostumeStdKey, it.roCostumeVer);
-        if (f.ok) {
-          it.roCostumePendingStd = false;
-          upgradedStd++;
-          updatedFromManifest = true;
-        }
+        batchFetchKeys.set(it.roCostumeStdKey, it.roCostumeVer || 1);
+        pendingCostumeItems.push(it);
       }
     }
 
-    // Hydrate bg
+    // Hydrate bg (cache first, queue missing std for batch fetch)
     if (it.roBgStdKey && !it.roBgPendingStd) {
       const c = await readAssetFromCache(it.roBgStdKey, it.roBgVer);
       if (c) loaded++;
       else if (baseUrl && navigator.onLine !== false) {
-        const f = await fetchCatalogAsset(baseUrl, it.roBgStdKey, it.roBgVer);
-        if (f.ok) loaded++;
+        batchFetchKeys.set(it.roBgStdKey, it.roBgVer || 1);
+        missingStdBgKeys.add(it.roBgStdKey);
       }
     } else if (it.roBgThumbKey) {
       const c = await readAssetFromCache(it.roBgThumbKey, it.roBgVer);
       if (c) loaded++;
       if (retryPendingStd && it.roBgPendingStd && it.roBgStdKey && baseUrl && navigator.onLine !== false) {
-        const f = await fetchCatalogAsset(baseUrl, it.roBgStdKey, it.roBgVer);
-        if (f.ok) {
-          it.roBgPendingStd = false;
-          upgradedStd++;
-          updatedFromManifest = true;
-        }
+        batchFetchKeys.set(it.roBgStdKey, it.roBgVer || 1);
+        pendingBgItems.push(it);
+      }
+    }
+  }
+
+  if (baseUrl && batchFetchKeys.size > 0 && navigator.onLine !== false) {
+    const resMap = await fetchCatalogAssetsBatch(baseUrl, batchFetchKeys);
+    for (const k of missingStdCostumeKeys) {
+      if (resMap.get(k)?.ok) loaded++;
+    }
+    for (const k of missingStdBgKeys) {
+      if (resMap.get(k)?.ok) loaded++;
+    }
+    for (const it of pendingCostumeItems) {
+      if (resMap.get(it.roCostumeStdKey)?.ok) {
+        it.roCostumePendingStd = false;
+        upgradedStd++;
+        updatedFromManifest = true;
+      }
+    }
+    for (const it of pendingBgItems) {
+      if (resMap.get(it.roBgStdKey)?.ok) {
+        it.roBgPendingStd = false;
+        upgradedStd++;
+        updatedFromManifest = true;
       }
     }
   }

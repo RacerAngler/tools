@@ -11192,3 +11192,57 @@ html[data-theme="dark"] .export-inbox-warn {
   margin: -4px 0 10px;
   white-space: pre-line;
 }
+
+/* ==================== v1.8.7-proto.5: Guest On-Demand Image Load Bar ==================== */
+.guest-ro-load-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border-color);
+}
+.guest-ro-load-bar[hidden] {
+  display: none;
+}
+.guest-ro-load-info {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.guest-ro-load-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  line-height: 1.28;
+}
+.guest-ro-load-note {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  line-height: 1.25;
+}
+.guest-ro-load-btn {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+  border-color: var(--confirm-teal);
+  color: var(--confirm-teal);
+}
+html[data-theme="dark"] .guest-ro-load-bar {
+  background: #1E293B;
+  border-color: #475569;
+}
+html[data-theme="dark"] .guest-ro-load-btn {
+  background: #0F172A;
+  border-color: #14B8A6;
+  color: #5EEAD4;
+}

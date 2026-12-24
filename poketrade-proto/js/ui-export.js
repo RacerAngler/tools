@@ -36,6 +36,41 @@ const FORM_COLORS = {
   special: '#0F766E'
 };
 
+function shortenExportBgLabel(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  s = s
+    .replace(/\s*\((?:Male|Female|オス|メス)\)\s*/gi, '')
+    .replace(/ロケーション背景/g, 'ロケBG')
+    .replace(/スペシャル背景/g, 'SP背景')
+    .replace(/シティサファリ/g, 'サファリ')
+    .replace(/サファリゾーン/g, 'サファリ')
+    .replace(/ポケモン\s*GO\s*/gi, 'GO ')
+    .replace(/\b(?:Pok[eé]mon\s+)?GO\s+Fest(?:\s+20(\d{2}))?\b/gi, (_, yy) => (yy ? `GOFest'${yy}` : 'GOFest'))
+    .replace(/\b(?:Pok[eé]mon\s+)?(?:GO\s+)?Wild\s+Area(?:\s+20(\d{2}))?\b/gi, (_, yy) => (yy ? `WildArea'${yy}` : 'WildArea'))
+    .replace(/\b(?:Pok[eé]mon\s+)?GO\s+Tour(?:\s+20(\d{2}))?\b/gi, (_, yy) => (yy ? `GOTour'${yy}` : 'GOTour'))
+    .replace(/\b(?:Pok[eé]mon\s+GO\s+)?City\s+Safari(?:\s+20(\d{2}))?\b/gi, (_, yy) => (yy ? `Safari'${yy}` : 'Safari'))
+    .replace(/\bSafari\s+Zone(?:\s+20(\d{2}))?\b/gi, (_, yy) => (yy ? `Safari'${yy}` : 'Safari'))
+    .replace(/\b(?:Pok[eé]mon\s+)?World\s+Championships?(?:\s+20(\d{2}))?\b/gi, (_, yy) => (yy ? `WCS'${yy}` : 'WCS'))
+    .replace(/\bPok[eé]mon\s+Air\s+Adventures?\b/gi, 'AirAdv')
+    .replace(/\bCommunity\s+Day(?:\s+20(\d{2}))?\b/gi, (_, yy) => (yy ? `CD'${yy}` : 'CD'))
+    .replace(/\bSpecial\s+Research\b/gi, 'SpRes')
+    .replace(/\bTimed\s+Research\b/gi, 'Timed')
+    .replace(/\bLocation\s+Background\b/gi, 'LBG')
+    .replace(/\bSpecial\s+Background\b/gi, 'SBG')
+    .replace(/\bBackground\b/gi, 'BG')
+    .replace(/\bLos\s+Angeles\b/gi, 'LA')
+    .replace(/\bNew\s+York\s+City\b/gi, 'NYC')
+    .replace(/\bNew\s+York\b/gi, 'NY')
+    .replace(/\bGlobal\b/gi, 'Glb')
+    .replace(/\b20(\d{2})\b/g, "'$1")
+    .replace(/\s*[:：]\s*/g, ' ')
+    .replace(/\s+[-–—]\s+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return s;
+}
+
 function shortenExportLabel(raw) {
   let s = String(raw || '').trim();
   if (!s) return '';
@@ -2301,7 +2336,7 @@ export class ExportUI {
     const formPillH = showFormPill ? badgeBaseH : 0;
 
     const rawBgLabel = resolveBgLabel(item);
-    const bgLabelText = this.compactLabelMode ? shortenExportLabel(rawBgLabel) : rawBgLabel;
+    const bgLabelText = this.compactLabelMode ? shortenExportBgLabel(rawBgLabel) : rawBgLabel;
     const noteText = String(item.note || '').trim();
     const moveLabel = stripLeadingEmoji(t('attrMove', primaryLang)) || t('attrMove', primaryLang);
     let chipText = '';
@@ -2515,21 +2550,24 @@ export class ExportUI {
 
     // 3. Top-right Row 2+: Background label (right-aligned, semi-transparent white backdrop)
     if (bgLabelText) {
-      ctx.font = `800 ${cfg.bgFont}px ${FONT_UI}`;
+      const compactBg = Boolean(this.compactLabelMode);
+      const effBgFont = compactBg ? Math.max(5.5, Math.round(cfg.bgFont * 0.88 * 10) / 10) : cfg.bgFont;
+      const effBgMaxLines = compactBg ? Math.min(2, cfg.bgMaxLines) : cfg.bgMaxLines;
+      ctx.font = `800 ${effBgFont}px ${FONT_UI}`;
       const leftReserve = attrs.length > 0 ? cfg.ico + 4 : 0;
       const maxBgBoxW = Math.max(36, rightEdge - (attrs.length > 0 ? (ix + cfg.ico + 4) : ix));
-      const padX = 4;
-      const padY = 2.5;
-      const bgLines = wrapCanvasTextLines(ctx, bgLabelText, maxBgBoxW - padX * 2, cfg.bgMaxLines);
+      const padX = compactBg ? 3 : 4;
+      const padY = compactBg ? 1.8 : 2.5;
+      const bgLines = wrapCanvasTextLines(ctx, bgLabelText, maxBgBoxW - padX * 2, effBgMaxLines);
       if (bgLines.length > 0) {
-        const lineH = Math.ceil(cfg.bgFont * 1.24);
+        const lineH = Math.ceil(effBgFont * (compactBg ? 1.16 : 1.24));
         const textMaxW = Math.max(...bgLines.map((l) => ctx.measureText(l).width));
         const boxW = Math.min(maxBgBoxW, textMaxW + padX * 2);
         const boxH = bgLines.length * lineH + padY * 2;
         const maxBottomY = footTop - (hasMetaRow ? metaRowH + 4 : 4);
         if (rightRow2Y + boxH <= maxBottomY) {
           const bx = rightEdge - boxW;
-          rrectPath(ctx, bx, rightRow2Y, boxW, boxH, 5);
+          rrectPath(ctx, bx, rightRow2Y, boxW, boxH, compactBg ? 4 : 5);
           ctx.fillStyle = 'rgba(255, 255, 255, 0.46)';
           ctx.fill();
           ctx.lineWidth = 0.75;

@@ -21,7 +21,7 @@ import {
   renderQrToCanvas
 } from './qr.js';
 import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox, decodeBoardRef, fetchCloudBoard } from './media-sync.js';
-import { fetchAndApplyCatalogRefToPayload } from './catalog-sync.js';
+import { fetchAndApplyCatalogRefToPayload, applyCatalogBgLabelsOnlyToPayload } from './catalog-sync.js';
 import { setGuestRoDisplayOverride } from './store.js';
 import {
   BASE_FORMS,
@@ -204,6 +204,7 @@ export class GuestUI {
     if (searchEl) searchEl.value = '';
     const detailEl = this._el('#modal-guest-detail');
     if (detailEl) detailEl.hidden = true;
+    this._hydrateGuestBgLabelsOnly(this.activeToken);
   }
 
   _switchHostTab(hostKey) {
@@ -507,6 +508,7 @@ export class GuestUI {
 
       setGuestRoDisplayOverride(Boolean(this.guestImagesLoaded && this.activeCatalogRef));
       this.render();
+      this._hydrateGuestBgLabelsOnly(token);
       if (showMatchPopup && !isPreview && this.autoMatch?.hasLocalList) {
         this._openMatchResultPopup();
       }
@@ -532,6 +534,21 @@ export class GuestUI {
     this.pokedex.loadThaiNames().then((changed) => {
       if (changed) this.render();
     }).catch(() => {});
+  }
+
+  _hydrateGuestBgLabelsOnly(expectedToken = this.activeToken) {
+    if (this.isCatalogMode || !this.hostPayload || !this.activeCatalogRef) return;
+    const targetToken = expectedToken;
+    const catRef = this.activeCatalogRef;
+    applyCatalogBgLabelsOnlyToPayload(this.hostPayload, catRef)
+      .then((res) => {
+        if (this.activeToken !== targetToken || !this.hostPayload) return;
+        if (res && res.ok && res.changed > 0) {
+          if (!this.isPreview) this._persistCurrentHostSession();
+          this.render();
+        }
+      })
+      .catch(() => {});
   }
 
   _hasDeferredGuestImages() {

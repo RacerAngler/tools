@@ -39,8 +39,17 @@ const FORM_COLORS = {
 function shortenExportBgLabel(raw) {
   let s = String(raw || '').trim();
   if (!s) return '';
+  s = s.replace(/\s*\((?:Male|Female|オス|メス)\)\s*/gi, '');
+  // Collapse parenthetical event details containing a year to short year (e.g. "Tokyo LBG (GO Fest 2026)" -> "Tokyo LBG '26")
+  s = s.replace(/\s*[(（][^()（）]*?(?:20|')(\d{2})[^()（）]*?[)）]\s*/g, (full, yy, offset, orig) => {
+    const outside = `${orig.slice(0, offset)} ${orig.slice(offset + full.length)}`.trim();
+    if (!outside) return full;
+    if (new RegExp(`(?:20|')${yy}\\b`).test(outside)) return ' ';
+    return ` '${yy} `;
+  });
+  // Drop redundant generic parentheticals without a year
+  s = s.replace(/\s*[(（]\s*(?:Location|Special|LBG|SBG|BG|Background|ロケ背景|スペシャル背景)\s*[)）]\s*/gi, ' ');
   s = s
-    .replace(/\s*\((?:Male|Female|オス|メス)\)\s*/gi, '')
     .replace(/ロケーション背景/g, 'ロケBG')
     .replace(/スペシャル背景/g, 'SP背景')
     .replace(/シティサファリ/g, 'サファリ')

@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.7-proto.8">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.7-proto.9">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v187p8';
+      var RECOVER_KEY = 'poketrade_boot_recover_v187p9';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -4729,8 +4729,14 @@
       if (!isGuestMode) {
         const roManifestBase = resolveCatalogManifestBaseUrl(store.getState().prefs);
         if (roManifestBase && navigator.onLine !== false) {
-          syncCatalogManifest(roManifestBase, { ifMissingOnly: true, skipCityAliases: true }).then(() => {
+          syncCatalogManifest(roManifestBase, { revalidate: true, skipCityAliases: true }).then((syncRes) => {
             renderRoCatalogStatus();
+            if (syncRes?.updated) {
+              hydrateStoreRoAssets(store, { retryPendingStd: false }).then(() => {
+                hostUI.renderLists();
+                requestsUI.render();
+              }).catch(() => {});
+            }
           }).catch(() => {});
         }
         const roRes = await hydrateStoreRoAssets(store, { retryPendingStd: navigator.onLine !== false }).catch(() => null);

@@ -883,11 +883,11 @@ export class ExportUI {
       qrStats?.isOverMax
     );
     const hasSubLang = Boolean(this._getDisplayLangs?.()?.hasSub);
-    // 2.5cm x 2.5cm (95px) only when server/KV board QR is active; 5cm x 5cm (189px) for offline QR
-    const qrImgSize = hasServerBoardQr ? 95 : 189;
-    const qrBoxW = includeQr ? (hasServerBoardQr ? 105 : 199) : 0;
+    // 3.0cm x 3.0cm (113px) only when server/KV board QR is active; 5cm x 5cm (189px) for offline QR
+    const qrImgSize = hasServerBoardQr ? 113 : 189;
+    const qrBoxW = includeQr ? (hasServerBoardQr ? 123 : 199) : 0;
     const qrBoxH = includeQr
-      ? (hasServerBoardQr ? (hasSubLang ? 172 : 158) : (hasSubLang ? 250 : 242))
+      ? (hasServerBoardQr ? (hasSubLang ? 190 : 176) : (hasSubLang ? 250 : 242))
       : 0;
     const qrGap = includeQr ? 12 : 0;
     const qrBoxX = pageW - padX - qrBoxW;
@@ -1921,7 +1921,7 @@ export class ExportUI {
     ctx.textBaseline = 'top';
     let qy = y + 15;
     if (expText && isCompactQr) {
-      // Compact Cloud Board QR (w=105, h=154): 2 crisp centered header lines above 95x95 QR
+      // Compact Cloud Board QR (w=123, h=176/190): 2 crisp centered header lines above 113x113 QR
       ctx.font = `900 8.5px ${FONT_MONO}`;
       ctx.fillStyle = '#0F172A';
       ctx.textAlign = 'center';

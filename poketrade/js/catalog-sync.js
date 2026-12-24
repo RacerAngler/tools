@@ -313,11 +313,15 @@ let lastManualSyncBaseUrl = '';
 const inflightAssets = new Map();
 const inflightPacks = new Map();
 
-export function resolveCatalogBaseUrl(prefs = {}) {
-  if (prefs?.roCatalogEnabled !== true) return '';
-  const custom = normalizeWorkerBaseUrl(prefs.catalogWorkerUrl || '');
+export function resolveCatalogManifestBaseUrl(prefs = {}) {
+  const custom = normalizeWorkerBaseUrl(prefs?.catalogWorkerUrl || '');
   if (custom) return custom;
   return normalizeWorkerBaseUrl(DEFAULT_CATALOG_BASE_URL);
+}
+
+export function resolveCatalogBaseUrl(prefs = {}) {
+  if (prefs?.roCatalogEnabled !== true) return '';
+  return resolveCatalogManifestBaseUrl(prefs);
 }
 
 // -------------------- Normalization, Synonyms & Fuzzy Matching --------------------
@@ -512,13 +516,20 @@ function saveCachedManifest(manifest, baseUrl) {
   return record;
 }
 
-export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissingOnly = false, manual = false, skipCityAliases = false } = {}) {
+const MANIFEST_REVALIDATE_TTL_MS = 5 * 60 * 1000;
+
+export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissingOnly = false, manual = false, skipCityAliases = false, revalidate = false } = {}) {
   const baseUrl = normalizeWorkerBaseUrl(baseUrlInput);
   if (!baseUrl) return { ok: false, reason: 'no_url', manifest: getCachedManifest() };
 
   const cached = getCachedManifest();
   const hasSameBaseCache = Boolean(cached && cached.baseUrl === baseUrl && cached.fetchedAt);
   const needsPackMigration = hasSameBaseCache && needsThumbPackMigrationSync(cached, baseUrl);
+  const needsRevalidate = Boolean(
+    revalidate &&
+    hasSameBaseCache &&
+    (Date.now() - Number(cached.fetchedAt || 0) >= MANIFEST_REVALIDATE_TTL_MS)
+  );
 
   if (manual && lastManualSyncBaseUrl === baseUrl) {
     const elapsed = Date.now() - lastManualSyncAt;
@@ -532,9 +543,9 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
     }
   }
 
-  // Manual-first KV conservation (Plan A): reuse local cached manifest unless force: true
-  // OR legacy pre-pack cache requires a one-time migration sync to receive thumbPacks metadata.
-  if (!force && hasSameBaseCache && !needsPackMigration) {
+  // Manual-first KV conservation (Plan A): reuse local cached manifest unless force: true,
+  // ETag revalidate window elapsed, or legacy pre-pack cache requires one-time migration sync.
+  if (!force && !needsRevalidate && hasSameBaseCache && !needsPackMigration) {
     if (!skipCityAliases && needsCityAliasesSync(cached, baseUrl)) {
       await syncCityAliasesIfNeeded(baseUrl, cached, { force: false }).catch(() => {});
     }
@@ -1796,6 +1807,12 @@ export async function hydrateStoreRoAssets(store, { retryPendingStd = false, for
   let upgradedStd = 0;
   let updatedFromManifest = false;
 
+  const batchFetchKeys = new Map(); // stdKey -> ver
+  const pendingCostumeItems = [];
+  const pendingBgItems = [];
+  const missingStdCostumeKeys = new Set();
+  const missingStdBgKeys = new Set();
+
   for (const it of roItems) {
     // Check if manifest updated the asset version/keys
     if (it.roCostumeId && manifestMap.has(it.roCostumeId)) {
@@ -1824,45 +1841,61 @@ export async function hydrateStoreRoAssets(store, { retryPendingStd = false, for
       }
     }
 
-    // Hydrate costume
+    // Hydrate costume (cache first, queue missing std for batch fetch)
     if (it.roCostumeStdKey && !it.roCostumePendingStd) {
       const c = await readAssetFromCache(it.roCostumeStdKey, it.roCostumeVer);
       if (c) loaded++;
       else if (baseUrl && navigator.onLine !== false) {
-        const f = await fetchCatalogAsset(baseUrl, it.roCostumeStdKey, it.roCostumeVer);
-        if (f.ok) loaded++;
+        batchFetchKeys.set(it.roCostumeStdKey, it.roCostumeVer || 1);
+        missingStdCostumeKeys.add(it.roCostumeStdKey);
       }
     } else if (it.roCostumeThumbKey) {
       const c = await readAssetFromCache(it.roCostumeThumbKey, it.roCostumeVer);
       if (c) loaded++;
       if (retryPendingStd && it.roCostumePendingStd && it.roCostumeStdKey && baseUrl && navigator.onLine !== false) {
-        const f = await fetchCatalogAsset(baseUrl, it.roCostumeStdKey, it.roCostumeVer);
-        if (f.ok) {
-          it.roCostumePendingStd = false;
-          upgradedStd++;
-          updatedFromManifest = true;
-        }
+        batchFetchKeys.set(it.roCostumeStdKey, it.roCostumeVer || 1);
+        pendingCostumeItems.push(it);
       }
     }
 
-    // Hydrate bg
+    // Hydrate bg (cache first, queue missing std for batch fetch)
     if (it.roBgStdKey && !it.roBgPendingStd) {
       const c = await readAssetFromCache(it.roBgStdKey, it.roBgVer);
       if (c) loaded++;
       else if (baseUrl && navigator.onLine !== false) {
-        const f = await fetchCatalogAsset(baseUrl, it.roBgStdKey, it.roBgVer);
-        if (f.ok) loaded++;
+        batchFetchKeys.set(it.roBgStdKey, it.roBgVer || 1);
+        missingStdBgKeys.add(it.roBgStdKey);
       }
     } else if (it.roBgThumbKey) {
       const c = await readAssetFromCache(it.roBgThumbKey, it.roBgVer);
       if (c) loaded++;
       if (retryPendingStd && it.roBgPendingStd && it.roBgStdKey && baseUrl && navigator.onLine !== false) {
-        const f = await fetchCatalogAsset(baseUrl, it.roBgStdKey, it.roBgVer);
-        if (f.ok) {
-          it.roBgPendingStd = false;
-          upgradedStd++;
-          updatedFromManifest = true;
-        }
+        batchFetchKeys.set(it.roBgStdKey, it.roBgVer || 1);
+        pendingBgItems.push(it);
+      }
+    }
+  }
+
+  if (baseUrl && batchFetchKeys.size > 0 && navigator.onLine !== false) {
+    const resMap = await fetchCatalogAssetsBatch(baseUrl, batchFetchKeys);
+    for (const k of missingStdCostumeKeys) {
+      if (resMap.get(k)?.ok) loaded++;
+    }
+    for (const k of missingStdBgKeys) {
+      if (resMap.get(k)?.ok) loaded++;
+    }
+    for (const it of pendingCostumeItems) {
+      if (resMap.get(it.roCostumeStdKey)?.ok) {
+        it.roCostumePendingStd = false;
+        upgradedStd++;
+        updatedFromManifest = true;
+      }
+    }
+    for (const it of pendingBgItems) {
+      if (resMap.get(it.roBgStdKey)?.ok) {
+        it.roBgPendingStd = false;
+        upgradedStd++;
+        updatedFromManifest = true;
       }
     }
   }
@@ -2217,6 +2250,85 @@ async function fetchAndApplyCatalogRefLegacy(payload, parsed) {
     missingCount: unresolvedIdCount + notFoundCount,
     totalRequested: bindings.length
   };
+}
+
+// Guest-side: text-only background label resolution (ZERO image asset fetches)
+// Populates item.roBgLabel from lightweight manifest JSON (ETag/304) so BG labels show even while images are OFF.
+export async function applyCatalogBgLabelsOnlyToPayload(payload, catalogRef) {
+  const parsed = decodeCatalogQrRef(catalogRef);
+  if (!parsed || !payload) return { ok: false, applied: 0, changed: 0, totalBg: 0, reason: 'invalid_ref' };
+
+  const bgBindings = [];
+  const neededBgIds = new Set();
+  const collectSide = (items, entries) => {
+    if (!Array.isArray(items) || !Array.isArray(entries)) return;
+    for (const [idx, , bId] of entries) {
+      const item = items[idx];
+      if (!item || !bId) continue;
+      bgBindings.push({ item, bId });
+      neededBgIds.add(bId);
+    }
+  };
+  collectSide(payload.wants, parsed.w);
+  collectSide(payload.offers, parsed.o);
+  if (!bgBindings.length) {
+    return { ok: true, applied: 0, changed: 0, totalBg: 0 };
+  }
+
+  let manifest = getCachedManifest();
+  const hasSameBase = Boolean(manifest && manifest.baseUrl === parsed.baseUrl && Array.isArray(manifest.items));
+  let missingAnyId = !hasSameBase;
+  if (hasSameBase) {
+    const idSet = new Set(manifest.items.map((m) => m && m.id).filter(Boolean));
+    for (const id of neededBgIds) {
+      if (!idSet.has(id)) {
+        missingAnyId = true;
+        break;
+      }
+    }
+  }
+
+  if (navigator.onLine !== false) {
+    if (missingAnyId) {
+      const syncRes = await syncCatalogManifest(parsed.baseUrl, { force: hasSameBase, skipCityAliases: true }).catch(() => null);
+      if (syncRes?.manifest) manifest = syncRes.manifest;
+    } else {
+      const syncRes = await syncCatalogManifest(parsed.baseUrl, { revalidate: true, skipCityAliases: true }).catch(() => null);
+      if (syncRes?.manifest) manifest = syncRes.manifest;
+    }
+  }
+
+  const manifestMap = (manifest && manifest.baseUrl === parsed.baseUrl && Array.isArray(manifest.items))
+    ? new Map(manifest.items.map((m) => [m.id, m]))
+    : null;
+  const resolvedMetaItems = loadResolvedMetaRecord(parsed.baseUrl).items || {};
+
+  let applied = 0;
+  let changed = 0;
+  const bgLabelPatches = {};
+
+  for (const { item, bId } of bgBindings) {
+    const mfItem = manifestMap ? manifestMap.get(bId) : null;
+    const rawLabel = (mfItem && typeof mfItem.label === 'string' && mfItem.label.trim())
+      ? mfItem.label.trim()
+      : (resolvedMetaItems[bId] && typeof resolvedMetaItems[bId].label === 'string' && resolvedMetaItems[bId].label.trim())
+        ? resolvedMetaItems[bId].label.trim()
+        : '';
+    if (!rawLabel) continue;
+    const cleanLabel = rawLabel.slice(0, 64);
+    if (item.roBgLabel !== cleanLabel) {
+      item.roBgLabel = cleanLabel;
+      changed++;
+    }
+    bgLabelPatches[bId] = cleanLabel;
+    applied++;
+  }
+
+  if (Object.keys(bgLabelPatches).length > 0) {
+    setActiveRoBgLabels(bgLabelPatches);
+  }
+
+  return { ok: true, applied, changed, totalBg: bgBindings.length };
 }
 
 // Guest-side: resolve &c=... via 1-roundtrip HTTP-cached GET /catalog/resolve (with local 0-Read cache & 404 legacy fallback)

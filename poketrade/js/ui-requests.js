@@ -16,7 +16,7 @@ import {
   renderQrToCanvas
 } from './qr.js';
 import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef, publishCloudBoard, loadBoardInboxes, pruneBoardInboxById } from './media-sync.js';
-import { resolveCatalogBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
+import { resolveCatalogManifestBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
 
 
 
@@ -128,7 +128,7 @@ export class RequestsUI {
       }
     }
 
-    const catalogBaseUrl = resolveCatalogBaseUrl(state.prefs);
+    const catalogBaseUrl = resolveCatalogManifestBaseUrl(state.prefs);
     const catalogRef = catalogBaseUrl
       ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
       : '';

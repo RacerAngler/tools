@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.6">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.7">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v186';
+      var RECOVER_KEY = 'poketrade_boot_recover_v187';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -592,6 +592,13 @@
         <div id="guest-scroll-body" class="panel-scroll-body guest-scroll-body-framed">
           <div class="guest-list-frame is-connected-top">
             <div class="guest-frame-body">
+          <div id="guest-ro-load-bar" class="guest-ro-load-bar" hidden>
+            <div class="guest-ro-load-info">
+              <span id="guest-ro-load-label" class="guest-ro-load-label"></span>
+              <span id="guest-ro-load-note" class="guest-ro-load-note"></span>
+            </div>
+            <button id="btn-guest-load-images" class="btn btn-secondary btn-xs guest-ro-load-btn" type="button"></button>
+          </div>
           <section id="guest-panel-host-offers" class="tab-panel guest-tab-panel is-active">
             <p class="guide-caption" id="guide-guest-host-offers"></p>
             <div id="list-guest-host-offers" class="slim-list"></div>
@@ -1547,6 +1554,15 @@
 
         <div class="export-opt-grid">
           <div class="export-opt-row">
+            <span class="export-opt-label" id="lbl-export-paper"></span>
+            <div class="segmented-tabs export-seg-3" role="group">
+              <button class="seg-tab is-active" data-exp-paper="a4" type="button">A4</button>
+              <button class="seg-tab" data-exp-paper="b5" type="button">B5</button>
+              <button class="seg-tab" data-exp-paper="letter" type="button">Letter</button>
+            </div>
+          </div>
+
+          <div class="export-opt-row">
             <span class="export-opt-label" id="lbl-export-orient"></span>
             <div class="segmented-tabs export-seg-3" role="group">
               <button class="seg-tab is-active" data-exp-orient="auto" type="button"></button>
@@ -1560,6 +1576,19 @@
             <div class="segmented-tabs export-seg-2" role="group">
               <button class="seg-tab is-active" data-exp-fit="onepage" type="button"></button>
               <button class="seg-tab" data-exp-fit="multipage" type="button"></button>
+            </div>
+            <div id="export-page-count-wrap" class="export-page-count-wrap">
+              <div class="export-page-presets" role="group" aria-label="Target pages">
+                <button class="seg-tab is-active" data-exp-pages="1" type="button">1</button>
+                <button class="seg-tab" data-exp-pages="2" type="button">2</button>
+                <button class="seg-tab" data-exp-pages="3" type="button">3</button>
+                <button class="seg-tab" data-exp-pages="4" type="button">4</button>
+              </div>
+              <div class="export-page-stepper">
+                <button id="btn-export-pages-dec" class="btn btn-icon export-step-btn" type="button" aria-label="Decrease pages">−</button>
+                <input id="input-export-pages" class="text-input export-page-input mono" type="number" inputmode="numeric" min="1" max="20" step="1" value="1" aria-label="Target pages">
+                <button id="btn-export-pages-inc" class="btn btn-icon export-step-btn" type="button" aria-label="Increase pages">+</button>
+              </div>
             </div>
           </div>
 
@@ -1743,6 +1772,7 @@
     import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
+      resolveCatalogManifestBaseUrl,
       getCachedManifest,
       getCityAliasesStats,
       syncCatalogManifest,
@@ -4706,6 +4736,18 @@
         }
       }
       if (!isGuestMode) {
+        const roManifestBase = resolveCatalogManifestBaseUrl(store.getState().prefs);
+        if (roManifestBase && navigator.onLine !== false) {
+          syncCatalogManifest(roManifestBase, { revalidate: true, skipCityAliases: true }).then((syncRes) => {
+            renderRoCatalogStatus();
+            if (syncRes?.updated) {
+              hydrateStoreRoAssets(store, { retryPendingStd: false }).then(() => {
+                hostUI.renderLists();
+                requestsUI.render();
+              }).catch(() => {});
+            }
+          }).catch(() => {});
+        }
         const roRes = await hydrateStoreRoAssets(store, { retryPendingStd: navigator.onLine !== false }).catch(() => null);
         if (roRes && (roRes.loaded > 0 || roRes.upgradedStd > 0)) {
           hostUI.renderLists();

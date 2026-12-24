@@ -522,6 +522,7 @@ export class ExportUI {
     this.opts = {
       orientation: 'auto',
       fitMode: 'onepage',
+      targetPages: 1,
       landscapeLayout: 'side',
       listTarget: 'both',
       scope: 'qr',
@@ -529,7 +530,7 @@ export class ExportUI {
       subLang: null,
       qrLangChoice: 'primary',
       includeQr: true,
-      includeBoardInbox: false,
+      includeBoardInbox: true,
       customTitle: savedNote.title,
       freeText: savedNote.text
     };
@@ -582,6 +583,16 @@ export class ExportUI {
     }
   }
 
+  _clampTargetPages(val) {
+    const n = Math.floor(Number(val));
+    if (!Number.isFinite(n) || n < 1) return 1;
+    return Math.min(20, n);
+  }
+
+  _getTargetPages() {
+    return this._clampTargetPages(this.opts.targetPages);
+  }
+
   _resolveOrientation(totalCount) {
     if (this.opts.orientation === 'portrait' || this.opts.orientation === 'landscape') {
       return this.opts.orientation;
@@ -630,7 +641,7 @@ export class ExportUI {
   }
 
   open() {
-    this.opts.includeBoardInbox = false;
+    this.opts.includeBoardInbox = true;
     this._clearLastResult();
     this._syncDefaultLangs(false);
     this._ensureThaiNamesIfNeeded();
@@ -981,21 +992,7 @@ export class ExportUI {
     return best;
   }
 
-  _computeMultiPagePlan(wants, offers, { orientation, includeQr, freeText }) {
-    const totalCount = wants.length + offers.length;
-    const m = this._getLShapeMetrics({ orientation, totalCount, includeQr, freeText });
-    const headerHNext = 34;
-    const cardGap = 8;
-    const secHeadH = 26;
-    const secGap = 10;
-
-    const cols = m.isLand ? 6 : 4;
-    const cardW = Math.floor((m.fullInnerW - (cols - 1) * cardGap) / cols);
-    const cardH = m.isLand ? 152 : 164;
-    const narrowCols = m.includeQr
-      ? Math.max(1, Math.min(cols, Math.floor((m.headerW + cardGap) / (cardW + cardGap))))
-      : cols;
-
+  _buildPaginatedBlocks(wants, offers, m, { cols, narrowCols, cardGap, cardH, headerHNext = 34, secHeadH = 26, secGap = 10 }) {
     const pages = [];
     let curPage = { isFirst: true, blocks: [] };
     let curY = m.bodyTop;
@@ -1055,6 +1052,82 @@ export class ExportUI {
     appendSection('want', wants);
     appendSection('offer', offers);
     if (curPage.blocks.length > 0 || pages.length === 0) pages.push(curPage);
+    return pages;
+  }
+
+  _countPaginatedPages(wantsCount, offersCount, m, { cols, narrowCols, cardGap, cardH, headerHNext = 34, secHeadH = 26, secGap = 10 }) {
+    let pageCount = 0;
+    let curBlocks = 0;
+    let isFirst = true;
+    let curY = m.bodyTop;
+
+    const startNext = () => {
+      if (curBlocks > 0) pageCount += 1;
+      curBlocks = 0;
+      isFirst = false;
+      curY = m.padY + headerHNext + 10;
+    };
+
+    const counts = [wantsCount, offersCount];
+    for (let g = 0; g < counts.length; g++) {
+      const cnt = counts[g];
+      if (cnt <= 0) continue;
+      let offset = 0;
+      while (offset < cnt) {
+        const extraGap = curBlocks > 0 ? secGap : 0;
+        if (curY + extraGap + secHeadH + cardH > m.maxBottom && curBlocks > 0) {
+          startNext();
+        }
+        const blockGap = curBlocks > 0 ? secGap : 0;
+        let rowY = curY + blockGap + secHeadH;
+        let rows = 0;
+        while (offset < cnt && rowY + cardH <= m.maxBottom) {
+          const rc = isFirst && m.includeQr && rowY < m.qrClearY ? narrowCols : cols;
+          offset += Math.min(rc, cnt - offset);
+          rows += 1;
+          rowY += cardH + cardGap;
+        }
+        if (rows === 0) {
+          const rc = isFirst && m.includeQr && rowY < m.qrClearY ? narrowCols : cols;
+          offset += Math.min(rc, cnt - offset);
+          rows += 1;
+          rowY += cardH + cardGap;
+        }
+        curBlocks += 1;
+        curY = rowY - cardGap;
+        if (offset < cnt) {
+          startNext();
+        }
+      }
+    }
+    if (curBlocks > 0 || pageCount === 0) pageCount += 1;
+    return pageCount;
+  }
+
+  _computeMultiPagePlan(wants, offers, { orientation, includeQr, freeText }) {
+    const totalCount = wants.length + offers.length;
+    const m = this._getLShapeMetrics({ orientation, totalCount, includeQr, freeText });
+    const headerHNext = 34;
+    const cardGap = 8;
+    const secHeadH = 26;
+    const secGap = 10;
+
+    const cols = m.isLand ? 6 : 4;
+    const cardW = Math.floor((m.fullInnerW - (cols - 1) * cardGap) / cols);
+    const cardH = m.isLand ? 152 : 164;
+    const narrowCols = m.includeQr
+      ? Math.max(1, Math.min(cols, Math.floor((m.headerW + cardGap) / (cardW + cardGap))))
+      : cols;
+
+    const pages = this._buildPaginatedBlocks(wants, offers, m, {
+      cols,
+      narrowCols,
+      cardGap,
+      cardH,
+      headerHNext,
+      secHeadH,
+      secGap
+    });
 
     return {
       mode: 'multipage',
@@ -1066,6 +1139,130 @@ export class ExportUI {
       cardW,
       cardH,
       tier: 'tier-lg',
+      pages
+    };
+  }
+
+  _computeTargetPagePlan(wants, offers, { orientation, includeQr, freeText, targetPages }) {
+    const wantsCount = wants.length;
+    const offersCount = offers.length;
+    const totalCount = wantsCount + offersCount;
+    const requestedPages = Math.max(2, this._clampTargetPages(targetPages));
+    const m = this._getLShapeMetrics({ orientation, totalCount, includeQr, freeText });
+    const headerHNext = 34;
+    const secHeadH = 26;
+    const minCols = m.isLand ? 4 : 3;
+    const maxCols = m.isLand ? 11 : 8;
+    const maxCardHCap = m.isLand ? 230 : 250;
+
+    const searchForGoal = (goalPages) => {
+      let best = null;
+      let minAchievable = Infinity;
+
+      for (let cols = minCols; cols <= maxCols; cols++) {
+        const cardGap = cols >= 8 ? 4 : cols >= 6 ? 6 : 8;
+        const secGap = cardGap >= 6 ? 10 : 8;
+        const rawCardW = (m.fullInnerW - (cols - 1) * cardGap) / cols;
+        const cardW = Math.floor(rawCardW);
+        const narrowCols = m.includeQr
+          ? Math.max(1, Math.min(cols, Math.floor((m.headerW + cardGap) / (cardW + cardGap))))
+          : cols;
+
+        const lo = 46;
+        const hi = Math.max(lo, Math.min(rawCardW * 1.25, maxCardHCap));
+        const pagesAtLo = this._countPaginatedPages(wantsCount, offersCount, m, {
+          cols, narrowCols, cardGap, cardH: lo, headerHNext, secHeadH, secGap
+        });
+        if (pagesAtLo < minAchievable) minAchievable = pagesAtLo;
+
+        let cardH = lo;
+        let actualPages = pagesAtLo;
+        let feasible = false;
+
+        if (pagesAtLo <= goalPages) {
+          let l = lo;
+          let r = hi;
+          for (let it = 0; it < 20; it++) {
+            const mid = (l + r) / 2;
+            const p = this._countPaginatedPages(wantsCount, offersCount, m, {
+              cols, narrowCols, cardGap, cardH: Math.floor(mid), headerHNext, secHeadH, secGap
+            });
+            if (p <= goalPages) l = mid;
+            else r = mid;
+          }
+          cardH = Math.floor(l);
+          actualPages = this._countPaginatedPages(wantsCount, offersCount, m, {
+            cols, narrowCols, cardGap, cardH, headerHNext, secHeadH, secGap
+          });
+          while (actualPages > goalPages && cardH > lo) {
+            cardH -= 1;
+            actualPages = this._countPaginatedPages(wantsCount, offersCount, m, {
+              cols, narrowCols, cardGap, cardH, headerHNext, secHeadH, secGap
+            });
+          }
+          feasible = actualPages <= goalPages && cardH >= 56 && cardW >= 58;
+        }
+
+        const area = cardW * Math.max(20, cardH);
+        const aspect = cardW / Math.max(1, cardH);
+        let aspectMult = 1;
+        if (aspect > 1.28) {
+          aspectMult = Math.max(0.35, 1 - (aspect - 1.28) * 0.85);
+        } else if (aspect < 0.72) {
+          aspectMult = Math.max(0.5, 1 - (0.72 - aspect) * 0.8);
+        }
+        const effArea = area * aspectMult;
+
+        const score =
+          actualPages <= goalPages
+            ? (feasible ? 1000000 : 500000) + effArea
+            : -actualPages * 100000 + effArea;
+
+        if (!best || score > best.score) {
+          best = {
+            cols,
+            narrowCols,
+            cardGap,
+            secGap,
+            cardW,
+            cardH,
+            actualPages,
+            score
+          };
+        }
+      }
+      return { best, minAchievable };
+    };
+
+    let { best, minAchievable } = searchForGoal(requestedPages);
+    let overflow = false;
+    if (best.actualPages > requestedPages && Number.isFinite(minAchievable) && minAchievable > requestedPages) {
+      overflow = true;
+      ({ best } = searchForGoal(minAchievable));
+    }
+
+    const pages = this._buildPaginatedBlocks(wants, offers, m, {
+      cols: best.cols,
+      narrowCols: best.narrowCols,
+      cardGap: best.cardGap,
+      cardH: best.cardH,
+      headerHNext,
+      secHeadH,
+      secGap: best.secGap
+    });
+
+    return {
+      mode: 'targetpages',
+      ...m,
+      headerHNext,
+      cols: best.cols,
+      narrowCols: best.narrowCols,
+      cardGap: best.cardGap,
+      cardW: best.cardW,
+      cardH: best.cardH,
+      tier: this._pickTier(best.cardW, best.cardH),
+      targetPages: requestedPages,
+      overflow: overflow || pages.length > requestedPages,
       pages
     };
   }
@@ -1146,9 +1343,34 @@ export class ExportUI {
         btn.setAttribute('aria-pressed', String(active));
       });
     };
+    const targetPages = this._getTargetPages();
+    this.opts.targetPages = targetPages;
     syncGroup('data-exp-orient', this.opts.orientation);
     syncGroup('data-exp-fit', this.opts.fitMode);
+    syncGroup('data-exp-pages', targetPages);
     syncGroup('data-exp-land-layout', this.opts.landscapeLayout);
+
+    const pageCountWrap = this._el('#export-page-count-wrap');
+    if (pageCountWrap) {
+      pageCountWrap.hidden = this.opts.fitMode !== 'onepage';
+      this._els('[data-exp-pages]').forEach((btn) => {
+        const n = Number(btn.dataset.expPages);
+        if (Number.isFinite(n)) {
+          btn.textContent = t('exportPageUnit', hLang, { n });
+        }
+      });
+      const pageInput = this._el('#input-export-pages');
+      if (pageInput) {
+        if (document.activeElement !== pageInput && pageInput.value !== String(targetPages)) {
+          pageInput.value = String(targetPages);
+        }
+        pageInput.classList.toggle('is-custom-active', targetPages > 4);
+      }
+      const btnDec = this._el('#btn-export-pages-dec');
+      const btnInc = this._el('#btn-export-pages-inc');
+      if (btnDec) btnDec.disabled = this.isExporting || targetPages <= 1;
+      if (btnInc) btnInc.disabled = this.isExporting || targetPages >= 20;
+    }
     syncGroup('data-exp-list', this.opts.listTarget);
     syncGroup('data-exp-scope', this.opts.scope);
     const qrStats = this.store.getQrTargetStats();
@@ -1212,6 +1434,7 @@ export class ExportUI {
     const showLandLayout =
       effOrient === 'landscape' &&
       this.opts.fitMode === 'onepage' &&
+      targetPages === 1 &&
       this.opts.listTarget === 'both' &&
       wants.length > 0 &&
       offers.length > 0;
@@ -1237,6 +1460,27 @@ export class ExportUI {
           orient: orientText,
           cols: plan.cols,
           pages: plan.pages.length
+        });
+      } else if (targetPages > 1) {
+        const plan = this._computeTargetPagePlan(wants, offers, this.opts);
+        const actualPages = plan.pages.length;
+        const sumKey =
+          actualPages > targetPages
+            ? 'exportSummaryTargetOver'
+            : actualPages < targetPages
+              ? 'exportSummaryTargetUnder'
+              : 'exportSummaryTargetPages';
+        if (actualPages > targetPages) {
+          summaryEl.classList.add('is-warn');
+        }
+        detail = t(sumKey, hLang, {
+          total,
+          w: wants.length,
+          o: offers.length,
+          orient: orientText,
+          cols: plan.cols,
+          pages: actualPages,
+          target: targetPages
         });
       } else {
         const layout = this._computeAutoFitLayout(wants.length, offers.length, this.opts);
@@ -2317,8 +2561,12 @@ export class ExportUI {
     const freeText = this.opts.freeText || '';
     const customTitle = this.opts.customTitle || '';
 
-    if (effectiveFit === 'multipage') {
-      const plan = this._computeMultiPagePlan(wants, offers, this.opts);
+    const useTargetMulti = effectiveFit === 'onepage' && !forceOnePage && this._getTargetPages() > 1;
+    if (effectiveFit === 'multipage' || useTargetMulti) {
+      const plan =
+        effectiveFit === 'multipage'
+          ? this._computeMultiPagePlan(wants, offers, this.opts)
+          : this._computeTargetPagePlan(wants, offers, this.opts);
       const totalPages = plan.pages.length;
       const canvases = [];
 
@@ -2720,6 +2968,24 @@ export class ExportUI {
       } else if (btn.dataset.expFit) {
         this.opts.fitMode = btn.dataset.expFit;
         changed = true;
+      } else if (btn.dataset.expPages) {
+        this.opts.fitMode = 'onepage';
+        this.opts.targetPages = this._clampTargetPages(btn.dataset.expPages);
+        const pageInput = this._el('#input-export-pages');
+        if (pageInput) pageInput.value = String(this.opts.targetPages);
+        changed = true;
+      } else if (btn.id === 'btn-export-pages-dec') {
+        this.opts.fitMode = 'onepage';
+        this.opts.targetPages = this._clampTargetPages(this._getTargetPages() - 1);
+        const pageInput = this._el('#input-export-pages');
+        if (pageInput) pageInput.value = String(this.opts.targetPages);
+        changed = true;
+      } else if (btn.id === 'btn-export-pages-inc') {
+        this.opts.fitMode = 'onepage';
+        this.opts.targetPages = this._clampTargetPages(this._getTargetPages() + 1);
+        const pageInput = this._el('#input-export-pages');
+        if (pageInput) pageInput.value = String(this.opts.targetPages);
+        changed = true;
       } else if (btn.dataset.expLandLayout) {
         this.opts.landscapeLayout = btn.dataset.expLandLayout;
         changed = true;
@@ -2741,6 +3007,35 @@ export class ExportUI {
         this._renderModal();
       }
     });
+
+    const pageInputEl = this._el('#input-export-pages');
+    pageInputEl?.addEventListener('input', (e) => {
+      if (this.isExporting) return;
+      const raw = String(e.target.value || '').trim();
+      if (!raw) return;
+      const parsed = Math.floor(Number(raw));
+      if (!Number.isFinite(parsed) || parsed < 1) return;
+      const clamped = this._clampTargetPages(parsed);
+      if (clamped !== this.opts.targetPages || this.opts.fitMode !== 'onepage') {
+        this.opts.fitMode = 'onepage';
+        this.opts.targetPages = clamped;
+        this._clearLastResult();
+        this._renderModal();
+      }
+    });
+    const commitPageInput = (e) => {
+      if (this.isExporting) return;
+      const clamped = this._clampTargetPages(e.target.value);
+      e.target.value = String(clamped);
+      if (clamped !== this.opts.targetPages || this.opts.fitMode !== 'onepage') {
+        this.opts.fitMode = 'onepage';
+        this.opts.targetPages = clamped;
+        this._clearLastResult();
+      }
+      this._renderModal();
+    };
+    pageInputEl?.addEventListener('change', commitPageInput);
+    pageInputEl?.addEventListener('blur', commitPageInput);
 
     this._el('#select-export-primary-lang')?.addEventListener('change', (e) => {
       const nextPri = e.target.value || 'ja';

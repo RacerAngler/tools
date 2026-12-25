@@ -647,7 +647,10 @@ function buildPdfBlobFromJpegs(pages) {
   return new Blob(chunks, { type: 'application/pdf' });
 }
 
-function formatExpiryDateIso(expiresAtMs) {
+const EXPORT_QR_TTL_PRESETS = [21600, 86400, 259200, 604800, 1209600, 2592000];
+const DEFAULT_BOARD_QR_TTL_SEC = 604800; // 7 days
+
+function formatExpiryDateIso(expiresAtMs, { includeTime = false } = {}) {
   const ts = Number(expiresAtMs) || 0;
   if (ts <= 0) return '';
   const d = new Date(ts);
@@ -655,6 +658,11 @@ function formatExpiryDateIso(expiresAtMs) {
   const yyyy = String(d.getFullYear());
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
+  if (includeTime) {
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}/${dd} ${hh}:${mi}`;
+  }
   return `${yyyy}-${mm}-${dd}`;
 }
 
@@ -683,6 +691,7 @@ export class ExportUI {
       qrLangChoice: 'primary',
       includeQr: true,
       includeBoardInbox: true,
+      qrTtlSeconds: DEFAULT_BOARD_QR_TTL_SEC,
       customTitle: savedNote.title,
       freeText: savedNote.text
     };
@@ -1559,7 +1568,12 @@ export class ExportUI {
       }
     }
     syncGroup('data-exp-qr-lang', this.opts.qrLangChoice || 'primary');
+    const activeTtl = EXPORT_QR_TTL_PRESETS.includes(Number(this.opts.qrTtlSeconds))
+      ? Number(this.opts.qrTtlSeconds)
+      : DEFAULT_BOARD_QR_TTL_SEC;
+    this.opts.qrTtlSeconds = activeTtl;
     syncGroup('data-exp-qr', this.opts.includeQr ? 'on' : 'off');
+    syncGroup('data-exp-ttl', String(activeTtl));
 
     const canBoardInbox = Boolean(this.opts.includeQr && kvReady);
     if (!canBoardInbox && this.opts.includeBoardInbox) {
@@ -1577,6 +1591,15 @@ export class ExportUI {
         warn.hidden = !this.opts.includeBoardInbox;
         warn.textContent = t('exportQrInboxWarn', hLang);
       }
+    }
+
+    const hasPersonalMedia = [...wants, ...offers].some((it) => Boolean(it?.customImageId || it?.bgImageId));
+    const showQrTtl = Boolean(this.opts.includeQr && kvReady && (needsCloudQr || this.opts.includeBoardInbox || hasPersonalMedia));
+    const ttlWrap = this._el('#export-qr-ttl-wrap');
+    if (ttlWrap) {
+      ttlWrap.hidden = !showQrTtl;
+      const ttlLbl = this._el('#lbl-export-qr-ttl');
+      if (ttlLbl) ttlLbl.textContent = t('qrTtlLabel', hLang);
     }
 
     const setTxt = (sel, key) => {
@@ -1600,6 +1623,12 @@ export class ExportUI {
     setTxt('[data-exp-scope="all"]', 'exportScopeAll');
     setTxt('[data-exp-qr="on"]', 'exportQrOn');
     setTxt('[data-exp-qr="off"]', 'exportQrOff');
+    setTxt('[data-exp-ttl="21600"]', 'qrTtl6h');
+    setTxt('[data-exp-ttl="86400"]', 'qrTtl1d');
+    setTxt('[data-exp-ttl="259200"]', 'qrTtl3d');
+    setTxt('[data-exp-ttl="604800"]', 'qrTtl7d');
+    setTxt('[data-exp-ttl="1209600"]', 'qrTtl14d');
+    setTxt('[data-exp-ttl="2592000"]', 'qrTtl30d');
 
     const effOrient = this._resolveOrientation(total);
     const showLandLayout =
@@ -1822,8 +1851,10 @@ export class ExportUI {
       ? buildCatalogQrRef({ catalogBaseUrl, wants: activeWants, offers: activeOffers })
       : '';
 
-    const BOARD_TTL_SEC = 2592000; // 30 days
-    const BOARD_MIN_REMAINING_MS = 21 * 24 * 60 * 60 * 1000; // Guarantee >=21d remaining on printed boards
+    const BOARD_TTL_SEC = EXPORT_QR_TTL_PRESETS.includes(Number(this.opts.qrTtlSeconds))
+      ? Number(this.opts.qrTtlSeconds)
+      : DEFAULT_BOARD_QR_TTL_SEC;
+    const BOARD_MIN_REMAINING_MS = Math.max(60000, Math.round(BOARD_TTL_SEC * 0.7 * 1000));
     const expiryCandidates = [];
     const warnings = [];
     const hLang = state.prefs.hostLang || 'ja';
@@ -1857,7 +1888,8 @@ export class ExportUI {
           hash: pub.hash,
           baseUrl: pub.baseUrl,
           createdAt: pub.createdAt,
-          expiresAt: pub.expiresAt
+          expiresAt: pub.expiresAt,
+          ttlSeconds: pub.ttlSeconds || BOARD_TTL_SEC
         }, CLOUD_BOARD_HISTORY_LIMIT);
       }
     }
@@ -1889,7 +1921,8 @@ export class ExportUI {
               hash: up.hash,
               baseUrl: up.baseUrl,
               createdAt: up.createdAt,
-              expiresAt: up.expiresAt
+              expiresAt: up.expiresAt,
+              ttlSeconds: up.ttlSeconds || BOARD_TTL_SEC
             });
           }
         }
@@ -1959,6 +1992,7 @@ export class ExportUI {
     return {
       canvas: qrCanvas,
       expiresAt,
+      ttlSeconds: BOARD_TTL_SEC,
       hasInbox: Boolean(inboxRef),
       warnings
     };
@@ -1983,10 +2017,10 @@ export class ExportUI {
     ctx.restore();
   }
 
-  _drawQrBlock(ctx, { x, y, w, h, qrImgSize, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, primaryLang, subLang, qrLang }) {
+  _drawQrBlock(ctx, { x, y, w, h, qrImgSize, qrCanvas, qrExpiresAt = 0, qrTtlSeconds = 0, qrHasInbox = false, primaryLang, subLang, qrLang }) {
     if (!qrCanvas) return;
     const cx = x + w / 2;
-    const expIso = formatExpiryDateIso(qrExpiresAt);
+    const expIso = formatExpiryDateIso(qrExpiresAt, { includeTime: Number(qrTtlSeconds) > 0 && Number(qrTtlSeconds) < 86400 });
     const expText = expIso ? `EXP ${expIso}` : '';
     const isCompactQr = w < 140;
 
@@ -2824,7 +2858,7 @@ export class ExportUI {
     }
   }
 
-  _renderPlanPageCanvas(plan, pg, { pageNum, totalPages, wantsCount, offersCount, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, primaryLang, subLang, qrLang, freeText, customTitle, scale = 3 }) {
+  _renderPlanPageCanvas(plan, pg, { pageNum, totalPages, wantsCount, offersCount, qrCanvas, qrExpiresAt = 0, qrTtlSeconds = 0, qrHasInbox = false, primaryLang, subLang, qrLang, freeText, customTitle, scale = 3 }) {
     const { canvas, ctx } = this._createPageCanvas(plan.pageW, plan.pageH, scale);
 
     this._drawPageHeader(ctx, {
@@ -2852,6 +2886,7 @@ export class ExportUI {
         qrImgSize: plan.qrImgSize,
         qrCanvas,
         qrExpiresAt,
+        qrTtlSeconds,
         qrHasInbox,
         primaryLang,
         subLang,
@@ -2896,7 +2931,7 @@ export class ExportUI {
     return canvas;
   }
 
-  _renderOnePageCanvas(layout, { wants, offers, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, primaryLang, subLang, qrLang, freeText, customTitle, scale = 3 }) {
+  _renderOnePageCanvas(layout, { wants, offers, qrCanvas, qrExpiresAt = 0, qrTtlSeconds = 0, qrHasInbox = false, primaryLang, subLang, qrLang, freeText, customTitle, scale = 3 }) {
     const { canvas, ctx } = this._createPageCanvas(layout.pageW, layout.pageH, scale);
 
     this._drawPageHeader(ctx, {
@@ -2924,6 +2959,7 @@ export class ExportUI {
         qrImgSize: layout.qrImgSize,
         qrCanvas,
         qrExpiresAt,
+        qrTtlSeconds,
         qrHasInbox,
         primaryLang,
         subLang,
@@ -3066,7 +3102,7 @@ export class ExportUI {
     return canvas;
   }
 
-  _renderAllCanvases({ wants, offers, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, forceOnePage = false }) {
+  _renderAllCanvases({ wants, offers, qrCanvas, qrExpiresAt = 0, qrTtlSeconds = 0, qrHasInbox = false, forceOnePage = false }) {
     const { primaryLang, subLang, qrLang } = this._getDisplayLangs();
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
     const scale = 3;
@@ -3088,6 +3124,7 @@ export class ExportUI {
           offersCount: offers.length,
           qrCanvas,
           qrExpiresAt,
+          qrTtlSeconds,
           qrHasInbox,
           primaryLang,
           subLang,
@@ -3106,6 +3143,7 @@ export class ExportUI {
       offers,
       qrCanvas,
       qrExpiresAt,
+      qrTtlSeconds,
       qrHasInbox,
       primaryLang,
       subLang,
@@ -3117,7 +3155,7 @@ export class ExportUI {
     return { canvases: [canvas], isLand: layout.isLand };
   }
 
-  async _exportPagesSequentially({ wants, offers, qrCanvas, qrExpiresAt = 0, qrHasInbox = false, format = 'pdf', hLang = 'ja' }) {
+  async _exportPagesSequentially({ wants, offers, qrCanvas, qrExpiresAt = 0, qrTtlSeconds = 0, qrHasInbox = false, format = 'pdf', hLang = 'ja' }) {
     const { primaryLang, subLang, qrLang } = this._getDisplayLangs();
     const forceOnePage = format === 'png';
     const effectiveFit = forceOnePage ? 'onepage' : this.opts.fitMode;
@@ -3149,6 +3187,7 @@ export class ExportUI {
           offersCount: offers.length,
           qrCanvas,
           qrExpiresAt,
+          qrTtlSeconds,
           qrHasInbox,
           primaryLang,
           subLang,
@@ -3181,6 +3220,7 @@ export class ExportUI {
       offers,
       qrCanvas,
       qrExpiresAt,
+      qrTtlSeconds,
       qrHasInbox,
       primaryLang,
       subLang,
@@ -3298,6 +3338,7 @@ export class ExportUI {
         offers,
         qrCanvas: qrMeta?.canvas || null,
         qrExpiresAt: qrMeta?.expiresAt || 0,
+        qrTtlSeconds: qrMeta?.ttlSeconds || 0,
         qrHasInbox: Boolean(qrMeta?.hasInbox),
         format,
         hLang
@@ -3380,6 +3421,12 @@ export class ExportUI {
       } else if (btn.dataset.expQr) {
         this.opts.includeQr = btn.dataset.expQr === 'on';
         changed = true;
+      } else if (btn.dataset.expTtl) {
+        const nextTtl = Number(btn.dataset.expTtl);
+        if (EXPORT_QR_TTL_PRESETS.includes(nextTtl)) {
+          this.opts.qrTtlSeconds = nextTtl;
+          changed = true;
+        }
       }
       if (changed) {
         this._clearLastResult();

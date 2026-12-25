@@ -38,6 +38,23 @@ function langFlag(code) {
   return SUPPORTED_LANGS.find((l) => l.code === code)?.flag || '🌐';
 }
 
+const APPROACH_QR_TTL_PRESETS = [21600, 86400, 259200, 604800];
+const DEFAULT_APPROACH_QR_TTL_SEC = 86400; // 24 hours
+const SCREEN_INBOX_MAX_STORED = 4;
+
+function formatApproachExpiryDateTime(expiresAtMs) {
+  const ts = Number(expiresAtMs) || 0;
+  if (ts <= 0) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  const yyyy = String(d.getFullYear());
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
+}
+
 export class RequestsUI {
   constructor({ store, pokedex, showToast, openFullscreenQr, openExportCardZoom, onLaunchGuestPreview, onLaunchGuestFromHost, onResumeSavedGuest, onOpenTradeBoard, onDirectDealFromRequest, onOpenCompletedTrade, onOpenCatalog, onOpenExport, onGoMediaSettings, onStateChanged, syncModalLock }) {
     this.store = store;
@@ -60,8 +77,10 @@ export class RequestsUI {
 
     this.selectedGuestId = null;
     this.activeSubTab = 'pending'; // 'pending' | 'completed' // null = Parent Guest List, string = Child Guest Detail
+    this.approachTtlSeconds = 86400; // Default 24h (presets: 6h / 24h / 3d / 7d)
     this.lastApproachUrl = '';
     this.lastApproachToken = '';
+    this.lastApproachExpiresAt = 0;
     this.activeStream = null;
     this.scanRaf = null;
     this.lastScanErrorAt = 0;
@@ -92,6 +111,11 @@ export class RequestsUI {
     const state = this.store.getState();
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
+    const selectedTtlSec = APPROACH_QR_TTL_PRESETS.includes(Number(this.approachTtlSeconds))
+      ? Number(this.approachTtlSeconds)
+      : DEFAULT_APPROACH_QR_TTL_SEC;
+    const minRemainingMs = Math.max(60000, Math.round(selectedTtlSec * 0.7 * 1000));
+    const expiryCandidates = [];
 
     let mediaRef = '';
     if (state.prefs.cloudSyncEnabled && state.prefs.mediaWorkerUrl) {
@@ -103,19 +127,21 @@ export class RequestsUI {
         offers: activeOffers,
         customImages: state.customImages || {},
         bgImages: state.bgImages || {},
-        ttlSeconds: 86400,
+        ttlSeconds: selectedTtlSec,
         cachedEntry: cachedQr,
-        reuseWindowMs: 12 * 60 * 60 * 1000
+        minRemainingMs
       });
       if (up.ok && up.mediaRef) {
         mediaRef = up.mediaRef;
+        if (Number(up.expiresAt) > 0) expiryCandidates.push(Number(up.expiresAt));
         if (!up.reused && up.id && typeof this.store.setMediaCache === 'function') {
           this.store.setMediaCache('qr', {
             id: up.id,
             hash: up.hash,
             baseUrl: up.baseUrl,
             createdAt: up.createdAt,
-            expiresAt: up.expiresAt
+            expiresAt: up.expiresAt,
+            ttlSeconds: up.ttlSeconds || selectedTtlSec
           });
         }
       } else if (!up.skipped) {
@@ -155,7 +181,8 @@ export class RequestsUI {
         catalogRef,
         history: this.store.getCloudBoardHistory(),
         maxHistory: CLOUD_BOARD_HISTORY_LIMIT,
-        ttlSeconds: 2592000
+        ttlSeconds: selectedTtlSec,
+        minRemainingMs
       });
       if (!pub.ok || !pub.boardRef) {
         const errKey =
@@ -167,18 +194,24 @@ export class RequestsUI {
         return { cloudBoardError: pub.reason || 'error', stats: encoded.stats };
       }
       boardRef = pub.boardRef;
+      if (Number(pub.expiresAt) > 0) expiryCandidates.push(Number(pub.expiresAt));
       if (!pub.reused) {
         this.store.recordCloudBoardPublish({
           boardId: pub.boardId,
           hash: pub.hash,
           baseUrl: pub.baseUrl,
           createdAt: pub.createdAt,
-          expiresAt: pub.expiresAt
+          expiresAt: pub.expiresAt,
+          ttlSeconds: pub.ttlSeconds || selectedTtlSec
         }, CLOUD_BOARD_HISTORY_LIMIT);
       }
     }
 
-    const inboxRef = this._hasKvConfigured() ? await this._ensureHostInbox() : '';
+    const inboxObj = this._hasKvConfigured() ? await this._ensureHostInbox(selectedTtlSec) : null;
+    const inboxRef = inboxObj?.inboxRef || '';
+    if (Number(inboxObj?.expiresAt) > 0) expiryCandidates.push(Number(inboxObj.expiresAt));
+
+    const expiresAt = expiryCandidates.length ? Math.min(...expiryCandidates) : 0;
     const res = await buildHostShareUrl({
       baseUrl,
       hostUid,
@@ -199,7 +232,8 @@ export class RequestsUI {
     this.lastApproachBoardRef = boardRef;
     this.lastApproachMediaRef = mediaRef;
     this.lastApproachCatalogRef = catalogRef;
-    return { ...res, mediaRef, catalogRef, boardRef };
+    this.lastApproachExpiresAt = expiresAt;
+    return { ...res, mediaRef, catalogRef, boardRef, expiresAt, ttlSeconds: selectedTtlSec };
   }
 
   async _renderApproachModal() {
@@ -245,11 +279,31 @@ export class RequestsUI {
 
     const stats = this.store.getQrTargetStats();
     const prefs = this.store.getState().prefs || {};
+    const kvReady = this._hasKvConfigured();
     const needsCloudBoard = stats.isOverMax || Boolean(prefs.useCloudBoardQr);
     const kvGuard = this._el('#approach-kv-guard');
     const qrStage = this._el('#approach-qr-stage');
     const copyBtn = this._el('#btn-approach-copy');
     const emptyWarn = this._el('#approach-empty-warn');
+
+    const activeApproachTtl = APPROACH_QR_TTL_PRESETS.includes(Number(this.approachTtlSeconds))
+      ? Number(this.approachTtlSeconds)
+      : DEFAULT_APPROACH_QR_TTL_SEC;
+    this.approachTtlSeconds = activeApproachTtl;
+    const approachTtlWrap = this._el('#approach-ttl-wrap');
+    if (approachTtlWrap) {
+      approachTtlWrap.hidden = !kvReady;
+      const lbl = this._el('#lbl-approach-ttl');
+      if (lbl) lbl.textContent = t('qrTtlLabel', hLang);
+      const ttlTextMap = { '21600': 'qrTtl6h', '86400': 'qrTtl24h', '259200': 'qrTtl3d', '604800': 'qrTtl7d' };
+      approachTtlWrap.querySelectorAll('[data-approach-ttl]').forEach((b) => {
+        const val = b.getAttribute('data-approach-ttl');
+        if (ttlTextMap[val]) b.textContent = t(ttlTextMap[val], hLang);
+        b.classList.toggle('is-active', val === String(activeApproachTtl));
+      });
+    }
+    const expiryBadgeEl = this._el('#approach-expiry-badge');
+    if (expiryBadgeEl) expiryBadgeEl.hidden = true;
 
     if (needsCloudBoard && !this._hasKvConfigured()) {
       this.lastApproachUrl = '';
@@ -302,6 +356,16 @@ export class RequestsUI {
           max: stats.max,
           ecc: DEFAULT_QR_ECC
         });
+
+    if (expiryBadgeEl) {
+      const dt = formatApproachExpiryDateTime(res.expiresAt);
+      if (dt) {
+        expiryBadgeEl.textContent = t('approachExpiryBadge', hLang, { dt });
+        expiryBadgeEl.hidden = false;
+      } else {
+        expiryBadgeEl.hidden = true;
+      }
+    }
 
     emptyWarn.hidden = res.stats.totalItems > 0;
     if (res.stats.totalItems === 0) {
@@ -551,23 +615,62 @@ export class RequestsUI {
     return Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
   }
 
-  _loadCachedInbox() {
+  _loadCachedInboxes() {
     try {
       const raw = window.localStorage.getItem(this._getInboxStorageKey());
-      if (!raw) return null;
-      const obj = JSON.parse(raw);
-      if (!obj?.inboxId || !obj?.writeToken || !obj?.baseUrl) return null;
-      if (obj.expiresAt && Date.now() > obj.expiresAt - 60000) return null;
-      return obj;
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      const arr = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? [parsed] : []);
+      const now = Date.now();
+      const seen = new Set();
+      const valid = [];
+      for (const obj of arr) {
+        if (!obj?.inboxId || !obj?.writeToken || !obj?.baseUrl) continue;
+        const exp = Number(obj.expiresAt) || 0;
+        if (exp && now > exp - 60000) continue;
+        const id = String(obj.inboxId);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        valid.push({
+          baseUrl: normalizeWorkerBaseUrl(obj.baseUrl),
+          inboxId: id,
+          writeToken: String(obj.writeToken),
+          createdAt: Number(obj.createdAt || 0),
+          expiresAt: exp,
+          ttlSeconds: Number(obj.ttlSeconds || 86400)
+        });
+        if (valid.length >= SCREEN_INBOX_MAX_STORED) break;
+      }
+      return valid;
     } catch {
-      return null;
+      return [];
     }
   }
 
-  _saveCachedInbox(obj) {
+  _saveCachedInboxes(list) {
     try {
+      const now = Date.now();
+      const seen = new Set();
+      const clean = [];
+      for (const obj of Array.isArray(list) ? list : []) {
+        if (!obj?.inboxId || !obj?.writeToken || !obj?.baseUrl) continue;
+        const exp = Number(obj.expiresAt) || 0;
+        if (exp && now > exp - 60000) continue;
+        const id = String(obj.inboxId);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        clean.push({
+          baseUrl: normalizeWorkerBaseUrl(obj.baseUrl),
+          inboxId: id,
+          writeToken: String(obj.writeToken),
+          createdAt: Number(obj.createdAt || now),
+          expiresAt: exp,
+          ttlSeconds: Number(obj.ttlSeconds || 86400)
+        });
+        if (clean.length >= SCREEN_INBOX_MAX_STORED) break;
+      }
       const storageKey = this._getInboxStorageKey();
-      const serialized = JSON.stringify(obj);
+      const serialized = JSON.stringify(clean);
       window.localStorage.setItem(storageKey, serialized);
       return window.localStorage.getItem(storageKey) === serialized;
     } catch {
@@ -575,28 +678,59 @@ export class RequestsUI {
     }
   }
 
-  async _ensureHostInbox() {
+  _pruneCachedInboxById(inboxId) {
+    const target = String(inboxId || '').trim();
+    if (!target) return;
+    const cur = this._loadCachedInboxes();
+    const next = cur.filter((x) => x.inboxId !== target);
+    if (next.length !== cur.length) {
+      this._saveCachedInboxes(next);
+    }
+  }
+
+  async _ensureHostInbox(ttlSeconds = DEFAULT_APPROACH_QR_TTL_SEC) {
     const prefs = this.store.getState().prefs || {};
     const base = normalizeWorkerBaseUrl(prefs.mediaWorkerUrl);
     const key = String(prefs.mediaApiKey || '').trim();
-    if (!base || !key) return '';
+    if (!base || !key) return null;
 
-    const cached = this._loadCachedInbox();
-    if (cached && cached.baseUrl === base) {
-      return encodeInboxRef(base, cached.inboxId, cached.writeToken);
+    const reqTtl = Math.max(60, Math.min(2592000, Math.round(Number(ttlSeconds) || DEFAULT_APPROACH_QR_TTL_SEC)));
+    const minRem = Math.max(60000, Math.round(reqTtl * 0.7 * 1000));
+    const now = Date.now();
+    const list = this._loadCachedInboxes();
+    const reusable = list.find(
+      (ent) =>
+        ent.baseUrl === base &&
+        Number(ent.ttlSeconds || 86400) === reqTtl &&
+        (Number(ent.expiresAt) || 0) - now >= minRem
+    );
+    if (reusable) {
+      return {
+        inboxRef: encodeInboxRef(base, reusable.inboxId, reusable.writeToken),
+        expiresAt: Number(reusable.expiresAt) || 0,
+        ttlSeconds: Number(reusable.ttlSeconds || reqTtl)
+      };
     }
-    const created = await createHostInbox({ workerUrl: base, apiKey: key, ttlSeconds: 86400 });
+
+    const created = await createHostInbox({ workerUrl: base, apiKey: key, ttlSeconds: reqTtl });
     if (created.ok) {
-      const saved = this._saveCachedInbox({
+      const entry = {
         baseUrl: base,
         inboxId: created.inboxId,
         writeToken: created.writeToken,
-        expiresAt: created.expiresAt
-      });
-      if (!saved) return '';
-      return created.inboxRef;
+        createdAt: now,
+        expiresAt: created.expiresAt,
+        ttlSeconds: Number(created.ttlSeconds || reqTtl)
+      };
+      const saved = this._saveCachedInboxes([entry, ...list.filter((x) => x.inboxId !== entry.inboxId)]);
+      if (!saved) return null;
+      return {
+        inboxRef: created.inboxRef,
+        expiresAt: Number(created.expiresAt) || 0,
+        ttlSeconds: entry.ttlSeconds
+      };
     }
-    return '';
+    return null;
   }
 
   _getInboxSeenKey() {
@@ -660,13 +794,14 @@ export class RequestsUI {
       return 0;
     }
 
-    // Gather all active inbox targets for this Worker: 24h screen inbox + 30-day printed board inboxes
+    // Gather all active inbox targets for this Worker: active screen inboxes (up to 4) + printed board inboxes (up to 8)
     const targets = [];
     const seenInboxIds = new Set();
-    const cachedScreen = this._loadCachedInbox();
-    if (cachedScreen && cachedScreen.baseUrl === base && cachedScreen.inboxId) {
-      seenInboxIds.add(cachedScreen.inboxId);
-      targets.push({ inboxId: cachedScreen.inboxId, kind: 'screen' });
+    const screenInboxes = this._loadCachedInboxes();
+    for (const si of screenInboxes) {
+      if (si.baseUrl !== base || !si.inboxId || seenInboxIds.has(si.inboxId)) continue;
+      seenInboxIds.add(si.inboxId);
+      targets.push({ inboxId: si.inboxId, kind: 'screen' });
     }
     const boardInboxes = loadBoardInboxes(IS_PROTO);
     for (const bi of boardInboxes) {
@@ -703,7 +838,7 @@ export class RequestsUI {
           if (target.kind === 'board') {
             pruneBoardInboxById(IS_PROTO, target.inboxId);
           } else if (target.kind === 'screen') {
-            try { window.localStorage.removeItem(this._getInboxStorageKey()); } catch {}
+            this._pruneCachedInboxById(target.inboxId);
           }
           continue;
         }
@@ -1275,6 +1410,15 @@ export class RequestsUI {
       this._el('#modal-approach').hidden = true;
       this.syncModalLock();
       this.onGoMediaSettings();
+    });
+
+    this._el('#approach-ttl-wrap')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-approach-ttl]');
+      if (!btn) return;
+      const nextTtl = Number(btn.getAttribute('data-approach-ttl'));
+      if (!APPROACH_QR_TTL_PRESETS.includes(nextTtl) || nextTtl === this.approachTtlSeconds) return;
+      this.approachTtlSeconds = nextTtl;
+      await this._renderApproachModal();
     });
 
     this._el('#select-approach-partner-lang').addEventListener('change', async (e) => {

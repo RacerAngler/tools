@@ -11246,3 +11246,39 @@ html[data-theme="dark"] .guest-ro-load-btn {
   border-color: #14B8A6;
   color: #5EEAD4;
 }
+
+/* ==================== v1.8.8-proto.1: Per-QR Expiry Presets ==================== */
+.export-seg-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.export-seg-6 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.approach-ttl-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+.approach-ttl-wrap[hidden] {
+  display: none;
+}
+.approach-ttl-wrap .seg-tab {
+  min-height: 34px;
+  font-size: 0.76rem;
+  padding: 4px 4px;
+}
+.approach-expiry-badge {
+  background: rgba(15, 118, 110, 0.12);
+  color: #0F766E;
+  border: 1px solid rgba(15, 118, 110, 0.28);
+}
+html[data-theme="dark"] .approach-expiry-badge {
+  background: rgba(20, 184, 166, 0.16);
+  color: #5EEAD4;
+  border-color: rgba(94, 234, 212, 0.34);
+}

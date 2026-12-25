@@ -11,8 +11,8 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.8.7';
-export const APP_PROTO_TAG = 'proto.10';
+export const APP_VERSION = '1.8.8';
+export const APP_PROTO_TAG = 'proto.1';
 export const APP_BUILD_DATE = '2026-12-25';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -809,7 +809,8 @@ export class Store {
       hash: String(entry.hash || ''),
       baseUrl: String(entry.baseUrl || ''),
       createdAt: Number(entry.createdAt || Date.now()),
-      expiresAt: Number(entry.expiresAt || 0)
+      expiresAt: Number(entry.expiresAt || 0),
+      ttlSeconds: Number(entry.ttlSeconds || 0)
     });
     const limit = Math.max(1, Number(maxHistory) || CLOUD_BOARD_HISTORY_LIMIT);
     const evicted = list.slice(limit);

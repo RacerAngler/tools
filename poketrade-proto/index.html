@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.7-proto.10">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.1">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v187p10';
+      var RECOVER_KEY = 'poketrade_boot_recover_v188p1';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1008,10 +1008,21 @@
           <button id="btn-approach-go-settings" class="btn btn-primary btn-sm btn-block" type="button"></button>
         </div>
 
+        <div id="approach-ttl-wrap" class="approach-ttl-wrap" hidden>
+          <span class="export-opt-label" id="lbl-approach-ttl"></span>
+          <div class="segmented-tabs export-seg-4" role="group" aria-label="QR Expiry">
+            <button class="seg-tab" data-approach-ttl="21600" type="button"></button>
+            <button class="seg-tab is-active" data-approach-ttl="86400" type="button"></button>
+            <button class="seg-tab" data-approach-ttl="259200" type="button"></button>
+            <button class="seg-tab" data-approach-ttl="604800" type="button"></button>
+          </div>
+        </div>
+
         <div id="approach-qr-stage" class="qr-stage">
           <canvas id="approach-qr-canvas"></canvas>
           <span class="field-help" id="approach-zoom-hint" style="margin:0;"></span>
           <span class="mono-badge" id="approach-stats"></span>
+          <span class="mono-badge approach-expiry-badge" id="approach-expiry-badge" hidden></span>
         </div>
 
         <p class="privacy-note" id="approach-privacy"></p>
@@ -1651,6 +1662,18 @@
               <span id="lbl-export-qr-inbox"></span>
             </label>
             <p id="export-qr-inbox-warn" class="field-help export-inbox-warn" hidden></p>
+          </div>
+
+          <div id="export-qr-ttl-wrap" class="export-opt-row" hidden>
+            <span class="export-opt-label" id="lbl-export-qr-ttl"></span>
+            <div class="segmented-tabs export-seg-6" role="group" aria-label="QR Expiry">
+              <button class="seg-tab" data-exp-ttl="21600" type="button"></button>
+              <button class="seg-tab" data-exp-ttl="86400" type="button"></button>
+              <button class="seg-tab" data-exp-ttl="259200" type="button"></button>
+              <button class="seg-tab is-active" data-exp-ttl="604800" type="button"></button>
+              <button class="seg-tab" data-exp-ttl="1209600" type="button"></button>
+              <button class="seg-tab" data-exp-ttl="2592000" type="button"></button>
+            </div>
           </div>
 
           <div class="export-opt-row export-note-row">

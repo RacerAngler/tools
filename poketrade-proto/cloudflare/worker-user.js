@@ -12,7 +12,7 @@
 //   - Secret (NOT plain text): UPLOAD_KEY
 // ==========================================================================
 
-const WORKER_VERSION = 'v1.8.7-proto.10';
+const WORKER_VERSION = 'v1.8.7';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

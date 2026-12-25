@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.8.8';
-export const APP_PROTO_TAG = 'proto.1';
+export const APP_PROTO_TAG = 'proto.2';
 export const APP_BUILD_DATE = '2026-12-25';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -239,6 +239,14 @@ function pruneQrSnapshots(list) {
     .slice(0, QR_SNAPSHOT_HISTORY_LIMIT);
   return [...pinned, ...unpinned].sort((a, b) => timeVal(b) - timeVal(a));
 }
+export const APPROACH_QR_TTL_PRESETS = [21600, 86400, 259200, 604800];
+export const DEFAULT_APPROACH_QR_TTL_SEC = 86400;
+
+export function sanitizeApproachQrTtl(val) {
+  const n = Number(val);
+  return APPROACH_QR_TTL_PRESETS.includes(n) ? n : DEFAULT_APPROACH_QR_TTL_SEC;
+}
+
 export const CLOUD_BOARD_HISTORY_LIMIT = 10;
 
 function generateHostUid() {
@@ -325,6 +333,7 @@ function createEmptyState() {
       showTestButtons: IS_PROTO,
       cloudSyncEnabled: false,
       useCloudBoardQr: false,
+      approachQrTtlSeconds: DEFAULT_APPROACH_QR_TTL_SEC,
       mediaWorkerUrl: '',
       mediaApiKey: '',
       roCatalogEnabled: false,
@@ -541,6 +550,7 @@ export class Store {
         if (parsed.prefs?.cloudSyncEnabled === undefined && mergedPrefs.mediaWorkerUrl && mergedPrefs.mediaApiKey) {
           mergedPrefs.cloudSyncEnabled = true;
         }
+        mergedPrefs.approachQrTtlSeconds = sanitizeApproachQrTtl(mergedPrefs.approachQrTtlSeconds);
         return mergedPrefs;
       })(),
       profile: { ...base.profile, ...(parsed.profile || {}) },
@@ -790,6 +800,11 @@ export class Store {
 
   setUseCloudBoardQr(enabled) {
     this.state.prefs.useCloudBoardQr = Boolean(enabled);
+    this._save();
+  }
+
+  setApproachQrTtlSeconds(ttlSeconds) {
+    this.state.prefs.approachQrTtlSeconds = sanitizeApproachQrTtl(ttlSeconds);
     this._save();
   }
 
@@ -1959,6 +1974,7 @@ export class Store {
         if (payload.prefs?.cloudSyncEnabled === undefined && merged.mediaWorkerUrl && merged.mediaApiKey) {
           merged.cloudSyncEnabled = true;
         }
+        merged.approachQrTtlSeconds = sanitizeApproachQrTtl(merged.approachQrTtlSeconds);
         return merged;
       })(),
       profile: { ...base.profile, ...(payload.profile || {}) },

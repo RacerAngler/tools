@@ -77,7 +77,6 @@ export class RequestsUI {
 
     this.selectedGuestId = null;
     this.activeSubTab = 'pending'; // 'pending' | 'completed' // null = Parent Guest List, string = Child Guest Detail
-    this.approachTtlSeconds = 86400; // Default 24h (presets: 6h / 24h / 3d / 7d)
     this.lastApproachUrl = '';
     this.lastApproachToken = '';
     this.lastApproachExpiresAt = 0;
@@ -111,8 +110,9 @@ export class RequestsUI {
     const state = this.store.getState();
     const { hostUid, snapId, activeWants, activeOffers } = this.store.saveQrSnapshot();
     const baseUrl = window.location.origin + window.location.pathname;
-    const selectedTtlSec = APPROACH_QR_TTL_PRESETS.includes(Number(this.approachTtlSeconds))
-      ? Number(this.approachTtlSeconds)
+    const prefApproachTtl = Number(state.prefs?.approachQrTtlSeconds);
+    const selectedTtlSec = APPROACH_QR_TTL_PRESETS.includes(prefApproachTtl)
+      ? prefApproachTtl
       : DEFAULT_APPROACH_QR_TTL_SEC;
     const minRemainingMs = Math.max(60000, Math.round(selectedTtlSec * 0.7 * 1000));
     const expiryCandidates = [];
@@ -279,29 +279,12 @@ export class RequestsUI {
 
     const stats = this.store.getQrTargetStats();
     const prefs = this.store.getState().prefs || {};
-    const kvReady = this._hasKvConfigured();
     const needsCloudBoard = stats.isOverMax || Boolean(prefs.useCloudBoardQr);
     const kvGuard = this._el('#approach-kv-guard');
     const qrStage = this._el('#approach-qr-stage');
     const copyBtn = this._el('#btn-approach-copy');
     const emptyWarn = this._el('#approach-empty-warn');
 
-    const activeApproachTtl = APPROACH_QR_TTL_PRESETS.includes(Number(this.approachTtlSeconds))
-      ? Number(this.approachTtlSeconds)
-      : DEFAULT_APPROACH_QR_TTL_SEC;
-    this.approachTtlSeconds = activeApproachTtl;
-    const approachTtlWrap = this._el('#approach-ttl-wrap');
-    if (approachTtlWrap) {
-      approachTtlWrap.hidden = !kvReady;
-      const lbl = this._el('#lbl-approach-ttl');
-      if (lbl) lbl.textContent = t('qrTtlLabel', hLang);
-      const ttlTextMap = { '21600': 'qrTtl6h', '86400': 'qrTtl24h', '259200': 'qrTtl3d', '604800': 'qrTtl7d' };
-      approachTtlWrap.querySelectorAll('[data-approach-ttl]').forEach((b) => {
-        const val = b.getAttribute('data-approach-ttl');
-        if (ttlTextMap[val]) b.textContent = t(ttlTextMap[val], hLang);
-        b.classList.toggle('is-active', val === String(activeApproachTtl));
-      });
-    }
     const expiryBadgeEl = this._el('#approach-expiry-badge');
     if (expiryBadgeEl) expiryBadgeEl.hidden = true;
 
@@ -1410,15 +1393,6 @@ export class RequestsUI {
       this._el('#modal-approach').hidden = true;
       this.syncModalLock();
       this.onGoMediaSettings();
-    });
-
-    this._el('#approach-ttl-wrap')?.addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-approach-ttl]');
-      if (!btn) return;
-      const nextTtl = Number(btn.getAttribute('data-approach-ttl'));
-      if (!APPROACH_QR_TTL_PRESETS.includes(nextTtl) || nextTtl === this.approachTtlSeconds) return;
-      this.approachTtlSeconds = nextTtl;
-      await this._renderApproachModal();
     });
 
     this._el('#select-approach-partner-lang').addEventListener('change', async (e) => {

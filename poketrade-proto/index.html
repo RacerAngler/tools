@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.1">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.2">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v188p1';
+      var RECOVER_KEY = 'poketrade_boot_recover_v188p2';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -350,6 +350,16 @@
                     <span data-i18n="toggleWebPushLabel"></span>
                   </label>
                   <p id="web-push-status" class="field-help web-push-status" role="status" hidden></p>
+                  <div id="settings-approach-ttl-wrap" class="settings-approach-ttl-wrap">
+                    <span class="field-label" data-i18n="settingsApproachTtlLabel"></span>
+                    <div id="settings-approach-ttl-group" class="segmented-tabs export-seg-4" role="group" aria-label="Screen QR Expiry">
+                      <button class="seg-tab" data-settings-approach-ttl="21600" type="button" data-i18n="qrTtl6h" aria-pressed="false"></button>
+                      <button class="seg-tab is-active" data-settings-approach-ttl="86400" type="button" data-i18n="qrTtl24h" aria-pressed="true"></button>
+                      <button class="seg-tab" data-settings-approach-ttl="259200" type="button" data-i18n="qrTtl3d" aria-pressed="false"></button>
+                      <button class="seg-tab" data-settings-approach-ttl="604800" type="button" data-i18n="qrTtl7d" aria-pressed="false"></button>
+                    </div>
+                    <p class="field-help" data-i18n="settingsApproachTtlHint" style="margin:4px 0 0;"></p>
+                  </div>
                   <div class="btn-row" style="margin-bottom:0;">
                     <button id="btn-test-cloud-sync" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestCloudSync"></button>
                     <button id="btn-test-web-push" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestWebPush" hidden></button>
@@ -1006,16 +1016,6 @@
           <div id="approach-kv-guard-title" class="cloud-kv-guard-title"></div>
           <p id="approach-kv-guard-desc" class="cloud-kv-guard-desc"></p>
           <button id="btn-approach-go-settings" class="btn btn-primary btn-sm btn-block" type="button"></button>
-        </div>
-
-        <div id="approach-ttl-wrap" class="approach-ttl-wrap" hidden>
-          <span class="export-opt-label" id="lbl-approach-ttl"></span>
-          <div class="segmented-tabs export-seg-4" role="group" aria-label="QR Expiry">
-            <button class="seg-tab" data-approach-ttl="21600" type="button"></button>
-            <button class="seg-tab is-active" data-approach-ttl="86400" type="button"></button>
-            <button class="seg-tab" data-approach-ttl="259200" type="button"></button>
-            <button class="seg-tab" data-approach-ttl="604800" type="button"></button>
-          </div>
         </div>
 
         <div id="approach-qr-stage" class="qr-stage">
@@ -2419,6 +2419,19 @@
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = Boolean(state.prefs.useCloudBoardQr);
+      const syncSettingsApproachTtlUi = () => {
+        const curPrefs = store.getState().prefs || {};
+        const curTtl = String(curPrefs.approachQrTtlSeconds || 86400);
+        const cloudOn = Boolean(curPrefs.cloudSyncEnabled);
+        const wrap = $('#settings-approach-ttl-wrap');
+        if (wrap) wrap.classList.toggle('is-muted', !cloudOn);
+        $$('#settings-approach-ttl-group [data-settings-approach-ttl]').forEach((btn) => {
+          const active = btn.dataset.settingsApproachTtl === curTtl;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+      };
+      syncSettingsApproachTtlUi();
       const roOn = Boolean(state.prefs.roCatalogEnabled);
       if ($('#toggle-ro-catalog')) $('#toggle-ro-catalog').checked = roOn;
       if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;
@@ -2633,6 +2646,9 @@
       if (!checked && $('#toggle-cloud-board-qr')) {
         $('#toggle-cloud-board-qr').checked = false;
       }
+      if ($('#settings-approach-ttl-wrap')) {
+        $('#settings-approach-ttl-wrap').classList.toggle('is-muted', !checked);
+      }
       hostUI.renderLists();
       requestsUI.render();
     });
@@ -2648,6 +2664,20 @@
       store.setUseCloudBoardQr(checked);
       hostUI.renderLists();
       requestsUI.render();
+    });
+
+    $('#settings-approach-ttl-group')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-settings-approach-ttl]');
+      if (!btn) return;
+      const nextTtl = Number(btn.dataset.settingsApproachTtl);
+      if (!Number.isFinite(nextTtl)) return;
+      store.setApproachQrTtlSeconds(nextTtl);
+      const curTtl = String(store.getState().prefs.approachQrTtlSeconds || 86400);
+      $$('#settings-approach-ttl-group [data-settings-approach-ttl]').forEach((b) => {
+        const active = b.dataset.settingsApproachTtl === curTtl;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
     });
 
 
@@ -3407,6 +3437,9 @@
         store.setUseCloudBoardQr(false);
         if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       }
+      if ($('#settings-approach-ttl-wrap')) {
+        $('#settings-approach-ttl-wrap').classList.toggle('is-muted', !store.getState().prefs.cloudSyncEnabled);
+      }
       cloudBackupSlots = null;
       renderCloudBackupStatus();
       hostUI.renderLists();
@@ -3427,6 +3460,7 @@
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
+      if ($('#settings-approach-ttl-wrap')) $('#settings-approach-ttl-wrap').classList.add('is-muted');
       if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
       webPushState.statusKey = '';
       renderWebPushStatus();

@@ -22,8 +22,11 @@ PokéTrade Board — Cloudflare Worker セットアップ手順（任意機能�
   「Create application」→「Deploy Hello World」→「Deploy」で Worker を作成し、
   Overview のタブ右端「…」→「Edit code」から `worker.js` を開きます。
   見本コードを消して同フォルダの `worker-user.js`（一般ユーザー向け軽量版）を貼り付け、
-  Preview 更新（↻）で `PokéTrade User Worker (バージョン番号) OK` を確認後、「Deploy」して
-  左上の `<`（Worker名）で Overview へ戻ります。
+  右上の「Deploy」をタップして反映後、左上の `<`（Worker名）で Overview へ戻ります。
+  （※貼り付けが途中で切れて Deploy でエラーになった場合は、左上の `<` で戻り変更を
+    Dismiss（破棄）してから Edit code を開き直してください。運用中 Worker の更新後に
+    STEP 4 の最後で OK が出ない場合は、Deployments タブ → 前のバージョンの「…」→
+    Rollback で元に戻せます。KV 内のデータは消えません）
   （※管理機能や共有カタログ配信まで含める場合は `worker.js` を使用します）
 - STEP 4（合言葉生成・Secret / Binding 設定・URL 取得）:
   Overview のタブ右端「Settings」を開きます（狭い画面ではタブを横スクロール）。

@@ -11258,16 +11258,24 @@ html[data-theme="dark"] .guest-ro-load-btn {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
 }
-.approach-ttl-wrap {
+.settings-approach-ttl-wrap {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 0 0 10px;
+  gap: 5px;
+  margin: 10px 0 12px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border-color);
+  transition: opacity 0.15s ease;
 }
-.approach-ttl-wrap[hidden] {
-  display: none;
+.settings-approach-ttl-wrap.is-muted {
+  opacity: 0.56;
 }
-.approach-ttl-wrap .seg-tab {
+.settings-approach-ttl-wrap .field-label {
+  margin: 0;
+}
+.settings-approach-ttl-wrap .seg-tab {
   min-height: 34px;
   font-size: 0.76rem;
   padding: 4px 4px;

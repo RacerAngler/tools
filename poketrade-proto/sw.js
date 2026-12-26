@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.8.8-proto.4';
+const SW_VERSION = 'v1.8.8-proto.5';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -16,7 +16,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.8.8-proto.4',
+  './css/design.css?v=1.8.8-proto.5',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -45,6 +45,15 @@ const OPTIONAL_ASSETS = [
   './data/pokedex-th.json'
 ];
 
+// SPA fallbacks (e.g. Cloudflare Pages) return index.html with 200 for missing
+// files; never precache HTML under a non-HTML asset URL.
+function isHtmlContaminated(assetUrl, res) {
+  const path = String(assetUrl).split('?')[0];
+  if (path === './' || path.endsWith('.html')) return false;
+  const type = (res.headers.get('content-type') || '').toLowerCase();
+  return type.includes('text/html');
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -57,7 +66,7 @@ self.addEventListener('install', (event) => {
       await Promise.all(
         CORE_ASSETS.map(async (assetUrl) => {
           const res = await fetch(new Request(assetUrl, { cache: precacheMode }));
-          if (!res || !res.ok) {
+          if (!res || !res.ok || isHtmlContaminated(assetUrl, res)) {
             throw new Error(`Failed to precache ${assetUrl}: ${res?.status || 'network'}`);
           }
           await appCache.put(assetUrl, res);
@@ -68,12 +77,13 @@ self.addEventListener('install', (event) => {
       await Promise.allSettled(
         OPTIONAL_ASSETS.map(async (assetUrl) => {
           const res = await fetch(new Request(assetUrl, { cache: precacheMode }));
-          if (res && res.ok) {
+          if (res && res.ok && !isHtmlContaminated(assetUrl, res)) {
             await dataCache.put(assetUrl, res.clone());
           }
         })
       );
-      await self.skipWaiting();
+      // No skipWaiting here: updates wait for the in-page prompt (SKIP_WAITING
+      // message). First install has no active SW and activates immediately.
     })()
   );
 });

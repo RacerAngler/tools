@@ -601,6 +601,14 @@ export async function syncCatalogManifest(baseUrlInput, { force = false, ifMissi
     if (!data || !Array.isArray(data.items)) {
       return { ok: false, reason: 'bad_response', manifest: cached };
     }
+    // Guard against an empty/sharply-shrunken manifest wiping the local cache
+    // and purging catalog images (e.g. server-side reset or partial publish).
+    if (data.items.length === 0) {
+      return { ok: false, reason: 'empty_manifest', manifest: cached };
+    }
+    if (prevCount >= 10 && data.items.length < prevCount / 2) {
+      return { ok: false, reason: 'manifest_shrink', manifest: cached };
+    }
     const saved = saveCachedManifest(data, baseUrl);
     const aliasSync = skipCityAliases ? null : await syncCityAliasesIfNeeded(baseUrl, saved, { force: false }).catch(() => null);
     if (hasSameBaseCache && prevItems.length > 0) {

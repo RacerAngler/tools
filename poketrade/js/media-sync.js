@@ -233,14 +233,17 @@ export async function uploadMediaBundle({
   if (!bundle) return { ok: false, skipped: true, reason: 'no_media' };
   if (!String(apiKey || '').trim()) return { ok: false, skipped: false, reason: 'no_key' };
 
+  const reqTtl = Math.max(60, Math.min(2592000, Math.round(Number(ttlSeconds) || 86400)));
   const hash = computeMediaBundleSignature(baseUrl, bundle);
   const now = Date.now();
+  const cachedTtl = Number(cachedEntry?.ttlSeconds || 0);
   if (
     cachedEntry &&
     typeof cachedEntry.id === 'string' &&
     cachedEntry.id &&
     cachedEntry.baseUrl === baseUrl &&
     cachedEntry.hash === hash &&
+    cachedTtl === reqTtl &&
     Number(cachedEntry.expiresAt) > now &&
     (minRemainingMs <= 0 || (Number(cachedEntry.expiresAt) - now) >= minRemainingMs) &&
     (reuseWindowMs <= 0 || (now - Number(cachedEntry.createdAt || 0)) < reuseWindowMs)
@@ -254,11 +257,10 @@ export async function uploadMediaBundle({
       baseUrl,
       createdAt: Number(cachedEntry.createdAt || now),
       expiresAt: Number(cachedEntry.expiresAt),
+      ttlSeconds: cachedTtl,
       imageCount: Object.keys(bundle.imgs).length
     };
   }
-
-  const reqTtl = Number(ttlSeconds) || 86400;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
   try {
@@ -293,6 +295,7 @@ export async function uploadMediaBundle({
       baseUrl,
       createdAt: now,
       expiresAt: now + effectiveTtl * 1000,
+      ttlSeconds: effectiveTtl,
       imageCount: Object.keys(bundle.imgs).length
     };
   } catch (err) {
@@ -572,8 +575,8 @@ export async function publishCloudBoard({
   catalogRef = '',
   history = [],
   maxHistory = 10,
-  ttlSeconds = 2592000,
-  minRemainingMs = 86400 * 1000
+  ttlSeconds = 604800,
+  minRemainingMs = 0
 }) {
   const baseUrl = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
@@ -584,19 +587,22 @@ export async function publishCloudBoard({
   if (!rawToken) return { ok: false, reason: 'no_payload' };
   const payload = cleanCatRef ? JSON.stringify({ v: 2, d: rawToken, c: cleanCatRef }) : rawToken;
 
+  const reqTtl = Math.max(60, Math.min(7776000, Math.round(Number(ttlSeconds) || 604800)));
+  const effMinRem = Math.max(60000, Number(minRemainingMs) || Math.round(reqTtl * 0.7 * 1000));
   const hash = computeBoardPayloadHash(baseUrl, payload);
   const now = Date.now();
   const list = Array.isArray(history) ? history : [];
 
-  // Reuse existing immutable boardId if identical snapshot & still valid (>24h remaining)
+  // Reuse existing immutable boardId only if identical snapshot, same TTL preset, & sufficient remaining lifetime
   const existing = list.find(
     (ent) =>
       ent &&
       ent.baseUrl === baseUrl &&
       ent.hash === hash &&
+      Number(ent.ttlSeconds || 0) === reqTtl &&
       typeof ent.boardId === 'string' &&
       ent.boardId &&
-      Number(ent.expiresAt) > now + Math.max(60000, Number(minRemainingMs) || 86400 * 1000)
+      Number(ent.expiresAt) > now + effMinRem
   );
   if (existing) {
     return {
@@ -607,7 +613,8 @@ export async function publishCloudBoard({
       hash,
       baseUrl,
       createdAt: Number(existing.createdAt || now),
-      expiresAt: Number(existing.expiresAt)
+      expiresAt: Number(existing.expiresAt),
+      ttlSeconds: Number(existing.ttlSeconds || reqTtl)
     };
   }
 
@@ -629,7 +636,7 @@ export async function publishCloudBoard({
       },
       body: JSON.stringify({
         payload,
-        ttlSeconds: Number(ttlSeconds) || 2592000,
+        ttlSeconds: reqTtl,
         ...(evictBoardIds.length ? { evictBoardIds } : {})
       }),
       signal: ctrl.signal
@@ -641,7 +648,7 @@ export async function publishCloudBoard({
     const data = await resp.json().catch(() => null);
     if (!data?.ok || !data?.boardId) return { ok: false, reason: 'bad_response' };
     const createdAt = Number(data.createdAt) || now;
-    const effectiveTtl = Number(data.ttlSeconds) || Number(ttlSeconds) || 2592000;
+    const effectiveTtl = Number(data.ttlSeconds) || reqTtl;
     const expiresAt = Number(data.expiresAt) || (createdAt + effectiveTtl * 1000);
     return {
       ok: true,
@@ -651,7 +658,8 @@ export async function publishCloudBoard({
       hash,
       baseUrl,
       createdAt,
-      expiresAt
+      expiresAt,
+      ttlSeconds: effectiveTtl
     };
   } catch (err) {
     return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
@@ -1042,7 +1050,7 @@ export async function checkPushSubscriptionStatus({ workerUrl, apiKey, endpoint 
 // ============================================================================
 // 30-Day Printed Board Inbox Storage Helpers (separate from 24h screen inbox)
 // ============================================================================
-const BOARD_INBOX_MAX_STORED = 5;
+const BOARD_INBOX_MAX_STORED = 8;
 
 export function getBoardInboxesStorageKey(isProto = false) {
   return isProto ? 'poketrade_proto_board_inboxes_v1' : 'poketrade_board_inboxes_v1';
@@ -1068,7 +1076,8 @@ export function loadBoardInboxes(isProto = false) {
         inboxId: id,
         writeToken: String(ent.writeToken),
         createdAt: Number(ent.createdAt || 0),
-        expiresAt: exp
+        expiresAt: exp,
+        ttlSeconds: Number(ent.ttlSeconds || 0)
       });
       if (valid.length >= BOARD_INBOX_MAX_STORED) break;
     }
@@ -1107,7 +1116,8 @@ export function saveBoardInboxes(isProto = false, list = []) {
         inboxId: id,
         writeToken: String(ent.writeToken),
         createdAt: Number(ent.createdAt || now),
-        expiresAt: exp
+        expiresAt: exp,
+        ttlSeconds: Number(ent.ttlSeconds || 0)
       });
       if (clean.length >= BOARD_INBOX_MAX_STORED) break;
     }
@@ -1137,21 +1147,22 @@ export async function ensureBoardInbox({
   isProto = false,
   workerUrl,
   apiKey,
-  ttlSeconds = 2592000,
-  minRemainingMs = 21 * 24 * 60 * 60 * 1000
+  ttlSeconds = 604800,
+  minRemainingMs = 0
 } = {}) {
   const base = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
   if (!base || !key) return { ok: false, reason: 'not_configured' };
 
+  const reqTtl = Math.max(60, Math.min(2592000, Math.round(Number(ttlSeconds) || 604800)));
+  const effMinRem = Math.max(60000, Number(minRemainingMs) || Math.round(reqTtl * 0.7 * 1000));
   const now = Date.now();
   const list = loadBoardInboxes(isProto);
   const reusable = list.find((ent) => {
     if (ent.baseUrl !== base) return false;
+    if (Number(ent.ttlSeconds || 0) !== reqTtl) return false;
     const rem = (Number(ent.expiresAt) || 0) - now;
-    if (rem >= minRemainingMs) return true;
-    const age = now - (Number(ent.createdAt) || 0);
-    return age >= 0 && age < 86400 * 1000 && rem > 7 * 24 * 60 * 60 * 1000;
+    return rem >= effMinRem;
   });
   if (reusable) {
     return {
@@ -1161,6 +1172,7 @@ export async function ensureBoardInbox({
       inboxId: reusable.inboxId,
       writeToken: reusable.writeToken,
       expiresAt: reusable.expiresAt,
+      ttlSeconds: Number(reusable.ttlSeconds || reqTtl),
       inboxRef: encodeInboxRef(base, reusable.inboxId, reusable.writeToken)
     };
   }
@@ -1170,7 +1182,7 @@ export async function ensureBoardInbox({
     return { ok: false, reason: 'storage_failed' };
   }
 
-  const created = await createHostInbox({ workerUrl: base, apiKey: key, ttlSeconds });
+  const created = await createHostInbox({ workerUrl: base, apiKey: key, ttlSeconds: reqTtl });
   if (!created.ok) return created;
 
   const entry = {
@@ -1178,7 +1190,8 @@ export async function ensureBoardInbox({
     inboxId: created.inboxId,
     writeToken: created.writeToken,
     createdAt: now,
-    expiresAt: created.expiresAt
+    expiresAt: created.expiresAt,
+    ttlSeconds: Number(created.ttlSeconds || reqTtl)
   };
   const saved = saveBoardInboxes(isProto, [entry, ...list.filter((x) => x.inboxId !== entry.inboxId)]);
   const persisted = Boolean(

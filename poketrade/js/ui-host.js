@@ -982,6 +982,8 @@ export class HostUI {
       const res = await syncCatalogManifest(roBase, { force: true, manual: true });
       if (res?.reason === 'cooldown') {
         this.showToast(t('toastRoCatalogCooldown', lang));
+      } else if (res?.reason === 'empty_manifest' || res?.reason === 'manifest_shrink') {
+        this.showToast(t('toastRoCatalogEmptyManifest', lang));
       } else if (res?.ok && res.manifest) {
         this.onCatalogUpdated();
         const addModal = this._el('#modal-add');

@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.9">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.10">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v189';
+      var RECOVER_KEY = 'poketrade_boot_recover_v1810';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -3517,6 +3517,8 @@
         const res = await syncCatalogManifest(baseUrl, { force: true, manual: true });
         if (res.reason === 'cooldown') {
           showToast(t('toastRoCatalogCooldown', lang));
+        } else if (res.reason === 'empty_manifest' || res.reason === 'manifest_shrink') {
+          showToast(t('toastRoCatalogEmptyManifest', lang));
         } else if (res.ok && res.manifest) {
           await hydrateStoreRoAssets(store, { retryPendingStd: true, forceRefreshManifest: false });
           hostUI.renderLists();
@@ -4276,19 +4278,8 @@
       if (applyBtn) applyBtn.disabled = true;
       showToast(t('toastUpdateApplying', lang), { duration: 4000 });
 
-      try {
-        if ('caches' in window) {
-          const prefix = IS_PROTO ? 'poketrade-proto-' : 'poketrade-prod-';
-          const keys = await window.caches.keys();
-          await Promise.all(
-            keys
-              .filter((k) => k.startsWith(prefix))
-              .map((k) => window.caches.delete(k))
-          );
-        }
-      } catch (err) {
-        console.warn('Update cache clear warning:', err);
-      }
+      // Do not delete caches here: the waiting SW has already precached the
+      // new shell, and its activate handler removes old-version caches.
 
       const worker = updateState.waitingWorker || swRegistration?.waiting || null;
       if (worker) {
@@ -4351,7 +4342,7 @@
           nw.addEventListener('statechange', () => {
             if (nw.state === 'installed' && navigator.serviceWorker.controller) {
               updateState.waitingWorker = nw;
-              checkForAppUpdate({ silent: false });
+              checkForAppUpdate({ silent: isGuestMode || dealState.active });
             }
           });
         });

@@ -208,6 +208,9 @@ export class RequestsUI {
     }
 
     const inboxObj = this._hasKvConfigured() ? await this._ensureHostInbox(selectedTtlSec) : null;
+    if (this._hasKvConfigured() && !inboxObj) {
+      this.showToast(t('toastApproachInboxFailed', state.prefs.hostLang));
+    }
     const inboxRef = inboxObj?.inboxRef || '';
     if (Number(inboxObj?.expiresAt) > 0) expiryCandidates.push(Number(inboxObj.expiresAt));
 

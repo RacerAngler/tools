@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.8.9';
+const SW_VERSION = 'v1.8.10';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -15,7 +15,7 @@ const RO_ASSET_CACHE = 'poketrade-ro-assets-v1';
 const CORE_ASSETS = [
   './',
   './manifest.webmanifest',
-  './css/design.css?v=1.8.9',
+  './css/design.css?v=1.8.10',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -44,6 +44,15 @@ const OPTIONAL_ASSETS = [
   './data/pokedex-th.json'
 ];
 
+// SPA fallbacks (e.g. Cloudflare Pages) return index.html with 200 for missing
+// files; never precache HTML under a non-HTML asset URL.
+function isHtmlContaminated(assetUrl, res) {
+  const path = String(assetUrl).split('?')[0];
+  if (path === './' || path.endsWith('.html')) return false;
+  const type = (res.headers.get('content-type') || '').toLowerCase();
+  return type.includes('text/html');
+}
+
 // Strip Response.redirected flag so Safari/WebKit never throws
 // "Response served by service worker has redirections" on Cloudflare Pages Clean URLs.
 async function cleanRedirectedResponse(res) {
@@ -69,7 +78,7 @@ self.addEventListener('install', (event) => {
       await Promise.all(
         CORE_ASSETS.map(async (assetUrl) => {
           const rawRes = await fetch(new Request(assetUrl, { cache: precacheMode, redirect: 'follow' }));
-          if (!rawRes || !rawRes.ok) {
+          if (!rawRes || !rawRes.ok || isHtmlContaminated(assetUrl, rawRes)) {
             throw new Error(`Failed to precache ${assetUrl}: ${rawRes?.status || 'network'}`);
           }
           const cleanRes = await cleanRedirectedResponse(rawRes);
@@ -81,13 +90,14 @@ self.addEventListener('install', (event) => {
       await Promise.allSettled(
         OPTIONAL_ASSETS.map(async (assetUrl) => {
           const rawRes = await fetch(new Request(assetUrl, { cache: precacheMode, redirect: 'follow' }));
-          if (rawRes && rawRes.ok) {
+          if (rawRes && rawRes.ok && !isHtmlContaminated(assetUrl, rawRes)) {
             const cleanRes = await cleanRedirectedResponse(rawRes);
             await dataCache.put(assetUrl, cleanRes);
           }
         })
       );
-      await self.skipWaiting();
+      // No skipWaiting here: updates wait for the in-page prompt (SKIP_WAITING
+      // message). First install has no active SW and activates immediately.
     })()
   );
 });

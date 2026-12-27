@@ -8867,6 +8867,10 @@ html[data-theme="dark"] .guest-quick-match-pill {
   color: var(--ink-primary);
   cursor: pointer;
 }
+.cloud-sync-toggle-row.is-muted {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
 .cloud-sync-toggle-row input[type="checkbox"] {
   width: 18px;
   height: 18px;

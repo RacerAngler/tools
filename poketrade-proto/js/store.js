@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.8.8';
-export const APP_PROTO_TAG = 'proto.6';
+export const APP_PROTO_TAG = 'proto.7';
 export const APP_BUILD_DATE = '2026-12-27';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -317,6 +317,14 @@ function uid(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function sanitizeSharedKvPrefs(prefs) {
+  prefs.sharedKvName = String(prefs.sharedKvName || '').trim().slice(0, 24);
+  const id = String(prefs.sharedKvId || '').trim().toLowerCase();
+  prefs.sharedKvId = /^[a-z0-9][a-z0-9-]{3,31}$/.test(id) ? id : '';
+  prefs.sharedKvEnabled = Boolean(prefs.sharedKvEnabled && prefs.sharedKvName && prefs.sharedKvId);
+  return prefs;
+}
+
 function createEmptyState() {
   const sysLang = detectSystemLang();
   return {
@@ -337,7 +345,10 @@ function createEmptyState() {
       mediaWorkerUrl: '',
       mediaApiKey: '',
       roCatalogEnabled: false,
-      catalogWorkerUrl: ''
+      catalogWorkerUrl: '',
+      sharedKvEnabled: false,
+      sharedKvName: '',
+      sharedKvId: ''
     },
     profile: {
       nickname: '',
@@ -551,6 +562,7 @@ export class Store {
           mergedPrefs.cloudSyncEnabled = true;
         }
         mergedPrefs.approachQrTtlSeconds = sanitizeApproachQrTtl(mergedPrefs.approachQrTtlSeconds);
+        sanitizeSharedKvPrefs(mergedPrefs);
         return mergedPrefs;
       })(),
       profile: { ...base.profile, ...(parsed.profile || {}) },
@@ -800,6 +812,14 @@ export class Store {
 
   setUseCloudBoardQr(enabled) {
     this.state.prefs.useCloudBoardQr = Boolean(enabled);
+    this._save();
+  }
+
+  setSharedKv({ enabled, name, id } = {}) {
+    if (name !== undefined) this.state.prefs.sharedKvName = String(name || '').trim().slice(0, 24);
+    if (id !== undefined) this.state.prefs.sharedKvId = String(id || '').trim().toLowerCase();
+    if (enabled !== undefined) this.state.prefs.sharedKvEnabled = Boolean(enabled);
+    sanitizeSharedKvPrefs(this.state.prefs);
     this._save();
   }
 
@@ -1975,6 +1995,7 @@ export class Store {
           merged.cloudSyncEnabled = true;
         }
         merged.approachQrTtlSeconds = sanitizeApproachQrTtl(merged.approachQrTtlSeconds);
+        sanitizeSharedKvPrefs(merged);
         return merged;
       })(),
       profile: { ...base.profile, ...(payload.profile || {}) },

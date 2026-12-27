@@ -44,7 +44,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.6">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.7">
   <script>
     (function () {
       window.__ptBootOk = false;
@@ -350,6 +350,17 @@
                     <span data-i18n="toggleWebPushLabel"></span>
                   </label>
                   <p id="web-push-status" class="field-help web-push-status" role="status" hidden></p>
+                  <label class="cloud-sync-toggle-row">
+                    <input id="toggle-shared-kv" type="checkbox">
+                    <span data-i18n="toggleSharedKvLabel"></span>
+                  </label>
+                  <div id="shared-kv-name-wrap" hidden>
+                    <label class="field-group">
+                      <span class="field-label" data-i18n="sharedKvNameLabel"></span>
+                      <input id="input-shared-kv-name" class="text-input" type="text" maxlength="24" autocomplete="off">
+                    </label>
+                    <p class="field-help" data-i18n="sharedKvNameHint" style="margin:4px 0 8px;"></p>
+                  </div>
                   <div id="settings-approach-ttl-wrap" class="settings-approach-ttl-wrap">
                     <span class="field-label" data-i18n="settingsApproachTtlLabel"></span>
                     <div id="settings-approach-ttl-group" class="segmented-tabs export-seg-4" role="group" aria-label="Screen QR Expiry">
@@ -1792,7 +1803,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
-    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification } from './js/media-sync.js';
+    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification, deriveSharedKvId, registerSharedMember, setSharedKvOwnerId } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
       resolveCatalogManifestBaseUrl,
@@ -2418,6 +2429,10 @@
       if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
+      if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = Boolean(state.prefs.sharedKvEnabled);
+      if ($('#input-shared-kv-name')) $('#input-shared-kv-name').value = state.prefs.sharedKvName || state.profile?.nickname || '';
+      if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = !state.prefs.sharedKvEnabled;
+      setSharedKvOwnerId(state.prefs.sharedKvId || '');
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = Boolean(state.prefs.useCloudBoardQr);
       const syncSettingsApproachTtlUi = () => {
         const curPrefs = store.getState().prefs || {};
@@ -3420,6 +3435,14 @@
       showToast(t('toastSaved', stNow.prefs?.hostLang));
     });
 
+    $('#toggle-shared-kv')?.addEventListener('change', (e) => {
+      const on = Boolean(e.target.checked);
+      if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = !on;
+      if (on && $('#input-shared-kv-name') && !$('#input-shared-kv-name').value.trim()) {
+        $('#input-shared-kv-name').value = store.getState().profile?.nickname || '';
+      }
+    });
+
     $('#btn-save-media-settings')?.addEventListener('click', async () => {
       const prevPrefs = store.getState().prefs || {};
       const oldBase = normalizeWorkerBaseUrl(prevPrefs.mediaWorkerUrl);
@@ -3437,6 +3460,41 @@
       if (!enabledVal || !urlVal || !keyVal) {
         store.setUseCloudBoardQr(false);
         if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
+      }
+      // Family shared-KV registration (proto.7)
+      {
+        const sharedOn = Boolean($('#toggle-shared-kv')?.checked);
+        const sharedName = String($('#input-shared-kv-name')?.value || '').trim().slice(0, 24);
+        const langNow = store.getState().prefs.hostLang;
+        if (sharedOn && !sharedName) {
+          showToast(t('toastSharedKvNameRequired', langNow), { duration: 4200 });
+          if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
+          if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
+          store.setSharedKv({ enabled: false, name: sharedName, id: store.getState().prefs.sharedKvId || '' });
+        } else if (sharedOn) {
+          const sharedId = deriveSharedKvId(sharedName);
+          if (!enabledVal || !newBase || !keyVal) {
+            showToast(t('toastSharedKvRegisterFailed', langNow), { duration: 4200 });
+            if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
+            store.setSharedKv({ enabled: false, name: sharedName, id: sharedId });
+          } else {
+            const reg = await registerSharedMember({ workerUrl: urlVal, apiKey: keyVal, id: sharedId, name: sharedName });
+            if (reg.ok) {
+              store.setSharedKv({ enabled: true, name: sharedName, id: sharedId });
+              setSharedKvOwnerId(sharedId);
+              showToast(t('toastSharedKvRegistered', langNow, { name: sharedName }), { duration: 3600 });
+            } else {
+              const msgKey = reg.reason === 'unsupported' ? 'toastSharedKvWorkerOld'
+                : reg.reason === 'name_taken' ? 'toastSharedKvNameTaken'
+                : 'toastSharedKvRegisterFailed';
+              showToast(t(msgKey, langNow), { duration: 5200 });
+              if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
+              store.setSharedKv({ enabled: false, name: sharedName, id: store.getState().prefs.sharedKvId || '' });
+            }
+          }
+        } else {
+          store.setSharedKv({ enabled: false, name: sharedName || store.getState().prefs.sharedKvName || '', id: store.getState().prefs.sharedKvId || '' });
+        }
       }
       if ($('#settings-approach-ttl-wrap')) {
         $('#settings-approach-ttl-wrap').classList.toggle('is-muted', !store.getState().prefs.cloudSyncEnabled);

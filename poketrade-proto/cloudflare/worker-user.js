@@ -17,7 +17,7 @@ const WORKER_VERSION = 'v1.8.7';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, X-Backup-Label',
+  'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, X-Backup-Label, X-PT-Owner',
   'Access-Control-Expose-Headers': 'X-Backup-Updated-At, X-Backup-Label'
 };
 
@@ -129,6 +129,51 @@ function checkHostAuth(request, env) {
 }
 
 
+
+// Family shared-KV (v1.8.8-proto.7): members share one Worker/KV and UPLOAD_KEY.
+// Each member has an owner id (X-PT-Owner header). The first registered member
+// is the legacy owner and keeps the pre-sharing keys (bak_slot_*, owner-less
+// inbox/board/push records). Later members get separate namespaces.
+const SHARED_MEMBERS_KEY = 'shared_members_v1';
+const OWNER_ID_RE = /^[a-z0-9][a-z0-9-]{3,31}$/;
+
+function getOwnerId(request) {
+  const raw = String(request.headers.get('X-PT-Owner') || '').trim().toLowerCase();
+  return OWNER_ID_RE.test(raw) ? raw : '';
+}
+
+async function loadSharedRegistry(env) {
+  if (!env.MEDIA_KV) return null;
+  try {
+    const raw = await env.MEDIA_KV.get(SHARED_MEMBERS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !parsed.members || typeof parsed.members !== 'object') return null;
+    return {
+      legacyOwnerId: String(parsed.legacyOwnerId || ''),
+      members: parsed.members
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveBackupSlotPrefix(env, ownerId) {
+  if (!ownerId) return BACKUP_SLOT_PREFIX;
+  const registry = await loadSharedRegistry(env);
+  if (!registry || !registry.legacyOwnerId || registry.legacyOwnerId === ownerId) return BACKUP_SLOT_PREFIX;
+  return `bak_${ownerId}_slot_`;
+}
+
+function isOwnerAllowed(recordOwnerId, requestOwnerId, registry) {
+  const rec = String(recordOwnerId || '');
+  if (!requestOwnerId) return true;
+  if (rec) return rec === requestOwnerId;
+  // Owner-less legacy record: only the legacy owner (or pre-sharing) may read it.
+  if (!registry || !registry.legacyOwnerId) return true;
+  return registry.legacyOwnerId === requestOwnerId;
+}
+
 // ============================================================================
 // Web Push (RFC 8292 VAPID Payloadless Wake-Up) & Media/Inbox Guards (v1.8.2)
 // Zero extra Cloudflare Secrets required: ECDSA P-256 VAPID keypair auto-generated
@@ -173,7 +218,8 @@ function isSafeMediaKey(id) {
     s.startsWith('ibx_') ||
     s.startsWith(BOARD_KEY_PREFIX) ||
     s.startsWith(BACKUP_KEY_PREFIX) ||
-    s.startsWith(PUSH_KEY_PREFIX)
+    s.startsWith(PUSH_KEY_PREFIX) ||
+    s.startsWith('shared_')
   ) {
     return false;
   }
@@ -608,6 +654,7 @@ async function listHostPushSubs(env) {
             key,
             endpoint: parsed.endpoint,
             ua: String(parsed.ua || '').slice(0, 64),
+            ownerId: String(parsed.ownerId || ''),
             updatedAt: Number(parsed.updatedAt || keyMetaMap.get(key) || 0)
           };
         }
@@ -621,20 +668,22 @@ async function listHostPushSubs(env) {
     .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
 }
 
-async function putHostPushSub(env, { endpoint, ua = '' }) {
+async function putHostPushSub(env, { endpoint, ua = '', ownerId = '' }) {
   const now = Date.now();
   const key = await pushSubKeyForEndpoint(endpoint);
   const record = {
     endpoint,
     ua: String(ua || '').slice(0, 64),
+    ownerId: String(ownerId || ''),
     updatedAt: now
   };
   await env.MEDIA_KV.put(key, JSON.stringify(record), { metadata: { updatedAt: now } });
   memDeletedPushKeys.delete(key);
   memRecentPushSubs.set(key, { record, expiresAt: now + PUSH_LIST_OVERLAY_TTL_MS });
 
-  // Enforce PUSH_MAX_SUBS by deleting ONLY oldest excess keys (never overwriting another device's key)
-  const allSubs = await listHostPushSubs(env);
+  // Enforce PUSH_MAX_SUBS per owner by deleting ONLY oldest excess keys
+  const allSubsAll = await listHostPushSubs(env);
+  const allSubs = allSubsAll.filter((sub) => String(sub.ownerId || '') === String(ownerId || ''));
   if (allSubs.length > PUSH_MAX_SUBS) {
     const excessCount = allSubs.length - PUSH_MAX_SUBS;
     const evictTargets = allSubs
@@ -685,9 +734,12 @@ async function buildVapidAuthHeader(endpoint, vapid) {
   return `vapid t=${jwt}, k=${vapid.publicKey}`;
 }
 
-async function sendWebPushToAllHostSubs(env, { topic = 'poketrade-inbox', ttl = 3600 } = {}) {
+async function sendWebPushToAllHostSubs(env, { topic = 'poketrade-inbox', ttl = 3600, ownerId = '', legacyOwnerId = '' } = {}) {
   if (!env.MEDIA_KV) return { sent: 0, failed: 0, pruned: 0, total: 0 };
-  const subs = await listHostPushSubs(env);
+  const allSubs = await listHostPushSubs(env);
+  const subs = ownerId
+    ? allSubs.filter((sub) => String(sub.ownerId || '') === ownerId || (!sub.ownerId && legacyOwnerId && ownerId === legacyOwnerId))
+    : allSubs;
   if (!subs.length) return { sent: 0, failed: 0, pruned: 0, total: 0 };
   const vapid = await getOrCreateVapidKeys(env);
   const safeTopic = String(topic || 'poketrade-inbox').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'poketrade-inbox';
@@ -785,7 +837,7 @@ export default {
       delete parsed._prevId;
 
       const id = randomId(7);
-      await env.MEDIA_KV.put(id, JSON.stringify(parsed), { expirationTtl: ttlSeconds });
+      await env.MEDIA_KV.put(id, JSON.stringify(parsed), { expirationTtl: ttlSeconds, metadata: { ownerId: getOwnerId(request) } });
 
       if (prevId && prevId !== id && isSafeMediaKey(prevId)) {
         try { await env.MEDIA_KV.delete(prevId); } catch {}
@@ -824,7 +876,7 @@ export default {
       const inboxId = randomId(8);
       const writeToken = randomId(8);
       const expiresAt = Date.now() + ttlSeconds * 1000;
-      await env.MEDIA_KV.put(`ibx_${inboxId}`, JSON.stringify({ writeToken, expiresAt, items: [] }), { expirationTtl: ttlSeconds });
+      await env.MEDIA_KV.put(`ibx_${inboxId}`, JSON.stringify({ writeToken, expiresAt, items: [], ownerId: getOwnerId(request) }), { expirationTtl: ttlSeconds });
       return jsonResp({ inboxId, writeToken, ttlSeconds, expiresAt }, 200);
     }
 
@@ -920,7 +972,12 @@ export default {
       await env.MEDIA_KV.put(key, JSON.stringify(record), { expirationTtl: remSec });
 
       if (shouldPush) {
-        const pushTask = sendWebPushToAllHostSubs(env, { topic: 'poketrade-inbox', ttl: 3600 }).catch((err) => { console.log('push_task_err', String(err?.message || err).slice(0, 160)); });
+        const pushTask = (async () => {
+          const registry = await loadSharedRegistry(env);
+          const legacyOwnerId = registry?.legacyOwnerId || '';
+          const effectiveOwnerId = String(record.ownerId || '') || legacyOwnerId;
+          return sendWebPushToAllHostSubs(env, { topic: 'poketrade-inbox', ttl: 3600, ownerId: effectiveOwnerId, legacyOwnerId });
+        })().catch((err) => { console.log('push_task_err', String(err?.message || err).slice(0, 160)); });
         if (ctx && typeof ctx.waitUntil === 'function') {
           ctx.waitUntil(pushTask);
         }
@@ -1079,8 +1136,12 @@ export default {
       if (!existingStr) return jsonResp({ items: [], expired: true }, 200, { 'Cache-Control': 'no-store' });
       let record;
       try { record = JSON.parse(existingStr); } catch { return jsonResp({ items: [] }, 200, { 'Cache-Control': 'no-store' }); }
+      const reqOwnerId = getOwnerId(request);
+      if (reqOwnerId && !isOwnerAllowed(record.ownerId, reqOwnerId, await loadSharedRegistry(env))) {
+        return jsonResp({ error: 'Inbox belongs to another member' }, 403, { 'Cache-Control': 'no-store' });
+      }
       return jsonResp(
-        { items: Array.isArray(record.items) ? record.items : [], expiresAt: record.expiresAt || 0 },
+        { items: Array.isArray(record.items) ? record.items : [], expiresAt: record.expiresAt || 0, ownerId: String(record.ownerId || '') },
         200,
         { 'Cache-Control': 'no-store' }
       );
@@ -1112,7 +1173,7 @@ export default {
         const expiresAt = createdAt + ttlSeconds * 1000;
         await env.MEDIA_KV.put(
           `${BOARD_KEY_PREFIX}${boardId}`,
-          JSON.stringify({ v: 1, boardId, createdAt, expiresAt, payload }),
+          JSON.stringify({ v: 1, boardId, createdAt, expiresAt, payload, ownerId: getOwnerId(request) }),
           { expirationTtl: ttlSeconds }
         );
 
@@ -1125,8 +1186,18 @@ export default {
               .filter((id) => id && id !== boardId && id !== 'publish' && BOARD_ID_RE.test(id))
           )
         ).slice(0, 10);
+        const evictOwnerId = getOwnerId(request);
+        const evictRegistry = evictOwnerId ? await loadSharedRegistry(env) : null;
         for (const oldId of evictIds) {
           try {
+            if (evictOwnerId) {
+              const oldRaw = await env.MEDIA_KV.get(`${BOARD_KEY_PREFIX}${oldId}`);
+              if (oldRaw) {
+                let oldRec = null;
+                try { oldRec = JSON.parse(oldRaw); } catch {}
+                if (oldRec && !isOwnerAllowed(oldRec.ownerId, evictOwnerId, evictRegistry)) continue;
+              }
+            }
             await env.MEDIA_KV.delete(`${BOARD_KEY_PREFIX}${oldId}`);
             evictedCount++;
           } catch {}
@@ -1235,7 +1306,7 @@ export default {
           if (!isAllowedPushEndpoint(endpoint)) {
             return jsonResp({ ok: false, error: 'Invalid or unsupported push endpoint' }, 400);
           }
-          const res = await putHostPushSub(env, { endpoint, ua: body?.ua || '' });
+          const res = await putHostPushSub(env, { endpoint, ua: body?.ua || '', ownerId: getOwnerId(request) });
           return jsonResp({ ok: true, subCount: res.subCount }, 200, { 'Cache-Control': 'no-store' });
         }
 
@@ -1269,7 +1340,9 @@ export default {
 
         // POST /push/test : Send a test wake-up push to all subscribed host devices
         if (request.method === 'POST' && parts[1] === 'test' && !parts[2]) {
-          const res = await sendWebPushToAllHostSubs(env, { topic: 'poketrade-test', ttl: 300 });
+          const testOwnerId = getOwnerId(request);
+          const testRegistry = testOwnerId ? await loadSharedRegistry(env) : null;
+          const res = await sendWebPushToAllHostSubs(env, { topic: 'poketrade-test', ttl: 300, ownerId: testOwnerId, legacyOwnerId: testRegistry?.legacyOwnerId || '' });
           return jsonResp({ ok: res.sent > 0, ...res }, 200, { 'Cache-Control': 'no-store' });
         }
 
@@ -1282,15 +1355,66 @@ export default {
 
     // 7. Personal Cloud Backup — Fixed 5 Slots (/backup/slots, /backup/slots/:n)
     //    X-API-Key required for all methods. No index key needed (parallel metadata reads).
+
+    // Family shared-KV member registry (v1.8.8-proto.7)
+    if (parts[0] === 'shared' && parts[1] === 'members' && !parts[2]) {
+      const auth = checkHostAuth(request, env);
+      if (!auth.ok) return auth.resp;
+      if (request.method === 'GET') {
+        const registry = await loadSharedRegistry(env);
+        return jsonResp({ ok: true, shared: Boolean(registry), legacyOwnerId: registry?.legacyOwnerId || '', members: registry?.members || {} }, 200, { 'Cache-Control': 'no-store' });
+      }
+      if (request.method === 'POST') {
+        let body;
+        try { body = await request.json(); } catch { return jsonResp({ ok: false, error: 'Invalid JSON' }, 400); }
+        const id = String(body?.id || '').trim().toLowerCase();
+        const name = String(body?.name || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24);
+        if (!OWNER_ID_RE.test(id) || !name) return jsonResp({ ok: false, error: 'Invalid member' }, 400);
+        const nowIso = new Date().toISOString();
+        let registry = await loadSharedRegistry(env);
+        if (!registry) {
+          registry = { legacyOwnerId: id, members: { [id]: { name, createdAt: nowIso } } };
+          await env.MEDIA_KV.put(SHARED_MEMBERS_KEY, JSON.stringify(registry));
+          // Race mitigation (KV has no CAS): re-read and confirm our registration survived.
+          const verify = await loadSharedRegistry(env);
+          if (!verify || !verify.members[id]) {
+            return jsonResp({ ok: false, error: 'registration_race', legacyOwnerId: verify?.legacyOwnerId || '', members: verify?.members || {} }, 409, { 'Cache-Control': 'no-store' });
+          }
+          return jsonResp({ ok: true, legacyOwner: verify.legacyOwnerId === id, legacyOwnerId: verify.legacyOwnerId, members: verify.members }, 200, { 'Cache-Control': 'no-store' });
+        }
+        const nameKey = name.toLowerCase();
+        for (const [mid, m] of Object.entries(registry.members)) {
+          if (mid !== id && String(m?.name || '').trim().toLowerCase() === nameKey) {
+            return jsonResp({ ok: false, error: 'name_taken', legacyOwnerId: registry.legacyOwnerId, members: registry.members }, 409, { 'Cache-Control': 'no-store' });
+          }
+        }
+        if (!registry.members[id]) {
+          registry.members[id] = { name, createdAt: nowIso };
+          await env.MEDIA_KV.put(SHARED_MEMBERS_KEY, JSON.stringify(registry));
+          const verify = await loadSharedRegistry(env);
+          if (!verify || !verify.members[id]) {
+            return jsonResp({ ok: false, error: 'registration_race', legacyOwnerId: verify?.legacyOwnerId || '', members: verify?.members || {} }, 409, { 'Cache-Control': 'no-store' });
+          }
+          registry = verify;
+        } else if (registry.members[id].name !== name) {
+          registry.members[id] = { ...registry.members[id], name };
+          await env.MEDIA_KV.put(SHARED_MEMBERS_KEY, JSON.stringify(registry));
+        }
+        return jsonResp({ ok: true, legacyOwner: registry.legacyOwnerId === id, legacyOwnerId: registry.legacyOwnerId, members: registry.members }, 200, { 'Cache-Control': 'no-store' });
+      }
+      return jsonResp({ ok: false, error: 'Method not allowed' }, 405, { Allow: 'GET, POST, OPTIONS' });
+    }
+
     if (parts[0] === 'backup') {
       const auth = checkHostAuth(request, env);
       if (!auth.ok) return auth.resp;
 
+      const backupPrefix = await resolveBackupSlotPrefix(env, getOwnerId(request));
       // GET /backup/slots : Read metadata of all 5 slots in parallel (0 writes, 5 reads)
       if (request.method === 'GET' && parts[1] === 'slots' && !parts[2]) {
         const slots = await Promise.all(
           [1, 2, 3, 4, 5].map(async (slot) => {
-            const { value, metadata } = await env.MEDIA_KV.getWithMetadata(`${BACKUP_SLOT_PREFIX}${slot}`);
+            const { value, metadata } = await env.MEDIA_KV.getWithMetadata(`${backupPrefix}${slot}`);
             const exists = value !== null && value !== undefined;
             return {
               slot,
@@ -1308,7 +1432,7 @@ export default {
           return jsonResp({ ok: false, error: 'Invalid slot number (expected 1..5)' }, 400);
         }
         const slot = Number(parts[2]);
-        const key = `${BACKUP_SLOT_PREFIX}${slot}`;
+        const key = `${backupPrefix}${slot}`;
 
         // GET /backup/slots/:n : Download backup JSON (0 writes, 1 read)
         if (request.method === 'GET') {

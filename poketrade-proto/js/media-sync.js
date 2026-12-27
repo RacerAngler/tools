@@ -3,6 +3,49 @@
 // Opt-in only: Zero external requests unless Host configures a Worker URL.
 // ==========================================================================
 
+
+// Family shared-KV owner (v1.8.8-proto.7): set from prefs at startup/settings save.
+// Sent as X-PT-Owner on host requests so the Worker can separate members.
+let sharedKvOwnerId = '';
+export function setSharedKvOwnerId(id) {
+  const raw = String(id || '').trim().toLowerCase();
+  sharedKvOwnerId = /^[a-z0-9][a-z0-9-]{3,31}$/.test(raw) ? raw : '';
+}
+export function getSharedKvOwnerId() { return sharedKvOwnerId; }
+export function deriveSharedKvId(name) {
+  const norm = String(name || '').trim().toLowerCase();
+  if (!norm) return '';
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < norm.length; i++) {
+    const c = norm.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+  }
+  return `m-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+function ownerHeaders() {
+  return sharedKvOwnerId ? { 'X-PT-Owner': sharedKvOwnerId } : {};
+}
+export async function registerSharedMember({ workerUrl, apiKey, id, name }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured' };
+  try {
+    const resp = await fetch(`${base}/shared/members`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      body: JSON.stringify({ id, name })
+    });
+    if (resp.status === 404) return { ok: false, reason: 'unsupported' };
+    const data = await resp.json().catch(() => null);
+    if (resp.status === 409) return { ok: false, reason: data?.error || 'conflict', members: data?.members || {} };
+    if (!resp.ok || !data?.ok) return { ok: false, reason: resp.status === 401 ? 'auth' : 'http', status: resp.status };
+    return { ok: true, legacyOwner: Boolean(data.legacyOwner), legacyOwnerId: data.legacyOwnerId || '', members: data.members || {} };
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
+}
+
 const UPLOAD_TIMEOUT_MS = 20000;
 const FETCH_TIMEOUT_MS = 6000;
 
@@ -267,6 +310,7 @@ export async function uploadMediaBundle({
     const headers = { 'Content-Type': 'application/json' };
     if (String(apiKey || '').trim()) {
       headers['X-API-Key'] = String(apiKey).trim();
+      Object.assign(headers, ownerHeaders());
     }
     const relayBundle = await compressBundleForUpload(bundle);
     const resp = await fetch(`${baseUrl}/upload`, {
@@ -416,7 +460,7 @@ export async function createHostInbox({ workerUrl, apiKey, ttlSeconds = 86400 })
   try {
     const resp = await fetch(`${base}/inbox/create`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key, ...ownerHeaders() },
       body: JSON.stringify({ ttlSeconds }),
       signal: ctrl.signal
     });
@@ -480,7 +524,7 @@ export async function fetchHostInbox({ workerUrl, apiKey, inboxId }) {
   try {
     const resp = await fetch(`${base}/inbox/${encodeURIComponent(id)}`, {
       method: 'GET',
-      headers: { 'X-API-Key': key },
+      headers: { 'X-API-Key': key, ...ownerHeaders() },
       signal: ctrl.signal
     });
     if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth', items: [] };
@@ -509,7 +553,7 @@ export async function testWorkerConnection({ workerUrl, apiKey }) {
   try {
     const resp = await fetch(`${base}/inbox/__ping__`, {
       method: 'GET',
-      headers: { 'X-API-Key': key },
+      headers: { 'X-API-Key': key, ...ownerHeaders() },
       signal: ctrl.signal
     });
     if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
@@ -632,7 +676,8 @@ export async function publishCloudBoard({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-API-Key': key
+        'X-API-Key': key,
+        ...ownerHeaders()
       },
       body: JSON.stringify({
         payload,
@@ -748,7 +793,7 @@ export async function fetchCloudBackupSlots({ workerUrl, apiKey }) {
   try {
     const resp = await fetch(`${base}/backup/slots`, {
       method: 'GET',
-      headers: { 'X-API-Key': key },
+      headers: { 'X-API-Key': key, ...ownerHeaders() },
       cache: 'no-store',
       signal: ctrl.signal
     });
@@ -787,6 +832,7 @@ export async function uploadCloudBackupSlot({ workerUrl, apiKey, slot, label = '
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'X-API-Key': key,
+        ...ownerHeaders(),
         'X-Backup-Label': encodeURIComponent(cleanLabel)
       },
       body: backupJson,
@@ -818,7 +864,7 @@ export async function downloadCloudBackupSlot({ workerUrl, apiKey, slot }) {
   try {
     const resp = await fetch(`${base}/backup/slots/${s}`, {
       method: 'GET',
-      headers: { 'X-API-Key': key },
+      headers: { 'X-API-Key': key, ...ownerHeaders() },
       cache: 'no-store',
       signal: ctrl.signal
     });
@@ -862,7 +908,7 @@ export async function deleteCloudBackupSlot({ workerUrl, apiKey, slot }) {
   try {
     const resp = await fetch(`${base}/backup/slots/${s}`, {
       method: 'DELETE',
-      headers: { 'X-API-Key': key },
+      headers: { 'X-API-Key': key, ...ownerHeaders() },
       signal: ctrl.signal
     });
     if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
@@ -900,7 +946,7 @@ export async function fetchPushPublicKey({ workerUrl, apiKey }) {
   try {
     const resp = await fetch(`${base}/push/public-key`, {
       method: 'GET',
-      headers: { 'X-API-Key': key },
+      headers: { 'X-API-Key': key, ...ownerHeaders() },
       cache: 'no-store',
       signal: ctrl.signal
     });
@@ -928,7 +974,7 @@ export async function registerPushSubscription({ workerUrl, apiKey, subscription
   try {
     const resp = await fetch(`${base}/push/subscribe`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key, ...ownerHeaders() },
       body: JSON.stringify({
         subscription: { endpoint: subJson.endpoint },
         ua: String(navigator.userAgent || '').slice(0, 64)
@@ -957,7 +1003,7 @@ export async function unregisterPushSubscription({ workerUrl, apiKey, endpoint =
   try {
     const resp = await fetch(`${base}/push/unsubscribe`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key, ...ownerHeaders() },
       body: JSON.stringify(all ? { all: true } : { endpoint: String(endpoint || '') }),
       signal: ctrl.signal
     });
@@ -981,7 +1027,7 @@ export async function sendTestPushNotification({ workerUrl, apiKey }) {
   try {
     const resp = await fetch(`${base}/push/test`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key, ...ownerHeaders() },
       body: '{}',
       signal: ctrl.signal
     });
@@ -1024,7 +1070,7 @@ export async function checkPushSubscriptionStatus({ workerUrl, apiKey, endpoint 
   try {
     const resp = await fetch(`${base}/push/status`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': key, ...ownerHeaders() },
       body: JSON.stringify({ endpoint: ep }),
       cache: 'no-store',
       signal: ctrl.signal

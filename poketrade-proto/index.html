@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.12">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.13">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v188p12';
+      var RECOVER_KEY = 'poketrade_boot_recover_v188p13';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -2739,7 +2739,8 @@
       pendingInboxCheck: false,
       pendingForceSync: false,
       lastServerSyncAt: 0,
-      cleanupInFlight: null
+      cleanupInFlight: null,
+      subscriptionExpired: false
     };
 
     function loadWebPushPref() {
@@ -2865,7 +2866,7 @@
     }
 
     // Internal helper: subscribe browser (if needed) with server VAPID key and register on Worker
-    async function ensurePushRegisteredWithServer({ base, key, reg, existingSub = null, knownPublicKey = '' }) {
+    async function ensurePushRegisteredWithServer({ base, key, reg, existingSub = null, knownPublicKey = '', forceFreshSubscription = false }) {
       let publicKey = knownPublicKey;
       if (!publicKey) {
         const pkRes = await fetchPushPublicKey({ workerUrl: base, apiKey: key });
@@ -2877,6 +2878,12 @@
       const appServerKey = urlBase64ToUint8Array(publicKey);
       let sub = existingSub || (await reg.pushManager.getSubscription().catch(() => null));
       let createdFreshSub = false;
+      if (forceFreshSubscription && sub) {
+        // The existing endpoint is known dead (410/pruned): reusing it
+        // would re-register the same expired endpoint forever.
+        await sub.unsubscribe().catch(() => {});
+        sub = null;
+      }
       if (sub) {
         try {
           const curKeyBuf = sub.options?.applicationServerKey;
@@ -2907,6 +2914,50 @@
         return { ok: false, reason: regRes.reason || 'error' };
       }
       return { ok: true, sub };
+    }
+
+
+    // Recreate a dead (410/pruned) subscription from scratch and
+    // re-register it under the current owner. Returns true on success.
+    async function recreateExpiredPushSubscription({ base, key }) {
+      if (Notification.permission !== 'granted') return false;
+      const reg = await waitForSwRegistrationReady(6000).catch(() => null);
+      if (!reg?.pushManager) return false;
+      webPushState.busy = true;
+      renderWebPushStatus();
+      try {
+        const healed = await ensurePushRegisteredWithServer({
+          base, key, reg, forceFreshSubscription: true
+        });
+        if (healed.ok && healed.sub) {
+          webPushState.subscribed = true;
+          webPushState.subscriptionExpired = false;
+          webPushState.endpoint = healed.sub.endpoint || '';
+          webPushState.lastServerSyncAt = Date.now();
+          webPushState.statusKey = 'webPushStatusOn';
+          webPushState.statusTone = 'ok';
+          saveWebPushPref({ desired: true, baseUrl: base, endpoint: webPushState.endpoint });
+          return true;
+        }
+        webPushState.subscribed = false;
+        webPushState.subscriptionExpired = true;
+        webPushState.endpoint = '';
+        webPushState.statusKey = healed.reason === 'shared_owner_required'
+          ? 'webPushStatusSharedOff' : 'webPushStatusExpired';
+        webPushState.statusTone = 'warn';
+        saveWebPushPref({ desired: true, baseUrl: base, endpoint: '' });
+        return false;
+      } catch {
+        webPushState.subscribed = false;
+        webPushState.subscriptionExpired = true;
+        webPushState.endpoint = '';
+        webPushState.statusKey = 'webPushStatusExpired';
+        webPushState.statusTone = 'warn';
+        return false;
+      } finally {
+        webPushState.busy = false;
+        renderWebPushStatus();
+      }
     }
 
     async function refreshWebPushSubscriptionState({ syncWithServer = true, forceServerSync = false } = {}) {
@@ -3035,6 +3086,7 @@
             } catch {}
           }
           if (keyMatches && ownerMatches) {
+            webPushState.subscriptionExpired = false;
             webPushState.subscribed = true;
             webPushState.statusKey = 'webPushStatusOn';
             webPushState.statusTone = 'ok';
@@ -3080,7 +3132,10 @@
                 key,
                 reg,
                 existingSub: sub,
-                knownPublicKey: stRes.publicKey || ''
+                knownPublicKey: stRes.publicKey || '',
+                // Not registered on the server usually means the endpoint
+                // was pruned as expired: never re-register the same one.
+                forceFreshSubscription: true
               });
               if (healed.ok && healed.sub) {
                 webPushState.subscribed = true;
@@ -3090,8 +3145,9 @@
                 saveWebPushPref({ desired: true, baseUrl: base, endpoint: webPushState.endpoint });
               } else {
                 webPushState.subscribed = false;
-                webPushState.statusKey = healed.reason === 'unsupported' ? 'webPushStatusWorkerOld' : healed.reason === 'shared_owner_required' ? 'webPushStatusSharedOff' : 'webPushStatusOff';
-                webPushState.statusTone = (healed.reason === 'unsupported' || healed.reason === 'shared_owner_required') ? 'warn' : '';
+                webPushState.subscriptionExpired = true;
+                webPushState.statusKey = healed.reason === 'unsupported' ? 'webPushStatusWorkerOld' : healed.reason === 'shared_owner_required' ? 'webPushStatusSharedOff' : 'webPushStatusExpired';
+                webPushState.statusTone = 'warn';
               }
             } finally {
               webPushState.busy = false;
@@ -3305,7 +3361,7 @@
           return;
         }
 
-        const res = await ensurePushRegisteredWithServer({ base, key, reg });
+        const res = await ensurePushRegisteredWithServer({ base, key, reg, forceFreshSubscription: webPushState.subscriptionExpired });
         if (!res.ok || !res.sub) {
           const isOld = res.reason === 'unsupported';
           const isSharedOff = res.reason === 'shared_owner_required';
@@ -3316,6 +3372,7 @@
         }
 
         syncPushLangToSw(lang);
+        webPushState.subscriptionExpired = false;
         webPushState.subscribed = true;
         webPushState.endpoint = res.sub.endpoint || '';
         webPushState.lastServerSyncAt = Date.now();
@@ -3361,24 +3418,36 @@
           showToast(t('toastWebPushTestZero', lang), { duration: 5200 });
           return;
         }
-        const res = await sendTestPushNotification({ workerUrl: base, apiKey: key });
-        const diagParts = [];
-        if (Array.isArray(res.details) && res.details.length > 0) {
-          for (const d of res.details) {
-            if (!d || (d.status >= 200 && d.status < 300)) continue;
-            diagParts.push(`${d.host || 'push'} ${d.status || 'ERR'}${d.err ? ' ' + String(d.err).slice(0, 100) : ''}`);
+        let res = await sendTestPushNotification({ workerUrl: base, apiKey: key });
+        const isDeadSubscription = (r) =>
+          (r.pruned > 0 && !(r.sent > 0)) ||
+          (Array.isArray(r.details) && r.details.some((d) => d && (d.status === 404 || d.status === 410)) && !(r.sent > 0)) ||
+          r.total === 0;
+        if (isDeadSubscription(res) && res.reason !== 'shared_owner_required' && res.reason !== 'unsupported') {
+          // Subscription expired (410) and was pruned server-side, or
+          // no recipient is registered: recreate it and retry once.
+          const recreated = await recreateExpiredPushSubscription({ base, key });
+          if (!recreated) {
+            showToast(t('webPushStatusExpired', lang), { duration: 7200 });
+            return;
+          }
+          res = await sendTestPushNotification({ workerUrl: base, apiKey: key });
+          if (res.ok && res.sent > 0) {
+            showToast(t('toastWebPushReRegistered', lang, { sent: res.sent }), { duration: 7200 });
+            return;
+          }
+          if (isDeadSubscription(res)) {
+            webPushState.subscribed = false;
+            webPushState.subscriptionExpired = true;
+            webPushState.statusKey = 'webPushStatusExpired';
+            webPushState.statusTone = 'warn';
+            renderWebPushStatus();
+            showToast(t('webPushStatusExpired', lang), { duration: 7200 });
+            return;
           }
         }
-        if (!diagParts.length && res.error) {
-          diagParts.push(`${res.reason || 'err'}: ${String(res.error).slice(0, 120)}`);
-        } else if (!diagParts.length && res.reason && !res.ok) {
-          diagParts.push(String(res.reason));
-        }
-        const diagStr = diagParts.join(' / ').slice(0, 200);
-
         if (res.ok && res.sent > 0) {
-          const msg = t('toastWebPushTestDetail', lang, { sent: res.sent, total: res.total || res.sent, failed: res.failed || 0 });
-          showToast(diagStr ? `${msg} [${diagStr}]` : msg, { duration: 9000 });
+          showToast(t('toastWebPushTestDetail', lang, { sent: res.sent, total: res.total || res.sent, failed: res.failed || 0 }), { duration: 7200 });
         } else if (res.reason === 'shared_owner_required') {
           webPushState.subscribed = false;
           webPushState.statusKey = 'webPushStatusSharedOff';
@@ -3387,18 +3456,8 @@
           showToast(t('webPushStatusSharedOff', lang), { duration: 5200 });
         } else if (res.reason === 'unsupported') {
           showToast(t('webPushStatusWorkerOld', lang), { duration: 4800 });
-        } else if (res.pruned > 0 && res.sent === 0 && res.pruned >= res.total) {
-          webPushState.subscribed = false;
-          webPushState.statusKey = 'webPushStatusOff';
-          webPushState.statusTone = '';
-          renderWebPushStatus();
-          showToast(`${t('toastWebPushError', lang)} [pruned:${res.pruned}${diagStr ? ' ' + diagStr : ''}]`, { duration: 9000 });
-        } else if (res.total === 0) {
-          webPushState.subscribed = false;
-          renderWebPushStatus();
-          showToast(t('toastWebPushTestZero', lang), { duration: 5200 });
         } else {
-          showToast(`${t('toastWebPushError', lang)}${diagStr ? ` [${diagStr}]` : ''}`, { duration: 9000 });
+          showToast(t('toastWebPushError', lang), { duration: 6000 });
         }
       } finally {
         if (btn) btn.disabled = !webPushState.subscribed;

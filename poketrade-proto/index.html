@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.11">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.12">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v188p11';
+      var RECOVER_KEY = 'poketrade_boot_recover_v188p12';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -358,10 +358,11 @@
                     <span data-i18n="toggleWebPushLabel"></span>
                   </label>
                   <p id="web-push-status" class="field-help web-push-status" role="status" hidden></p>
-                  <label class="cloud-sync-toggle-row">
+                  <label class="cloud-sync-toggle-row" id="shared-kv-toggle-row">
                     <input id="toggle-shared-kv" type="checkbox">
                     <span data-i18n="toggleSharedKvLabel"></span>
                   </label>
+                  <p id="shared-kv-need-sync" class="field-help" data-i18n="webPushStatusNeedCloudSync" hidden></p>
                   <div id="shared-kv-name-wrap" hidden>
                     <label class="field-group">
                       <span class="field-label" data-i18n="sharedKvNameLabel"></span>
@@ -378,6 +379,7 @@
                       <button class="seg-tab" data-settings-approach-ttl="604800" type="button" data-i18n="qrTtl7d" aria-pressed="false"></button>
                     </div>
                     <p class="field-help" data-i18n="settingsApproachTtlHint" style="margin:4px 0 0;"></p>
+                    <p id="approach-ttl-need-sync" class="field-help" data-i18n="webPushStatusNeedCloudSync" hidden></p>
                   </div>
                   <div class="btn-row" style="margin-bottom:0;">
                     <button id="btn-test-cloud-sync" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestCloudSync"></button>
@@ -2463,13 +2465,16 @@
         const cloudOn = Boolean(curPrefs.cloudSyncEnabled);
         const wrap = $('#settings-approach-ttl-wrap');
         if (wrap) wrap.classList.toggle('is-muted', !cloudOn);
+        if ($('#approach-ttl-need-sync')) $('#approach-ttl-need-sync').hidden = cloudOn;
         $$('#settings-approach-ttl-group [data-settings-approach-ttl]').forEach((btn) => {
+          btn.disabled = !cloudOn;
           const active = btn.dataset.settingsApproachTtl === curTtl;
           btn.classList.toggle('is-active', active);
           btn.setAttribute('aria-pressed', String(active));
         });
       };
       syncSettingsApproachTtlUi();
+      syncCloudFeatureGates();
       const roOn = Boolean(state.prefs.roCatalogEnabled);
       if ($('#toggle-ro-catalog')) $('#toggle-ro-catalog').checked = roOn;
       if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;
@@ -2690,6 +2695,7 @@
       if ($('#settings-approach-ttl-wrap')) {
         $('#settings-approach-ttl-wrap').classList.toggle('is-muted', !checked);
       }
+      syncCloudFeatureGates();
       hostUI.renderLists();
       requestsUI.render();
     });
@@ -2709,7 +2715,7 @@
 
     $('#settings-approach-ttl-group')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-settings-approach-ttl]');
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       const nextTtl = Number(btn.dataset.settingsApproachTtl);
       if (!Number.isFinite(nextTtl)) return;
       store.setApproachQrTtlSeconds(nextTtl);
@@ -3115,6 +3121,33 @@
       renderWebPushStatus();
     }
 
+    // External-communication dependent settings share one gate:
+    // cloud sync OFF (or Worker unsaved) => muted + disabled + reason.
+    // Turning an already-enabled shared mode OFF stays allowed.
+    function syncCloudFeatureGates() {
+      const prefs = store.getState().prefs || {};
+      const kvOn = Boolean(
+        prefs.cloudSyncEnabled &&
+        normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) &&
+        String(prefs.mediaApiKey || '').trim()
+      );
+      const sharedOn = Boolean(prefs.sharedKvEnabled);
+      const sharedToggle = $('#toggle-shared-kv');
+      if (sharedToggle) sharedToggle.disabled = !kvOn && !sharedOn;
+      const sharedRow = $('#shared-kv-toggle-row');
+      if (sharedRow) sharedRow.classList.toggle('is-muted', !kvOn && !sharedOn);
+      if ($('#shared-kv-need-sync')) $('#shared-kv-need-sync').hidden = kvOn || sharedOn;
+      const nameInput = $('#input-shared-kv-name');
+      if (nameInput) nameInput.disabled = !kvOn;
+      const ttlWrap = $('#settings-approach-ttl-wrap');
+      if (ttlWrap) ttlWrap.classList.toggle('is-muted', !kvOn);
+      if ($('#approach-ttl-need-sync')) $('#approach-ttl-need-sync').hidden = kvOn;
+      $$('#settings-approach-ttl-group [data-settings-approach-ttl]').forEach((btn) => {
+        btn.disabled = !kvOn;
+      });
+      return kvOn;
+    }
+
     function renderWebPushStatus() {
       const state = store.getState();
       const prefs = state.prefs || {};
@@ -3137,8 +3170,9 @@
 
       const testBtn = $('#btn-test-web-push');
       if (testBtn) {
-        // Test Push button appears ONLY when Test Mode is ON (and Cloud Sync is configured)
-        testBtn.hidden = !(showTest && kvOn);
+        // Test Push is the main delivery diagnostic: show whenever
+        // cloud sync is configured, not only in Test Mode.
+        testBtn.hidden = !kvOn;
         testBtn.disabled = webPushState.busy || !webPushState.subscribed;
       }
 
@@ -3320,6 +3354,13 @@
       const btn = $('#btn-test-web-push');
       if (btn) btn.disabled = true;
       try {
+        // Re-attach owner / re-register first so a stale subscription
+        // is healed before measuring delivery.
+        await refreshWebPushSubscriptionState({ syncWithServer: true, forceServerSync: true }).catch(() => {});
+        if (!webPushState.subscribed) {
+          showToast(t('toastWebPushTestZero', lang), { duration: 5200 });
+          return;
+        }
         const res = await sendTestPushNotification({ workerUrl: base, apiKey: key });
         const diagParts = [];
         if (Array.isArray(res.details) && res.details.length > 0) {
@@ -3336,8 +3377,8 @@
         const diagStr = diagParts.join(' / ').slice(0, 200);
 
         if (res.ok && res.sent > 0) {
-          const msg = t('toastWebPushTestSent', lang, { sent: res.sent });
-          showToast(diagStr ? `${msg} [${diagStr}]` : msg, { duration: diagStr ? 7000 : 3200 });
+          const msg = t('toastWebPushTestDetail', lang, { sent: res.sent, total: res.total || res.sent, failed: res.failed || 0 });
+          showToast(diagStr ? `${msg} [${diagStr}]` : msg, { duration: 9000 });
         } else if (res.reason === 'shared_owner_required') {
           webPushState.subscribed = false;
           webPushState.statusKey = 'webPushStatusSharedOff';
@@ -3355,7 +3396,7 @@
         } else if (res.total === 0) {
           webPushState.subscribed = false;
           renderWebPushStatus();
-          showToast(t('toastWebPushTestNoSubs', lang), { duration: 3600 });
+          showToast(t('toastWebPushTestZero', lang), { duration: 5200 });
         } else {
           showToast(`${t('toastWebPushError', lang)}${diagStr ? ` [${diagStr}]` : ''}`, { duration: 9000 });
         }
@@ -3634,7 +3675,8 @@
           { duration: sharedToast.duration || 3600 }
         );
       } else {
-        showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
+        syncCloudFeatureGates();
+      showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
       }
     });
 
@@ -3653,6 +3695,7 @@
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       if ($('#settings-approach-ttl-wrap')) $('#settings-approach-ttl-wrap').classList.add('is-muted');
+      syncCloudFeatureGates();
       if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
       webPushState.statusKey = '';
       renderWebPushStatus();

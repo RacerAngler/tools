@@ -11294,3 +11294,39 @@ html[data-theme="dark"] .approach-expiry-badge {
   color: #5EEAD4;
   border-color: rgba(94, 234, 212, 0.34);
 }
+
+/* Friend exchange accordion (proto.9): trainer name / friend code are optional */
+.friend-exchange-details {
+  margin: 4px 0 12px;
+  border-top: 1px dashed var(--border-color);
+  padding-top: 8px;
+}
+.friend-exchange-summary {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  user-select: none;
+}
+.friend-exchange-summary::-webkit-details-marker { display: none; }
+.friend-exchange-summary::after {
+  content: '▾';
+  margin-left: auto;
+  font-size: 0.85rem;
+  transition: transform 0.15s ease;
+}
+.friend-exchange-details[open] .friend-exchange-summary::after { transform: rotate(180deg); }
+.friend-exchange-set-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+}
+.friend-exchange-body { margin-top: 8px; }

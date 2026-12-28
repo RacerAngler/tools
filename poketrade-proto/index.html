@@ -44,7 +44,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.8">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.9">
   <script>
     (function () {
       window.__ptBootOk = false;
@@ -271,14 +271,22 @@
                 <span class="field-label" data-i18n="fieldNickname"></span>
                 <input id="input-nickname" class="text-input" type="text" maxlength="24" autocomplete="off">
               </label>
-              <label class="field-group">
-                <span class="field-label" data-i18n="fieldTrainerName"></span>
-                <input id="input-trainer-name" class="text-input" type="text" maxlength="32" autocomplete="off">
-              </label>
-              <label class="field-group">
-                <span class="field-label" data-i18n="fieldFriendCode"></span>
-                <input id="input-friend-code" class="text-input mono" type="text" inputmode="numeric" maxlength="14" placeholder="0000 0000 0000" autocomplete="off">
-              </label>
+              <details id="details-friend-exchange" class="friend-exchange-details">
+                <summary class="friend-exchange-summary">
+                  <span data-i18n="friendExchangeSummary"></span>
+                  <span id="friend-exchange-set-badge" class="friend-exchange-set-badge" data-i18n="friendExchangeSetBadge" hidden></span>
+                </summary>
+                <div class="friend-exchange-body">
+                  <label class="field-group">
+                    <span class="field-label" data-i18n="fieldTrainerName"></span>
+                    <input id="input-trainer-name" class="text-input" type="text" maxlength="32" autocomplete="off">
+                  </label>
+                  <label class="field-group">
+                    <span class="field-label" data-i18n="fieldFriendCode"></span>
+                    <input id="input-friend-code" class="text-input mono" type="text" inputmode="numeric" maxlength="14" placeholder="0000 0000 0000" autocomplete="off">
+                  </label>
+                </div>
+              </details>
               <div class="btn-row" style="margin-bottom:0;">
                 <button id="btn-save-profile" class="btn btn-primary" type="button" data-i18n="btnSaveProfile"></button>
                 <button id="btn-open-friend-from-settings" class="btn btn-secondary" type="button" data-i18n="boardBtnFriendScreen"></button>
@@ -2396,6 +2404,13 @@
       );
     }
 
+    function syncFriendExchangeBadge() {
+      const badge = $('#friend-exchange-set-badge');
+      if (!badge) return;
+      const hasValue = Boolean(($('#input-trainer-name')?.value || '').trim() || ($('#input-friend-code')?.value || '').trim());
+      badge.hidden = !hasValue;
+    }
+
     function renderHostUI() {
       const state = store.getState();
       const lang = state.prefs.hostLang;
@@ -2425,6 +2440,7 @@
       $('#input-nickname').placeholder = t('placeholderNickname', lang);
       $('#input-trainer-name').value = state.profile.trainerName;
       $('#input-friend-code').value = state.profile.friendCode;
+      syncFriendExchangeBadge();
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = state.prefs.mediaWorkerUrl || '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
@@ -2625,6 +2641,9 @@
       $('#qr-fullscreen').hidden = true;
       syncModalLock();
     });
+
+    $('#input-trainer-name')?.addEventListener('input', syncFriendExchangeBadge);
+    $('#input-friend-code')?.addEventListener('input', syncFriendExchangeBadge);
 
     $('#btn-save-profile').addEventListener('click', () => {
       const savedCode = $('#input-friend-code').value.trim();
@@ -3461,7 +3480,7 @@
         store.setUseCloudBoardQr(false);
         if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       }
-      // Family shared-KV registration (proto.8)
+      // Family shared-KV registration (proto.9)
       {
         const sharedOn = Boolean($('#toggle-shared-kv')?.checked);
         const sharedName = String($('#input-shared-kv-name')?.value || '').trim().slice(0, 24);
@@ -3472,7 +3491,10 @@
           if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
           store.setSharedKv({ enabled: false, name: sharedName, id: store.getState().prefs.sharedKvId || '' });
         } else if (sharedOn) {
-          const sharedId = deriveSharedKvId(sharedName);
+          // proto.9: 登録済み端末は改名しても内部IDを維持し、登録簿の表示名だけ更新する。
+          // 未登録端末の初回登録のみ名前からIDを導出する。
+          const existingSharedId = store.getState().prefs.sharedKvId || '';
+          const sharedId = existingSharedId || deriveSharedKvId(sharedName);
           if (!enabledVal || !newBase || !keyVal) {
             showToast(t('toastSharedKvRegisterFailed', langNow), { duration: 4200 });
             if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;

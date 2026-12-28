@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.8.8';
-export const APP_PROTO_TAG = 'proto.9';
+export const APP_PROTO_TAG = 'proto.10';
 export const APP_BUILD_DATE = '2026-12-28';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -322,6 +322,7 @@ function sanitizeSharedKvPrefs(prefs) {
   const id = String(prefs.sharedKvId || '').trim().toLowerCase();
   prefs.sharedKvId = /^[a-z0-9][a-z0-9-]{3,31}$/.test(id) ? id : '';
   prefs.sharedKvEnabled = Boolean(prefs.sharedKvEnabled && prefs.sharedKvName && prefs.sharedKvId);
+  prefs.sharedKvLegacyOwner = Boolean(prefs.sharedKvLegacyOwner && prefs.sharedKvId);
   return prefs;
 }
 
@@ -348,7 +349,8 @@ function createEmptyState() {
       catalogWorkerUrl: '',
       sharedKvEnabled: false,
       sharedKvName: '',
-      sharedKvId: ''
+      sharedKvId: '',
+      sharedKvLegacyOwner: false
     },
     profile: {
       nickname: '',
@@ -815,10 +817,11 @@ export class Store {
     this._save();
   }
 
-  setSharedKv({ enabled, name, id } = {}) {
+  setSharedKv({ enabled, name, id, legacyOwner } = {}) {
     if (name !== undefined) this.state.prefs.sharedKvName = String(name || '').trim().slice(0, 24);
     if (id !== undefined) this.state.prefs.sharedKvId = String(id || '').trim().toLowerCase();
     if (enabled !== undefined) this.state.prefs.sharedKvEnabled = Boolean(enabled);
+    if (legacyOwner !== undefined) this.state.prefs.sharedKvLegacyOwner = Boolean(legacyOwner);
     sanitizeSharedKvPrefs(this.state.prefs);
     this._save();
   }
@@ -1862,7 +1865,12 @@ export class Store {
           ...this.state,
           prefs: {
             ...this.state.prefs,
-            mediaApiKey: ''
+            mediaApiKey: '',
+            // Sharing identity is device-local: never export it, so a
+            // restored backup cannot impersonate another member.
+            sharedKvEnabled: false,
+            sharedKvId: '',
+            sharedKvLegacyOwner: false
           }
         }
       },
@@ -1891,7 +1899,10 @@ export class Store {
       bgImages: {},
       prefs: {
         ...this.state.prefs,
-        mediaApiKey: ''
+        mediaApiKey: '',
+        sharedKvEnabled: false,
+        sharedKvId: '',
+        sharedKvLegacyOwner: false
       }
     });
     return JSON.stringify({
@@ -1995,6 +2006,12 @@ export class Store {
           merged.cloudSyncEnabled = true;
         }
         merged.approachQrTtlSeconds = sanitizeApproachQrTtl(merged.approachQrTtlSeconds);
+        // Sharing identity belongs to this device, not to the backup:
+        // always keep the current device's settings on restore.
+        merged.sharedKvEnabled = Boolean(this.state?.prefs?.sharedKvEnabled);
+        merged.sharedKvName = String(this.state?.prefs?.sharedKvName || '');
+        merged.sharedKvId = String(this.state?.prefs?.sharedKvId || '');
+        merged.sharedKvLegacyOwner = Boolean(this.state?.prefs?.sharedKvLegacyOwner);
         sanitizeSharedKvPrefs(merged);
         return merged;
       })(),

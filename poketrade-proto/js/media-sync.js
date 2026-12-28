@@ -4,7 +4,9 @@
 // ==========================================================================
 
 
-// Family shared-KV owner (v1.8.8-proto.7): set from prefs at startup/settings save.
+// Sharing mode owner (v1.8.8): set from prefs at startup/settings save.
+// Only set while sharing mode is enabled; cleared when OFF so no
+// X-PT-Owner header is sent in the unshared state.
 // Sent as X-PT-Owner on host requests so the Worker can separate members.
 let sharedKvOwnerId = '';
 export function setSharedKvOwnerId(id) {
@@ -30,20 +32,56 @@ export async function registerSharedMember({ workerUrl, apiKey, id, name }) {
   const base = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
   if (!base || !key) return { ok: false, reason: 'not_configured' };
+  const call = async (method, body) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const resp = await fetch(`${base}/shared/members`, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        cache: 'no-store',
+        signal: ctrl.signal
+      });
+      const data = await resp.json().catch(() => null);
+      return { resp, data };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   try {
-    const resp = await fetch(`${base}/shared/members`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-API-Key': key },
-      body: JSON.stringify({ id, name })
-    });
-    if (resp.status === 404) return { ok: false, reason: 'unsupported' };
-    const data = await resp.json().catch(() => null);
-    if (resp.status === 409) return { ok: false, reason: data?.error || 'conflict', members: data?.members || {} };
-    if (!resp.ok || !data?.ok) return { ok: false, reason: resp.status === 401 ? 'auth' : 'http', status: resp.status };
-    return { ok: true, legacyOwner: Boolean(data.legacyOwner), legacyOwnerId: data.legacyOwnerId || '', members: data.members || {} };
-  } catch {
-    return { ok: false, reason: 'network' };
+    const { resp, data } = await call('POST', { id, name });
+    if (resp.status === 401) return { ok: false, reason: 'auth', status: resp.status };
+    if (resp.status === 409 && data) return { ok: false, reason: data?.error || 'conflict', members: data?.members || {} };
+    if (resp.status === 503 && data?.error === 'shared_registry_unavailable') {
+      return { ok: false, reason: 'registry_unavailable', status: resp.status };
+    }
+    // Old Workers answer unknown paths with 200 plain text (not 404), so a
+    // non-JSON response means the Worker predates sharing mode.
+    if (!data || typeof data !== 'object') return { ok: false, reason: 'unsupported', status: resp.status };
+    if (!resp.ok || !data?.ok) return { ok: false, reason: 'http', status: resp.status };
+    // Confirm the registration survived (KV has no CAS): re-read the
+    // registry and check our member + legacy-owner assignment match.
+    const conf = await call('GET');
+    if (conf.resp.status === 503 && conf.data?.error === 'shared_registry_unavailable') {
+      return { ok: false, reason: 'registry_unavailable', status: conf.resp.status };
+    }
+    if (!conf.data?.ok || !conf.data.members?.[id] || conf.data.legacyOwnerId !== data.legacyOwnerId) {
+      return { ok: false, reason: 'registration_race', members: conf.data?.members || {} };
+    }
+    return { ok: true, legacyOwner: conf.data.legacyOwnerId === id, legacyOwnerId: conf.data.legacyOwnerId || '', members: conf.data.members || {} };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network' };
   }
+}
+
+// A cached inbox may only be reused/fetched by its owner. Owner-less
+// entries (created before sharing) belong to the legacy owner.
+export function inboxOwnerMatches(entryOwnerId, currentOwnerId, isLegacyOwner = false) {
+  const entry = String(entryOwnerId || '');
+  const current = String(currentOwnerId || '');
+  if (entry === current) return true;
+  return !entry && Boolean(current) && Boolean(isLegacyOwner);
 }
 
 const UPLOAD_TIMEOUT_MS = 20000;
@@ -1082,6 +1120,7 @@ export async function checkPushSubscriptionStatus({ workerUrl, apiKey, endpoint 
     return {
       ok: Boolean(data?.ok),
       registered: Boolean(data?.registered),
+      ownerId: String(data?.ownerId || ''),
       subCount: Number(data?.subCount || 0),
       publicKey: String(data?.publicKey || '')
     };
@@ -1123,7 +1162,8 @@ export function loadBoardInboxes(isProto = false) {
         writeToken: String(ent.writeToken),
         createdAt: Number(ent.createdAt || 0),
         expiresAt: exp,
-        ttlSeconds: Number(ent.ttlSeconds || 0)
+        ttlSeconds: Number(ent.ttlSeconds || 0),
+        ownerId: String(ent.ownerId || '')
       });
       if (valid.length >= BOARD_INBOX_MAX_STORED) break;
     }
@@ -1163,7 +1203,8 @@ export function saveBoardInboxes(isProto = false, list = []) {
         writeToken: String(ent.writeToken),
         createdAt: Number(ent.createdAt || now),
         expiresAt: exp,
-        ttlSeconds: Number(ent.ttlSeconds || 0)
+        ttlSeconds: Number(ent.ttlSeconds || 0),
+        ownerId: String(ent.ownerId || '')
       });
       if (clean.length >= BOARD_INBOX_MAX_STORED) break;
     }
@@ -1194,7 +1235,8 @@ export async function ensureBoardInbox({
   workerUrl,
   apiKey,
   ttlSeconds = 604800,
-  minRemainingMs = 0
+  minRemainingMs = 0,
+  legacyOwner = false
 } = {}) {
   const base = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
@@ -1204,7 +1246,9 @@ export async function ensureBoardInbox({
   const effMinRem = Math.max(60000, Number(minRemainingMs) || Math.round(reqTtl * 0.7 * 1000));
   const now = Date.now();
   const list = loadBoardInboxes(isProto);
+  const currentOwnerId = getSharedKvOwnerId();
   const reusable = list.find((ent) => {
+    if (!inboxOwnerMatches(ent.ownerId, currentOwnerId, legacyOwner)) return false;
     if (ent.baseUrl !== base) return false;
     if (Number(ent.ttlSeconds || 0) !== reqTtl) return false;
     const rem = (Number(ent.expiresAt) || 0) - now;
@@ -1237,7 +1281,8 @@ export async function ensureBoardInbox({
     writeToken: created.writeToken,
     createdAt: now,
     expiresAt: created.expiresAt,
-    ttlSeconds: Number(created.ttlSeconds || reqTtl)
+    ttlSeconds: Number(created.ttlSeconds || reqTtl),
+    ownerId: currentOwnerId
   };
   const saved = saveBoardInboxes(isProto, [entry, ...list.filter((x) => x.inboxId !== entry.inboxId)]);
   const persisted = Boolean(

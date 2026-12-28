@@ -15,7 +15,7 @@ import {
   decodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef, publishCloudBoard, loadBoardInboxes, pruneBoardInboxById } from './media-sync.js';
+import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef, publishCloudBoard, loadBoardInboxes, pruneBoardInboxById, getSharedKvOwnerId, inboxOwnerMatches } from './media-sync.js';
 import { resolveCatalogManifestBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
 
 
@@ -623,7 +623,8 @@ export class RequestsUI {
           writeToken: String(obj.writeToken),
           createdAt: Number(obj.createdAt || 0),
           expiresAt: exp,
-          ttlSeconds: Number(obj.ttlSeconds || 86400)
+          ttlSeconds: Number(obj.ttlSeconds || 86400),
+          ownerId: String(obj.ownerId || '')
         });
         if (valid.length >= SCREEN_INBOX_MAX_STORED) break;
       }
@@ -651,7 +652,8 @@ export class RequestsUI {
           writeToken: String(obj.writeToken),
           createdAt: Number(obj.createdAt || now),
           expiresAt: exp,
-          ttlSeconds: Number(obj.ttlSeconds || 86400)
+          ttlSeconds: Number(obj.ttlSeconds || 86400),
+          ownerId: String(obj.ownerId || '')
         });
         if (clean.length >= SCREEN_INBOX_MAX_STORED) break;
       }
@@ -684,8 +686,11 @@ export class RequestsUI {
     const minRem = Math.max(60000, Math.round(reqTtl * 0.7 * 1000));
     const now = Date.now();
     const list = this._loadCachedInboxes();
+    const currentOwnerId = getSharedKvOwnerId();
+    const isLegacyOwner = Boolean(prefs.sharedKvEnabled && prefs.sharedKvLegacyOwner);
     const reusable = list.find(
       (ent) =>
+        inboxOwnerMatches(ent.ownerId, currentOwnerId, isLegacyOwner) &&
         ent.baseUrl === base &&
         Number(ent.ttlSeconds || 86400) === reqTtl &&
         (Number(ent.expiresAt) || 0) - now >= minRem
@@ -706,7 +711,8 @@ export class RequestsUI {
         writeToken: created.writeToken,
         createdAt: now,
         expiresAt: created.expiresAt,
-        ttlSeconds: Number(created.ttlSeconds || reqTtl)
+        ttlSeconds: Number(created.ttlSeconds || reqTtl),
+        ownerId: currentOwnerId
       };
       const saved = this._saveCachedInboxes([entry, ...list.filter((x) => x.inboxId !== entry.inboxId)]);
       if (!saved) return null;
@@ -783,14 +789,18 @@ export class RequestsUI {
     // Gather all active inbox targets for this Worker: active screen inboxes (up to 4) + printed board inboxes (up to 8)
     const targets = [];
     const seenInboxIds = new Set();
+    const currentOwnerId = getSharedKvOwnerId();
+    const isLegacyOwner = Boolean(prefs.sharedKvEnabled && prefs.sharedKvLegacyOwner);
     const screenInboxes = this._loadCachedInboxes();
     for (const si of screenInboxes) {
+      if (!inboxOwnerMatches(si.ownerId, currentOwnerId, isLegacyOwner)) continue;
       if (si.baseUrl !== base || !si.inboxId || seenInboxIds.has(si.inboxId)) continue;
       seenInboxIds.add(si.inboxId);
       targets.push({ inboxId: si.inboxId, kind: 'screen' });
     }
     const boardInboxes = loadBoardInboxes(IS_PROTO);
     for (const bi of boardInboxes) {
+      if (!inboxOwnerMatches(bi.ownerId, currentOwnerId, isLegacyOwner)) continue;
       if (bi.baseUrl !== base || !bi.inboxId || seenInboxIds.has(bi.inboxId)) continue;
       seenInboxIds.add(bi.inboxId);
       targets.push({ inboxId: bi.inboxId, kind: 'board' });

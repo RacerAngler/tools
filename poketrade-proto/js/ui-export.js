@@ -1943,7 +1943,8 @@ export class ExportUI {
         workerUrl: prefs.mediaWorkerUrl,
         apiKey: prefs.mediaApiKey || '',
         ttlSeconds: BOARD_TTL_SEC,
-        minRemainingMs: BOARD_MIN_REMAINING_MS
+        minRemainingMs: BOARD_MIN_REMAINING_MS,
+        legacyOwner: Boolean(prefs.sharedKvEnabled && prefs.sharedKvLegacyOwner)
       });
       if (ibx.ok && ibx.inboxRef) {
         inboxRef = ibx.inboxRef;

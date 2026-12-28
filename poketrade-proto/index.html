@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.9">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.10">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v188p4';
+      var RECOVER_KEY = 'poketrade_boot_recover_v188p10';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1811,7 +1811,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
-    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification, deriveSharedKvId, registerSharedMember, setSharedKvOwnerId } from './js/media-sync.js';
+    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification, deriveSharedKvId, registerSharedMember, setSharedKvOwnerId, getSharedKvOwnerId } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
       resolveCatalogManifestBaseUrl,
@@ -2411,6 +2411,13 @@
       badge.hidden = !hasValue;
     }
 
+    // Sharing mode owner header is sent only while sharing is enabled.
+    function syncSharedKvOwnerFromPrefs() {
+      const prefs = store.getState().prefs || {};
+      setSharedKvOwnerId(prefs.sharedKvEnabled ? (prefs.sharedKvId || '') : '');
+      return getSharedKvOwnerId();
+    }
+
     function renderHostUI() {
       const state = store.getState();
       const lang = state.prefs.hostLang;
@@ -2448,7 +2455,7 @@
       if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = Boolean(state.prefs.sharedKvEnabled);
       if ($('#input-shared-kv-name')) $('#input-shared-kv-name').value = state.prefs.sharedKvName || state.profile?.nickname || '';
       if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = !state.prefs.sharedKvEnabled;
-      setSharedKvOwnerId(state.prefs.sharedKvId || '');
+      syncSharedKvOwnerFromPrefs();
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = Boolean(state.prefs.useCloudBoardQr);
       const syncSettingsApproachTtlUi = () => {
         const curPrefs = store.getState().prefs || {};
@@ -2994,6 +3001,11 @@
       try {
         const stRes = await checkPushSubscriptionStatus({ workerUrl: base, apiKey: key, endpoint: sub.endpoint });
         if (stRes.ok && stRes.registered) {
+          // Subscription recorded under a different sharing owner (e.g.
+          // owner-less from before sharing was enabled) never receives
+          // this member's notifications: re-register to attach the owner.
+          const expectedOwnerId = prefs.sharedKvEnabled ? String(prefs.sharedKvId || '') : '';
+          const ownerMatches = String(stRes.ownerId || '') === expectedOwnerId;
           let keyMatches = true;
           if (stRes.publicKey && sub.options?.applicationServerKey) {
             try {
@@ -3004,7 +3016,7 @@
                 localKeyBytes.every((b, idx) => b === serverKeyBytes[idx]);
             } catch {}
           }
-          if (keyMatches) {
+          if (keyMatches && ownerMatches) {
             webPushState.subscribed = true;
             webPushState.statusKey = 'webPushStatusOn';
             webPushState.statusTone = 'ok';
@@ -3480,42 +3492,82 @@
         store.setUseCloudBoardQr(false);
         if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
       }
-      // Family shared-KV registration (proto.9)
+      // Sharing mode registration (v1.8.8). Result toast is shown at the
+      // end instead of the generic "saved" toast so warnings are visible.
+      let sharedToast = null;
       {
+        const prevShared = {
+          enabled: Boolean(prevPrefs.sharedKvEnabled),
+          name: String(prevPrefs.sharedKvName || ''),
+          id: String(prevPrefs.sharedKvId || ''),
+          legacyOwner: Boolean(prevPrefs.sharedKvLegacyOwner)
+        };
+        const prevOwnerId = prevShared.enabled ? prevShared.id : '';
         const sharedOn = Boolean($('#toggle-shared-kv')?.checked);
         const sharedName = String($('#input-shared-kv-name')?.value || '').trim().slice(0, 24);
-        const langNow = store.getState().prefs.hostLang;
+        const restorePrevSharedUi = () => {
+          if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = prevShared.enabled;
+          if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = !prevShared.enabled;
+          if ($('#input-shared-kv-name') && prevShared.name) $('#input-shared-kv-name').value = prevShared.name;
+        };
         if (sharedOn && !sharedName) {
-          showToast(t('toastSharedKvNameRequired', langNow), { duration: 4200 });
-          if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
-          if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
-          store.setSharedKv({ enabled: false, name: sharedName, id: store.getState().prefs.sharedKvId || '' });
-        } else if (sharedOn) {
-          // proto.9: 登録済み端末は改名しても内部IDを維持し、登録簿の表示名だけ更新する。
-          // 未登録端末の初回登録のみ名前からIDを導出する。
-          const existingSharedId = store.getState().prefs.sharedKvId || '';
-          const sharedId = existingSharedId || deriveSharedKvId(sharedName);
-          if (!enabledVal || !newBase || !keyVal) {
-            showToast(t('toastSharedKvRegisterFailed', langNow), { duration: 4200 });
+          sharedToast = { key: 'toastSharedKvNameRequired', duration: 4200 };
+          if (prevShared.enabled) {
+            // Keep the existing valid sharing state untouched.
+            restorePrevSharedUi();
+          } else {
             if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
-            store.setSharedKv({ enabled: false, name: sharedName, id: sharedId });
+            if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
+            store.setSharedKv({ enabled: false });
+          }
+        } else if (sharedOn) {
+          // Registered devices keep their internal ID across renames;
+          // only first registration derives the ID from the name.
+          const sharedId = prevShared.id || deriveSharedKvId(sharedName);
+          if (!enabledVal || !newBase || !keyVal) {
+            sharedToast = { key: 'toastSharedKvRegisterFailed', duration: 4200 };
+            if (prevShared.enabled) {
+              restorePrevSharedUi();
+            } else {
+              if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
+              if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
+              // Do not persist an unregistered derived ID.
+              store.setSharedKv({ enabled: false, name: sharedName });
+            }
           } else {
             const reg = await registerSharedMember({ workerUrl: urlVal, apiKey: keyVal, id: sharedId, name: sharedName });
             if (reg.ok) {
-              store.setSharedKv({ enabled: true, name: sharedName, id: sharedId });
-              setSharedKvOwnerId(sharedId);
-              showToast(t('toastSharedKvRegistered', langNow, { name: sharedName }), { duration: 3600 });
+              store.setSharedKv({ enabled: true, name: sharedName, id: sharedId, legacyOwner: reg.legacyOwner });
+              sharedToast = { key: 'toastSharedKvRegistered', params: { name: sharedName }, duration: 3600 };
             } else {
               const msgKey = reg.reason === 'unsupported' ? 'toastSharedKvWorkerOld'
                 : reg.reason === 'name_taken' ? 'toastSharedKvNameTaken'
                 : 'toastSharedKvRegisterFailed';
-              showToast(t(msgKey, langNow), { duration: 5200 });
-              if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
-              store.setSharedKv({ enabled: false, name: sharedName, id: store.getState().prefs.sharedKvId || '' });
+              sharedToast = { key: msgKey, duration: 5200 };
+              if (prevShared.enabled && prevShared.id === sharedId) {
+                // Registration/update failed but the previous valid state
+                // (enabled, name, ID) stays in effect.
+                restorePrevSharedUi();
+              } else {
+                if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
+                if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
+                store.setSharedKv({ enabled: false, name: sharedName, id: prevShared.id || '' });
+              }
             }
           }
         } else {
-          store.setSharedKv({ enabled: false, name: sharedName || store.getState().prefs.sharedKvName || '', id: store.getState().prefs.sharedKvId || '' });
+          store.setSharedKv({
+            enabled: false,
+            name: sharedName || prevShared.name,
+            id: prevShared.id,
+            legacyOwner: prevShared.legacyOwner
+          });
+        }
+        const newOwnerId = syncSharedKvOwnerFromPrefs();
+        if (newOwnerId !== prevOwnerId && newOwnerId) {
+          // Owner changed: re-attach any existing Push subscription to the
+          // new owner so notifications reach this member.
+          await refreshWebPushSubscriptionState({ forceServerSync: true }).catch(() => {});
         }
       }
       if ($('#settings-approach-ttl-wrap')) {
@@ -3528,7 +3580,14 @@
       renderRoCatalogStatus();
       webPushState.statusKey = '';
       renderWebPushStatus();
-      showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
+      if (sharedToast) {
+        showToast(
+          t(sharedToast.key, store.getState().prefs.hostLang, sharedToast.params || {}),
+          { duration: sharedToast.duration || 3600 }
+        );
+      } else {
+        showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
+      }
     });
 
     $('#btn-clear-media-settings')?.addEventListener('click', async () => {
@@ -3537,6 +3596,10 @@
       const oldKey = String(prevPrefs.mediaApiKey || '').trim();
       await cleanupPushOnWorkerChange(oldBase, oldKey);
       store.updateMediaSettings({ workerUrl: '', apiKey: '', enabled: false });
+      store.setSharedKv({ enabled: false });
+      syncSharedKvOwnerFromPrefs();
+      if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
+      if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
       if ($('#input-media-worker-url')) $('#input-media-worker-url').value = '';
       if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
       if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;

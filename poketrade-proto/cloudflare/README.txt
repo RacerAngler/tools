@@ -256,3 +256,29 @@ v1.8.7 Public Catalog Origin Restriction (worker.js)
   and allowed responses return the matched origin with Vary: Origin.
 - Admin routes (/catalog/admin/*) and personal relay/inbox/board/push/backup
   routes are unaffected so local ro-catalog-admin tools continue to work.
+
+===============================================================================
+v1.8.8 Sharing Mode (Multiple People) (worker.js / worker-user.js)
+===============================================================================
+- Several people (e.g. family) can share one Worker/KV and UPLOAD_KEY.
+  Each member registers via POST /shared/members (X-API-Key required) and
+  sends an owner id in the X-PT-Owner header on host requests. The first
+  registered member is the legacy owner and keeps the pre-sharing data
+  (bak_slot_1..5, owner-less inbox/board/push records); later members get
+  separate backup slots (bak_<ownerId>_slot_1..5), inboxes, boards, images
+  and Push subscriptions (max 3 devices per member).
+- Once sharing has started (registry key shared_members_v1 exists), host
+  personal routes require a valid X-PT-Owner header; a missing/invalid
+  header is rejected with 403 shared_owner_required instead of silently
+  falling back to legacy-owner access. Devices with sharing mode OFF
+  therefore cannot use cloud features until they turn it on and register.
+- If the registry cannot be read or fails validation, host routes and
+  registration fail closed with 503 shared_registry_unavailable; the
+  registry is never overwritten based on a failed read.
+- Guest routes (media/board fetch, inbox submit) are unchanged. Guest
+  submissions notify only the inbox owner's devices.
+- MANUAL REDEPLOY REQUIRED: user-deployed Worker copies do not auto-update.
+  The Worker owner copies the new worker-user.js from the setup page,
+  pastes it into Edit code in Cloudflare and deploys once (KV, UPLOAD_KEY
+  and bindings are kept; rollback is available). The root response becomes
+  "PokéTrade User Worker v1.8.8 OK" (worker.js: "PokéTrade Worker v1.8.8 OK").

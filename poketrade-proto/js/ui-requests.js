@@ -147,6 +147,7 @@ export class RequestsUI {
       } else if (!up.skipped) {
         const msgKey =
           up.reason === 'no_key' ? 'toastMediaNoKey' :
+          up.reason === 'shared_owner_required' ? 'toastSharedKvOwnerRequired' :
           up.reason === 'auth' ? 'toastMediaAuthError' :
           up.reason === 'too_large' ? 'toastMediaTooLarge' :
           'toastMediaUploadFallback';
@@ -186,6 +187,7 @@ export class RequestsUI {
       });
       if (!pub.ok || !pub.boardRef) {
         const errKey =
+          pub.reason === 'shared_owner_required' ? 'toastSharedKvOwnerRequired' :
           pub.reason === 'auth' ? 'toastCloudBoardAuthError' :
           pub.reason === 'too_large' ? 'toastCloudBoardTooLarge' :
           pub.reason === 'unsupported' ? 'toastCloudBoardUnsupported' :
@@ -823,10 +825,12 @@ export class RequestsUI {
 
       let anyOk = false;
       let anyErr = false;
+      let anySharedOff = false;
       const mergedItems = [];
       for (const { target, res } of results) {
         if (!res.ok) {
           anyErr = true;
+          if (res.reason === 'shared_owner_required') anySharedOff = true;
           continue;
         }
         anyOk = true;
@@ -844,11 +848,11 @@ export class RequestsUI {
       }
 
       if (!anyOk) {
-        if (!silentIfEmpty) this.showToast(t('toastInboxError', lang));
+        if (!silentIfEmpty) this.showToast(t(anySharedOff ? 'toastSharedKvOwnerRequired' : 'toastInboxError', lang), { duration: anySharedOff ? 6000 : 2600 });
         return 0;
       }
       if (!mergedItems.length) {
-        if (!silentIfEmpty) this.showToast(t(anyErr ? 'toastInboxError' : 'toastInboxEmpty', lang));
+        if (!silentIfEmpty) this.showToast(t(anySharedOff ? 'toastSharedKvOwnerRequired' : anyErr ? 'toastInboxError' : 'toastInboxEmpty', lang), { duration: anySharedOff ? 6000 : 2600 });
         return 0;
       }
       // Sort chronologically so newer updates from the same guest apply last

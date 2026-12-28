@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.10">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.11">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v188p10';
+      var RECOVER_KEY = 'poketrade_boot_recover_v188p11';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1811,7 +1811,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
-    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification, deriveSharedKvId, registerSharedMember, setSharedKvOwnerId, getSharedKvOwnerId } from './js/media-sync.js';
+    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification, deriveSharedKvId, registerSharedMember, checkSharedModeStarted, setSharedKvOwnerId, getSharedKvOwnerId } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
       resolveCatalogManifestBaseUrl,
@@ -2731,6 +2731,7 @@
       statusKey: '',
       statusTone: '',
       pendingInboxCheck: false,
+      pendingForceSync: false,
       lastServerSyncAt: 0,
       cleanupInFlight: null
     };
@@ -2903,7 +2904,18 @@
     }
 
     async function refreshWebPushSubscriptionState({ syncWithServer = true, forceServerSync = false } = {}) {
-      if (webPushState.busy || webPushState.cleanupInFlight) return;
+      if (webPushState.busy || webPushState.cleanupInFlight) {
+        // Do not silently drop a forced re-attach (e.g. owner change
+        // while a sync is running): retry shortly after it finishes.
+        if (forceServerSync && !webPushState.pendingForceSync) {
+          webPushState.pendingForceSync = true;
+          setTimeout(() => {
+            webPushState.pendingForceSync = false;
+            refreshWebPushSubscriptionState({ syncWithServer: true, forceServerSync: true }).catch(() => {});
+          }, 1600);
+        }
+        return;
+      }
       const prefs = store.getState().prefs || {};
       const lang = prefs.hostLang || 'ja';
       syncPushLangToSw(lang);
@@ -2971,8 +2983,8 @@
             } else {
               webPushState.subscribed = false;
               webPushState.endpoint = '';
-              webPushState.statusKey = healed.reason === 'unsupported' ? 'webPushStatusWorkerOld' : 'webPushStatusOff';
-              webPushState.statusTone = healed.reason === 'unsupported' ? 'warn' : '';
+              webPushState.statusKey = healed.reason === 'unsupported' ? 'webPushStatusWorkerOld' : healed.reason === 'shared_owner_required' ? 'webPushStatusSharedOff' : 'webPushStatusOff';
+              webPushState.statusTone = (healed.reason === 'unsupported' || healed.reason === 'shared_owner_required') ? 'warn' : '';
             }
           } catch {
             webPushState.subscribed = false;
@@ -3072,8 +3084,8 @@
                 saveWebPushPref({ desired: true, baseUrl: base, endpoint: webPushState.endpoint });
               } else {
                 webPushState.subscribed = false;
-                webPushState.statusKey = healed.reason === 'unsupported' ? 'webPushStatusWorkerOld' : 'webPushStatusOff';
-                webPushState.statusTone = healed.reason === 'unsupported' ? 'warn' : '';
+                webPushState.statusKey = healed.reason === 'unsupported' ? 'webPushStatusWorkerOld' : healed.reason === 'shared_owner_required' ? 'webPushStatusSharedOff' : 'webPushStatusOff';
+                webPushState.statusTone = (healed.reason === 'unsupported' || healed.reason === 'shared_owner_required') ? 'warn' : '';
               }
             } finally {
               webPushState.busy = false;
@@ -3083,6 +3095,13 @@
             webPushState.statusKey = 'webPushStatusOff';
             webPushState.statusTone = '';
           }
+        } else if (stRes.reason === 'shared_owner_required') {
+          // Sharing started but this device is OFF/unregistered: the
+          // subscription cannot be verified or re-attached. Show the
+          // real state instead of a stale ON.
+          webPushState.subscribed = false;
+          webPushState.statusKey = 'webPushStatusSharedOff';
+          webPushState.statusTone = 'warn';
         } else if (stRes.reason === 'unsupported') {
           webPushState.subscribed = false;
           webPushState.statusKey = 'webPushStatusWorkerOld';
@@ -3255,9 +3274,10 @@
         const res = await ensurePushRegisteredWithServer({ base, key, reg });
         if (!res.ok || !res.sub) {
           const isOld = res.reason === 'unsupported';
-          webPushState.statusKey = isOld ? 'webPushStatusWorkerOld' : '';
-          webPushState.statusTone = isOld ? 'warn' : 'err';
-          showToast(t(isOld ? 'webPushStatusWorkerOld' : 'toastWebPushError', lang), { duration: 4600 });
+          const isSharedOff = res.reason === 'shared_owner_required';
+          webPushState.statusKey = isOld ? 'webPushStatusWorkerOld' : isSharedOff ? 'webPushStatusSharedOff' : '';
+          webPushState.statusTone = (isOld || isSharedOff) ? 'warn' : 'err';
+          showToast(t(isOld ? 'webPushStatusWorkerOld' : isSharedOff ? 'webPushStatusSharedOff' : 'toastWebPushError', lang), { duration: 4600 });
           return;
         }
 
@@ -3318,6 +3338,12 @@
         if (res.ok && res.sent > 0) {
           const msg = t('toastWebPushTestSent', lang, { sent: res.sent });
           showToast(diagStr ? `${msg} [${diagStr}]` : msg, { duration: diagStr ? 7000 : 3200 });
+        } else if (res.reason === 'shared_owner_required') {
+          webPushState.subscribed = false;
+          webPushState.statusKey = 'webPushStatusSharedOff';
+          webPushState.statusTone = 'warn';
+          renderWebPushStatus();
+          showToast(t('webPushStatusSharedOff', lang), { duration: 5200 });
         } else if (res.reason === 'unsupported') {
           showToast(t('webPushStatusWorkerOld', lang), { duration: 4800 });
         } else if (res.pruned > 0 && res.sent === 0 && res.pruned >= res.total) {
@@ -3484,6 +3510,7 @@
       const newBase = normalizeWorkerBaseUrl(urlVal);
       const workerChangedOrOff = !enabledVal || newBase !== oldBase || keyVal !== oldKey;
       const hadPush = webPushState.subscribed || Boolean(webPushState.endpoint) || loadWebPushPref().desired;
+      const hadPushDesired = loadWebPushPref().desired || webPushState.subscribed;
       if (workerChangedOrOff && (hadPush || oldBase)) {
         await cleanupPushOnWorkerChange(oldBase, oldKey);
       }
@@ -3542,6 +3569,11 @@
             } else {
               const msgKey = reg.reason === 'unsupported' ? 'toastSharedKvWorkerOld'
                 : reg.reason === 'name_taken' ? 'toastSharedKvNameTaken'
+                : reg.reason === 'auth' ? 'toastSharedKvAuthErr'
+                : reg.reason === 'registry_unavailable' ? 'toastSharedKvRegistryUnavailable'
+                : reg.reason === 'timeout' ? 'toastSharedKvTimeout'
+                : reg.reason === 'registration_race' ? 'toastSharedKvRace'
+                : reg.reason === 'network' ? 'toastSharedKvNetworkErr'
                 : 'toastSharedKvRegisterFailed';
               sharedToast = { key: msgKey, duration: 5200 };
               if (prevShared.enabled && prevShared.id === sharedId) {
@@ -3562,11 +3594,27 @@
             id: prevShared.id,
             legacyOwner: prevShared.legacyOwner
           });
+          // If sharing already started on this Worker, an OFF/unregistered
+          // device cannot use backup/inbox/push. Warn instead of a plain
+          // "saved" so the family member is not misled.
+          if (enabledVal && newBase && keyVal) {
+            const probe = await checkSharedModeStarted({ workerUrl: urlVal, apiKey: keyVal }).catch(() => null);
+            if (probe?.started) {
+              sharedToast = { key: 'toastSharedKvOwnerRequired', duration: 6000 };
+            }
+          }
         }
         const newOwnerId = syncSharedKvOwnerFromPrefs();
-        if (newOwnerId !== prevOwnerId && newOwnerId) {
-          // Owner changed: re-attach any existing Push subscription to the
-          // new owner so notifications reach this member.
+        if (newOwnerId !== prevOwnerId) {
+          // Owner changed (including ON->OFF): force a Push re-sync so the
+          // subscription is re-attached to the new owner, or the real
+          // shared-off state is shown instead of a stale ON.
+          if (newOwnerId && hadPushDesired && workerChangedOrOff && enabledVal && newBase && keyVal) {
+            // Worker change cleanup dropped the subscription/desire:
+            // restore the desire so auto-heal re-registers on the new
+            // Worker under the new owner.
+            saveWebPushPref({ desired: true, baseUrl: newBase, endpoint: '' });
+          }
           await refreshWebPushSubscriptionState({ forceServerSync: true }).catch(() => {});
         }
       }
@@ -3578,7 +3626,7 @@
       hostUI.renderLists();
       requestsUI.render();
       renderRoCatalogStatus();
-      webPushState.statusKey = '';
+      if (webPushState.statusKey !== 'webPushStatusSharedOff') webPushState.statusKey = '';
       renderWebPushStatus();
       if (sharedToast) {
         showToast(
@@ -3845,12 +3893,14 @@
 
     function showCloudBackupErrorToast(reason, lang) {
       const key =
+        reason === 'shared_owner_required' ? 'toastSharedKvOwnerRequired' :
+        reason === 'registry_unavailable' ? 'toastSharedKvRegistryUnavailable' :
         reason === 'auth' ? 'toastCloudBackupAuthErr' :
         reason === 'too_large' ? 'toastCloudBackupTooLarge' :
         reason === 'unsupported' ? 'toastCloudBackupUnsupported' :
         reason === 'not_found' ? 'toastCloudBackupNotFound' :
         'toastCloudBackupErr';
-      showToast(t(key, lang), { duration: reason === 'too_large' || reason === 'unsupported' ? 4200 : 2600 });
+      showToast(t(key, lang), { duration: reason === 'too_large' || reason === 'unsupported' || reason === 'shared_owner_required' ? 5200 : 2600 });
     }
 
     async function refreshCloudBackupSlots(prefs, lang) {

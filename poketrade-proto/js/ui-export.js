@@ -1873,6 +1873,7 @@ export class ExportUI {
       });
       if (!pub.ok || !pub.boardRef) {
         const errKey =
+          pub.reason === 'shared_owner_required' ? 'toastSharedKvOwnerRequired' :
           pub.reason === 'auth' ? 'toastCloudBoardAuthError' :
           pub.reason === 'too_large' ? 'toastCloudBoardTooLarge' :
           pub.reason === 'unsupported' ? 'toastCloudBoardUnsupported' :
@@ -1929,6 +1930,7 @@ export class ExportUI {
       } else if (!up.skipped) {
         const msgKey =
           up.reason === 'no_key' ? 'toastMediaNoKey' :
+          up.reason === 'shared_owner_required' ? 'toastSharedKvOwnerRequired' :
           up.reason === 'auth' ? 'toastMediaAuthError' :
           up.reason === 'too_large' ? 'toastMediaTooLarge' :
           'toastMediaUploadFallback';

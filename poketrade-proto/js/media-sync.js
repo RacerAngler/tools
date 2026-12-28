@@ -28,6 +28,49 @@ export function deriveSharedKvId(name) {
 function ownerHeaders() {
   return sharedKvOwnerId ? { 'X-PT-Owner': sharedKvOwnerId } : {};
 }
+// 403 from a sharing-started Worker without an owner header is NOT an
+// auth failure: distinguish it so the UI can guide the user to turn
+// sharing mode ON instead of blaming the passphrase.
+async function hostAuthReason(resp) {
+  if (resp.status === 403) {
+    const data = await resp.clone().json().catch(() => null);
+    if (data?.error === 'shared_owner_required') return 'shared_owner_required';
+    if (data?.error === 'shared_registry_unavailable') return 'registry_unavailable';
+  }
+  if (resp.status === 503) {
+    const data = await resp.clone().json().catch(() => null);
+    if (data?.error === 'shared_registry_unavailable') return 'registry_unavailable';
+  }
+  return 'auth';
+}
+export async function checkSharedModeStarted({ workerUrl, apiKey }) {
+  const base = normalizeWorkerBaseUrl(workerUrl);
+  const key = String(apiKey || '').trim();
+  if (!base || !key) return { ok: false, reason: 'not_configured', started: false };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const resp = await fetch(`${base}/shared/members`, {
+      method: 'GET',
+      headers: { 'X-API-Key': key },
+      cache: 'no-store',
+      signal: ctrl.signal
+    });
+    if (resp.status === 401) return { ok: false, reason: 'auth', started: false };
+    const data = await resp.json().catch(() => null);
+    if (resp.status === 503 && data?.error === 'shared_registry_unavailable') {
+      return { ok: false, reason: 'registry_unavailable', started: true };
+    }
+    if (!data || typeof data !== 'object') return { ok: false, reason: 'unsupported', started: false };
+    if (!resp.ok || !data.ok) return { ok: false, reason: 'http', status: resp.status, started: false };
+    const members = data.members && typeof data.members === 'object' ? data.members : {};
+    return { ok: true, started: Object.keys(members).length > 0, members, legacyOwnerId: data.legacyOwnerId || '' };
+  } catch (err) {
+    return { ok: false, reason: err?.name === 'AbortError' ? 'timeout' : 'network', started: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 export async function registerSharedMember({ workerUrl, apiKey, id, name }) {
   const base = normalizeWorkerBaseUrl(workerUrl);
   const key = String(apiKey || '').trim();
@@ -363,7 +406,7 @@ export async function uploadMediaBundle({
     });
     clearTimeout(timer);
     if (!resp.ok) {
-      return { ok: false, status: resp.status, reason: resp.status === 401 ? 'auth' : resp.status === 413 ? 'too_large' : 'http' };
+      return { ok: false, status: resp.status, reason: (resp.status === 401 || resp.status === 403 || resp.status === 503) ? await hostAuthReason(resp) : resp.status === 413 ? 'too_large' : 'http' };
     }
     const data = await resp.json();
     if (!data || !data.id) return { ok: false, reason: 'bad_response' };
@@ -502,7 +545,7 @@ export async function createHostInbox({ workerUrl, apiKey, ttlSeconds = 86400 })
       body: JSON.stringify({ ttlSeconds }),
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, reason: await hostAuthReason(resp) };
     if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
     const data = await resp.json();
     if (!data?.inboxId || !data?.writeToken) return { ok: false, reason: 'bad_response' };
@@ -565,7 +608,7 @@ export async function fetchHostInbox({ workerUrl, apiKey, inboxId }) {
       headers: { 'X-API-Key': key, ...ownerHeaders() },
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth', items: [] };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, reason: await hostAuthReason(resp), items: [] };
     if (!resp.ok) return { ok: false, reason: `http_${resp.status}`, items: [] };
     const data = await resp.json();
     return {
@@ -594,7 +637,7 @@ export async function testWorkerConnection({ workerUrl, apiKey }) {
       headers: { 'X-API-Key': key, ...ownerHeaders() },
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, reason: await hostAuthReason(resp) };
     if (!resp.ok) return { ok: false, reason: 'unsupported' };
     const data = await resp.json().catch(() => null);
     if (data && Array.isArray(data.items)) {
@@ -724,7 +767,7 @@ export async function publishCloudBoard({
       }),
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, status: resp.status, reason: await hostAuthReason(resp) };
     if (resp.status === 413) return { ok: false, status: 413, reason: 'too_large' };
     if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported' };
     if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
@@ -835,7 +878,7 @@ export async function fetchCloudBackupSlots({ workerUrl, apiKey }) {
       cache: 'no-store',
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth', slots: [] };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, status: resp.status, reason: await hostAuthReason(resp), slots: [] };
     if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported', slots: [] };
     if (!resp.ok) return { ok: false, status: resp.status, reason: 'http', slots: [] };
     const data = await resp.json().catch(() => null);
@@ -876,7 +919,7 @@ export async function uploadCloudBackupSlot({ workerUrl, apiKey, slot, label = '
       body: backupJson,
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, status: resp.status, reason: await hostAuthReason(resp) };
     if (resp.status === 413) return { ok: false, status: 413, reason: 'too_large' };
     if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported' };
     if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
@@ -906,7 +949,7 @@ export async function downloadCloudBackupSlot({ workerUrl, apiKey, slot }) {
       cache: 'no-store',
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, status: resp.status, reason: await hostAuthReason(resp) };
     if (resp.status === 404) {
       const ct = resp.headers.get('Content-Type') || '';
       if (ct.includes('application/json')) return { ok: false, status: 404, reason: 'not_found' };
@@ -949,7 +992,7 @@ export async function deleteCloudBackupSlot({ workerUrl, apiKey, slot }) {
       headers: { 'X-API-Key': key, ...ownerHeaders() },
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, status: resp.status, reason: 'auth' };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, status: resp.status, reason: await hostAuthReason(resp) };
     if (resp.status === 404 || resp.status === 405) return { ok: false, status: resp.status, reason: 'unsupported' };
     if (!resp.ok) return { ok: false, status: resp.status, reason: 'http' };
     return { ok: true, slot: s };
@@ -988,7 +1031,7 @@ export async function fetchPushPublicKey({ workerUrl, apiKey }) {
       cache: 'no-store',
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, reason: await hostAuthReason(resp) };
     if (resp.status === 404) return { ok: false, reason: 'unsupported' };
     if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
     const data = await resp.json();
@@ -1019,7 +1062,7 @@ export async function registerPushSubscription({ workerUrl, apiKey, subscription
       }),
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth' };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, reason: await hostAuthReason(resp) };
     if (resp.status === 404) return { ok: false, reason: 'unsupported' };
     if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
     const data = await resp.json();
@@ -1045,6 +1088,7 @@ export async function unregisterPushSubscription({ workerUrl, apiKey, endpoint =
       body: JSON.stringify(all ? { all: true } : { endpoint: String(endpoint || '') }),
       signal: ctrl.signal
     });
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, reason: await hostAuthReason(resp) };
     if (!resp.ok) return { ok: false, reason: `http_${resp.status}` };
     const data = await resp.json();
     return { ok: Boolean(data?.ok), subCount: Number(data?.subCount || 0) };
@@ -1069,7 +1113,7 @@ export async function sendTestPushNotification({ workerUrl, apiKey }) {
       body: '{}',
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth', status: resp.status };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, reason: await hostAuthReason(resp), status: resp.status };
     if (resp.status === 404) return { ok: false, reason: 'unsupported', status: resp.status };
     if (!resp.ok) {
       const errData = await resp.json().catch(() => null);
@@ -1113,7 +1157,7 @@ export async function checkPushSubscriptionStatus({ workerUrl, apiKey, endpoint 
       cache: 'no-store',
       signal: ctrl.signal
     });
-    if (resp.status === 401 || resp.status === 403) return { ok: false, reason: 'auth', registered: false };
+    if (resp.status === 401 || resp.status === 403 || resp.status === 503) return { ok: false, reason: await hostAuthReason(resp), registered: false };
     if (resp.status === 404) return { ok: false, reason: 'unsupported', registered: false };
     if (!resp.ok) return { ok: false, reason: `http_${resp.status}`, registered: false };
     const data = await resp.json();

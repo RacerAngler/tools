@@ -2533,16 +2533,9 @@ export class HostUI {
   }
 
   _renderCsvCatalogLoadBar() {
-    const lang = this.lang;
-    const lbl = this._el('#csv-catalog-load-label');
-    const note = this._el('#csv-catalog-load-note');
-    const btn = this._el('#btn-csv-load-catalog');
-    if (lbl) lbl.textContent = t('csvLoadCatalogLabel', lang);
-    if (note) note.textContent = t('csvLoadCatalogNote', lang);
-    if (btn) {
-      btn.disabled = Boolean(this.bulk.csvCatalogLoading);
-      btn.textContent = t(this.bulk.csvCatalogLoading ? 'csvLoadCatalogLoading' : 'btnCsvLoadCatalog', lang);
-    }
+    // The load bar is rendered inside the CSV preview, directly above the list.
+    // Re-rendering the preview reflects loading / loaded / failed states.
+    if ((this.bulk.csvParsed || []).length) this._renderCsvPreviewHtml();
   }
 
   _renderBulkModal() {
@@ -3669,6 +3662,20 @@ export class HostUI {
       `
       : '';
 
+    const showCsvCatalogBar =
+      this.store.getState().prefs?.roCatalogEnabled !== true && !this.bulk.csvCatalogLoaded;
+    const csvCatalogBarHtml = showCsvCatalogBar
+      ? `
+        <div id="csv-catalog-load-bar" class="guest-ro-load-bar">
+          <div class="guest-ro-load-info">
+            <span class="guest-ro-load-label">${escapeHtml(t('csvLoadCatalogLabel', lang))}</span>
+            <span class="guest-ro-load-note">${escapeHtml(t('csvLoadCatalogNote', lang))}</span>
+          </div>
+          <button id="btn-csv-load-catalog" class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" ${this.bulk.csvCatalogLoading ? 'disabled' : ''}>${escapeHtml(t(this.bulk.csvCatalogLoading ? 'csvLoadCatalogLoading' : 'btnCsvLoadCatalog', lang))}</button>
+        </div>
+      `
+      : '';
+
     const previewEl = this._el('#bulk-csv-preview');
     const prevCsvListScroll = previewEl?.querySelector('.csv-preview-list')?.scrollTop || 0;
     const bulkSheetEl = this._el('#modal-bulk .modal-sheet');
@@ -3679,6 +3686,7 @@ export class HostUI {
         ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: meta.dupCount || 0, myth: meta.mythCount || 0, err: meta.errCount || 0 }))}${meta.matchedImgCount > 0 ? ` · 🖼️ ${meta.matchedImgCount}/${okList.length}${meta.mergedImgCount > 0 ? ` (→${meta.matchedImgCount - meta.mergedImgCount})` : ''}` : ''}${meta.matchedBgCount > 0 ? ` · 🏞️ ${meta.matchedBgCount}` : ''}${meta.roMatchedCount > 0 ? ` · ☁️ ${meta.roMatchedCount}` : ''}${meta.roAmbiguousCount > 0 ? ` · ⚠️ ${meta.roAmbiguousCount}` : ''}
       </div>
       ${unmatchedBtnHtml}
+      ${csvCatalogBarHtml}
       <div class="csv-preview-list">
         ${parsed
           .map((row) => {
@@ -3871,6 +3879,10 @@ export class HostUI {
     });
 
     this._renderBulkRoBrowsePortal();
+
+    previewEl.querySelector('#btn-csv-load-catalog')?.addEventListener('click', () => {
+      this._loadCatalogForCsv();
+    });
 
     previewEl.querySelectorAll('[data-ro-refresh-unmatched]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4880,7 +4892,6 @@ export class HostUI {
       }, 260);
     });
 
-    this._el('#btn-csv-load-catalog')?.addEventListener('click', () => { this._loadCatalogForCsv(); });
     this._el('#btn-preview-csv').addEventListener('click', () => {
       this._el('#input-bulk-csv')?.blur();
       this.bulk.mismatchDismissed = false;

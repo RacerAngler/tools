@@ -64,6 +64,7 @@ export class GuestUI {
     this.activeMediaRef = '';
     this.guestImagesLoaded = false;
     this.guestImagesLoading = false;
+    this._guestAutoLoadAttemptKey = '';
     this._lastInboxSubmitAt = 0;
     this.savedHosts = this._loadSavedHosts();
     this.selectedOfferIdx = new Set(); // indices into hostPayload.offers
@@ -558,21 +559,32 @@ export class GuestUI {
   _renderGuestImageLoadBar(lang) {
     const bar = this._el('#guest-ro-load-bar');
     if (!bar) return;
-    const show = Boolean(this._hasDeferredGuestImages() && !this.guestImagesLoaded);
+    const catalogOn = this.store.getState().prefs?.roCatalogEnabled === true;
+    const show = Boolean(this._hasDeferredGuestImages() && !this.guestImagesLoaded && !catalogOn);
     bar.hidden = !show;
-    if (!show) return;
+    if (!show) {
+      // Catalog already on: load deferred images without showing the bar.
+      if (catalogOn && this._hasDeferredGuestImages() && !this.guestImagesLoaded && !this.guestImagesLoading) {
+        const attemptKey = `${this.activeToken}|${this.activeCatalogRef}|${this.activeMediaRef}`;
+        if (this._guestAutoLoadAttemptKey !== attemptKey) {
+          this._guestAutoLoadAttemptKey = attemptKey;
+          queueMicrotask(() => this._loadGuestImagesOnDemand({ auto: true }));
+        }
+      }
+      return;
+    }
     const lblEl = this._el('#guest-ro-load-label');
     const noteEl = this._el('#guest-ro-load-note');
     const btnEl = this._el('#btn-guest-load-images');
-    if (lblEl) lblEl.textContent = t('guestLoadImagesLabel', lang);
-    if (noteEl) noteEl.textContent = t('guestLoadImagesNote', lang);
+    if (lblEl) lblEl.textContent = t('catalogLoadLabel', lang);
+    if (noteEl) noteEl.textContent = t('catalogLoadNote', lang);
     if (btnEl) {
       btnEl.disabled = Boolean(this.guestImagesLoading);
-      btnEl.textContent = t(this.guestImagesLoading ? 'guestLoadImagesLoading' : 'guestLoadImagesBtn', lang);
+      btnEl.textContent = t(this.guestImagesLoading ? 'catalogLoadLoading' : 'catalogLoadBtn', lang);
     }
   }
 
-  async _loadGuestImagesOnDemand() {
+  async _loadGuestImagesOnDemand({ auto = false } = {}) {
     if (this.guestImagesLoading || this.guestImagesLoaded || !this.hostPayload) return;
     if (!this._hasDeferredGuestImages()) return;
 
@@ -636,12 +648,22 @@ export class GuestUI {
 
       if (anySuccess) {
         this.guestImagesLoaded = true;
+        if (!auto) {
+          // Explicit load = opt-in: turn the persistent catalog setting on.
+          this.store.setRoCatalogEnabled(true);
+          const toggle = this._el('#toggle-ro-catalog');
+          if (toggle) toggle.checked = true;
+          const settingsBox = this._el('#ro-catalog-settings-box');
+          if (settingsBox) settingsBox.hidden = false;
+        }
         if (partialFailed || anyFailed) {
           this.showToast(t('toastCatalogMediaPartialError', this.lang), { duration: 3800 });
+        } else if (!auto) {
+          this.showToast(t('toastRoCatalogEnabled', this.lang), { duration: 3200 });
         }
       } else {
         setGuestRoDisplayOverride(false);
-        this.showToast(t('guestLoadImagesFail', this.lang), { duration: 3800 });
+        this.showToast(t('catalogLoadFail', this.lang), { duration: 3800 });
       }
     } finally {
       if (this.activeToken === currentToken) {

@@ -623,7 +623,6 @@ export class HostUI {
       roSelections: {},
       roThumbMap: {},
       roParseSeq: 0,
-      csvCatalogLoaded: false,
       csvCatalogLoading: false,
       cropCols: 3,
       cropTarget: 'offer',
@@ -2454,7 +2453,6 @@ export class HostUI {
     this.bulk.roSelections = {};
     this.bulk.roThumbMap = {};
     this.bulk.roBrowseRow = null;
-    this.bulk.csvCatalogLoaded = false;
     this.bulk.csvCatalogLoading = false;
     document.getElementById('ro-browse-portal')?.remove();
     const roManifestBase = resolveCatalogManifestBaseUrl(this.store.getState().prefs);
@@ -2494,8 +2492,7 @@ export class HostUI {
 
   _csvCatalogBaseUrl() {
     const prefs = this.store.getState().prefs || {};
-    if (prefs.roCatalogEnabled === true) return resolveCatalogBaseUrl(prefs);
-    return this.bulk.csvCatalogLoaded ? resolveCatalogManifestBaseUrl(prefs) : '';
+    return prefs.roCatalogEnabled === true ? resolveCatalogBaseUrl(prefs) : '';
   }
 
   async _loadCatalogForCsv() {
@@ -2504,7 +2501,7 @@ export class HostUI {
     const prefs = this.store.getState().prefs || {};
     const baseUrl = resolveCatalogManifestBaseUrl(prefs);
     if (!baseUrl || navigator.onLine === false) {
-      this.showToast(t('csvLoadCatalogFail', lang), { duration: 4200 });
+      this.showToast(t('catalogLoadFail', lang), { duration: 4200 });
       return;
     }
     this.bulk.csvCatalogLoading = true;
@@ -2512,20 +2509,21 @@ export class HostUI {
     try {
       const res = await syncCatalogManifest(baseUrl, { force: true, manual: true });
       if (!res?.ok || !res.manifest) {
-        this.showToast(t('csvLoadCatalogFail', lang), { duration: 4200 });
+        this.showToast(t('catalogLoadFail', lang), { duration: 4200 });
         return;
       }
-      // Session-only: do not change the persistent roCatalogEnabled setting.
-      this.bulk.csvCatalogLoaded = true;
+      // Explicit load = opt-in: turn the persistent catalog setting on.
+      this.store.setRoCatalogEnabled(true);
       this.onCatalogUpdated?.();
       if ((this._el('#input-bulk-csv')?.value || '').trim()) {
         await this._parseAndPreviewCsv();
       } else {
         this._renderCsvPreviewHtml();
       }
-      this.showToast(t('csvLoadCatalogDone', lang), { duration: 3200 });
+      this.onStateChanged?.();
+      this.showToast(t('toastRoCatalogEnabled', lang), { duration: 3200 });
     } catch {
-      this.showToast(t('csvLoadCatalogFail', lang), { duration: 4200 });
+      this.showToast(t('catalogLoadFail', lang), { duration: 4200 });
     } finally {
       this.bulk.csvCatalogLoading = false;
       this._renderCsvCatalogLoadBar();
@@ -3663,15 +3661,15 @@ export class HostUI {
       : '';
 
     const showCsvCatalogBar =
-      this.store.getState().prefs?.roCatalogEnabled !== true && !this.bulk.csvCatalogLoaded;
+      this.store.getState().prefs?.roCatalogEnabled !== true;
     const csvCatalogBarHtml = showCsvCatalogBar
       ? `
         <div id="csv-catalog-load-bar" class="guest-ro-load-bar">
           <div class="guest-ro-load-info">
-            <span class="guest-ro-load-label">${escapeHtml(t('csvLoadCatalogLabel', lang))}</span>
-            <span class="guest-ro-load-note">${escapeHtml(t('csvLoadCatalogNote', lang))}</span>
+            <span class="guest-ro-load-label">${escapeHtml(t('catalogLoadLabel', lang))}</span>
+            <span class="guest-ro-load-note">${escapeHtml(t('catalogLoadNote', lang))}</span>
           </div>
-          <button id="btn-csv-load-catalog" class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" ${this.bulk.csvCatalogLoading ? 'disabled' : ''}>${escapeHtml(t(this.bulk.csvCatalogLoading ? 'csvLoadCatalogLoading' : 'btnCsvLoadCatalog', lang))}</button>
+          <button id="btn-csv-load-catalog" class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" ${this.bulk.csvCatalogLoading ? 'disabled' : ''}>${escapeHtml(t(this.bulk.csvCatalogLoading ? 'catalogLoadLoading' : 'catalogLoadBtn', lang))}</button>
         </div>
       `
       : '';

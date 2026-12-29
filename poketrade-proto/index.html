@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.8-proto.13">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.9-proto.1">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v188p13';
+      var RECOVER_KEY = 'poketrade_boot_recover_v189p1';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -138,6 +138,7 @@
                 </div>
                 <button class="btn btn-icon btn-voice-filter" type="button" aria-label="Voice Search">🎤</button>
                 <select id="sort-select-want" class="sort-select sort-select-inline" aria-label="Sort Want"></select>
+                <button id="sort-dir-want" class="btn btn-icon sort-dir-btn" type="button" aria-pressed="false">↑</button>
                 <div class="view-toggle-group" data-view-scope="host" role="group" aria-label="View Mode">
                   <button class="btn-view-toggle" data-view-mode="list" type="button" aria-label="List View" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
                   <button class="btn-view-toggle" data-view-mode="tile" type="button" aria-label="Tile View" aria-pressed="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
@@ -175,6 +176,7 @@
                 </div>
                 <button class="btn btn-icon btn-voice-filter" type="button" aria-label="Voice Search">🎤</button>
                 <select id="sort-select-offer" class="sort-select sort-select-inline" aria-label="Sort Offer"></select>
+                <button id="sort-dir-offer" class="btn btn-icon sort-dir-btn" type="button" aria-pressed="false">↑</button>
                 <div class="view-toggle-group" data-view-scope="host" role="group" aria-label="View Mode">
                   <button class="btn-view-toggle" data-view-mode="list" type="button" aria-label="List View" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
                   <button class="btn-view-toggle" data-view-mode="tile" type="button" aria-label="Tile View" aria-pressed="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
@@ -601,6 +603,7 @@
               <button id="btn-guest-clear-search" class="btn-clear-search" type="button" aria-label="Clear" hidden>✕</button>
             </div>
             <select id="select-guest-sort" class="sort-select catalog-sort-select" aria-label="Sort Guest List"></select>
+            <button id="sort-dir-guest" class="btn btn-icon sort-dir-btn" type="button" aria-pressed="false">↑</button>
                 <div id="guest-view-toggle" class="view-toggle-group" data-view-scope="guest" role="group" aria-label="View Mode">
                   <button class="btn-view-toggle" data-view-mode="list" type="button" aria-label="List View" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
                   <button class="btn-view-toggle" data-view-mode="tile" type="button" aria-label="Tile View" aria-pressed="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="3" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.2" y="11.2" width="5.8" height="5.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>

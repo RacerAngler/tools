@@ -904,10 +904,10 @@ export class ExportUI {
       (x) => !onlyQr || (!x.paused && (Number(x.qty) || 0) >= 1)
     );
     if (wants.length > 1) {
-      wants = sortPokemonItems(wants, { sortKey: sortWant, lang, pokedex: this.pokedex, type: 'want' });
+      wants = sortPokemonItems(wants, { sortKey: sortWant, sortDir: state.prefs?.sortDirWant === 'desc' ? 'desc' : 'asc', lang, pokedex: this.pokedex, type: 'want' });
     }
     if (offers.length > 1) {
-      offers = sortPokemonItems(offers, { sortKey: sortOffer, lang, pokedex: this.pokedex, type: 'offer' });
+      offers = sortPokemonItems(offers, { sortKey: sortOffer, sortDir: state.prefs?.sortDirOffer === 'desc' ? 'desc' : 'asc', lang, pokedex: this.pokedex, type: 'offer' });
     }
     if (this.opts.listTarget === 'want') offers = [];
     if (this.opts.listTarget === 'offer') wants = [];

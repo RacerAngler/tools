@@ -1187,9 +1187,12 @@ export class PokedexService {
 
 
 // Reusable display-only sorting helper (NEVER mutates source arrays -> QR indices stay intact)
-export function sortPokemonItems(items, { sortKey = 'recent', lang = 'ja', pokedex = null, type = 'want' } = {}) {
+export function sortPokemonItems(items, { sortKey = 'recent', sortDir = 'asc', lang = 'ja', pokedex = null, type = 'want' } = {}) {
   const arr = Array.isArray(items) ? items.slice() : [];
-  if (sortKey === 'recent' || arr.length <= 1) return arr;
+  const dirMul = sortDir === 'desc' ? -1 : 1;
+  if (arr.length <= 1) return arr;
+  // 'recent' source order is newest-first; desc reverses it to oldest-first.
+  if (sortKey === 'recent') return dirMul === 1 ? arr : arr.reverse();
 
   const collator = new Intl.Collator(lang || 'en', { sensitivity: 'base', numeric: true });
 
@@ -1218,7 +1221,7 @@ export function sortPokemonItems(items, { sortKey = 'recent', lang = 'ja', poked
     return score;
   };
 
-  arr.sort((a, b) => {
+  const compareItems = (a, b) => {
     if (sortKey === 'dex') {
       if (a.dex !== b.dex) return Number(a.dex) - Number(b.dex);
       const fc = collator.compare(getFormKey(a), getFormKey(b));
@@ -1250,7 +1253,8 @@ export function sortPokemonItems(items, { sortKey = 'recent', lang = 'ja', poked
     }
 
     return 0;
-  });
+  };
+  arr.sort((a, b) => dirMul * compareItems(a, b));
 
   return arr;
 }

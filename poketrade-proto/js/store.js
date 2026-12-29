@@ -11,8 +11,8 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.8.8';
-export const APP_PROTO_TAG = 'proto.13';
+export const APP_VERSION = '1.8.9';
+export const APP_PROTO_TAG = 'proto.1';
 export const APP_BUILD_DATE = '2026-12-29';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -317,6 +317,13 @@ function uid(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function sanitizeSortDirPrefs(prefs) {
+  for (const key of ['sortDirWant', 'sortDirOffer', 'sortDirGuestHost', 'sortDirGuestYou']) {
+    prefs[key] = prefs[key] === 'desc' ? 'desc' : 'asc';
+  }
+  return prefs;
+}
+
 function sanitizeSharedKvPrefs(prefs) {
   prefs.sharedKvName = String(prefs.sharedKvName || '').trim().slice(0, 24);
   const id = String(prefs.sharedKvId || '').trim().toLowerCase();
@@ -336,6 +343,10 @@ function createEmptyState() {
       partnerLang: sysLang === 'en' ? 'ja' : 'en',
       sortWant: 'recent',
       sortOffer: 'recent',
+      sortDirWant: 'asc',
+      sortDirOffer: 'asc',
+      sortDirGuestHost: 'asc',
+      sortDirGuestYou: 'asc',
       hostViewMode: 'list',
       catalogViewMode: 'tile',
       themeMode: 'system',
@@ -565,6 +576,7 @@ export class Store {
         }
         mergedPrefs.approachQrTtlSeconds = sanitizeApproachQrTtl(mergedPrefs.approachQrTtlSeconds);
         sanitizeSharedKvPrefs(mergedPrefs);
+        sanitizeSortDirPrefs(mergedPrefs);
         return mergedPrefs;
       })(),
       profile: { ...base.profile, ...(parsed.profile || {}) },
@@ -754,6 +766,16 @@ export class Store {
     this._save();
   }
 
+  setSortDir(type, sortDir) {
+    const dir = sortDir === 'desc' ? 'desc' : 'asc';
+    if (type === 'want') this.state.prefs.sortDirWant = dir;
+    else if (type === 'offer') this.state.prefs.sortDirOffer = dir;
+    else if (type === 'guest-host') this.state.prefs.sortDirGuestHost = dir;
+    else if (type === 'guest-you') this.state.prefs.sortDirGuestYou = dir;
+    else return;
+    this._save();
+  }
+
   updateProfile({ nickname, trainerName, friendCode }) {
     this.state.profile = {
       nickname: nickname ?? this.state.profile.nickname,
@@ -823,6 +845,7 @@ export class Store {
     if (enabled !== undefined) this.state.prefs.sharedKvEnabled = Boolean(enabled);
     if (legacyOwner !== undefined) this.state.prefs.sharedKvLegacyOwner = Boolean(legacyOwner);
     sanitizeSharedKvPrefs(this.state.prefs);
+    sanitizeSortDirPrefs(this.state.prefs);
     this._save();
   }
 
@@ -2013,6 +2036,7 @@ export class Store {
         merged.sharedKvId = String(this.state?.prefs?.sharedKvId || '');
         merged.sharedKvLegacyOwner = Boolean(this.state?.prefs?.sharedKvLegacyOwner);
         sanitizeSharedKvPrefs(merged);
+        sanitizeSortDirPrefs(merged);
         return merged;
       })(),
       profile: { ...base.profile, ...(payload.profile || {}) },

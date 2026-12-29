@@ -776,6 +776,14 @@ export class HostUI {
         .map((o) => `<option value="${o.val}">⇅ ${escapeHtml(o.label)}</option>`)
         .join('');
       sortSel.value = opts.some((o) => o.val === currentSort) ? currentSort : 'recent';
+      const dirBtn = this._el(`#sort-dir-${type}`);
+      if (dirBtn) {
+        const dir = (type === 'want' ? this.store.getState().prefs.sortDirWant : this.store.getState().prefs.sortDirOffer) === 'desc' ? 'desc' : 'asc';
+        dirBtn.textContent = dir === 'desc' ? '↓' : '↑';
+        dirBtn.setAttribute('aria-pressed', String(dir === 'desc'));
+        dirBtn.setAttribute('aria-label', t('sortDirToggle', lang, { dir: t(dir === 'desc' ? 'sortDirDesc' : 'sortDirAsc', lang) }));
+        dirBtn.title = t(dir === 'desc' ? 'sortDirDesc' : 'sortDirAsc', lang);
+      }
     }
 
     const viewMode = this.store.getState().prefs.hostViewMode || 'list';
@@ -819,8 +827,13 @@ export class HostUI {
         ? (this.store.getState().prefs.sortWant || 'recent')
         : (this.store.getState().prefs.sortOffer || 'recent');
 
+    const sortDir =
+      (type === 'want' ? this.store.getState().prefs.sortDirWant : this.store.getState().prefs.sortDirOffer) === 'desc'
+        ? 'desc'
+        : 'asc';
     return sortPokemonItems(filtered, {
       sortKey,
+      sortDir,
       lang: this.lang,
       pokedex: this.pokedex,
       type
@@ -3465,7 +3478,7 @@ export class HostUI {
       dedup.push(it);
     }
 
-    const visible = dedup.slice(0, 30);
+    const visible = dedup;
     if (roBaseUrl && visible.length) {
       const missing = [];
       for (const it of visible) {
@@ -3518,10 +3531,7 @@ export class HostUI {
       const isBg = kind === 'bg';
       return `<button class="ro-cand-card${isBg ? ' is-bg-card' : ''}" type="button" data-ro-pick="${row.rowKey}:${kind}:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img${isBg ? ' is-bg' : ''}" src="${ts}" alt="" decoding="async">` : `<span class="ro-cand-img is-empty">${isBg ? '🖼️' : '🎭'}</span>`}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
     }).join('');
-    const moreHint = dedup.length > visible.length
-      ? `<div class="ro-browse-more">${escapeHtml(t('roBrowseMore', lang, { count: dedup.length - visible.length }))}</div>`
-      : '';
-    return `<div class="ro-cand-grid">${cards}</div>${moreHint}`;
+    return `<div class="ro-cand-grid">${cards}</div>`;
   }
 
   _renderBulkRoBrowsePortal() {
@@ -4046,6 +4056,11 @@ export class HostUI {
           this.store.setViewMode('host', btn.dataset.viewMode);
           this.renderLists();
         });
+      });
+      this._el(`#sort-dir-${type}`)?.addEventListener('click', () => {
+        const cur = (type === 'want' ? this.store.getState().prefs.sortDirWant : this.store.getState().prefs.sortDirOffer) === 'desc' ? 'desc' : 'asc';
+        this.store.setSortDir(type, cur === 'desc' ? 'asc' : 'desc');
+        this.renderLists();
       });
       sortSel.addEventListener('change', (e) => {
         this.store.setSort(type, e.target.value);

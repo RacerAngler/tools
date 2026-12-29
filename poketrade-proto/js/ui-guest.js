@@ -682,8 +682,13 @@ export class GuestUI {
     });
 
     const sortKey = this.sortBy[kind === 'offer' ? 'host-offers' : 'guest-offers'] || 'recent';
+    const sortDir =
+      (kind === 'offer' ? this.store.getState().prefs.sortDirGuestHost : this.store.getState().prefs.sortDirGuestYou) === 'desc'
+        ? 'desc'
+        : 'asc';
     return sortPokemonItems(filtered, {
       sortKey,
+      sortDir,
       lang: this.lang,
       pokedex: this.pokedex,
       type: kind
@@ -918,6 +923,14 @@ export class GuestUI {
       .map((o) => `<option value="${o.val}">⇅ ${escapeHtml(o.label)}</option>`)
       .join('');
     sortSel.value = sortOpts.some((o) => o.val === currentSort) ? currentSort : 'recent';
+    const dirBtn = this._el('#sort-dir-guest');
+    if (dirBtn) {
+      const dir = (this.activeTab === 'host-offers' ? this.store.getState().prefs.sortDirGuestHost : this.store.getState().prefs.sortDirGuestYou) === 'desc' ? 'desc' : 'asc';
+      dirBtn.textContent = dir === 'desc' ? '↓' : '↑';
+      dirBtn.setAttribute('aria-pressed', String(dir === 'desc'));
+      dirBtn.setAttribute('aria-label', t('sortDirToggle', lang, { dir: t(dir === 'desc' ? 'sortDirDesc' : 'sortDirAsc', lang) }));
+      dirBtn.title = t(dir === 'desc' ? 'sortDirDesc' : 'sortDirAsc', lang);
+    }
 
     const chips = [
       { key: 'all', label: t('filterAll', lang) },
@@ -1697,6 +1710,12 @@ export class GuestUI {
 
     this._el('#select-guest-sort').addEventListener('change', (e) => {
       this.sortBy[this.activeTab] = e.target.value;
+      this.render();
+    });
+    this._el('#sort-dir-guest')?.addEventListener('click', () => {
+      const isHostTab = this.activeTab === 'host-offers';
+      const cur = (isHostTab ? this.store.getState().prefs.sortDirGuestHost : this.store.getState().prefs.sortDirGuestYou) === 'desc' ? 'desc' : 'asc';
+      this.store.setSortDir(isHostTab ? 'guest-host' : 'guest-you', cur === 'desc' ? 'asc' : 'desc');
       this.render();
     });
     this._el('#guest-filter-chips').addEventListener('click', (e) => {

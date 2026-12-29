@@ -1213,14 +1213,14 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
             result.costume = {
               status: 'matched',
               best: top.item,
-              candidates: scored.slice(0, 6).map((s) => s.item),
+              candidates: scored.map((s) => s.item),
               rescuedFromNormal: !isExplicitCostume
             };
           } else {
             result.costume = {
               status: 'ambiguous',
               best: null,
-              candidates: scored.slice(0, 6).map((s) => s.item),
+              candidates: scored.map((s) => s.item),
               rescuedFromNormal: !isExplicitCostume
             };
           }
@@ -1238,7 +1238,7 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
         result.costume = {
           status: 'ambiguous',
           best: null,
-          candidates: ordered.slice(0, 8),
+          candidates: ordered,
           rescuedFromNormal: false
         };
       }
@@ -1277,16 +1277,16 @@ export function matchCatalogForCsvRow(manifest, { dex, pokemonNames = [], form, 
           const top = scored[0];
           const second = scored[1];
           if (top.score >= 92 && top.score - second.score >= 12) {
-            result.bg = { status: 'matched', best: top.item, candidates: scored.slice(0, 6).map((s) => s.item) };
+            result.bg = { status: 'matched', best: top.item, candidates: scored.map((s) => s.item) };
           } else {
-            result.bg = { status: 'ambiguous', best: null, candidates: scored.slice(0, 6).map((s) => s.item) };
+            result.bg = { status: 'ambiguous', best: null, candidates: scored.map((s) => s.item) };
           }
           matchedByAlias = true;
         }
       }
       // Fallback: when Note is blank (e.g. ChatGPT omitted city) or no alias hit, present registered BGs of this kind for 1-tap selection
       if (!matchedByAlias) {
-        result.bg = { status: 'ambiguous', best: null, candidates: bgItems.slice(0, 10) };
+        result.bg = { status: 'ambiguous', best: null, candidates: bgItems };
       }
     }
   }

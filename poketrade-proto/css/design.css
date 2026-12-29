@@ -11385,3 +11385,13 @@ html[data-theme="dark"] .approach-expiry-badge {
   max-height: none;
   overflow: visible;
 }
+
+/* v1.8.9-proto.3: Want/Offer voice input removed */
+.search-sort-voice-row {
+  grid-template-columns: minmax(0, 1fr) minmax(84px, 30%) 34px auto;
+}
+@media (max-width: 390px) {
+  .search-sort-voice-row {
+    grid-template-columns: minmax(0, 1fr) minmax(72px, 28%) 32px auto;
+  }
+}

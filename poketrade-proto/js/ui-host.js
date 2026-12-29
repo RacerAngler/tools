@@ -4020,12 +4020,11 @@ export class HostUI {
     this._el('#btn-bulk-want').addEventListener('click', () => this.openBulkModal('want'));
     this._el('#btn-bulk-offer').addEventListener('click', () => this.openBulkModal('offer'));
 
-    // Always-visible search, clear, voice & sort controls for Want / Offer
+    // Always-visible search, clear & sort controls for Want / Offer
     ['want', 'offer'].forEach((type) => {
       const bar = this._el(`#filter-bar-${type}`);
       const input = bar.querySelector('.filter-search-input');
       const clearBtn = bar.querySelector('.btn-clear-search');
-      const voiceBtn = bar.querySelector('.btn-voice-filter');
       const sortSel = this._el(`#sort-select-${type}`);
 
       const updateSearch = (val) => {
@@ -4043,9 +4042,6 @@ export class HostUI {
       clearBtn.addEventListener('click', () => {
         input.value = '';
         updateSearch('');
-      });
-      voiceBtn.addEventListener('click', () => {
-        this._startVoiceSearch(input, (txt) => updateSearch(txt));
       });
       bar.querySelectorAll('.btn-view-toggle').forEach((btn) => {
         btn.addEventListener('click', () => {

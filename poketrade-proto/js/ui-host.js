@@ -623,6 +623,8 @@ export class HostUI {
       roSelections: {},
       roThumbMap: {},
       roParseSeq: 0,
+      csvCatalogLoaded: false,
+      csvCatalogLoading: false,
       cropCols: 3,
       cropTarget: 'offer',
       cropImg: null,
@@ -2452,6 +2454,8 @@ export class HostUI {
     this.bulk.roSelections = {};
     this.bulk.roThumbMap = {};
     this.bulk.roBrowseRow = null;
+    this.bulk.csvCatalogLoaded = false;
+    this.bulk.csvCatalogLoading = false;
     document.getElementById('ro-browse-portal')?.remove();
     const roManifestBase = resolveCatalogManifestBaseUrl(this.store.getState().prefs);
     if (roManifestBase && navigator.onLine !== false) {
@@ -2488,63 +2492,62 @@ export class HostUI {
     });
   }
 
-  async _syncMinimalCatalogForCsvRows(rows, { askEnableIfOff = false } = {}) {
-    let prefs = this.store.getState().prefs || {};
-    let enabledJustNow = false;
-    if (!prefs.roCatalogEnabled) {
-      if (!askEnableIfOff) return { synced: false, enabledJustNow: false };
-      const confirmMsg = t('csvCatalogSyncConfirm', this.lang);
-      const approved = typeof window !== 'undefined' && typeof window.confirm === 'function'
-        ? window.confirm(confirmMsg)
-        : false;
-      if (!approved) return { synced: false, enabledJustNow: false };
-      if (typeof this.store.setRoCatalogEnabled === 'function') {
-        this.store.setRoCatalogEnabled(true);
-        enabledJustNow = true;
-      }
-      prefs = this.store.getState().prefs || {};
+  _csvCatalogBaseUrl() {
+    const prefs = this.store.getState().prefs || {};
+    if (prefs.roCatalogEnabled === true) return resolveCatalogBaseUrl(prefs);
+    return this.bulk.csvCatalogLoaded ? resolveCatalogManifestBaseUrl(prefs) : '';
+  }
+
+  async _loadCatalogForCsv() {
+    if (this.bulk.csvCatalogLoading || this._isRefreshingCatalog) return;
+    const lang = this.lang;
+    const prefs = this.store.getState().prefs || {};
+    const baseUrl = resolveCatalogManifestBaseUrl(prefs);
+    if (!baseUrl || navigator.onLine === false) {
+      this.showToast(t('csvLoadCatalogFail', lang), { duration: 4200 });
+      return;
     }
-    const baseUrl = resolveCatalogBaseUrl(prefs);
-    if (!baseUrl) return { synced: false, enabledJustNow };
+    this.bulk.csvCatalogLoading = true;
+    this._renderCsvCatalogLoadBar();
     try {
-      await syncCatalogManifest(baseUrl, { force: true });
-      const entries = [];
-      const seen = new Set();
-      for (const r of rows || []) {
-        if (!r || !r.ok) continue;
-        const d = r.data || r;
-        const shiny = Boolean(d.shiny);
-        for (const it of [r.roCostumeItem, r.roBgItem, d._roCostumeItem, d._roBgItem]) {
-          if (!it || typeof it !== 'object') continue;
-          const resolved = typeof resolveItemAssetKeys === 'function' ? resolveItemAssetKeys(it, shiny) : null;
-          const keys = [
-            resolved?.thumbKey,
-            resolved?.stdKey,
-            it.thumbKey,
-            it.stdKey,
-            it.shinyThumbKey,
-            it.shinyStdKey
-          ].filter(Boolean);
-          const v = it.v || it.version || 1;
-          for (const k of keys) {
-            if (seen.has(k)) continue;
-            seen.add(k);
-            entries.push([k, v]);
-          }
-        }
+      const res = await syncCatalogManifest(baseUrl, { force: true, manual: true });
+      if (!res?.ok || !res.manifest) {
+        this.showToast(t('csvLoadCatalogFail', lang), { duration: 4200 });
+        return;
       }
-      if (entries.length > 0) {
-        await fetchCatalogAssetsBatch(baseUrl, entries.slice(0, 40));
+      // Session-only: do not change the persistent roCatalogEnabled setting.
+      this.bulk.csvCatalogLoaded = true;
+      this.onCatalogUpdated?.();
+      if ((this._el('#input-bulk-csv')?.value || '').trim()) {
+        await this._parseAndPreviewCsv();
+      } else {
+        this._renderCsvPreviewHtml();
       }
-      return { synced: true, enabledJustNow };
+      this.showToast(t('csvLoadCatalogDone', lang), { duration: 3200 });
     } catch {
-      // Non-blocking: keep CSV import working offline or on transient catalog error
-      return { synced: false, enabledJustNow };
+      this.showToast(t('csvLoadCatalogFail', lang), { duration: 4200 });
+    } finally {
+      this.bulk.csvCatalogLoading = false;
+      this._renderCsvCatalogLoadBar();
+    }
+  }
+
+  _renderCsvCatalogLoadBar() {
+    const lang = this.lang;
+    const lbl = this._el('#csv-catalog-load-label');
+    const note = this._el('#csv-catalog-load-note');
+    const btn = this._el('#btn-csv-load-catalog');
+    if (lbl) lbl.textContent = t('csvLoadCatalogLabel', lang);
+    if (note) note.textContent = t('csvLoadCatalogNote', lang);
+    if (btn) {
+      btn.disabled = Boolean(this.bulk.csvCatalogLoading);
+      btn.textContent = t(this.bulk.csvCatalogLoading ? 'csvLoadCatalogLoading' : 'btnCsvLoadCatalog', lang);
     }
   }
 
   _renderBulkModal() {
     const lang = this.lang;
+    this._renderCsvCatalogLoadBar();
     this._el('#bulk-modal-title').textContent = t('bulkModalTitle', lang);
     const gTitle = this._el('#bulk-mini-guide-title');
     if (gTitle) gTitle.textContent = t('bulkMiniGuideTitle', lang);
@@ -3108,7 +3111,7 @@ export class HostUI {
 
     // Ensure RO Catalog manifest is available for metadata normalization even when image display is OFF
     const state = this.store.getState();
-    const roBaseUrl = resolveCatalogBaseUrl(state.prefs);
+    const roBaseUrl = this._csvCatalogBaseUrl();
     const roManifestBaseUrl = resolveCatalogManifestBaseUrl(state.prefs);
     let roManifest = roManifestBaseUrl ? getCachedManifest() : null;
     if (roManifestBaseUrl && (!roManifest || roManifest.baseUrl !== roManifestBaseUrl || needsThumbPackMigrationSync(roManifest, roManifestBaseUrl)) && navigator.onLine !== false) {
@@ -3443,7 +3446,7 @@ export class HostUI {
   _buildBulkRoBrowseResultsHtml(row, kind, queryText = '') {
     const lang = this.lang;
     const d = row.data;
-    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
+    const roBaseUrl = this._csvCatalogBaseUrl();
     const roManifestBaseUrl = resolveCatalogManifestBaseUrl(this.store.getState().prefs);
     const manifest = roManifestBaseUrl ? getCachedManifest() : null;
     if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) {
@@ -3893,13 +3896,6 @@ export class HostUI {
       bulkSheetEl.scrollTop = prevBulkSheetScroll;
     }
 
-    const catWrap = this._el('#wrap-csv-catalog-sync');
-      const catChk = this._el('#chk-csv-catalog-sync');
-      const hasCostumeOrBg = this._hasCsvCostumeOrBg(okList);
-      if (catWrap) {
-        catWrap.hidden = okList.length === 0 || !hasCostumeOrBg;
-        if (catChk && catWrap.hidden) catChk.checked = false;
-      }
       const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
     importBtn.textContent = t('btnImportRows', lang, { count: okList.length });
@@ -4888,6 +4884,7 @@ export class HostUI {
       }, 260);
     });
 
+    this._el('#btn-csv-load-catalog')?.addEventListener('click', () => { this._loadCatalogForCsv(); });
     this._el('#btn-preview-csv').addEventListener('click', () => {
       this._el('#input-bulk-csv')?.blur();
       this.bulk.mismatchDismissed = false;
@@ -4906,15 +4903,6 @@ export class HostUI {
         this._importingCsv = true;
         if (importBtnEl) importBtnEl.disabled = true;
         try {
-          const catChkEl = this._el('#chk-csv-catalog-sync');
-          let currentValid = this.bulk.csvParsed.filter((r) => r.ok);
-          if (catChkEl && catChkEl.checked && this._hasCsvCostumeOrBg(currentValid)) {
-            const syncRes = await this._syncMinimalCatalogForCsvRows(currentValid, { askEnableIfOff: true });
-            if (syncRes?.enabledJustNow && typeof this._parseAndPreviewCsv === 'function') {
-              await this._parseAndPreviewCsv();
-            }
-          }
-
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
         
       if (!valid.length) return;
@@ -4939,7 +4927,7 @@ export class HostUI {
 
       // Stage 2 (Save Confirmation): Fetch standard-resolution assets ONLY for confirmed RO-linked items
       const importBtn = this._el('#btn-import-csv');
-      const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
+      const roBaseUrl = this._csvCatalogBaseUrl();
       const stdJobs = new Map();
       for (const r of valid) {
         const d = r.data;

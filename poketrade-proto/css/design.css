@@ -7824,22 +7824,6 @@ html[data-theme="dark"] .qr-meter-btn.is-danger {
   object-fit: cover !important;
 }
 
-.bulk-bg-apply-bar {
-  margin: 0 0 10px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--bg-card-subtle, rgba(148, 163, 184, 0.10));
-  border: 1px solid var(--border-color);
-}
-
-.bulk-bg-apply-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
 /* Full-card background image overlay (v1.3.4-proto.6) */
 .has-card-bg {
   position: relative;

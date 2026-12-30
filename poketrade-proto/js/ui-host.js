@@ -632,8 +632,6 @@ export class HostUI {
       cropRowHPct: 18,
       cropDedupImg: true,
       bulkDedupImg: true,
-      selectedBgImageId: '',
-      selectedRoBgItem: null,
       cropSelected: new Set(),
       cropItems: [],
       cropBatchDex: 25,
@@ -1255,29 +1253,6 @@ export class HostUI {
     const tKey = kind === 'bg' ? roObj.roBgThumbKey : roObj.roCostumeThumbKey;
     const sKey = kind === 'bg' ? roObj.roBgStdKey : roObj.roCostumeStdKey;
     return (tKey && this.roThumbCache[tKey]) || (sKey && this.roThumbCache[sKey]) || '';
-  }
-
-  async _prepareBulkRoBgPayload() {
-    const bItem = this.bulk.selectedRoBgItem;
-    if (!bItem) return { bgKind: '', roFields: null };
-    const k = resolveItemAssetKeys(bItem, false);
-    const roBaseUrl = resolveCatalogBaseUrl(this.store.getState().prefs);
-    let pendingStd = false;
-    if (roBaseUrl && k.stdKey) {
-      const resMap = await fetchCatalogAssetsBatch(roBaseUrl, [[k.stdKey, k.v]]);
-      if (!resMap.get(k.stdKey)?.ok) pendingStd = true;
-    }
-    return {
-      bgKind: bItem.bgKind === 'special' ? 'special' : 'location',
-      roFields: {
-        roBgId: bItem.id,
-        roBgThumbKey: k.thumbKey,
-        roBgStdKey: k.stdKey,
-        roBgVer: k.v,
-        ...(bItem.label ? { roBgLabel: bItem.label } : {}),
-        ...(pendingStd ? { roBgPendingStd: true } : {})
-      }
-    };
   }
 
   openAddModal(type) {
@@ -2593,72 +2568,6 @@ export class HostUI {
     if (liCopy) liCopy.textContent = t('btnListImageCopyPrompt', lang);
     const liCard = this._el('#bulk-list-image-card');
     if (liCard) liCard.hidden = !(this.bulk.activeTab === 'csv' && this.bulk.aiMode === 'text');
-    const bgBar = this._el('#bulk-bg-apply-bar');
-    const bgGrid = this._el('#bulk-bg-lib-grid');
-    const bgLbl = this._el('#lbl-bulk-bg-apply');
-    const bgClr = this._el('#btn-bulk-bg-clear');
-    if (bgBar && bgGrid) {
-      const savedBgs = this.store.getBgImagesList();
-      const manifest = getCachedManifest();
-      const roBgs = this.store.getState().prefs?.roCatalogEnabled === true && manifest?.items?.length
-        ? manifest.items
-            .filter((it) => it.kind === 'bg')
-            .sort((a, b) => {
-              const cmp = String(a?.label || '').localeCompare(String(b?.label || ''), undefined, { numeric: true, sensitivity: 'base' });
-              return cmp !== 0 ? cmp : String(a?.id || '').localeCompare(String(b?.id || ''));
-            })
-        : [];
-      if (savedBgs.length > 0 || roBgs.length > 0) {
-        bgBar.hidden = false;
-        if (bgLbl) bgLbl.textContent = t('labelBulkBgApply', lang);
-        if (bgClr) {
-          bgClr.textContent = t('btnClearBgImg', lang);
-          bgClr.hidden = !(this.bulk.selectedBgImageId || this.bulk.selectedRoBgItem);
-        }
-        const localHtml = savedBgs
-          .map(({ id, dataUrl, label }) => {
-            const isSel = !this.bulk.selectedRoBgItem && this.bulk.selectedBgImageId === id;
-            return `<button class="custom-img-lib-btn${label ? ' has-caption' : ''}${isSel ? ' is-selected' : ''}" type="button" data-bulk-bg-id="${id}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" style="object-fit:cover;" decoding="async">${label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : ''}</button>`;
-          })
-          .join('');
-        const roHtml = roBgs
-          .map((it) => {
-            const k = resolveItemAssetKeys(it, false);
-            const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveBgImage({ roBgThumbKey: k.thumbKey }))) || '';
-            const lazyAttr = (!src && k.thumbKey)
-              ? ` data-lazy-thumb-key="${escapeHtml(k.thumbKey)}" data-lazy-thumb-ver="${Number(k.v) || 1}"`
-              : '';
-            const isSel = this.bulk.selectedRoBgItem?.id === it.id;
-            const kindBadge = it.bgKind === 'special' ? '☁️🎆' : '☁️🗺️';
-            return `<button class="custom-img-lib-btn has-caption${isSel ? ' is-selected' : ''}" type="button" data-bulk-ro-bg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(it.label || '')}">${src ? `<img src="${src}" alt="" style="object-fit:cover;" decoding="async">` : `<span class="ro-thumb-placeholder">☁️</span>`}<span class="bg-kind-badge" aria-hidden="true">${kindBadge}</span><span class="img-lib-caption">${escapeHtml(it.label || '')}</span></button>`;
-          })
-          .join('');
-        bgGrid.innerHTML = localHtml + roHtml;
-        bgGrid.querySelectorAll('[data-bulk-bg-id]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const id = btn.dataset.bulkBgId || '';
-            this.bulk.selectedRoBgItem = null;
-            this.bulk.selectedBgImageId = this.bulk.selectedBgImageId === id ? '' : id;
-            this._renderBulkModal();
-          });
-        });
-        bgGrid.querySelectorAll('[data-bulk-ro-bg-id]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const found = roBgs.find((x) => x.id === btn.dataset.bulkRoBgId) || null;
-            this.bulk.selectedBgImageId = '';
-            this.bulk.selectedRoBgItem = this.bulk.selectedRoBgItem?.id === found?.id ? null : found;
-            this._renderBulkModal();
-          });
-        });
-        this._observeLazyRoThumbs(bgGrid, { slotKey: 'bulk-ro-bg', cover: true, root: bgGrid });
-      } else {
-        this._disconnectLazyRoThumbs('bulk-ro-bg');
-        bgBar.hidden = true;
-        bgGrid.innerHTML = '';
-        this.bulk.selectedBgImageId = '';
-        this.bulk.selectedRoBgItem = null;
-      }
-    }
     this._el('#tab-bulk-crop').textContent = t('bulkTabCrop', lang);
     this._el('#tab-bulk-rapid').textContent = t('bulkTabRapid', lang);
     this._el('#tab-bulk-csv').textContent = t('bulkTabAi', lang);
@@ -4518,12 +4427,6 @@ export class HostUI {
       const g = this._el('#bulk-mini-guide');
       if (g) g.hidden = !g.hidden;
     });
-    this._el('#btn-bulk-bg-clear')?.addEventListener('click', () => {
-      this.bulk.selectedBgImageId = '';
-      this.bulk.selectedRoBgItem = null;
-      this._renderBulkModal();
-    });
-
     this._el('#btn-close-bulk-guide')?.addEventListener('click', () => {
       const g = this._el('#bulk-mini-guide');
       if (g) g.hidden = true;
@@ -4744,7 +4647,6 @@ export class HostUI {
     });
     this._el('#btn-crop-register')?.addEventListener('click', async () => {
       if (!this.bulk.cropItems.length) return;
-      const roBgBatch = await this._prepareBulkRoBgPayload();
       const repsByGroup = new Map();
       const entries = this.bulk.cropItems.map((it) => {
         const names = this.pokedex.getNames(it.dex);
@@ -4769,14 +4671,13 @@ export class HostUI {
             form: it.form,
             formLabel: '',
             shiny: Boolean(it.shiny),
-            bg: roBgBatch.bgKind || 'none',
+            bg: 'none',
             gmax: false,
             move: false,
             qty: 1,
             note: it.note || '',
             customImageId: cimgId,
-            bgImageId: roBgBatch.roFields ? '' : (this.bulk.selectedBgImageId || ''),
-            ...(roBgBatch.roFields || {})
+            bgImageId: ''
           }
         };
       });
@@ -5031,8 +4932,8 @@ export class HostUI {
           const k = resolveItemAssetKeys(d._roCostumeItem, d.shiny);
           if (k.stdKey && !stdJobs.has(k.stdKey)) stdJobs.set(k.stdKey, k.v);
         }
-        if (!d._bulkBgImageDataUrl && (d._roBgItem || this.bulk.selectedRoBgItem)) {
-          const k = resolveItemAssetKeys(d._roBgItem || this.bulk.selectedRoBgItem, false);
+        if (!d._bulkBgImageDataUrl && d._roBgItem) {
+          const k = resolveItemAssetKeys(d._roBgItem, false);
           if (k.stdKey && !stdJobs.has(k.stdKey)) stdJobs.set(k.stdKey, k.v);
         }
       }
@@ -5101,17 +5002,6 @@ export class HostUI {
             if (k.stdKey && stdResultMap.get(k.stdKey) === false) {
               cleanData.roBgPendingStd = true;
             }
-          } else if (this.bulk.selectedRoBgItem) {
-            const bItem = this.bulk.selectedRoBgItem;
-            const k = resolveItemAssetKeys(bItem, false);
-            cleanData.roBgId = bItem.id;
-            cleanData.roBgThumbKey = k.thumbKey;
-            cleanData.roBgStdKey = k.stdKey;
-            cleanData.roBgVer = k.v;
-            if (cleanData.bg === 'none') cleanData.bg = bItem.bgKind === 'special' ? 'special' : 'location';
-            if (k.stdKey && stdResultMap.get(k.stdKey) === false) cleanData.roBgPendingStd = true;
-          } else if (this.bulk.selectedBgImageId) {
-            cleanData.bgImageId = this.bulk.selectedBgImageId;
           }
           delete cleanData._bulkBgImageDataUrl;
           delete cleanData._bulkBgImageName;
@@ -5203,7 +5093,6 @@ export class HostUI {
 
     this._el('#btn-commit-queue').addEventListener('click', async () => {
       if (!this.bulk.rapidQueue.length) return;
-      const roBgBatch = await this._prepareBulkRoBgPayload();
       const entries = this.bulk.rapidQueue.map((q) => ({
         type: this.bulk.rapidTarget,
         data: {
@@ -5211,10 +5100,9 @@ export class HostUI {
           name: q.name,
           form: 'normal',
           shiny: q.shiny,
-          bg: roBgBatch.bgKind || 'none',
+          bg: 'none',
           qty: 1,
-          bgImageId: roBgBatch.roFields ? '' : (this.bulk.selectedBgImageId || ''),
-          ...(roBgBatch.roFields || {})
+          bgImageId: ''
         }
       }));
       const res = this.store.addItemsBatch(entries, { mode: 'append' });

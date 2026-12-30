@@ -11480,7 +11480,7 @@ html[data-theme="dark"] .approach-expiry-badge {
 .single-ai-box summary{cursor:pointer;font-size:.82rem;font-weight:800;min-height:32px;display:flex;align-items:center}
 .single-ai-textarea{min-height:64px}
 
-/* v1.9.1-proto.1: paper board initial view & guest board error */
+/* v1.9.1-proto.2: paper board initial view & guest board error */
 .export-intro{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:rgba(16,185,129,.12);font-size:.86rem;font-weight:700;line-height:1.55}
 .export-summary-box{white-space:pre-line}
 .export-note-grid{margin-top:10px}
@@ -11495,3 +11495,9 @@ html[data-theme="dark"] .approach-expiry-badge {
 .guest-board-error{margin:12px;padding:14px;border:1.5px solid var(--warn-amber,#b45309);border-radius:12px;background:rgba(180,83,9,.10)}
 .guest-board-error-title{font-size:1rem;font-weight:800;margin-bottom:6px}
 .guest-board-error-body{margin:0 0 12px;font-size:.9rem;line-height:1.6}
+
+/* v1.9.1-proto.2: QR external-connection choice */
+.export-qr-blocked-box{margin:0 0 10px;padding:10px 12px;border:1.5px dashed rgba(245,158,11,.65);border-radius:10px;background:rgba(245,158,11,.10)}
+.export-qr-blocked-text{margin:0 0 8px;font-size:.86rem;font-weight:700;line-height:1.55}
+.export-qr-blocked-actions{display:flex;gap:8px;flex-wrap:wrap}
+.export-qr-blocked-actions .btn{flex:1 1 140px}

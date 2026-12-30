@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.1">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.2">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v191p1';
+      var RECOVER_KEY = 'poketrade_boot_recover_v191p2';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1604,6 +1604,13 @@
 
         <p id="export-intro" class="export-intro"></p>
         <div id="export-layout-summary" class="export-summary-box mono"></div>
+        <div id="export-qr-blocked-box" class="export-qr-blocked-box" role="alert" hidden>
+          <p id="export-qr-blocked-text" class="export-qr-blocked-text"></p>
+          <div class="export-qr-blocked-actions">
+            <button id="btn-export-qr-without" class="btn btn-secondary" type="button"></button>
+            <button id="btn-export-qr-settings" class="btn btn-primary" type="button"></button>
+          </div>
+        </div>
         <div id="export-status-bar" class="export-status-bar mono" hidden></div>
 
         <div class="export-opt-grid export-note-grid">
@@ -2220,7 +2227,18 @@
       store,
       pokedex,
       showToast,
-      syncModalLock
+      syncModalLock,
+      onGoMediaSettings: () => {
+        switchHostTab('settings');
+        renderAll();
+        requestAnimationFrame(() => {
+          const det = $('#details-settings-media');
+          if (det) {
+            det.open = true;
+            det.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+      }
     });
 
     let resolveGuestAssetsSettled = null;

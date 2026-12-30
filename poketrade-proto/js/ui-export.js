@@ -667,11 +667,13 @@ function formatExpiryDateIso(expiresAtMs, { includeTime = false } = {}) {
 }
 
 export class ExportUI {
-  constructor({ store, pokedex, showToast, syncModalLock }) {
+  constructor({ store, pokedex, showToast, syncModalLock, onGoMediaSettings }) {
     this.store = store;
     this.pokedex = pokedex;
     this.showToast = showToast;
     this.syncModalLock = syncModalLock || (() => {});
+    this.onGoMediaSettings = onGoMediaSettings || null;
+    this.qrNoQrAcknowledged = false;
 
     this.noteStorageKey = window.location.pathname.toLowerCase().includes('-proto')
       ? 'poketrade_proto_export_note_v1'
@@ -809,6 +811,7 @@ export class ExportUI {
   }
 
   open() {
+    this.qrNoQrAcknowledged = false;
     this.opts.includeBoardInbox = true;
     this._clearLastResult();
     const details = this._el('#export-details');
@@ -1592,6 +1595,20 @@ export class ExportUI {
         qrKvNote.textContent = t('exportQrNeedKvNote', hLang, { total: qrStats.total, max: qrStats.max });
       }
     }
+    if (!qrBlockedNoKv) this.qrNoQrAcknowledged = false;
+    const qrBlockedBox = this._el('#export-qr-blocked-box');
+    if (qrBlockedBox) {
+      const showChoice = qrBlockedNoKv && !this.qrNoQrAcknowledged;
+      qrBlockedBox.hidden = !showChoice;
+      if (showChoice) {
+        const txt = this._el('#export-qr-blocked-text');
+        if (txt) txt.textContent = t('exportQrBlockedChoice', hLang, { total: qrStats.total, max: qrStats.max });
+        const btnWithout = this._el('#btn-export-qr-without');
+        if (btnWithout) btnWithout.textContent = t('exportQrPrintWithoutBtn', hLang);
+        const btnSettings = this._el('#btn-export-qr-settings');
+        if (btnSettings) btnSettings.textContent = t('exportQrGoSettingsBtn', hLang);
+      }
+    }
     syncGroup('data-exp-qr-lang', this.opts.qrLangChoice || 'primary');
     const activeTtl = EXPORT_QR_TTL_PRESETS.includes(Number(this.opts.qrTtlSeconds))
       ? Number(this.opts.qrTtlSeconds)
@@ -1752,6 +1769,13 @@ export class ExportUI {
         detail = `${detail}\n${t('exportQrSizeNote', hLang, { cm: qrCm.toFixed(1) })}`;
         if (this._getPaperSpec().key === 'b5') {
           detail = `${detail}\n⚠️ ${t('exportB5QrWarn', hLang)}`;
+        }
+      }
+      if (qrStats.isOverMax) {
+        if (kvReady && this.opts.includeQr) {
+          detail = `${detail}\n${t('exportQrCloudReadyNote', hLang, { total: qrStats.total, max: qrStats.max })}`;
+        } else if (qrBlockedNoKv && this.qrNoQrAcknowledged) {
+          detail = `${detail}\n${t('exportQrWithoutNote', hLang)}`;
         }
       }
       summaryEl.textContent = detail;
@@ -3565,6 +3589,23 @@ export class ExportUI {
       this._renderModal();
     });
 
+    this._el('#btn-export-qr-without')?.addEventListener('click', () => {
+      this.opts.includeQr = false;
+      this.qrNoQrAcknowledged = true;
+      this._clearLastResult(true);
+      this._renderModal();
+    });
+    this._el('#btn-export-qr-settings')?.addEventListener('click', () => {
+      if (this.isExporting) return;
+      if (this.lastResult && !this.resultSaved) {
+        const hLang = this.store.getState().prefs.hostLang || 'ja';
+        if (!window.confirm(t('exportCloseConfirm', hLang))) return;
+      }
+      this._clearLastResult();
+      this._el('#modal-export-pdf').hidden = true;
+      this.syncModalLock();
+      if (this.onGoMediaSettings) this.onGoMediaSettings();
+    });
     this._el('#btn-run-export-pdf')?.addEventListener('click', () => this.runExport('pdf'));
     this._el('#btn-run-export-png')?.addEventListener('click', () => this.runExport('png'));
     const unownChk = this._el('#chk-export-unown-group');

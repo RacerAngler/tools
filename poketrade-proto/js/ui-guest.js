@@ -66,6 +66,8 @@ export class GuestUI {
     this.guestImagesLoading = false;
     this._guestAutoLoadAttemptKey = '';
     this._lastInboxSubmitAt = 0;
+    this.boardLoadError = null;
+    this._boardRetry = null;
     this.savedHosts = this._loadSavedHosts();
     this.selectedOfferIdx = new Set(); // indices into hostPayload.offers
     this.selectedWantIdx = new Set();  // indices into hostPayload.wants
@@ -333,21 +335,49 @@ export class GuestUI {
     this.syncModalLock();
   }
 
+  _showBoardLoadError(reason, lang, retry) {
+    this.boardLoadError = reason;
+    this._boardRetry = retry;
+    const box = this._el('#guest-board-error');
+    if (!box) return;
+    const title = this._el('#guest-board-error-title');
+    const body = this._el('#guest-board-error-body');
+    const btn = this._el('#btn-guest-board-retry');
+    if (title) title.textContent = t('guestBoardErrorTitle', lang);
+    if (body) body.textContent = t(reason === 'expired' ? 'guestBoardErrorBodyExpired' : 'guestBoardErrorBodyFetch', lang);
+    if (btn) {
+      btn.textContent = t('guestBoardRetryBtn', lang);
+      btn.onclick = () => {
+        if (this._boardRetry) this._boardRetry();
+      };
+    }
+    box.hidden = false;
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  _hideBoardLoadError() {
+    this.boardLoadError = null;
+    this._boardRetry = null;
+    const box = this._el('#guest-board-error');
+    if (box) box.hidden = true;
+  }
+
   async loadFromBoardRef(boardRef, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '' } = {}) {
     const effectiveLang = lang || this.store.getState().prefs.partnerLang || 'en';
+    const retry = () => this.loadFromBoardRef(boardRef, { lang, isPreview, canReturnToHost, showMatchPopup, mediaRef, catalogRef, inboxRef });
     const parsed = decodeBoardRef(boardRef);
     if (!parsed) {
-      this.showToast(t('guestDecodeError', effectiveLang));
+      this._showBoardLoadError('fetch', effectiveLang, retry);
       return false;
     }
 
     this.showToast(t('toastCloudBoardLoading', effectiveLang));
     const res = await fetchCloudBoard(boardRef);
     if (!res.ok || !res.payload) {
-      const errKey = res.reason === 'expired' ? 'toastCloudBoardExpired' : 'toastCloudBoardFetchError';
-      this.showToast(t(errKey, effectiveLang), { duration: 4200 });
+      this._showBoardLoadError(res.reason === 'expired' ? 'expired' : 'fetch', effectiveLang, retry);
       return false;
     }
+    this._hideBoardLoadError();
 
     return this.loadFromToken(res.payload, {
       lang: effectiveLang,

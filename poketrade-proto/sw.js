@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.9.0-proto.2';
+const SW_VERSION = 'v1.9.1-proto.1';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -15,7 +15,7 @@ const RO_ASSET_CACHE = 'poketrade-ro-assets-v1';
 const CORE_ASSETS = [
   './',
   './manifest.webmanifest',
-  './css/design.css?v=1.9.0-proto.2',
+  './css/design.css?v=1.9.1-proto.1',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',

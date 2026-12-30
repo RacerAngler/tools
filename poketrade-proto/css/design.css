@@ -11479,3 +11479,19 @@ html[data-theme="dark"] .approach-expiry-badge {
 .single-ai-box{margin:0 0 12px;padding:8px 10px;border:1.5px dashed rgba(15,118,110,.55);border-radius:10px;background:rgba(15,118,110,.06)}
 .single-ai-box summary{cursor:pointer;font-size:.82rem;font-weight:800;min-height:32px;display:flex;align-items:center}
 .single-ai-textarea{min-height:64px}
+
+/* v1.9.1-proto.1: paper board initial view & guest board error */
+.export-intro{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:rgba(16,185,129,.12);font-size:.86rem;font-weight:700;line-height:1.55}
+.export-summary-box{white-space:pre-line}
+.export-note-grid{margin-top:10px}
+.export-usage-tip{margin:8px 0 0;font-size:.8rem;font-weight:700;line-height:1.5}
+.export-details{margin-top:12px;border:1.5px dashed rgba(100,116,139,.55);border-radius:12px;padding:8px 12px}
+.export-details-summary{cursor:pointer;font-size:.9rem;font-weight:800;min-height:36px;display:flex;align-items:center}
+.export-details .export-opt-grid{margin-top:8px}
+.export-display-checks{margin-top:10px}
+.export-ready-not-saved{margin:0 0 6px;font-size:.86rem;font-weight:800;line-height:1.5}
+.export-ready-share-btn{min-height:48px;font-size:1rem;font-weight:800}
+.export-header-btn{width:auto;padding:0 10px;font-size:.8rem;font-weight:700;white-space:nowrap}
+.guest-board-error{margin:12px;padding:14px;border:1.5px solid var(--warn-amber,#b45309);border-radius:12px;background:rgba(180,83,9,.10)}
+.guest-board-error-title{font-size:1rem;font-weight:800;margin-bottom:6px}
+.guest-board-error-body{margin:0 0 12px;font-size:.9rem;line-height:1.6}

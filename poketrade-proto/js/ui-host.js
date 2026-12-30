@@ -2564,23 +2564,50 @@ export class HostUI {
       this.showToast(t('toastSingleAiFailed', lang), { duration: 4200 });
       return false;
     }
+    // Edit mode: never overwrite a different species' attributes/images.
+    if (ed.mode === 'edit' && parsed.entry.dex !== ed.selectedDex) {
+      const curNames = this.pokedex.getNames(ed.selectedDex);
+      const zipNames = this.pokedex.getNames(parsed.entry.dex);
+      const msg = t('singleAiZipSpeciesMismatch', lang, {
+        zip: `${zipNames[lang] || zipNames.en || ''} #${parsed.entry.dex}`,
+        current: `${curNames[lang] || curNames.en || ''} #${ed.selectedDex}`
+      });
+      this.showToast(msg, { duration: 5200 });
+      const summaryEl = this._el('#single-ai-zip-summary');
+      if (summaryEl) { summaryEl.textContent = `⚠️ ${msg}`; summaryEl.hidden = false; }
+      const regBtn = this._el('#btn-single-ai-zip-register');
+      if (regBtn) regBtn.hidden = true;
+      this._singleAiZipReady = false;
+      return false;
+    }
     // Attach cropped images from the ZIP (same asset-ZIP format as the
-    // former bulk import): match by ImageFile / BgImageFile name, else
-    // fall back to the first costume / bg_ image in the ZIP.
-    const findImg = (fileName, isBg) => {
-      const base = String(fileName || '').split('/').pop().toLowerCase();
-      return images.find((im) => im.name.toLowerCase() === base)
-        || images.find((im) => /^bg(?:[_\-]|$)/i.test(im.name) === isBg)
-        || null;
+    // former bulk import): only when ImageFile / BgImageFile names one.
+    // A blank column means no image; never guess from other ZIP files.
+    const findImg = (fileName) => {
+      const base = String(fileName || '').split('/').pop().trim().toLowerCase();
+      if (!base) return null;
+      return images.find((im) => im.name.toLowerCase() === base) || null;
     };
-    const costumeImg = findImg(parsed.imageFile, false);
-    const bgImg = findImg(parsed.bgImageFile, true);
+    const costumeImg = findImg(parsed.imageFile);
+    const bgImg = findImg(parsed.bgImageFile);
     let costumeDataUrl = '';
     let bgDataUrl = '';
-    try {
-      if (costumeImg) costumeDataUrl = await compressCustomImageFile(costumeImg.blob, 256);
-      if (bgImg) bgDataUrl = await compressBgImageFile(bgImg.blob, 360);
-    } catch { /* keep names only */ }
+    const failedImages = [];
+    if (parsed.imageFile && !costumeImg) failedImages.push(parsed.imageFile);
+    if (parsed.bgImageFile && !bgImg) failedImages.push(parsed.bgImageFile);
+    if (costumeImg) {
+      try { costumeDataUrl = await compressCustomImageFile(costumeImg.blob, 256); }
+      catch { failedImages.push(costumeImg.name); }
+      if (!costumeDataUrl && !failedImages.includes(costumeImg.name)) failedImages.push(costumeImg.name);
+    }
+    if (bgImg) {
+      try { bgDataUrl = await compressBgImageFile(bgImg.blob, 360); }
+      catch { failedImages.push(bgImg.name); }
+      if (!bgDataUrl && !failedImages.includes(bgImg.name)) failedImages.push(bgImg.name);
+    }
+    if (failedImages.length) {
+      this.showToast(t('toastSingleAiImageFailed', lang, { names: failedImages.join(', ') }), { duration: 5200 });
+    }
 
     // Edit mode keeps the species locked; attributes still apply.
     if (ed.mode !== 'edit') {
@@ -2679,8 +2706,8 @@ export class HostUI {
         parsed.formLabel || parsed.form,
         parsed.shiny ? '✨' : '',
         parsed.bg !== 'none' ? parsed.bg : '',
-        costumeImg ? `🖼️ ${costumeImg.name}` : '',
-        bgImg ? `🏞️ ${bgImg.name}` : ''
+        costumeDataUrl && costumeImg ? `🖼️ ${costumeImg.name}` : '',
+        bgDataUrl && bgImg ? `🏞️ ${bgImg.name}` : ''
       ].filter(Boolean).join(' / ');
       summaryEl.textContent = `${parts} — ${t('singleAiZipReady', lang)}`;
       summaryEl.hidden = false;
@@ -3281,6 +3308,19 @@ export class HostUI {
     // Accept the whole AI reply as pasted: keep only the CSV rows and
     // ignore surrounding explanation text / code fences.
     const lines = extractAiCsvLines(rawText);
+    this._bulkCsvDirty = false;
+    // Rows without the Type column are dropped by extraction; count them
+    // so the preview can explain instead of silently showing nothing.
+    const extractedSet = new Set(lines);
+    let noTypeCount = 0;
+    for (const rawLine of String(rawText || '').split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || extractedSet.has(line) || /^```/.test(line) || /^~~~/.test(line)) continue;
+      const cols = splitBulkCsvLine(line.replace(/^[\s>\-*•]+/, '').replace(/^\d+[.)]\s*/, ''));
+      if (cols.length < 2) continue;
+      if (this.pokedex.resolveByNameOrDex(cols[0]) && !this.pokedex.resolveByNameOrDex(cols[1])) noTypeCount++;
+    }
+    this.bulk._noTypeCount = noTypeCount;
 
     // Ensure RO Catalog manifest is available for metadata normalization even when image display is OFF
     const state = this.store.getState();
@@ -3789,7 +3829,11 @@ export class HostUI {
     const meta = this.bulk._lastSummaryMeta || {};
     if (!parsed.length) {
       const prev = this._el('#bulk-csv-preview');
-      if (prev) prev.innerHTML = '';
+      if (prev) {
+        prev.innerHTML = (this.bulk._noTypeCount || 0) > 0
+          ? `<p class="field-help" role="alert">⚠️ ${escapeHtml(t('bulkNoTypeRowsNote', lang))}</p>`
+          : '';
+      }
       const imp = this._el('#btn-import-csv');
       if (imp) imp.hidden = true;
       return;
@@ -3865,6 +3909,7 @@ export class HostUI {
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
         ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: meta.dupCount || 0, myth: meta.mythCount || 0, err: meta.errCount || 0 }))}${meta.matchedImgCount > 0 ? ` · 🖼️ ${meta.matchedImgCount}/${okList.length}${meta.mergedImgCount > 0 ? ` (→${meta.matchedImgCount - meta.mergedImgCount})` : ''}` : ''}${meta.matchedBgCount > 0 ? ` · 🏞️ ${meta.matchedBgCount}` : ''}${meta.roMatchedCount > 0 ? ` · ☁️ ${meta.roMatchedCount}` : ''}${meta.roAmbiguousCount > 0 ? ` · ⚠️ ${meta.roAmbiguousCount}` : ''}
       </div>
+      ${(this.bulk._noTypeCount || 0) > 0 ? `<p class="field-help" role="alert" style="margin:0 0 8px;">⚠️ ${escapeHtml(t('bulkNoTypeRowsNote', lang))}</p>` : ''}
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateOptional', lang))}</p>
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('aiAccuracyNote', lang))}</p>
       ${unmatchedBtnHtml}
@@ -4937,6 +4982,7 @@ export class HostUI {
     });
 
     this._el('#input-bulk-csv')?.addEventListener('input', () => {
+      this._bulkCsvDirty = true;
       this.bulk.mismatchDismissed = false;
       const val = this._el('#input-bulk-csv').value;
       if (val.trim()) {
@@ -4954,6 +5000,7 @@ export class HostUI {
         this.bulk.roParseSeq = (this.bulk.roParseSeq || 0) + 1;
         this.bulk.csvParsed = [];
         this.bulk._lastSummaryMeta = null;
+        this.bulk._noTypeCount = 0;
         this.bulk.roSelections = {};
         this.bulk.roBrowseRow = null;
         this._renderBulkRoBrowsePortal();
@@ -5013,6 +5060,8 @@ export class HostUI {
       this.bulk.roParseSeq = (this.bulk.roParseSeq || 0) + 1;
       this.bulk.csvParsed = [];
       this.bulk._lastSummaryMeta = null;
+      this.bulk._noTypeCount = 0;
+      this._bulkCsvDirty = false;
       this.bulk.mismatchDismissed = false;
       this.bulk.roSelections = {};
       this.bulk.roBrowseRow = null;
@@ -5033,6 +5082,12 @@ export class HostUI {
         this._importingCsv = true;
         if (importBtnEl) importBtnEl.disabled = true;
         try {
+      // Re-parse the latest input so edits inside the debounce window
+      // are what actually gets imported.
+      if (this._bulkCsvDirty) {
+        clearTimeout(this._bulkCsvAutoTimer);
+        await this._parseAndPreviewCsv();
+      }
       const valid = this.bulk.csvParsed.filter((r) => r.ok);
         
       if (!valid.length) return;
@@ -5161,14 +5216,18 @@ export class HostUI {
         }
       });
 
-    this._el('#btn-rapid-target-want').addEventListener('click', () => {
-      this.bulk.rapidTarget = 'want';
+    const setRapidTarget = (target) => {
+      if (this.bulk.rapidTarget !== target && this.bulk.rapidQueue.length) {
+        this.showToast(t('rapidSwitchWarn', this.lang, {
+          count: this.bulk.rapidQueue.length,
+          target: t(target === 'want' ? 'tabWant' : 'tabOffer', this.lang)
+        }), { duration: 4600 });
+      }
+      this.bulk.rapidTarget = target;
       this._renderBulkModal();
-    });
-    this._el('#btn-rapid-target-offer').addEventListener('click', () => {
-      this.bulk.rapidTarget = 'offer';
-      this._renderBulkModal();
-    });
+    };
+    this._el('#btn-rapid-target-want').addEventListener('click', () => setRapidTarget('want'));
+    this._el('#btn-rapid-target-offer').addEventListener('click', () => setRapidTarget('offer'));
     this._el('#input-rapid-search').addEventListener('input', () => this._renderRapidGrid());
     this._el('#chk-rapid-shiny').addEventListener('change', () => this._renderRapidGrid());
 

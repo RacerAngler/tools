@@ -11460,3 +11460,13 @@ html[data-theme="dark"] .approach-expiry-badge {
   0%, 100% { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35); }
   50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.15); }
 }
+
+/* v1.8.14-proto.4: list-image flow diagram & guest CTA note */
+.list-image-flow{display:flex;align-items:stretch;gap:4px;margin-top:8px}
+.list-image-flow-step{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;font-size:.72rem;font-weight:700;line-height:1.35;padding:8px 4px;border-radius:10px;background:rgba(16,185,129,.12)}
+.list-image-flow-icon{font-size:1.35rem;line-height:1}
+.list-image-flow-arrow{align-self:center;font-weight:800;opacity:.6}
+.list-image-detail{font-size:.74rem;opacity:.85}
+.guest-cta-note{margin:0 0 6px;font-size:.74rem;line-height:1.45;text-align:center;opacity:.85}
+.empty-start-actions{grid-template-columns:1fr 1fr;max-width:520px}
+@media (max-width:420px){.empty-start-actions{grid-template-columns:1fr}}

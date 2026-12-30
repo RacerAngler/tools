@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.14-proto.3">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.14-proto.4">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v1814p3';
+      var RECOVER_KEY = 'poketrade_boot_recover_v1814p4';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -668,6 +668,7 @@
         <div id="guest-footer-nick-row" class="guest-footer-nick-row" hidden>
           <input id="input-guest-footer-nick" class="text-input guest-footer-nick-input" type="text" maxlength="20" autocomplete="off">
         </div>
+        <p id="guest-cta-note" class="guest-cta-note"></p>
         <div class="guest-footer-actions">
           <button id="btn-guest-phrases" class="btn btn-secondary btn-sm guest-phrases-btn" type="button" aria-label="Phrases">💬</button>
           <button id="btn-generate-return-qr" class="btn btn-primary btn-block req-board-cta" type="button"></button>
@@ -1371,7 +1372,14 @@
 
         <div id="bulk-list-image-card" class="bulk-list-image-card">
           <strong id="bulk-list-image-title"></strong>
-          <ol class="bulk-mini-steps">
+          <div class="list-image-flow" aria-hidden="true">
+            <div class="list-image-flow-step"><span class="list-image-flow-icon">📷</span><span id="bulk-list-image-short-1"></span></div>
+            <span class="list-image-flow-arrow">→</span>
+            <div class="list-image-flow-step"><span class="list-image-flow-icon">🤖</span><span id="bulk-list-image-short-2"></span></div>
+            <span class="list-image-flow-arrow">→</span>
+            <div class="list-image-flow-step"><span class="list-image-flow-icon">📋</span><span id="bulk-list-image-short-3"></span></div>
+          </div>
+          <ol class="bulk-mini-steps list-image-detail">
             <li id="bulk-list-image-step-1"></li>
             <li id="bulk-list-image-step-2"></li>
             <li id="bulk-list-image-step-3"></li>

@@ -862,7 +862,7 @@ export class HostUI {
             <p class="empty-start-desc">${escapeHtml(t(type === 'want' ? 'emptyStartDescWant' : 'emptyStartDescOffer', lang))}</p>
             <div class="empty-start-actions">
               <button class="btn btn-primary empty-start-btn empty-start-btn-primary" type="button" data-empty-bulk="${type}">${escapeHtml(t('btnEmptyListImage', lang))}</button>
-              <button class="btn btn-secondary empty-start-btn" type="button" data-empty-add="${type}">${escapeHtml(t('btnEmptyAdd', lang))}</button>
+              <button class="btn btn-primary empty-start-btn" type="button" data-empty-add="${type}">${escapeHtml(t('btnEmptyAdd', lang))}</button>
             </div>
           </div>`;
       } else {
@@ -2564,6 +2564,12 @@ export class HostUI {
     if (li1) li1.textContent = t('listImageStep1', lang);
     if (li2) li2.textContent = t('listImageStep2', lang);
     if (li3) li3.textContent = t('listImageStep3', lang);
+    const lis1 = this._el('#bulk-list-image-short-1');
+    const lis2 = this._el('#bulk-list-image-short-2');
+    const lis3 = this._el('#bulk-list-image-short-3');
+    if (lis1) lis1.textContent = t('listImageShort1', lang);
+    if (lis2) lis2.textContent = t('listImageShort2', lang);
+    if (lis3) lis3.textContent = t('listImageShort3', lang);
     const liCopy = this._el('#btn-list-image-copy-prompt');
     if (liCopy) liCopy.textContent = t('btnListImageCopyPrompt', lang);
     const liCard = this._el('#bulk-list-image-card');
@@ -3661,6 +3667,7 @@ export class HostUI {
       <div class="mono-badge" style="margin-bottom:8px;display:inline-block;">
         ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: meta.dupCount || 0, myth: meta.mythCount || 0, err: meta.errCount || 0 }))}${meta.matchedImgCount > 0 ? ` · 🖼️ ${meta.matchedImgCount}/${okList.length}${meta.mergedImgCount > 0 ? ` (→${meta.matchedImgCount - meta.mergedImgCount})` : ''}` : ''}${meta.matchedBgCount > 0 ? ` · 🏞️ ${meta.matchedBgCount}` : ''}${meta.roMatchedCount > 0 ? ` · ☁️ ${meta.roMatchedCount}` : ''}${meta.roAmbiguousCount > 0 ? ` · ⚠️ ${meta.roAmbiguousCount}` : ''}
       </div>
+      <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateOptional', lang))}</p>
       ${unmatchedBtnHtml}
       ${csvCatalogBarHtml}
       <div class="csv-preview-list">

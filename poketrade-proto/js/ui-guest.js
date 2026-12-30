@@ -1128,7 +1128,9 @@ export class GuestUI {
       ? `<span class="req-mutual-pill mono">★${wCount} ⇄${oCount}</span>`
       : '';
 
+    const ctaNote = this._el('#guest-cta-note');
     if (this.isCatalogMode) {
+      if (ctaNote) ctaNote.hidden = true;
       const isDirectPair = Boolean(this.onDirectDealFromCatalog && wCount === 1 && oCount === 1);
       const ctaKey = isDirectPair ? 'btnDirectDealPair' : 'catalogBtnToBoard';
       genBtn.disabled = (wCount === 0 && oCount === 0);
@@ -1139,6 +1141,10 @@ export class GuestUI {
     }
 
     const sentState = this._getInboxSentState();
+    if (ctaNote) {
+      ctaNote.hidden = false;
+      ctaNote.textContent = t(sentState.isInbox ? 'guestCtaNoteSend' : 'guestCtaNoteQr', lang);
+    }
     genBtn.disabled = false;
     genBtn.classList.toggle('is-sent-done', sentState.isAlreadySent);
     if (sentState.isInbox) {
@@ -1464,6 +1470,10 @@ export class GuestUI {
     }
     const lang = this.lang;
     const sentState = this._getInboxSentState();
+    if (ctaNote) {
+      ctaNote.hidden = false;
+      ctaNote.textContent = t(sentState.isInbox ? 'guestCtaNoteSend' : 'guestCtaNoteQr', lang);
+    }
     if (sentState.isAlreadySent) {
       // Zero-network duplicate guard: identical payload already delivered for this inbox
       this.showToast(t('toastInboxAlreadySent', lang), { duration: 3200 });

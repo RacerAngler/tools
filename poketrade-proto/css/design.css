@@ -11525,3 +11525,50 @@ html[data-theme="dark"] .approach-expiry-badge {
 /* v1.9.1-proto.5: detailed settings above export actions */
 .export-details{margin:10px 0 10px}
 .export-actions-stack{margin-top:0}
+
+/* v1.9.1-proto.6: lift tall/bottom windows, keep bottom breathing room.
+   Applies to bottom sheets (bulk, add/edit, approach, scan, guest-add,
+   single-AI-ZIP, paper board), tall centered sheets (help, guest help,
+   guest detail), the board drawer, and board/catalog shells.
+   Small centered dialogs (trade confirm, handshake, friend exchange,
+   phrase, guest match/return) and image zoom / lightbox stay centered
+   with their own padding. */
+.modal-backdrop:not(.is-center),
+#modal-help,
+#modal-guest-help,
+#modal-guest-detail,
+.drawer-backdrop,
+.board-backdrop,
+.catalog-backdrop{
+  padding-top:calc(10px + env(safe-area-inset-top));
+  padding-bottom:calc(36px + env(safe-area-inset-bottom));
+}
+.modal-backdrop:not(.is-center) .modal-sheet,
+#modal-help .modal-sheet,
+#modal-guest-help .modal-sheet,
+#modal-guest-detail .modal-sheet{
+  max-height:calc(100dvh - 46px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.drawer-sheet{
+  max-height:min(76dvh, calc(100dvh - 46px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+}
+.board-shell{
+  height:min(calc(100dvh - 46px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 800px);
+}
+.catalog-shell{
+  height:min(calc(100dvh - 46px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 820px);
+}
+
+/* v1.9.1-proto.6: full-screen overlays get the same bottom breathing room */
+.ro-browse-box{
+  padding-top:calc(10px + env(safe-area-inset-top));
+  padding-bottom:calc(36px + env(safe-area-inset-bottom));
+}
+#guest-shell.is-sheet-mode{
+  top:calc(10px + env(safe-area-inset-top));
+  bottom:calc(36px + env(safe-area-inset-bottom));
+  height:auto;
+}
+body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
+  bottom:calc(36px + env(safe-area-inset-bottom));
+}

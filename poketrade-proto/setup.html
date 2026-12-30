@@ -6,7 +6,7 @@
   <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
   <title>PokéTrade — Cloudflare KV セットアップ</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.5">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.6">
   <script>
     (function () {
       try {
@@ -32,8 +32,8 @@
       -webkit-overflow-scrolling: touch;
       position: static !important;
     }
-    .setup-shell { max-width: 600px; margin: 0 auto; padding: 14px 12px 48px; }
-    @media (min-width: 768px) { .setup-shell { max-width: 760px; padding: 20px 24px 56px; } }
+    .setup-shell { max-width: 600px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 12px calc(48px + env(safe-area-inset-bottom)); }
+    @media (min-width: 768px) { .setup-shell { max-width: 760px; padding: calc(20px + env(safe-area-inset-top)) 24px calc(56px + env(safe-area-inset-bottom)); } }
     .setup-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
     .setup-title { margin: 0; font-size: 1.12rem; font-weight: 900; }
     .setup-step-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--confirm-teal); color: #fff; font-size: 0.72rem; font-weight: 800; margin-bottom: 6px; }
@@ -351,9 +351,9 @@
 
       const container = $('#setup-content');
       try {
-        let res = await fetch(`./data/setup/${currentLang}.json?v=1.9.1-proto.5`, { cache: 'no-store' });
+        let res = await fetch(`./data/setup/${currentLang}.json?v=1.9.1-proto.6`, { cache: 'no-store' });
         if (!res.ok && currentLang !== 'en') {
-          res = await fetch(`./data/setup/en.json?v=1.9.1-proto.5`, { cache: 'no-store' });
+          res = await fetch(`./data/setup/en.json?v=1.9.1-proto.6`, { cache: 'no-store' });
         }
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const pack = await res.json();

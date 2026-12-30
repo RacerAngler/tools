@@ -11521,3 +11521,7 @@ html[data-theme="dark"] .approach-expiry-badge {
 #modal-export-pdf .export-modal-sheet{
   max-height:calc(100dvh - 46px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
+
+/* v1.9.1-proto.5: detailed settings above export actions */
+.export-details{margin:10px 0 10px}
+.export-actions-stack{margin-top:0}

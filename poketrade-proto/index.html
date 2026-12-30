@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.14-proto.6">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.14-proto.7">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v1814p6';
+      var RECOVER_KEY = 'poketrade_boot_recover_v1814p7';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -113,7 +113,8 @@
         <div id="host-next-step-banner" class="next-step-banner" hidden>
           <span id="next-step-banner-text" class="next-step-text"></span>
           <div class="next-step-actions">
-            <button id="btn-next-step-print" class="btn btn-primary btn-xs" type="button"></button>
+            <button id="btn-next-step-approach" class="btn btn-primary btn-xs" type="button"></button>
+            <button id="btn-next-step-print" class="btn btn-secondary btn-xs" type="button"></button>
             <button id="btn-next-step-catalog" class="btn btn-secondary btn-xs" type="button"></button>
             <button id="btn-next-step-dismiss" class="btn btn-icon btn-xs" type="button" aria-label="Dismiss">✕</button>
           </div>
@@ -1384,6 +1385,11 @@
             <li id="bulk-list-image-step-2"></li>
             <li id="bulk-list-image-step-3"></li>
           </ol>
+          <p id="bulk-list-image-multi" class="list-image-note"></p>
+          <div class="list-image-noai">
+            <span id="bulk-list-image-noai"></span>
+            <button id="btn-list-image-add-one" class="btn btn-secondary btn-xs" type="button"></button>
+          </div>
           <div class="bulk-list-image-actions">
             <button id="btn-list-image-copy-prompt" class="btn btn-primary btn-sm" type="button"></button>
           </div>

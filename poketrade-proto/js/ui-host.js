@@ -921,6 +921,8 @@ export class HostUI {
     if (!show) return;
     const txt = this._el('#next-step-banner-text');
     if (txt) txt.textContent = t('nextStepBannerText', lang);
+    const btnA = this._el('#btn-next-step-approach');
+    if (btnA) btnA.textContent = t('nextStepBtnApproach', lang);
     const btnP = this._el('#btn-next-step-print');
     if (btnP) btnP.textContent = t('nextStepBtnPrint', lang);
     const btnC = this._el('#btn-next-step-catalog');
@@ -2570,6 +2572,12 @@ export class HostUI {
     if (lis1) lis1.textContent = t('listImageShort1', lang);
     if (lis2) lis2.textContent = t('listImageShort2', lang);
     if (lis3) lis3.textContent = t('listImageShort3', lang);
+    const liMulti = this._el('#bulk-list-image-multi');
+    if (liMulti) liMulti.textContent = t('listImageMultiNote', lang);
+    const liNoAi = this._el('#bulk-list-image-noai');
+    if (liNoAi) liNoAi.textContent = t('listImageNoAiNote', lang);
+    const liAddOne = this._el('#btn-list-image-add-one');
+    if (liAddOne) liAddOne.textContent = t('btnEmptyAdd', lang);
     const liCopy = this._el('#btn-list-image-copy-prompt');
     if (liCopy) liCopy.textContent = t('btnListImageCopyPrompt', lang);
     const liCard = this._el('#bulk-list-image-card');
@@ -4418,6 +4426,13 @@ export class HostUI {
     this._el('#btn-close-bulk').addEventListener('click', () => {
       this._el('#modal-bulk').hidden = true;
       this.syncModalLock();
+    });
+    this._el('#btn-next-step-approach')?.addEventListener('click', () => {
+      this._el('#btn-approach')?.click();
+    });
+    this._el('#btn-list-image-add-one')?.addEventListener('click', () => {
+      this._el('#modal-bulk').hidden = true;
+      this.openAddModal(this.bulk.defaultType === 'offer' ? 'offer' : 'want');
     });
     this._el('#btn-next-step-print')?.addEventListener('click', () => {
       this._el('#btn-print-offer')?.click();

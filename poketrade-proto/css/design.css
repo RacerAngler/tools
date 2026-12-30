@@ -10675,6 +10675,9 @@ html[data-theme="dark"] .gender-badge.is-f { color: #F472B6; }
 .bulk-csv-toolbar #btn-paste-bulk-csv {
   flex: 1;
 }
+#bulk-csv-preview {
+  scroll-margin-top: 16px;
+}
 #input-bulk-csv {
   scroll-margin-top: 16px;
   font-size: 16px;

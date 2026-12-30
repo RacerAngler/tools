@@ -4842,8 +4842,12 @@ export class HostUI {
       }
     });
     this._el('#input-bulk-csv')?.addEventListener('paste', () => {
-      setTimeout(() => {
-        if (this._el('#input-bulk-csv')?.value.trim()) this._parseAndPreviewCsv();
+      setTimeout(async () => {
+        if (!this._el('#input-bulk-csv')?.value.trim()) return;
+        await this._parseAndPreviewCsv();
+        // Pasting the AI answer jumps to the preview top so the imported
+        // list is visible; typing/editing and target changes do not scroll.
+        this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 50);
     });
     document.addEventListener('visibilitychange', () => {
@@ -4873,10 +4877,8 @@ export class HostUI {
         ta.blur();
         this.bulk.mismatchDismissed = false;
         this.showToast(t('toastCsvPasted', this.lang));
-        this._parseAndPreviewCsv();
-        setTimeout(() => {
-          this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 80);
+        await this._parseAndPreviewCsv();
+        this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       } catch {
         // Fallback: scroll textarea to top of modal and focus

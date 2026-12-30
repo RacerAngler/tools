@@ -11510,3 +11510,14 @@ html[data-theme="dark"] .approach-expiry-badge {
 .export-usage-tip{margin:6px 0 0;line-height:1.45}
 .export-modal-tip{margin:6px 0 0}
 .export-details{margin-top:10px}
+
+
+/* v1.9.1-proto.4: lift paper-board window, keep bottom breathing room */
+#modal-export-pdf{
+  align-items:flex-end;
+  padding-top:calc(10px + env(safe-area-inset-top));
+  padding-bottom:calc(36px + env(safe-area-inset-bottom));
+}
+#modal-export-pdf .export-modal-sheet{
+  max-height:calc(100dvh - 46px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}

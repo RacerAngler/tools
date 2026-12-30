@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.8.14-proto.10">
+  <link rel="stylesheet" href="./css/design.css?v=1.8.14-proto.11">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v1814p10';
+      var RECOVER_KEY = 'poketrade_boot_recover_v1814p11';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1201,6 +1201,14 @@
           </div>
         </div>
 
+        <details id="add-single-ai" class="single-ai-box">
+          <summary id="lbl-single-ai-title"></summary>
+          <p id="lbl-single-ai-hint" class="field-help" style="margin:6px 0;"></p>
+          <button id="btn-single-ai-copy" class="btn btn-secondary btn-sm" type="button"></button>
+          <div class="field-label" id="lbl-single-ai-paste" style="margin-top:8px;"></div>
+          <textarea id="input-single-ai" class="csv-textarea single-ai-textarea"></textarea>
+        </details>
+
         <div id="add-quick-specials-wrap" class="field-group">
           <span class="field-label" id="lbl-quick-specials"></span>
           <div id="add-quick-specials" class="filter-chips-scroll"></div>
@@ -1287,6 +1295,7 @@
             <button id="bg-special" class="chip" type="button"></button>
           </div>
           <div id="add-bg-img-controls-wrap" hidden>
+            <span class="field-label" id="lbl-bg-img-field"></span>
             <div class="custom-img-row">
               <img id="add-bg-img-preview" class="custom-img-thumb custom-bg-thumb is-zoomable" src="" alt="" hidden decoding="async">
               <input id="input-add-bg-img" type="file" accept="image/*" hidden>
@@ -1372,7 +1381,10 @@
 
 
         <div id="bulk-list-image-card" class="bulk-list-image-card">
-          <strong id="bulk-list-image-title"></strong>
+          <div class="bulk-list-image-head">
+            <strong id="bulk-list-image-title"></strong>
+            <button id="btn-help-bulk" class="btn-help-link" type="button" data-help-jump="sec2#bulk-spec"></button>
+          </div>
           <div class="list-image-flow" aria-hidden="true">
             <div class="list-image-flow-step"><span class="list-image-flow-icon">📷</span><span id="bulk-list-image-short-1"></span></div>
             <span class="list-image-flow-arrow">→</span>
@@ -1385,7 +1397,6 @@
             <li id="bulk-list-image-step-2"></li>
             <li id="bulk-list-image-step-3"></li>
           </ol>
-          <p id="bulk-list-image-multi" class="list-image-note"></p>
           <div class="list-image-noai">
             <span id="bulk-list-image-noai"></span>
             <button id="btn-list-image-rapid" class="btn btn-secondary btn-xs" type="button"></button>
@@ -1478,29 +1489,6 @@
         </div>
 
         <div id="bulk-panel-csv" hidden>
-          <div class="bulk-stepper bulk-stepper-4" id="ai-stepper" aria-label="Steps">
-            <span class="bulk-step-pill is-active" id="ai-step-ind-1"></span>
-            <span class="bulk-step-arrow" aria-hidden="true">→</span>
-            <span class="bulk-step-pill is-external" id="ai-step-ind-2"></span>
-            <span class="bulk-step-arrow" aria-hidden="true">→</span>
-            <span class="bulk-step-pill" id="ai-step-ind-3"></span>
-            <span class="bulk-step-arrow" aria-hidden="true">→</span>
-            <span class="bulk-step-pill" id="ai-step-ind-4"></span>
-          </div>
-
-          <div class="steps-box" id="bulk-csv-steps-box">
-            <div class="steps-box-head">
-              <strong id="bulk-csv-steps-title"></strong>
-              <button id="btn-help-bulk" class="btn-help-link" type="button" data-help-jump="sec2#bulk-spec"></button>
-            </div>
-            <p id="bulk-csv-step-1"></p>
-            <p id="bulk-csv-step-2"></p>
-            <p id="bulk-csv-step-3"></p>
-          </div>
-
-          <div class="bulk-prompt-row" id="bulk-ai-step1-box">
-            <button id="btn-copy-ai-prompt" class="btn btn-primary btn-sm btn-block" type="button"></button>
-          </div>
           <div id="bulk-ai-next-banner" class="bulk-ai-next-banner" role="status" hidden></div>
 
           <input id="input-bulk-images" type="file" accept="image/*" multiple hidden>
@@ -1562,7 +1550,6 @@
           </div>
         </div>
 
-        <button id="btn-bulk-other-methods" class="btn btn-ghost btn-block bulk-other-methods-btn" type="button" aria-expanded="false"></button>
         <div id="bulk-tabs-wrap" class="segmented-tabs segmented-tabs-3" hidden>
           <button id="tab-bulk-crop" class="seg-tab" type="button"></button>
           <button id="tab-bulk-rapid" class="seg-tab" type="button"></button>

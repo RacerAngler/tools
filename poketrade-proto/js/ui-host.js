@@ -2,7 +2,7 @@
 // PokéTrade Board v1.1.0 — Host Inventory, AND Filters, Sort & Smart Bulk (Phase B)
 // ==========================================================================
 
-import { t, getFormLabel, getAllFormLabelVariants, getAiCsvPrompt, getPromptReportLangName, getSpeechLocale } from './i18n.js';
+import { t, getFormLabel, getAllFormLabelVariants, getAiCsvPrompt, getAiSinglePrompt, getPromptReportLangName, getSpeechLocale } from './i18n.js';
 import {
   QUICK_SPECIAL_SPECIES,
   getSpecialPickerForDex,
@@ -470,7 +470,6 @@ export class HostUI {
     // Bulk modal state (Append default / Replace selectable)
     this.bulk = {
       activeTab: 'csv',
-      showOtherMethods: false,
       importMode: 'append',
       overrideTarget: 'auto',
       defaultType: 'offer',
@@ -1146,6 +1145,8 @@ export class HostUI {
       shinyOnlyCostumes: false
     };
     this._el('#input-add-search').value = '';
+    const singleAiEl = this._el('#input-single-ai');
+    if (singleAiEl) singleAiEl.value = '';
     this._renderAddModal();
     this._el('#modal-add').hidden = false;
     this.syncModalLock();
@@ -1214,6 +1215,8 @@ export class HostUI {
       shinyOnlyCostumes: false
     };
     this._el('#input-add-search').value = '';
+    const singleAiEl = this._el('#input-single-ai');
+    if (singleAiEl) singleAiEl.value = '';
     this._syncManifestAndRefreshEditor();
     this._renderAddModal();
     this._el('#modal-add').hidden = false;
@@ -1429,6 +1432,16 @@ export class HostUI {
     const activePreviewUrl = ed.pendingCustomImage || (ed.customImageId ? this.store.getCustomImage(ed.customImageId) : '') || this._resolveRoPreviewSrc(ed.roCostume, 'costume');
     const lblCImg = this._el('#lbl-custom-img');
     if (lblCImg) lblCImg.textContent = t('fieldCustomImage', lang);
+    const lblSingleAi = this._el('#lbl-single-ai-title');
+    if (lblSingleAi) lblSingleAi.textContent = t('singleAiTitle', lang);
+    const hintSingleAi = this._el('#lbl-single-ai-hint');
+    if (hintSingleAi) hintSingleAi.textContent = t('singleAiHint', lang);
+    const btnSingleAi = this._el('#btn-single-ai-copy');
+    if (btnSingleAi) btnSingleAi.textContent = t('btnListImageCopyPrompt', lang);
+    const lblSingleAiPaste = this._el('#lbl-single-ai-paste');
+    if (lblSingleAiPaste) lblSingleAiPaste.textContent = t('bulkPasteAiLabel', lang);
+    const lblBgField = this._el('#lbl-bg-img-field');
+    if (lblBgField) lblBgField.textContent = t('fieldBgImage', lang);
     const btnPickCImg = this._el('#btn-pick-custom-img');
     if (btnPickCImg) btnPickCImg.textContent = t('btnPickCustomImage', lang);
     const btnClrCImg = this._el('#btn-clear-custom-img');
@@ -2283,6 +2296,151 @@ export class HostUI {
     );
   }
 
+
+  async _copySingleAiPrompt() {
+    const prompt = this._appendRoCatalogHintToPrompt(getAiSinglePrompt(this.lang));
+    try {
+      await navigator.clipboard.writeText(prompt);
+      this.showToast(t('toastPromptCopied', this.lang));
+    } catch {
+      window.prompt('Copy:', prompt);
+    }
+  }
+
+  // Parse one AI reply row (same CSV format as bulk import) and fill the
+  // add/edit editor fields. Catalog costume/bg link only on an exact
+  // catalog match while the catalog is enabled; otherwise the costume /
+  // background name goes to the manual fields for the user to adjust.
+  async _applySingleAiReply(rawText) {
+    const lang = this.lang;
+    const ed = this.editor;
+    if (!ed) return false;
+    const cleaned = String(rawText || '').replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '');
+    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    let parsed = null;
+    for (const line of lines) {
+      let cols = splitBulkCsvLine(line);
+      if (cols.length < 2) continue;
+      const firstNorm = normalizeQuery(cols[0]);
+      if (['区分', 'type', '種別'].includes(firstNorm)) continue;
+      // Tolerate a row without the Type column.
+      if (!['lf', 'want', 'ft', 'offer', '欲しい', '求', '出せる', '譲', '出'].includes(firstNorm)
+          && this.pokedex.resolveByNameOrDex(cols[0])
+          && !this.pokedex.resolveByNameOrDex(cols[1])) {
+        cols = ['OFFER', ...cols];
+      }
+      const entry = this.pokedex.resolveByNameOrDex(cols[1]);
+      if (!entry || this.pokedex.isUntradableMythical(entry.dex)) continue;
+      let rawFormCol = String(cols[2] || '').trim();
+      let gender = '';
+      const gSuffix = rawFormCol.match(/(?:\s*[(（]\s*(male|female|オス|メス|♂|♀)\s*[)）]|\s*(♂|♀))\s*$/i);
+      if (gSuffix) {
+        const gTok = (gSuffix[1] || gSuffix[2] || '').toLowerCase();
+        gender = (gTok === 'female' || gTok === 'メス' || gTok === '♀') ? 'f' : 'm';
+        rawFormCol = rawFormCol.slice(0, gSuffix.index).trim();
+      }
+      const { form, formLabel } = parseFormToken(rawFormCol, entry.dex);
+      parsed = {
+        entry,
+        form,
+        formLabel,
+        gender,
+        shiny: parseBoolToken(cols[3]),
+        bg: parseBgToken(cols[4]),
+        gmax: parseBoolToken(cols[5]),
+        move: parseBoolToken(cols[6]),
+        qty: Math.max(1, parseInt(cols[7], 10) || 1),
+        note: String(cols[8] || '').trim().slice(0, 24)
+      };
+      break;
+    }
+    if (!parsed) {
+      this.showToast(t('toastSingleAiFailed', lang), { duration: 4200 });
+      return false;
+    }
+
+    // Edit mode keeps the species locked; attributes still apply.
+    if (ed.mode !== 'edit') {
+      ed.selectedDex = parsed.entry.dex;
+      const picker = getSpecialPickerForDex(parsed.entry.dex);
+      if (picker?.multi) {
+        ed.unownSelected = new Set([/^[A-Z!?]$/.test(parsed.form) ? parsed.form : 'A']);
+      }
+    }
+    ed.form = parsed.form;
+    ed.customForm = parsed.form === 'costume' ? String(parsed.formLabel || '').slice(0, 64) : '';
+    ed.gender = parsed.gender;
+    ed.shiny = parsed.shiny;
+    ed.bg = parsed.bg;
+    ed.gmax = parsed.gmax && hasGmaxForDex(ed.selectedDex);
+    ed.move = parsed.move;
+    if (ed.type === 'offer') ed.qty = parsed.qty;
+    ed.note = parsed.note;
+    ed.roCostume = null;
+    ed.roBg = null;
+    ed.roCostumeQuery = '';
+    ed.roBgQuery = '';
+
+    const prefs = this.store.getState().prefs || {};
+    if (prefs.roCatalogEnabled === true) {
+      const manifestBase = resolveCatalogManifestBaseUrl(prefs);
+      let manifest = manifestBase ? getCachedManifest() : null;
+      if (manifestBase && (!manifest || manifest.baseUrl !== manifestBase) && navigator.onLine !== false) {
+        const syncRes = await syncCatalogManifest(manifestBase, { ifMissingOnly: true }).catch(() => null);
+        if (syncRes?.manifest) manifest = syncRes.manifest;
+      }
+      if (manifest?.items?.length) {
+        const match = matchCatalogForCsvRow(manifest, {
+          dex: ed.selectedDex,
+          pokemonNames: [parsed.entry.names?.en, parsed.entry.names?.ja].filter(Boolean),
+          form: parsed.form,
+          formLabel: parsed.formLabel,
+          gender: parsed.gender,
+          shiny: parsed.shiny,
+          bg: parsed.bg,
+          note: parsed.note,
+          imageCol: '',
+          bgImageCol: ''
+        });
+        if (match.costume.status === 'matched' && match.costume.best && !ed.pendingCustomImage && !ed.customImageId) {
+          const item = match.costume.best;
+          const k = resolveItemAssetKeys(item, parsed.shiny);
+          if (!k.missingAsset) {
+            ed.roCostume = {
+              roCostumeId: item.id,
+              roCostumeThumbKey: k.thumbKey,
+              roCostumeStdKey: k.stdKey,
+              roCostumeVer: k.v,
+              label: item.label || '',
+              usedNormalFallback: Boolean(k.usedNormalFallback)
+            };
+            ed.form = 'costume';
+            ed.customForm = String(item.label || '').slice(0, 64);
+          }
+        }
+        if (match.bg.status === 'matched' && match.bg.best && !ed.pendingBgImage && !ed.bgImageId) {
+          const item = match.bg.best;
+          const k = resolveItemAssetKeys(item, false);
+          if (!k.missingAsset) {
+            ed.roBg = {
+              roBgId: item.id,
+              roBgThumbKey: k.thumbKey,
+              roBgStdKey: k.stdKey,
+              roBgVer: k.v,
+              label: item.label || ''
+            };
+            ed.bg = item.bgKind === 'special' ? 'special' : 'location';
+          }
+        }
+      }
+    }
+
+    this._resetPickerAutoScrollState({ costume: Boolean(ed.roCostume), bg: Boolean(ed.roBg) });
+    this._renderAddModal();
+    this.showToast(t('toastSingleAiApplied', lang));
+    return true;
+  }
+
   async _copyAiCsvPrompt() {
     const prompt = this._appendRoCatalogHintToPrompt(getAiCsvPrompt(this.lang));
     try {
@@ -2301,7 +2459,6 @@ export class HostUI {
   openBulkModal(defaultType, initialTab = 'csv') {
     this.bulk.defaultType = defaultType;
     this.bulk.activeTab = ['csv', 'crop', 'rapid'].includes(initialTab) ? initialTab : 'csv';
-    this.bulk.showOtherMethods = this.bulk.activeTab !== 'csv';
     this.bulk.overrideTarget = 'auto';
     this.bulk.mismatchDismissed = false;
     this.bulk.aiPromptCopied = false;
@@ -2342,7 +2499,6 @@ export class HostUI {
 
   _openBulkTab(tab) {
     this.bulk.activeTab = tab;
-    this.bulk.showOtherMethods = true;
     this.bulk.aiPromptCopied = false;
     this.bulk.aiReturnedFromExt = false;
     this._renderBulkModal();
@@ -2435,8 +2591,6 @@ export class HostUI {
     if (lis1) lis1.textContent = t('listImageShort1', lang);
     if (lis2) lis2.textContent = t('listImageShort2', lang);
     if (lis3) lis3.textContent = t('listImageShort3', lang);
-    const liMulti = this._el('#bulk-list-image-multi');
-    if (liMulti) liMulti.textContent = t('listImageMultiNote', lang);
     const liNoAi = this._el('#bulk-list-image-noai');
     if (liNoAi) liNoAi.textContent = t('listImageNoAiNote', lang);
     const liRapid = this._el('#btn-list-image-rapid');
@@ -2458,23 +2612,11 @@ export class HostUI {
     this._el('#bulk-panel-crop').hidden = this.bulk.activeTab !== 'crop';
     this._el('#bulk-panel-rapid').hidden = this.bulk.activeTab !== 'rapid';
     this._el('#bulk-panel-csv').hidden = this.bulk.activeTab !== 'csv';
+    // No "other methods" fold: the AI screen is this screen, and crop /
+    // rapid are reached from the no-AI direct buttons. The tab row only
+    // appears inside crop / rapid so the user can switch back.
     const tabsWrap = this._el('#bulk-tabs-wrap');
-    if (tabsWrap) tabsWrap.hidden = !this.bulk.showOtherMethods;
-    const otherBtn = this._el('#btn-bulk-other-methods');
-    if (otherBtn) {
-      otherBtn.textContent = `${t('bulkOtherMethods', lang)} ${this.bulk.showOtherMethods ? '▴' : '▾'}`;
-      otherBtn.setAttribute('aria-expanded', String(Boolean(this.bulk.showOtherMethods)));
-    }
-    // Main flow (list image -> copy -> paste) stays one screen: hide the
-    // stepper / mode switch / duplicated steps & copy row until the user
-    // opens "other methods".
-    const isMainFlow = this.bulk.activeTab === 'csv' && !this.bulk.showOtherMethods;
-    const aiStepper = this._el('#ai-stepper');
-    if (aiStepper) aiStepper.hidden = isMainFlow;
-    const csvStepsBox = this._el('#bulk-csv-steps-box');
-    if (csvStepsBox) csvStepsBox.hidden = isMainFlow;
-    const aiStep1Box = this._el('#bulk-ai-step1-box');
-    if (aiStep1Box) aiStep1Box.hidden = isMainFlow;
+    if (tabsWrap) tabsWrap.hidden = this.bulk.activeTab === 'csv';
     const pasteLbl = this._el('#lbl-bulk-paste-ai');
     if (pasteLbl) pasteLbl.textContent = t('bulkPasteAiLabel', lang);
 
@@ -2483,31 +2625,6 @@ export class HostUI {
     const lblAdv = this._el('#lbl-bulk-ai-adv');
     if (lblAdv) lblAdv.textContent = t('bulkAdvOptionsLabel', lang);
     const hasCsvValid = (this.bulk.csvParsed || []).some((r) => r.ok);
-    const hasRawInput = Boolean((this._el('#input-bulk-csv')?.value || '').trim()) || (this.bulk.images || []).length > 0;
-    const aiStep = hasCsvValid ? 4 : (this.bulk.aiReturnedFromExt || hasRawInput) ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
-    const aiS1 = this._el('#ai-step-ind-1');
-    const aiS2 = this._el('#ai-step-ind-2');
-    const aiS3 = this._el('#ai-step-ind-3');
-    const aiS4 = this._el('#ai-step-ind-4');
-    if (aiS1) {
-      aiS1.textContent = t('aiStep1Pill', lang);
-      aiS1.classList.toggle('is-active', aiStep === 1);
-      aiS1.classList.toggle('is-done', aiStep > 1);
-    }
-    if (aiS2) {
-      aiS2.textContent = t('aiStepExtPill', lang);
-      aiS2.classList.toggle('is-active', aiStep === 2);
-      aiS2.classList.toggle('is-done', aiStep > 2);
-    }
-    if (aiS3) {
-      aiS3.textContent = t('aiStep2Pill', lang);
-      aiS3.classList.toggle('is-active', aiStep === 3);
-      aiS3.classList.toggle('is-done', aiStep > 3);
-    }
-    if (aiS4) {
-      aiS4.textContent = t('aiStep3Pill', lang);
-      aiS4.classList.toggle('is-active', aiStep === 4);
-    }
     const pasteNext = Boolean(this.bulk.aiPromptCopied && !hasCsvValid);
     this._el('#input-bulk-csv')?.classList.toggle('is-paste-next', pasteNext);
     this._el('#lbl-bulk-paste-ai')?.classList.toggle('is-next', pasteNext);
@@ -2519,17 +2636,6 @@ export class HostUI {
         nextBanner.textContent = t('bulkAiCopiedNextText', lang);
       }
     }
-    const copyBtn1 = this._el('#btn-copy-ai-prompt');
-    if (copyBtn1) {
-      copyBtn1.classList.toggle('btn-primary', aiStep === 1);
-      copyBtn1.classList.toggle('btn-secondary', aiStep !== 1);
-    }
-
-    this._el('#bulk-csv-steps-title').textContent = t('bulkCsvStepsTitle', lang);
-    this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
-    this._el('#bulk-csv-step-2').textContent = t('bulkCsvStep2', lang);
-    this._el('#bulk-csv-step-3').textContent = t('bulkCsvStep3', lang);
-    this._el('#btn-copy-ai-prompt').textContent = t('btnCopyPromptEn', lang);
     const lblBulkDedup = this._el('#lbl-bulk-dedup-img');
     if (lblBulkDedup) lblBulkDedup.textContent = t('labelDedupSimilarImages', lang);
     const chkBulkDedup = this._el('#chk-bulk-dedup-img');
@@ -3726,15 +3832,6 @@ export class HostUI {
       const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
     importBtn.textContent = t('btnImportRows', lang, { count: okList.length });
-    const hasRawNow = Boolean((this._el('#input-bulk-csv')?.value || '').trim()) || (this.bulk.images || []).length > 0;
-    const aiStepNow = okList.length > 0 ? 4 : (this.bulk.aiReturnedFromExt || hasRawNow) ? 3 : this.bulk.aiPromptCopied ? 2 : 1;
-    this._el('#ai-step-ind-1')?.classList.toggle('is-active', aiStepNow === 1);
-    this._el('#ai-step-ind-1')?.classList.toggle('is-done', aiStepNow > 1);
-    this._el('#ai-step-ind-2')?.classList.toggle('is-active', aiStepNow === 2);
-    this._el('#ai-step-ind-2')?.classList.toggle('is-done', aiStepNow > 2);
-    this._el('#ai-step-ind-3')?.classList.toggle('is-active', aiStepNow === 3);
-    this._el('#ai-step-ind-3')?.classList.toggle('is-done', aiStepNow > 3);
-    this._el('#ai-step-ind-4')?.classList.toggle('is-active', aiStepNow === 4);
     const nb = this._el('#bulk-ai-next-banner');
     if (nb) nb.hidden = !(this.bulk.aiPromptCopied && okList.length === 0);
   }
@@ -3929,6 +4026,14 @@ export class HostUI {
     });
 
     // Add/Edit Modal Events
+    this._el('#btn-single-ai-copy')?.addEventListener('click', () => this._copySingleAiPrompt());
+    this._el('#input-single-ai')?.addEventListener('paste', (e) => {
+      const text = e.clipboardData?.getData('text') || '';
+      setTimeout(() => {
+        const val = this._el('#input-single-ai')?.value || text;
+        if (val.trim()) this._applySingleAiReply(val);
+      }, 50);
+    });
     this._el('#btn-close-add').addEventListener('click', () => {
       this._resetPickerAutoScrollState({ costume: false, bg: false });
       this._el('#modal-add').hidden = true;
@@ -3949,6 +4054,8 @@ export class HostUI {
       this.editor.region = btn.dataset.addRegion;
       this.editor.regionLimit = 120;
       this._el('#input-add-search').value = '';
+    const singleAiEl = this._el('#input-single-ai');
+    if (singleAiEl) singleAiEl.value = '';
       this._renderAddSearchResults();
       const listEl = this._el('#add-search-results');
       if (listEl) listEl.scrollTop = 0;
@@ -4289,13 +4396,6 @@ export class HostUI {
       this.bulk.aiPromptCopied = false;
       this.bulk.aiReturnedFromExt = false;
     };
-    this._el('#btn-bulk-other-methods')?.addEventListener('click', () => {
-      this.bulk.showOtherMethods = !this.bulk.showOtherMethods;
-      this._renderBulkModal();
-      if (this.bulk.showOtherMethods) {
-        this._el('#bulk-tabs-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-    });
     this._el('#tab-bulk-crop')?.addEventListener('click', () => {
       this.bulk.activeTab = 'crop';
       resetAiCopyBanner();
@@ -4543,7 +4643,6 @@ export class HostUI {
     this._el('#btn-bulk-override-want')?.addEventListener('click', () => setBulkOverride('want'));
     this._el('#btn-bulk-override-offer')?.addEventListener('click', () => setBulkOverride('offer'));
 
-    this._el('#btn-copy-ai-prompt').addEventListener('click', () => this._copyAiCsvPrompt());
     this._el('#btn-list-image-copy-prompt')?.addEventListener('click', () => this._copyAiCsvPrompt());
     // Image supplement for catalog-unmatched costume/background rows only.
     this._el('#input-bulk-images')?.addEventListener('change', async (e) => {

@@ -2431,17 +2431,12 @@ export class HostUI {
       this.bulk.aiPromptCopied = true;
       this._renderBulkModal();
       this.showToast(t('toastPromptCopied', this.lang));
-      this._focusBulkPasteField();
+      // No scroll/focus here: moving the screen right after copying hides
+      // the steps and the toast. The paste field highlight (is-paste-next)
+      // already marks where the reply goes.
     } catch {
       window.prompt('Copy:', prompt);
     }
-  }
-
-  _focusBulkPasteField() {
-    const csvInput = this._el('#input-bulk-csv');
-    if (!csvInput || this.bulk.activeTab !== 'csv') return;
-    csvInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(() => csvInput.focus({ preventScroll: true }), 350);
   }
 
   openBulkModal(defaultType) {
@@ -2747,7 +2742,6 @@ export class HostUI {
     warnEl.hidden = this.bulk.importMode !== 'replace';
 
     this._el('#input-bulk-csv').placeholder = t('bulkCsvPlaceholderEn', lang);
-    this._el('#btn-preview-csv').textContent = t('btnPreviewCsv', lang);
     const btnPasteCsv = this._el('#btn-paste-bulk-csv');
     if (btnPasteCsv) btnPasteCsv.textContent = t('btnPasteBulkCsv', lang);
     const btnClearCsv = this._el('#btn-clear-bulk-csv');
@@ -4737,7 +4731,6 @@ export class HostUI {
         this.bulk.aiPromptCopied = true;
         this._renderBulkModal();
         this.showToast(t('toastPromptCopied', this.lang));
-        this._focusBulkPasteField();
       } catch {
         window.prompt('Copy:', prompt);
       }
@@ -4806,8 +4799,7 @@ export class HostUI {
       }
       setTimeout(() => {
         const impBtn = this._el('#btn-import-csv');
-        const prevBtn = this._el('#btn-preview-csv');
-        const target = (impBtn && !impBtn.hidden) ? impBtn : (prevBtn && !prevBtn.hidden ? prevBtn : null);
+        const target = (impBtn && !impBtn.hidden) ? impBtn : null;
         if (target) {
           target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         } else {
@@ -4832,12 +4824,21 @@ export class HostUI {
         this.bulk.aiReturnedFromExt = true;
       }
       this._renderBulkModal();
-      // Pasted CSV goes straight to preview without an extra tap.
+      // Typing/pasting goes straight to preview without an extra tap;
+      // clearing the field clears the preview too.
       clearTimeout(this._bulkCsvAutoTimer);
-      if (val.includes(',') && val.trim().length >= 10) {
+      if (val.trim()) {
         this._bulkCsvAutoTimer = setTimeout(() => {
           if (this._el('#input-bulk-csv')?.value.trim()) this._parseAndPreviewCsv();
         }, 700);
+      } else {
+        this.bulk.roParseSeq = (this.bulk.roParseSeq || 0) + 1;
+        this.bulk.csvParsed = [];
+        this.bulk._lastSummaryMeta = null;
+        this.bulk.roSelections = {};
+        this.bulk.roBrowseRow = null;
+        this._renderBulkRoBrowsePortal();
+        this._renderCsvPreviewHtml();
       }
     });
     this._el('#input-bulk-csv')?.addEventListener('paste', () => {
@@ -4850,8 +4851,9 @@ export class HostUI {
         const bulkModal = this._el('#modal-bulk');
         if (bulkModal && !bulkModal.hidden && this.bulk.activeTab === 'csv') {
           this.bulk.aiReturnedFromExt = true;
+          // Returning from the AI app: highlight only, no scroll/focus,
+          // so the user lands back where they left the screen.
           this._renderBulkModal();
-          this._focusBulkPasteField();
         }
       }
     });
@@ -4904,18 +4906,6 @@ export class HostUI {
       }, 260);
     });
 
-    this._el('#btn-preview-csv').addEventListener('click', () => {
-      this._el('#input-bulk-csv')?.blur();
-      this.bulk.mismatchDismissed = false;
-      this._parseAndPreviewCsv();
-      setTimeout(() => {
-        this._el('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 60);
-      const impBtn = this._el('#btn-import-csv');
-      if (impBtn && !impBtn.hidden) {
-        setTimeout(() => impBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
-      }
-    });
     this._el('#btn-import-csv').addEventListener('click', async () => {
         const importBtnEl = this._el('#btn-import-csv');
         if (this._importingCsv) return;

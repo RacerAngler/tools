@@ -82,6 +82,38 @@ function splitBulkCsvLine(rawLine) {
   return cols;
 }
 
+// AI replies copied as a whole contain prose around the CSV code block.
+// Only rows starting with a Type token (WANT/OFFER/LF/FT or the Japanese
+// equivalents) are import data; explanation lines, code fences and blank
+// lines are ignored instead of being counted as parse errors.
+const BULK_CSV_WANT_TOKENS = new Set(['lf', 'want', '欲しい', '求'].map((s) => normalizeQuery(s)));
+const BULK_CSV_OFFER_TOKENS = new Set(['ft', 'offer', '出せる', '譲', '出'].map((s) => normalizeQuery(s)));
+const BULK_CSV_HEADER_TOKENS = new Set(['区分', 'type', '種別'].map((s) => normalizeQuery(s)));
+
+function extractAiCsvLines(rawText) {
+  const out = [];
+  for (const rawLine of String(rawText || '').split(/\r?\n/)) {
+    let line = rawLine.trim();
+    if (!line || /^```/.test(line) || /^~~~/.test(line)) continue;
+    // Tolerate markdown decoration around a row (quote / bullet / numbering).
+    line = line.replace(/^(?:>\s*|[-*+]\s+|\d+[.)]\s+)+/, '').trim();
+    // Tolerate a markdown table row: | WANT | Pikachu | ... |
+    if (line.startsWith('|')) {
+      const cells = line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+      if (cells.length >= 2 && cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
+      line = cells.join(',');
+    }
+    const cols = splitBulkCsvLine(line);
+    if (cols.length < 2 || !String(cols[1] || '').trim()) continue;
+    const firstNorm = normalizeQuery(cols[0]);
+    if (BULK_CSV_HEADER_TOKENS.has(firstNorm)) continue;
+    if (BULK_CSV_WANT_TOKENS.has(firstNorm) || BULK_CSV_OFFER_TOKENS.has(firstNorm)) {
+      out.push(line);
+    }
+  }
+  return out;
+}
+
 function normCsvToken(val) {
   let s = String(val || '').trim().normalize('NFKC');
   s = s.replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
@@ -2315,16 +2347,24 @@ export class HostUI {
     const lang = this.lang;
     const ed = this.editor;
     if (!ed) return false;
-    const cleaned = String(rawText || '').replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '');
-    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    // Accept the whole AI reply as pasted: prefer the CSV row(s) and
+    // ignore surrounding explanation text / code fences. Only when no
+    // Type row exists, fall back to scanning for a row without Type.
+    const csvLines = extractAiCsvLines(rawText);
+    const lines = csvLines.length
+      ? csvLines
+      : String(rawText || '')
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l && !/^```/.test(l) && !/^~~~/.test(l));
     let parsed = null;
     for (const line of lines) {
       let cols = splitBulkCsvLine(line);
       if (cols.length < 2) continue;
       const firstNorm = normalizeQuery(cols[0]);
-      if (['区分', 'type', '種別'].includes(firstNorm)) continue;
+      if (BULK_CSV_HEADER_TOKENS.has(firstNorm)) continue;
       // Tolerate a row without the Type column.
-      if (!['lf', 'want', 'ft', 'offer', '欲しい', '求', '出せる', '譲', '出'].includes(firstNorm)
+      if (!BULK_CSV_WANT_TOKENS.has(firstNorm) && !BULK_CSV_OFFER_TOKENS.has(firstNorm)
           && this.pokedex.resolveByNameOrDex(cols[0])
           && !this.pokedex.resolveByNameOrDex(cols[1])) {
         cols = ['OFFER', ...cols];
@@ -3019,8 +3059,9 @@ export class HostUI {
     const isReplace = this.bulk.importMode === 'replace';
     const parseSeq = ++this.bulk.roParseSeq;
 
-    const cleaned = rawText.replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '');
-    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    // Accept the whole AI reply as pasted: keep only the CSV rows and
+    // ignore surrounding explanation text / code fences.
+    const lines = extractAiCsvLines(rawText);
 
     // Ensure RO Catalog manifest is available for metadata normalization even when image display is OFF
     const state = this.store.getState();
@@ -3085,10 +3126,10 @@ export class HostUI {
       }
 
       const firstNorm = normalizeQuery(cols[0]);
-      if (['区分', 'type', '種別'].includes(firstNorm)) continue;
+      if (BULK_CSV_HEADER_TOKENS.has(firstNorm)) continue;
 
-      const isExplicitWant = ['lf', 'want', '欲しい', '求'].includes(firstNorm);
-      const isExplicitOffer = ['ft', 'offer', '出せる', '譲', '出'].includes(firstNorm);
+      const isExplicitWant = BULK_CSV_WANT_TOKENS.has(firstNorm);
+      const isExplicitOffer = BULK_CSV_OFFER_TOKENS.has(firstNorm);
       const csvType = isExplicitWant ? 'want' : isExplicitOffer ? 'offer' : (this.bulk.defaultType || 'offer');
       const targetType = override === 'auto' ? csvType : override;
 

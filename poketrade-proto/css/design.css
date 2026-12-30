@@ -7527,7 +7527,7 @@ html[data-theme="dark"] .qr-meter-btn.is-danger {
 }
 
 /* ==========================================================================
-   v1.3.2-proto.2: Bulk Image / ZIP Import & Auto-Matching
+   v1.3.2-proto.2: Bulk Image Import & Auto-Matching
    ========================================================================== */
 .bulk-prompt-row {
   display: grid;
@@ -11477,3 +11477,7 @@ html[data-theme="dark"] .approach-expiry-badge {
 /* v1.8.14-proto.7: list-image escape notes */
 .list-image-note{margin:8px 0 0;font-size:.74rem;line-height:1.45;opacity:.9}
 .list-image-noai{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:.74rem;line-height:1.45}
+
+/* v1.8.14-proto.10: no-AI direct entries & empty-state rapid entry */
+.empty-start-actions .empty-start-btn-rapid{grid-column:1/-1;min-height:40px;font-size:.86rem;font-weight:700;opacity:.92}
+@media (max-width:420px){.empty-start-actions .empty-start-btn-rapid{grid-column:auto}}

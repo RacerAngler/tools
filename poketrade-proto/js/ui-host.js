@@ -415,94 +415,6 @@ function extractCellFromScreenshot(img, rect, cols = 3) {
   return { dataUrl, shiny: isShiny };
 }
 
-async function inflateRawBytes(bytes) {
-  if (typeof DecompressionStream === 'undefined') {
-    throw new Error('DecompressionStream not supported');
-  }
-  const ds = new DecompressionStream('deflate-raw');
-  const writer = ds.writable.getWriter();
-  writer.write(bytes);
-  writer.close();
-  const ab = await new Response(ds.readable).arrayBuffer();
-  return new Uint8Array(ab);
-}
-
-async function extractAssetsFromZip(zipFile) {
-  const buf = await zipFile.arrayBuffer();
-  const view = new DataView(buf);
-  const u8 = new Uint8Array(buf);
-  const decoder = new TextDecoder('utf-8');
-  const images = [];
-  let csvText = '';
-  let csvName = '';
-
-  // Locate End of Central Directory (EOCD: 0x06054b50)
-  let eocdOffset = -1;
-  const minOff = Math.max(0, u8.length - 65557);
-  for (let i = u8.length - 22; i >= minOff; i--) {
-    if (view.getUint32(i, true) === 0x06054b50) {
-      eocdOffset = i;
-      break;
-    }
-  }
-  if (eocdOffset === -1) return { images, csvText, csvName };
-
-  const cdCount = view.getUint16(eocdOffset + 10, true);
-  let cdOffset = view.getUint32(eocdOffset + 16, true);
-
-  for (let idx = 0; idx < cdCount; idx++) {
-    if (cdOffset + 46 > u8.length || view.getUint32(cdOffset, true) !== 0x02014b50) break;
-    const method = view.getUint16(cdOffset + 10, true);
-    const compSize = view.getUint32(cdOffset + 20, true);
-    const nameLen = view.getUint16(cdOffset + 28, true);
-    const extraLen = view.getUint16(cdOffset + 30, true);
-    const commentLen = view.getUint16(cdOffset + 32, true);
-    const localHeaderOff = view.getUint32(cdOffset + 42, true);
-    const fullName = decoder.decode(u8.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
-    cdOffset += 46 + nameLen + extraLen + commentLen;
-
-    const baseName = fullName.split('/').pop() || '';
-    if (!baseName || baseName.startsWith('._') || fullName.includes('__MACOSX/')) continue;
-    const isImg = /\.(png|jpe?g|webp)$/i.test(baseName);
-    const isCsv = /\.(csv|txt)$/i.test(baseName);
-    if (!isImg && !isCsv) continue;
-    if (localHeaderOff + 30 > u8.length || view.getUint32(localHeaderOff, true) !== 0x04034b50) continue;
-
-    const lNameLen = view.getUint16(localHeaderOff + 26, true);
-    const lExtraLen = view.getUint16(localHeaderOff + 28, true);
-    const dataStart = localHeaderOff + 30 + lNameLen + lExtraLen;
-    const compBytes = u8.subarray(dataStart, dataStart + compSize);
-
-    let rawBytes = null;
-    if (method === 0) {
-      rawBytes = compBytes;
-    } else if (method === 8) {
-      try {
-        rawBytes = await inflateRawBytes(compBytes);
-      } catch (err) {
-        console.warn('[PokéTrade] ZIP deflate error:', baseName, err);
-        continue;
-      }
-    } else {
-      continue;
-    }
-
-    if (isImg) {
-      const ext = baseName.split('.').pop().toLowerCase();
-      const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
-      images.push({ name: baseName, blob: new Blob([rawBytes], { type: mime }) });
-    } else if (isCsv) {
-      const text = decoder.decode(rawBytes).replace(/^\uFEFF/, '').trim();
-      if (text && (!csvText || /\.csv$/i.test(baseName))) {
-        csvText = text;
-        csvName = baseName;
-      }
-    }
-  }
-  images.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-  return { images, csvText, csvName };
-}
-
 function parseImageMeta(name, dataUrl) {
   const stem = String(name || '').replace(/\.[^.]+$/, '');
   const isBg = /^bg(?:[_\-]|$)/i.test(stem);
@@ -511,59 +423,6 @@ function parseImageMeta(name, dataUrl) {
   const normStem = stem.toLowerCase().replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g, ' ').trim();
   const tokens = normStem.split(/\s+/).filter(Boolean);
   return { name, stem: stem.toLowerCase(), normStem, tokens, numPrefix, dataUrl, isBg };
-}
-
-function getAiCropCsvPrompt(lang = 'en') {
-  const reportLang = getPromptReportLangName(lang);
-  return [
-    'Read the attached Pokémon GO screenshot(s) (box list and/or individual detail screens) and return TWO outputs (a ZIP file + a headerless 11-column CSV code block):',
-    '',
-    'Language Rule:',
-    '- Perform all internal processing and CSV formatting in English.',
-    `- Write all progress updates and your final processing report in ${reportLang}.`,
-    '',
-    'Step 0 — Classify EVERY Pokémon first before creating any image:',
-    '- Costume check: Is this a Costume Pokémon (hat/outfit/event costume)? If NO (standard/normal/regional/origin/Unown/Vivillon/Furfrou/Spinda/Oricorio/Gigantamax), DO NOT crop or export a Pokémon PNG. Leave ImageFile BLANK.',
-    '- Background check: Does the screenshot show a Location Background or Special Background? If YES, you MUST create a background image file and link it in BgImageFile.',
-    '',
-    '1) A ZIP file containing ONLY needed custom images (Costume Pokémon PNGs and/or Background images) AND optionally the CSV file (e.g. list.csv) inside the same ZIP:',
-    '[A] Costume Pokémon PNGs (RGBA, transparent background) — STRICTLY COSTUME POKÉMON ONLY:',
-    '- NEVER crop or include PNGs for non-costume Pokémon (e.g. normal Mewtwo, Charizard, Galarian Zapdos, etc.) because the app uses official artwork automatically.',
-    '- For Costume Pokémon only: name PNGs in reading order (e.g. 01_pikachu_coat.png), cleanly isolate ONLY the Pokémon + its costume onto a fully transparent RGBA background, tightly crop (~2-3% padding), and center into a 256x256 square PNG.',
-    '- UI & Background Pattern Removal Rules (CRITICAL):',
-    '  1) Detail / Box screens: Completely remove the curved white semi-circular CP level arc (fan-shaped meter) and its white level dot, CP text, star/camera/close/menu icons, shiny/lucky sparkles, and the bottom white rounded info panel. Do NOT leave stray arc fragments or white panel edges attached to the Pokémon.',
-    '  2) Pokédex screens: Completely remove the geometric grid / lattice background pattern (grid lines, squares, pale cyan/gray shading), Pokédex numbers, gender/shiny buttons, and tile borders—including any grid background trapped inside enclosed gaps (between legs, arms, tails, or accessories).',
-    '  3) Protect white costumes & bodies: NEVER blindly delete all white/light-gray pixels globally (which puts holes in white hats, eyes, or fur).',
-    '  4) Preferred method: If image editing/segmentation is available, cleanly erase overlapping UI (CP arc, white panel) and reconstruct any occluded Pokémon silhouette before exporting transparent RGBA. If using Python only, use foreground segmentation / edge-aware masking rather than single-color thresholding, remove detached thin arc/dot artifacts via connected-component filtering, clear enclosed background holes, and apply light edge defringing (no white halo).',
-    '- Reuse identical costume images: if the same Pokémon with the exact same costume and shiny status appears multiple times, include only ONE PNG in the ZIP and reuse its filename.',
-    '',
-    '[B] Background Images (Location BG / Special BG) — REQUIRED when a special/location background is visible:',
-    '- Create a reusable background image (JPEG or PNG, e.g. bg_tokyo.jpg, bg_tainan.jpg, bg_wild_area.jpg) and include it in the ZIP.',
-    '- If image editing/generation is available, cleanly remove the Pokémon, CP arc, icons, and white info panel to reconstruct the scenic background. If only Python is available, crop the upper scenic background area cleanly and save it.',
-    '- Reuse identical background images: if multiple Pokémon share the same Location/Special background, include only ONE background file in the ZIP and reuse the exact same filename in the BgImageFile column.',
-    '- If NO costume Pokémon AND NO special/location backgrounds exist, state that no ZIP is needed and output only the CSV.',
-    '',
-    '2) A headerless CSV code block in reading order with EXACTLY 11 columns on every row:',
-    'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile,BgImageFile',
-    'Rules:',
-    '- Type: OFFER (For Trade; default) or WANT (Looking For). FT / LF are also accepted.',
-    '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
-    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio/Flabébé/Rotom/Incarnate/Therian/Paldean Tauros (Combat/Blaze/Aqua)/Lycanroc/Toxtricity/Pumpkaboo size/Urshifu/Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core) or other multi-form name, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume". Append (Male)/(Female) (or ♂/♀) to Form for ANY Pokémon when gender matters (e.g. Safari Hat (Female), Alola (Male), Female).',
-    '- Shiny: set to yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise no.',
-    '- Gigantamax / SpecialMove: yes or no',
-    '- Background: none, location, or special',
-    '- Qty: Integer count (merge identical rows with summed Qty; default 1)',
-    '- Note (REQUIRED when Background is location or special): For Location BG, ALWAYS write the official in-game event city/landmark name (e.g. Tokyo LBG, Chiba, Tennozu, Sendai, Tainan)—official Location BG city names are NOT private GPS info. For Special BG, ALWAYS write the event/theme/species background name (e.g. Wild Area, GO Fest, Zamazenta BG). Exclude ONLY personal info like Trainer Name or the personal catch address/map at the bottom of the screen.',
-    '- ImageFile (10th column): exact costume PNG filename from the ZIP ONLY for Costume Pokémon; MUST be BLANK for non-costume Pokémon.',
-    '- BgImageFile (11th column): exact shared background filename from the ZIP (e.g. bg_tokyo.jpg) when a Location/Special background image is created; otherwise BLANK.',
-    '- Always include all 11 columns (10 commas per row) even when ImageFile or BgImageFile is blank.',
-    '- Exclude untradable Mythical Pokémon (Mew, Celebi, Jirachi, Deoxys, Darkrai, Genesect, Hoopa, Zarude). Meltan and Melmetal ARE tradable and may be included.',
-    '',
-    'Example:',
-    'OFFER,Mewtwo,normal,no,location,no,no,1,Tokyo LBG,,bg_tokyo.jpg',
-    'OFFER,Pikachu,Safari Hat,yes,location,no,no,1,,01_pikachu_safari.png,bg_tokyo.jpg',
-    'WANT,Zapdos,galar,no,none,no,no,1,,,'
-  ].join('\n');
 }
 
 export class HostUI {
@@ -612,7 +471,6 @@ export class HostUI {
     this.bulk = {
       activeTab: 'csv',
       showOtherMethods: false,
-      aiMode: 'text',
       importMode: 'append',
       overrideTarget: 'auto',
       defaultType: 'offer',
@@ -863,6 +721,7 @@ export class HostUI {
             <div class="empty-start-actions">
               <button class="btn btn-primary empty-start-btn empty-start-btn-primary" type="button" data-empty-bulk="${type}">${escapeHtml(t('btnEmptyListImage', lang))}</button>
               <button class="btn btn-primary empty-start-btn" type="button" data-empty-add="${type}">${escapeHtml(t('btnEmptyAdd', lang))}</button>
+              <button class="btn btn-secondary empty-start-btn empty-start-btn-rapid" type="button" data-empty-rapid="${type}">${escapeHtml(t('btnEmptyRapid', lang))}</button>
             </div>
           </div>`;
       } else {
@@ -2439,11 +2298,10 @@ export class HostUI {
     }
   }
 
-  openBulkModal(defaultType) {
+  openBulkModal(defaultType, initialTab = 'csv') {
     this.bulk.defaultType = defaultType;
-    this.bulk.activeTab = 'csv';
-    this.bulk.showOtherMethods = false;
-    this.bulk.aiMode = 'text';
+    this.bulk.activeTab = ['csv', 'crop', 'rapid'].includes(initialTab) ? initialTab : 'csv';
+    this.bulk.showOtherMethods = this.bulk.activeTab !== 'csv';
     this.bulk.overrideTarget = 'auto';
     this.bulk.mismatchDismissed = false;
     this.bulk.aiPromptCopied = false;
@@ -2481,6 +2339,16 @@ export class HostUI {
     this.syncModalLock();
   }
 
+
+  _openBulkTab(tab) {
+    this.bulk.activeTab = tab;
+    this.bulk.showOtherMethods = true;
+    this.bulk.aiPromptCopied = false;
+    this.bulk.aiReturnedFromExt = false;
+    this._renderBulkModal();
+    const panel = this._el(tab === 'rapid' ? '#bulk-panel-rapid' : tab === 'crop' ? '#bulk-panel-crop' : '#bulk-panel-csv');
+    panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   _hasCsvCostumeOrBg(rows) {
     if (!Array.isArray(rows)) return false;
@@ -2571,12 +2439,16 @@ export class HostUI {
     if (liMulti) liMulti.textContent = t('listImageMultiNote', lang);
     const liNoAi = this._el('#bulk-list-image-noai');
     if (liNoAi) liNoAi.textContent = t('listImageNoAiNote', lang);
+    const liRapid = this._el('#btn-list-image-rapid');
+    if (liRapid) liRapid.textContent = t('btnNoAiRapid', lang);
+    const liCrop = this._el('#btn-list-image-crop');
+    if (liCrop) liCrop.textContent = t('btnNoAiCrop', lang);
     const liAddOne = this._el('#btn-list-image-add-one');
     if (liAddOne) liAddOne.textContent = t('btnEmptyAdd', lang);
     const liCopy = this._el('#btn-list-image-copy-prompt');
     if (liCopy) liCopy.textContent = t('btnListImageCopyPrompt', lang);
     const liCard = this._el('#bulk-list-image-card');
-    if (liCard) liCard.hidden = !(this.bulk.activeTab === 'csv' && this.bulk.aiMode === 'text');
+    if (liCard) liCard.hidden = this.bulk.activeTab !== 'csv';
     this._el('#tab-bulk-crop').textContent = t('bulkTabCrop', lang);
     this._el('#tab-bulk-rapid').textContent = t('bulkTabRapid', lang);
     this._el('#tab-bulk-csv').textContent = t('bulkTabAi', lang);
@@ -2596,35 +2468,15 @@ export class HostUI {
     // Main flow (list image -> copy -> paste) stays one screen: hide the
     // stepper / mode switch / duplicated steps & copy row until the user
     // opens "other methods".
-    const isMainFlow = this.bulk.activeTab === 'csv' && this.bulk.aiMode === 'text' && !this.bulk.showOtherMethods;
+    const isMainFlow = this.bulk.activeTab === 'csv' && !this.bulk.showOtherMethods;
     const aiStepper = this._el('#ai-stepper');
     if (aiStepper) aiStepper.hidden = isMainFlow;
-    const aiModeTabs = this._el('#bulk-ai-mode-tabs');
-    if (aiModeTabs) aiModeTabs.hidden = isMainFlow;
     const csvStepsBox = this._el('#bulk-csv-steps-box');
     if (csvStepsBox) csvStepsBox.hidden = isMainFlow;
     const aiStep1Box = this._el('#bulk-ai-step1-box');
     if (aiStep1Box) aiStep1Box.hidden = isMainFlow;
     const pasteLbl = this._el('#lbl-bulk-paste-ai');
     if (pasteLbl) pasteLbl.textContent = t('bulkPasteAiLabel', lang);
-
-    const isZipMode = this.bulk.aiMode === 'zip';
-    const btnAiText = this._el('#btn-ai-mode-text');
-    const btnAiZip = this._el('#btn-ai-mode-zip');
-    if (btnAiText) {
-      btnAiText.textContent = t('aiModeText', lang);
-      btnAiText.classList.toggle('is-active', !isZipMode);
-    }
-    if (btnAiZip) {
-      btnAiZip.textContent = t('aiModeZip', lang);
-      btnAiZip.classList.toggle('is-active', isZipMode);
-    }
-    const btnCopyCsv = this._el('#btn-copy-ai-prompt');
-    const btnCopyCrop = this._el('#btn-copy-ai-crop-prompt');
-    const imgBarWrap = this._el('#bulk-img-bar-wrap');
-    if (btnCopyCsv) btnCopyCsv.hidden = isZipMode;
-    if (btnCopyCrop) btnCopyCrop.hidden = !isZipMode;
-    if (imgBarWrap) imgBarWrap.hidden = !isZipMode;
 
     this._renderCropPanel();
 
@@ -2664,44 +2516,20 @@ export class HostUI {
       const showNext = Boolean(this.bulk.aiPromptCopied && !hasCsvValid);
       nextBanner.hidden = !showNext;
       if (showNext) {
-        nextBanner.textContent = t(isZipMode ? 'bulkAiCopiedNextZip' : 'bulkAiCopiedNextText', lang);
+        nextBanner.textContent = t('bulkAiCopiedNextText', lang);
       }
     }
     const copyBtn1 = this._el('#btn-copy-ai-prompt');
-    const copyBtn2 = this._el('#btn-copy-ai-crop-prompt');
-    [copyBtn1, copyBtn2].forEach((b) => {
-      if (!b) return;
-      b.classList.toggle('btn-primary', aiStep === 1);
-      b.classList.toggle('btn-secondary', aiStep !== 1);
-    });
-    const pickBtnAi = this._el('#btn-bulk-pick-images');
-    if (pickBtnAi) {
-      pickBtnAi.classList.toggle('btn-primary', aiStep === 2 || aiStep === 3);
-      pickBtnAi.classList.toggle('btn-secondary', aiStep !== 2 && aiStep !== 3);
+    if (copyBtn1) {
+      copyBtn1.classList.toggle('btn-primary', aiStep === 1);
+      copyBtn1.classList.toggle('btn-secondary', aiStep !== 1);
     }
-    const imgBarEl = this._el('#bulk-img-bar-wrap');
-    if (imgBarEl) imgBarEl.classList.toggle('is-next-step', aiStep === 2 || aiStep === 3);
 
     this._el('#bulk-csv-steps-title').textContent = t('bulkCsvStepsTitle', lang);
     this._el('#bulk-csv-step-1').textContent = t('bulkCsvStep1', lang);
     this._el('#bulk-csv-step-2').textContent = t('bulkCsvStep2', lang);
-    this._el('#bulk-csv-step-3').textContent = t(isZipMode ? 'bulkCsvStep3Zip' : 'bulkCsvStep3', lang);
+    this._el('#bulk-csv-step-3').textContent = t('bulkCsvStep3', lang);
     this._el('#btn-copy-ai-prompt').textContent = t('btnCopyPromptEn', lang);
-    const cropPromptBtn = this._el('#btn-copy-ai-crop-prompt');
-    if (cropPromptBtn) cropPromptBtn.textContent = t('btnCopyCropPrompt', lang);
-    const pickImgBtn = this._el('#btn-bulk-pick-images');
-    if (pickImgBtn) pickImgBtn.textContent = t('btnBulkPickImages', lang);
-    const clrImgBtn = this._el('#btn-bulk-clear-images');
-    if (clrImgBtn) {
-      clrImgBtn.textContent = t('btnClearCustomImage', lang);
-      clrImgBtn.hidden = this.bulk.images.length === 0;
-    }
-    const statusImgEl = this._el('#bulk-images-status');
-    if (statusImgEl) {
-      statusImgEl.textContent = this.bulk.images.length
-        ? t('bulkImagesLoadedCount', lang, { count: this.bulk.images.length })
-        : '';
-    }
     const lblBulkDedup = this._el('#lbl-bulk-dedup-img');
     if (lblBulkDedup) lblBulkDedup.textContent = t('labelDedupSimilarImages', lang);
     const chkBulkDedup = this._el('#chk-bulk-dedup-img');
@@ -2753,6 +2581,8 @@ export class HostUI {
     this._el('#btn-rapid-target-want').classList.toggle('is-active', this.bulk.rapidTarget === 'want');
     this._el('#btn-rapid-target-offer').classList.toggle('is-active', this.bulk.rapidTarget === 'offer');
     this._el('#input-rapid-search').placeholder = t('searchPlaceholder', lang);
+    const rapidShinyLbl = this._el('#rapid-shiny-label');
+    if (rapidShinyLbl) rapidShinyLbl.textContent = t('attrShiny', lang);
     this._el('#btn-clear-queue').textContent = t('btnClearQueue', lang);
 
     this._renderRapidGrid();
@@ -3252,7 +3082,7 @@ export class HostUI {
         matchedImgCount++;
       }
 
-      // RO Shared Catalog matching (only for slots not already supplied by local image/ZIP)
+      // RO Shared Catalog matching (only for slots not already supplied by a local image)
       const roMatch = roManifest
         ? matchCatalogForCsvRow(roManifest, {
             dex: entry.dex,
@@ -3907,7 +3737,6 @@ export class HostUI {
     this._el('#ai-step-ind-4')?.classList.toggle('is-active', aiStepNow === 4);
     const nb = this._el('#bulk-ai-next-banner');
     if (nb) nb.hidden = !(this.bulk.aiPromptCopied && okList.length === 0);
-    this._el('#bulk-img-bar-wrap')?.classList.toggle('is-next-step', aiStepNow === 2 || aiStepNow === 3);
   }
   _renderRapidGrid() {
     const lang = this.lang;
@@ -4071,6 +3900,11 @@ export class HostUI {
       const emptyBulk = e.target.closest('[data-empty-bulk]');
       if (emptyBulk) {
         this.openBulkModal(emptyBulk.dataset.emptyBulk);
+        return;
+      }
+      const emptyRapid = e.target.closest('[data-empty-rapid]');
+      if (emptyRapid) {
+        this.openBulkModal(emptyRapid.dataset.emptyRapid, 'rapid');
         return;
       }
       const filterChip = e.target.closest('[data-filter-tag]');
@@ -4424,6 +4258,8 @@ export class HostUI {
     this._el('#btn-next-step-approach')?.addEventListener('click', () => {
       this._el('#btn-approach')?.click();
     });
+    this._el('#btn-list-image-rapid')?.addEventListener('click', () => this._openBulkTab('rapid'));
+    this._el('#btn-list-image-crop')?.addEventListener('click', () => this._openBulkTab('crop'));
     this._el('#btn-list-image-add-one')?.addEventListener('click', () => {
       this._el('#modal-bulk').hidden = true;
       this.openAddModal(this.bulk.defaultType === 'offer' ? 'offer' : 'want');
@@ -4475,21 +4311,6 @@ export class HostUI {
       resetAiCopyBanner();
       this._renderBulkModal();
     });
-    this._el('#btn-ai-mode-text')?.addEventListener('click', () => {
-      if (this.bulk.aiMode !== 'text') {
-        this.bulk.aiMode = 'text';
-        resetAiCopyBanner();
-      }
-      this._renderBulkModal();
-    });
-    this._el('#btn-ai-mode-zip')?.addEventListener('click', () => {
-      if (this.bulk.aiMode !== 'zip') {
-        this.bulk.aiMode = 'zip';
-        resetAiCopyBanner();
-      }
-      this._renderBulkModal();
-    });
-
     this._el('#btn-crop-target-offer')?.addEventListener('click', () => {
       this.bulk.cropTarget = 'offer';
       this._renderCropPanel();
@@ -4724,96 +4545,29 @@ export class HostUI {
 
     this._el('#btn-copy-ai-prompt').addEventListener('click', () => this._copyAiCsvPrompt());
     this._el('#btn-list-image-copy-prompt')?.addEventListener('click', () => this._copyAiCsvPrompt());
-    this._el('#btn-copy-ai-crop-prompt')?.addEventListener('click', async () => {
-      const prompt = this._appendRoCatalogHintToPrompt(getAiCropCsvPrompt(this.lang));
-      try {
-        await navigator.clipboard.writeText(prompt);
-        this.bulk.aiPromptCopied = true;
-        this._renderBulkModal();
-        this.showToast(t('toastPromptCopied', this.lang));
-      } catch {
-        window.prompt('Copy:', prompt);
-      }
-    });
-
-    this._el('#btn-bulk-pick-images')?.addEventListener('click', () => {
-      const inp = this._el('#input-bulk-images');
-      if (inp) {
-        inp.value = '';
-        inp.click();
-      }
-    });
-
+    // Image supplement for catalog-unmatched costume/background rows only.
     this._el('#input-bulk-images')?.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       if (!files.length) return;
       const loaded = [];
-      let extractedCsv = '';
       for (const f of files) {
-        if (/\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed') {
-          try {
-            const { images: entries, csvText } = await extractAssetsFromZip(f);
-            if (csvText && !extractedCsv) extractedCsv = csvText;
-            for (const ent of entries) {
-              try {
-                const isBgName = /^bg(?:[_\-]|$)/i.test(ent.name || '');
-                const dataUrl = isBgName ? await compressBgImageFile(ent.blob, 360) : await compressCustomImageFile(ent.blob, 256);
-                const meta = parseImageMeta(ent.name, dataUrl);
-                meta.fp = await computeDataUrlFingerprint(dataUrl);
-                loaded.push(meta);
-              } catch {}
-            }
-          } catch (err) {
-            console.error('[PokéTrade] ZIP extract error:', err);
-          }
-        } else if (/\.(csv|txt)$/i.test(f.name)) {
-          try {
-            const txt = (await f.text()).replace(/^\uFEFF/, '').trim();
-            if (txt) extractedCsv = txt;
-          } catch {}
-        } else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)) {
-          try {
-            const isBgName = /^bg(?:[_\-]|$)/i.test(f.name || '');
-            const dataUrl = isBgName ? await compressBgImageFile(f, 360) : await compressCustomImageFile(f, 256);
-            const meta = parseImageMeta(f.name, dataUrl);
-            meta.fp = await computeDataUrlFingerprint(dataUrl);
-            loaded.push(meta);
-          } catch {}
-        }
+        if (!(f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name))) continue;
+        try {
+          const isBgName = /^bg(?:[_\-]|$)/i.test(f.name || '');
+          const dataUrl = isBgName ? await compressBgImageFile(f, 360) : await compressCustomImageFile(f, 256);
+          const meta = parseImageMeta(f.name, dataUrl);
+          meta.fp = await computeDataUrlFingerprint(dataUrl);
+          loaded.push(meta);
+        } catch {}
       }
       loaded.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
       this.bulk.images = loaded;
-      const csvInput = this._el('#input-bulk-csv');
-      if (extractedCsv && csvInput) {
-        csvInput.value = extractedCsv;
-        this.bulk.mismatchDismissed = false;
-      }
-      this._renderBulkModal();
-      if (csvInput && csvInput.value.trim()) {
-        this._parseAndPreviewCsv();
-      }
-      if (extractedCsv) {
-        this.showToast(t('toastBulkAssetsLoaded', this.lang, { count: loaded.length }));
-      } else if (loaded.length) {
-        this.showToast(t('toastBulkImagesLoaded', this.lang, { count: loaded.length }));
-      }
-      setTimeout(() => {
-        const impBtn = this._el('#btn-import-csv');
-        const target = (impBtn && !impBtn.hidden) ? impBtn : null;
-        if (target) {
-          target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        } else {
-          const sheet = this._el('#modal-bulk .modal-sheet');
-          if (sheet) sheet.scrollTo({ top: sheet.scrollHeight, behavior: 'smooth' });
-        }
-      }, 80);
-    });
-
-    this._el('#btn-bulk-clear-images')?.addEventListener('click', () => {
-      this.bulk.images = [];
       this._renderBulkModal();
       if (this._el('#input-bulk-csv').value.trim()) {
         this._parseAndPreviewCsv();
+      }
+      if (loaded.length) {
+        this.showToast(t('toastBulkImagesLoaded', this.lang, { count: loaded.length }));
       }
     });
 

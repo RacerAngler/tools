@@ -11395,3 +11395,52 @@ html[data-theme="dark"] .approach-expiry-badge {
     grid-template-columns: minmax(0, 1fr) minmax(72px, 28%) 32px auto;
   }
 }
+
+/* v1.8.14-proto.1: first-run empty state & list-image import card */
+.empty-start-card {
+  padding: 28px 18px;
+  border-style: solid;
+}
+.empty-start-title {
+  display: block;
+  font-size: 1.05rem;
+  color: var(--text-main);
+  margin-bottom: 6px;
+}
+.empty-start-desc {
+  margin: 0 0 16px;
+  line-height: 1.55;
+}
+.empty-start-actions {
+  display: grid;
+  gap: 10px;
+  max-width: 360px;
+  margin: 0 auto;
+}
+.empty-start-btn {
+  min-height: 48px;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+.bulk-list-image-card {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.10);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  font-size: 0.82rem;
+}
+.bulk-list-image-card .bulk-mini-steps {
+  margin-top: 6px;
+}
+.bulk-list-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.bulk-list-image-actions .btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  font-weight: 800;
+}

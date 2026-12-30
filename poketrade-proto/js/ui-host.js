@@ -856,11 +856,19 @@ export class HostUI {
     }
 
     if (!filtered.length) {
-      const emptyMsg =
-        items.length === 0
-          ? t(type === 'want' ? 'emptyListInitialWant' : 'emptyListInitialOffer', lang)
-          : t('emptyList', lang);
-      grid.innerHTML = `<div class="empty-card">${escapeHtml(emptyMsg)}</div>`;
+      if (items.length === 0) {
+        grid.innerHTML = `
+          <div class="empty-card empty-start-card">
+            <strong class="empty-start-title">${escapeHtml(t('emptyStartTitle', lang))}</strong>
+            <p class="empty-start-desc">${escapeHtml(t(type === 'want' ? 'emptyStartDescWant' : 'emptyStartDescOffer', lang))}</p>
+            <div class="empty-start-actions">
+              <button class="btn btn-primary empty-start-btn" type="button" data-empty-add="${type}">${escapeHtml(t('btnEmptyAdd', lang))}</button>
+              <button class="btn btn-secondary empty-start-btn" type="button" data-empty-bulk="${type}">${escapeHtml(t('btnEmptyBulk', lang))}</button>
+            </div>
+          </div>`;
+      } else {
+        grid.innerHTML = `<div class="empty-card">${escapeHtml(t('emptyList', lang))}</div>`;
+      }
       return;
     }
 
@@ -2438,6 +2446,18 @@ export class HostUI {
     );
   }
 
+  async _copyAiCsvPrompt() {
+    const prompt = this._appendRoCatalogHintToPrompt(getAiCsvPrompt(this.lang));
+    try {
+      await navigator.clipboard.writeText(prompt);
+      this.bulk.aiPromptCopied = true;
+      this._renderBulkModal();
+      this.showToast(t('toastPromptCopied', this.lang));
+    } catch {
+      window.prompt('Copy:', prompt);
+    }
+  }
+
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
     this.bulk.aiMode = 'text';
@@ -2548,6 +2568,20 @@ export class HostUI {
     if (gs1) gs1.textContent = t('bulkMiniStep1', lang);
     if (gs2) gs2.textContent = t('bulkMiniStep2', lang);
     if (gs3) gs3.textContent = t('bulkMiniStep3', lang);
+    const liTitle = this._el('#bulk-list-image-title');
+    if (liTitle) liTitle.textContent = t('listImageTitle', lang);
+    const li1 = this._el('#bulk-list-image-step-1');
+    const li2 = this._el('#bulk-list-image-step-2');
+    const li3 = this._el('#bulk-list-image-step-3');
+    if (li1) li1.textContent = t('listImageStep1', lang);
+    if (li2) li2.textContent = t('listImageStep2', lang);
+    if (li3) li3.textContent = t('listImageStep3', lang);
+    const liCopy = this._el('#btn-list-image-copy-prompt');
+    if (liCopy) liCopy.textContent = t('btnListImageCopyPrompt', lang);
+    const liPaste = this._el('#btn-list-image-go-paste');
+    if (liPaste) liPaste.textContent = t('btnListImageGoPaste', lang);
+    const liCard = this._el('#bulk-list-image-card');
+    if (liCard) liCard.hidden = this.bulk.activeTab === 'csv';
     const bgBar = this._el('#bulk-bg-apply-bar');
     const bgGrid = this._el('#bulk-bg-lib-grid');
     const bgLbl = this._el('#lbl-bulk-bg-apply');
@@ -4076,6 +4110,16 @@ export class HostUI {
     });
 
     this._el('#host-shell').addEventListener('click', (e) => {
+      const emptyAdd = e.target.closest('[data-empty-add]');
+      if (emptyAdd) {
+        this.openAddModal(emptyAdd.dataset.emptyAdd);
+        return;
+      }
+      const emptyBulk = e.target.closest('[data-empty-bulk]');
+      if (emptyBulk) {
+        this.openBulkModal(emptyBulk.dataset.emptyBulk);
+        return;
+      }
       const filterChip = e.target.closest('[data-filter-tag]');
       if (filterChip) {
         const type = filterChip.dataset.filterType;
@@ -4719,15 +4763,16 @@ export class HostUI {
     this._el('#btn-bulk-override-want')?.addEventListener('click', () => setBulkOverride('want'));
     this._el('#btn-bulk-override-offer')?.addEventListener('click', () => setBulkOverride('offer'));
 
-    this._el('#btn-copy-ai-prompt').addEventListener('click', async () => {
-      const prompt = this._appendRoCatalogHintToPrompt(getAiCsvPrompt(this.lang));
-      try {
-        await navigator.clipboard.writeText(prompt);
-        this.bulk.aiPromptCopied = true;
-        this._renderBulkModal();
-        this.showToast(t('toastPromptCopied', this.lang));
-      } catch {
-        window.prompt('Copy:', prompt);
+    this._el('#btn-copy-ai-prompt').addEventListener('click', () => this._copyAiCsvPrompt());
+    this._el('#btn-list-image-copy-prompt')?.addEventListener('click', () => this._copyAiCsvPrompt());
+    this._el('#btn-list-image-go-paste')?.addEventListener('click', () => {
+      this.bulk.activeTab = 'csv';
+      this.bulk.aiMode = 'text';
+      this._renderBulkModal();
+      const csvInput = this._el('#input-bulk-csv');
+      if (csvInput) {
+        csvInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => csvInput.focus({ preventScroll: true }), 350);
       }
     });
 

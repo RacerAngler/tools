@@ -6,7 +6,7 @@
 
 const IS_PROTO = self.location.pathname.toLowerCase().includes('-proto');
 const CACHE_PREFIX = IS_PROTO ? 'poketrade-proto' : 'poketrade-prod';
-const SW_VERSION = 'v1.8.9-proto.5';
+const SW_VERSION = 'v1.8.14-proto.1';
 const APP_CACHE = `${CACHE_PREFIX}-app-${SW_VERSION}`;
 const DATA_CACHE = `${CACHE_PREFIX}-data-${SW_VERSION}`;
 const SPRITE_CACHE = 'poketrade-sprites-v1';
@@ -14,9 +14,8 @@ const RO_ASSET_CACHE = 'poketrade-ro-assets-v1';
 
 const CORE_ASSETS = [
   './',
-  './index.html',
   './manifest.webmanifest',
-  './css/design.css?v=1.8.9-proto.5',
+  './css/design.css?v=1.8.14-proto.1',
   './js/i18n.js',
   './js/pokedex.js',
   './js/qr.js',
@@ -54,6 +53,19 @@ function isHtmlContaminated(assetUrl, res) {
   return type.includes('text/html');
 }
 
+// Strip Response.redirected flag so Safari/WebKit never throws
+// "Response served by service worker has redirections" on Cloudflare Pages Clean URLs.
+async function cleanRedirectedResponse(res) {
+  if (!res || !res.redirected) return res;
+  const body = await res.arrayBuffer();
+  const headers = new Headers(res.headers);
+  return new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers
+  });
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -65,20 +77,22 @@ self.addEventListener('install', (event) => {
       const appCache = await caches.open(APP_CACHE);
       await Promise.all(
         CORE_ASSETS.map(async (assetUrl) => {
-          const res = await fetch(new Request(assetUrl, { cache: precacheMode }));
-          if (!res || !res.ok || isHtmlContaminated(assetUrl, res)) {
-            throw new Error(`Failed to precache ${assetUrl}: ${res?.status || 'network'}`);
+          const rawRes = await fetch(new Request(assetUrl, { cache: precacheMode, redirect: 'follow' }));
+          if (!rawRes || !rawRes.ok || isHtmlContaminated(assetUrl, rawRes)) {
+            throw new Error(`Failed to precache ${assetUrl}: ${rawRes?.status || 'network'}`);
           }
-          await appCache.put(assetUrl, res);
+          const cleanRes = await cleanRedirectedResponse(rawRes);
+          await appCache.put(assetUrl, cleanRes);
         })
       );
 
       const dataCache = await caches.open(DATA_CACHE);
       await Promise.allSettled(
         OPTIONAL_ASSETS.map(async (assetUrl) => {
-          const res = await fetch(new Request(assetUrl, { cache: precacheMode }));
-          if (res && res.ok && !isHtmlContaminated(assetUrl, res)) {
-            await dataCache.put(assetUrl, res.clone());
+          const rawRes = await fetch(new Request(assetUrl, { cache: precacheMode, redirect: 'follow' }));
+          if (rawRes && rawRes.ok && !isHtmlContaminated(assetUrl, rawRes)) {
+            const cleanRes = await cleanRedirectedResponse(rawRes);
+            await dataCache.put(assetUrl, cleanRes);
           }
         })
       );
@@ -199,25 +213,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Same-origin app navigations (?mode=guest / ?mode=deal / setup.html):
+  // 2. Same-origin app navigations (?mode=guest / ?mode=deal / setup.html / setup):
   //    Cache-First from versioned APP_CACHE so HTML and ES module JS always match the same release,
-  //    preventing mixed-version import errors (blank/untranslated UI parts).
+  //    and strip redirected flags for Cloudflare Pages Clean URLs + Safari compatibility.
   if (url.origin === self.location.origin && request.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const appCache = await caches.open(APP_CACHE);
-        const isSetup = url.pathname.endsWith('/setup.html');
-        const targetAsset = isSetup ? './setup.html' : './index.html';
+        const cleanPath = url.pathname.replace(/\/+$/, '');
+        const isSetup = cleanPath.endsWith('/setup.html') || cleanPath.endsWith('/setup');
+        const targetAsset = isSetup ? './setup.html' : './';
         const cached =
           (await appCache.match(targetAsset, { ignoreSearch: true })) ||
-          (!isSetup ? await appCache.match('./', { ignoreSearch: true }) : null);
-        if (cached) return cached;
+          (!isSetup ? await appCache.match('./index.html', { ignoreSearch: true }) : null);
+        if (cached) return cleanRedirectedResponse(cached);
 
         try {
-          const netRes = await fetch(request, { cache: 'no-cache' });
+          const netRes = await fetch(request.url, { cache: 'no-cache', redirect: 'follow' });
           if (netRes && netRes.ok) {
-            appCache.put(targetAsset, netRes.clone());
-            return netRes;
+            const cleanNet = await cleanRedirectedResponse(netRes);
+            await appCache.put(targetAsset, cleanNet.clone());
+            return cleanNet;
           }
         } catch {
           // Offline fallback below
@@ -238,15 +254,19 @@ self.addEventListener('fetch', (event) => {
       caches.open(DATA_CACHE).then(async (cache) => {
         const cached = await cache.match(request, { ignoreSearch: true });
         const networkPromise = fetch(request)
-          .then((res) => {
-            if (res && res.ok) cache.put(request, res.clone());
+          .then(async (res) => {
+            if (res && res.ok) {
+              const clean = await cleanRedirectedResponse(res);
+              cache.put(request, clean.clone());
+              return clean;
+            }
             return res;
           })
           .catch(() => null);
 
         if (cached) {
           event.waitUntil(networkPromise);
-          return cached;
+          return cleanRedirectedResponse(cached);
         }
         const net = await networkPromise;
         return net || new Response('', { status: 404, statusText: 'Not Found' });
@@ -262,10 +282,14 @@ self.addEventListener('fetch', (event) => {
         const cached =
           (await cache.match(request)) ||
           (await cache.match(request, { ignoreSearch: true }));
-        if (cached) return cached;
+        if (cached) return cleanRedirectedResponse(cached);
         try {
           const res = await fetch(request);
-          if (res && res.ok) cache.put(request, res.clone());
+          if (res && res.ok) {
+            const clean = await cleanRedirectedResponse(res);
+            cache.put(request, clean.clone());
+            return clean;
+          }
           return res;
         } catch {
           return new Response('', { status: 504, statusText: 'Offline' });

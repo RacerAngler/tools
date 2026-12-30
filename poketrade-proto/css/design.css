@@ -11501,3 +11501,12 @@ html[data-theme="dark"] .approach-expiry-badge {
 .export-qr-blocked-text{margin:0 0 8px;font-size:.86rem;font-weight:700;line-height:1.55}
 .export-qr-blocked-actions{display:flex;gap:8px;flex-wrap:wrap}
 .export-qr-blocked-actions .btn{flex:1 1 140px}
+
+/* v1.9.1-proto.3: tip above accordion, tighter initial view */
+.export-intro{margin:0 0 8px;padding:8px 12px;line-height:1.45}
+.export-summary-box{margin-bottom:8px}
+.export-note-grid{margin-top:8px}
+.export-actions-stack{gap:6px;margin-bottom:6px}
+.export-usage-tip{margin:6px 0 0;line-height:1.45}
+.export-modal-tip{margin:6px 0 0}
+.export-details{margin-top:10px}

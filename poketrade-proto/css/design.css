@@ -11444,3 +11444,35 @@ html[data-theme="dark"] .approach-expiry-badge {
   min-height: 42px;
   font-weight: 800;
 }
+
+/* v1.8.14-proto.2: list-image-first bulk flow */
+.empty-start-btn-primary {
+  min-height: 56px;
+  font-size: 1.02rem;
+}
+.bulk-other-methods-btn {
+  margin-top: 14px;
+  border: 1.5px dashed var(--border-color);
+  border-radius: var(--radius-sm);
+  min-height: 44px;
+  font-weight: 700;
+}
+#bulk-tabs-wrap {
+  margin-top: 10px;
+}
+.bulk-paste-label {
+  margin-top: 4px;
+}
+.bulk-paste-label.is-next {
+  color: var(--confirm-teal);
+  font-weight: 800;
+}
+.csv-textarea.is-paste-next {
+  border-color: var(--confirm-teal);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35);
+  animation: bulk-paste-pulse 1.6s ease-in-out infinite;
+}
+@keyframes bulk-paste-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.15); }
+}

@@ -610,7 +610,8 @@ export class HostUI {
 
     // Bulk modal state (Append default / Replace selectable)
     this.bulk = {
-      activeTab: 'crop',
+      activeTab: 'csv',
+      showOtherMethods: false,
       aiMode: 'text',
       importMode: 'append',
       overrideTarget: 'auto',
@@ -862,8 +863,8 @@ export class HostUI {
             <strong class="empty-start-title">${escapeHtml(t('emptyStartTitle', lang))}</strong>
             <p class="empty-start-desc">${escapeHtml(t(type === 'want' ? 'emptyStartDescWant' : 'emptyStartDescOffer', lang))}</p>
             <div class="empty-start-actions">
-              <button class="btn btn-primary empty-start-btn" type="button" data-empty-add="${type}">${escapeHtml(t('btnEmptyAdd', lang))}</button>
-              <button class="btn btn-secondary empty-start-btn" type="button" data-empty-bulk="${type}">${escapeHtml(t('btnEmptyBulk', lang))}</button>
+              <button class="btn btn-primary empty-start-btn empty-start-btn-primary" type="button" data-empty-bulk="${type}">${escapeHtml(t('btnEmptyListImage', lang))}</button>
+              <button class="btn btn-secondary empty-start-btn" type="button" data-empty-add="${type}">${escapeHtml(t('btnEmptyAdd', lang))}</button>
             </div>
           </div>`;
       } else {
@@ -2453,13 +2454,23 @@ export class HostUI {
       this.bulk.aiPromptCopied = true;
       this._renderBulkModal();
       this.showToast(t('toastPromptCopied', this.lang));
+      this._focusBulkPasteField();
     } catch {
       window.prompt('Copy:', prompt);
     }
   }
 
+  _focusBulkPasteField() {
+    const csvInput = this._el('#input-bulk-csv');
+    if (!csvInput || this.bulk.activeTab !== 'csv') return;
+    csvInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => csvInput.focus({ preventScroll: true }), 350);
+  }
+
   openBulkModal(defaultType) {
     this.bulk.defaultType = defaultType;
+    this.bulk.activeTab = 'csv';
+    this.bulk.showOtherMethods = false;
     this.bulk.aiMode = 'text';
     this.bulk.overrideTarget = 'auto';
     this.bulk.mismatchDismissed = false;
@@ -2489,7 +2500,9 @@ export class HostUI {
     this._el('#btn-import-csv').hidden = true;
     const guideEl = this._el('#bulk-mini-guide');
     if (guideEl) {
-      guideEl.hidden = Boolean(this.store.getState().meta?.bulkGuideSeen);
+      // The list-image card now carries the steps; the mini guide (old
+      // tab-first flow) stays behind the ? toggle to avoid duplication.
+      guideEl.hidden = true;
     }
     this._renderBulkModal();
     this._el('#modal-bulk').hidden = false;
@@ -2578,10 +2591,8 @@ export class HostUI {
     if (li3) li3.textContent = t('listImageStep3', lang);
     const liCopy = this._el('#btn-list-image-copy-prompt');
     if (liCopy) liCopy.textContent = t('btnListImageCopyPrompt', lang);
-    const liPaste = this._el('#btn-list-image-go-paste');
-    if (liPaste) liPaste.textContent = t('btnListImageGoPaste', lang);
     const liCard = this._el('#bulk-list-image-card');
-    if (liCard) liCard.hidden = this.bulk.activeTab === 'csv';
+    if (liCard) liCard.hidden = !(this.bulk.activeTab === 'csv' && this.bulk.aiMode === 'text');
     const bgBar = this._el('#bulk-bg-apply-bar');
     const bgGrid = this._el('#bulk-bg-lib-grid');
     const bgLbl = this._el('#lbl-bulk-bg-apply');
@@ -2657,6 +2668,27 @@ export class HostUI {
     this._el('#bulk-panel-crop').hidden = this.bulk.activeTab !== 'crop';
     this._el('#bulk-panel-rapid').hidden = this.bulk.activeTab !== 'rapid';
     this._el('#bulk-panel-csv').hidden = this.bulk.activeTab !== 'csv';
+    const tabsWrap = this._el('#bulk-tabs-wrap');
+    if (tabsWrap) tabsWrap.hidden = !this.bulk.showOtherMethods;
+    const otherBtn = this._el('#btn-bulk-other-methods');
+    if (otherBtn) {
+      otherBtn.textContent = `${t('bulkOtherMethods', lang)} ${this.bulk.showOtherMethods ? '▴' : '▾'}`;
+      otherBtn.setAttribute('aria-expanded', String(Boolean(this.bulk.showOtherMethods)));
+    }
+    // Main flow (list image -> copy -> paste) stays one screen: hide the
+    // stepper / mode switch / duplicated steps & copy row until the user
+    // opens "other methods".
+    const isMainFlow = this.bulk.activeTab === 'csv' && this.bulk.aiMode === 'text' && !this.bulk.showOtherMethods;
+    const aiStepper = this._el('#ai-stepper');
+    if (aiStepper) aiStepper.hidden = isMainFlow;
+    const aiModeTabs = this._el('#bulk-ai-mode-tabs');
+    if (aiModeTabs) aiModeTabs.hidden = isMainFlow;
+    const csvStepsBox = this._el('#bulk-csv-steps-box');
+    if (csvStepsBox) csvStepsBox.hidden = isMainFlow;
+    const aiStep1Box = this._el('#bulk-ai-step1-box');
+    if (aiStep1Box) aiStep1Box.hidden = isMainFlow;
+    const pasteLbl = this._el('#lbl-bulk-paste-ai');
+    if (pasteLbl) pasteLbl.textContent = t('bulkPasteAiLabel', lang);
 
     const isZipMode = this.bulk.aiMode === 'zip';
     const btnAiText = this._el('#btn-ai-mode-text');
@@ -2706,6 +2738,9 @@ export class HostUI {
       aiS4.textContent = t('aiStep3Pill', lang);
       aiS4.classList.toggle('is-active', aiStep === 4);
     }
+    const pasteNext = Boolean(this.bulk.aiPromptCopied && !hasCsvValid);
+    this._el('#input-bulk-csv')?.classList.toggle('is-paste-next', pasteNext);
+    this._el('#lbl-bulk-paste-ai')?.classList.toggle('is-next', pasteNext);
     const nextBanner = this._el('#bulk-ai-next-banner');
     if (nextBanner) {
       const showNext = Boolean(this.bulk.aiPromptCopied && !hasCsvValid);
@@ -4499,6 +4534,13 @@ export class HostUI {
       this.bulk.aiPromptCopied = false;
       this.bulk.aiReturnedFromExt = false;
     };
+    this._el('#btn-bulk-other-methods')?.addEventListener('click', () => {
+      this.bulk.showOtherMethods = !this.bulk.showOtherMethods;
+      this._renderBulkModal();
+      if (this.bulk.showOtherMethods) {
+        this._el('#bulk-tabs-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
     this._el('#tab-bulk-crop')?.addEventListener('click', () => {
       this.bulk.activeTab = 'crop';
       resetAiCopyBanner();
@@ -4765,17 +4807,6 @@ export class HostUI {
 
     this._el('#btn-copy-ai-prompt').addEventListener('click', () => this._copyAiCsvPrompt());
     this._el('#btn-list-image-copy-prompt')?.addEventListener('click', () => this._copyAiCsvPrompt());
-    this._el('#btn-list-image-go-paste')?.addEventListener('click', () => {
-      this.bulk.activeTab = 'csv';
-      this.bulk.aiMode = 'text';
-      this._renderBulkModal();
-      const csvInput = this._el('#input-bulk-csv');
-      if (csvInput) {
-        csvInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        setTimeout(() => csvInput.focus({ preventScroll: true }), 350);
-      }
-    });
-
     this._el('#btn-copy-ai-crop-prompt')?.addEventListener('click', async () => {
       const prompt = this._appendRoCatalogHintToPrompt(getAiCropCsvPrompt(this.lang));
       try {
@@ -4783,6 +4814,7 @@ export class HostUI {
         this.bulk.aiPromptCopied = true;
         this._renderBulkModal();
         this.showToast(t('toastPromptCopied', this.lang));
+        this._focusBulkPasteField();
       } catch {
         window.prompt('Copy:', prompt);
       }
@@ -4872,10 +4904,23 @@ export class HostUI {
 
     this._el('#input-bulk-csv')?.addEventListener('input', () => {
       this.bulk.mismatchDismissed = false;
-      if (this._el('#input-bulk-csv').value.trim()) {
+      const val = this._el('#input-bulk-csv').value;
+      if (val.trim()) {
         this.bulk.aiReturnedFromExt = true;
       }
       this._renderBulkModal();
+      // Pasted CSV goes straight to preview without an extra tap.
+      clearTimeout(this._bulkCsvAutoTimer);
+      if (val.includes(',') && val.trim().length >= 10) {
+        this._bulkCsvAutoTimer = setTimeout(() => {
+          if (this._el('#input-bulk-csv')?.value.trim()) this._parseAndPreviewCsv();
+        }, 700);
+      }
+    });
+    this._el('#input-bulk-csv')?.addEventListener('paste', () => {
+      setTimeout(() => {
+        if (this._el('#input-bulk-csv')?.value.trim()) this._parseAndPreviewCsv();
+      }, 50);
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && this.bulk.aiPromptCopied && !this.bulk.aiReturnedFromExt) {
@@ -4883,6 +4928,7 @@ export class HostUI {
         if (bulkModal && !bulkModal.hidden && this.bulk.activeTab === 'csv') {
           this.bulk.aiReturnedFromExt = true;
           this._renderBulkModal();
+          this._focusBulkPasteField();
         }
       }
     });

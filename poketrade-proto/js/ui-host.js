@@ -2,7 +2,7 @@
 // PokéTrade Board v1.1.0 — Host Inventory, AND Filters, Sort & Smart Bulk (Phase B)
 // ==========================================================================
 
-import { t, getFormLabel, getAllFormLabelVariants, getAiCsvPrompt, getAiSinglePrompt, getPromptReportLangName, getSpeechLocale } from './i18n.js';
+import { t, getFormLabel, getAllFormLabelVariants, getAiCsvPrompt, getPromptReportLangName, getSpeechLocale } from './i18n.js';
 import {
   QUICK_SPECIAL_SPECIES,
   getSpecialPickerForDex,
@@ -456,6 +456,146 @@ function parseImageMeta(name, dataUrl) {
   const tokens = normStem.split(/\s+/).filter(Boolean);
   return { name, stem: stem.toLowerCase(), normStem, tokens, numPrefix, dataUrl, isBg };
 }
+
+async function inflateRawBytes(bytes) {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('DecompressionStream not supported');
+  }
+  const ds = new DecompressionStream('deflate-raw');
+  const writer = ds.writable.getWriter();
+  writer.write(bytes);
+  writer.close();
+  const ab = await new Response(ds.readable).arrayBuffer();
+  return new Uint8Array(ab);
+}
+
+export async function extractAssetsFromZip(zipFile) {
+  const buf = await zipFile.arrayBuffer();
+  const view = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  const decoder = new TextDecoder('utf-8');
+  const images = [];
+  let csvText = '';
+  let csvName = '';
+
+  // Locate End of Central Directory (EOCD: 0x06054b50)
+  let eocdOffset = -1;
+  const minOff = Math.max(0, u8.length - 65557);
+  for (let i = u8.length - 22; i >= minOff; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) return { images, csvText, csvName };
+
+  const cdCount = view.getUint16(eocdOffset + 10, true);
+  let cdOffset = view.getUint32(eocdOffset + 16, true);
+
+  for (let idx = 0; idx < cdCount; idx++) {
+    if (cdOffset + 46 > u8.length || view.getUint32(cdOffset, true) !== 0x02014b50) break;
+    const method = view.getUint16(cdOffset + 10, true);
+    const compSize = view.getUint32(cdOffset + 20, true);
+    const nameLen = view.getUint16(cdOffset + 28, true);
+    const extraLen = view.getUint16(cdOffset + 30, true);
+    const commentLen = view.getUint16(cdOffset + 32, true);
+    const localHeaderOff = view.getUint32(cdOffset + 42, true);
+    const fullName = decoder.decode(u8.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    cdOffset += 46 + nameLen + extraLen + commentLen;
+
+    const baseName = fullName.split('/').pop() || '';
+    if (!baseName || baseName.startsWith('._') || fullName.includes('__MACOSX/')) continue;
+    const isImg = /\.(png|jpe?g|webp)$/i.test(baseName);
+    const isCsv = /\.(csv|txt)$/i.test(baseName);
+    if (!isImg && !isCsv) continue;
+    if (localHeaderOff + 30 > u8.length || view.getUint32(localHeaderOff, true) !== 0x04034b50) continue;
+
+    const lNameLen = view.getUint16(localHeaderOff + 26, true);
+    const lExtraLen = view.getUint16(localHeaderOff + 28, true);
+    const dataStart = localHeaderOff + 30 + lNameLen + lExtraLen;
+    const compBytes = u8.subarray(dataStart, dataStart + compSize);
+
+    let rawBytes = null;
+    if (method === 0) {
+      rawBytes = compBytes;
+    } else if (method === 8) {
+      try {
+        rawBytes = await inflateRawBytes(compBytes);
+      } catch (err) {
+        console.warn('[PokéTrade] ZIP deflate error:', baseName, err);
+        continue;
+      }
+    } else {
+      continue;
+    }
+
+    if (isImg) {
+      const ext = baseName.split('.').pop().toLowerCase();
+      const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+      images.push({ name: baseName, blob: new Blob([rawBytes], { type: mime }) });
+    } else if (isCsv) {
+      const text = decoder.decode(rawBytes).replace(/^\uFEFF/, '').trim();
+      if (text && (!csvText || /\.csv$/i.test(baseName))) {
+        csvText = text;
+        csvName = baseName;
+      }
+    }
+  }
+  images.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  return { images, csvText, csvName };
+}
+
+function getAiSingleZipPrompt(lang = 'en') {
+  const reportLang = getPromptReportLangName(lang);
+  return [
+    'Read the attached Pokémon GO screenshot of ONE Pokémon (individual detail screen) and return ONE ZIP file containing a headerless 11-column CSV file (list.csv, exactly ONE row for that single Pokémon) plus any needed cropped images:',
+    '',
+    'Language Rule:',
+    '- Perform all internal processing and CSV formatting in English.',
+    `- Write all progress updates and your final processing report in ${reportLang}.`,
+    '',
+    'Step 0 — Classify the single Pokémon first before creating any image:',
+    '- Costume check: Is this a Costume Pokémon (hat/outfit/event costume)? If NO (standard/normal/regional/origin/Unown/Vivillon/Furfrou/Spinda/Oricorio/Gigantamax), DO NOT crop or export a Pokémon PNG. Leave ImageFile BLANK.',
+    '- Background check: Does the screenshot show a Location Background or Special Background? If YES, you MUST create a background image file and link it in BgImageFile.',
+    '',
+    '1) A ZIP file containing the CSV file (list.csv, exactly one row) AND ONLY needed custom images (Costume Pokémon PNG and/or Background image):',
+    '[A] Costume Pokémon PNGs (RGBA, transparent background) — STRICTLY COSTUME POKÉMON ONLY:',
+    '- NEVER crop or include PNGs for non-costume Pokémon (e.g. normal Mewtwo, Charizard, Galarian Zapdos, etc.) because the app uses official artwork automatically.',
+    '- For Costume Pokémon only: name PNGs in reading order (e.g. 01_pikachu_coat.png), cleanly isolate ONLY the Pokémon + its costume onto a fully transparent RGBA background, tightly crop (~2-3% padding), and center into a 256x256 square PNG.',
+    '- UI & Background Pattern Removal Rules (CRITICAL):',
+    '  1) Detail / Box screens: Completely remove the curved white semi-circular CP level arc (fan-shaped meter) and its white level dot, CP text, star/camera/close/menu icons, shiny/lucky sparkles, and the bottom white rounded info panel. Do NOT leave stray arc fragments or white panel edges attached to the Pokémon.',
+    '  2) Pokédex screens: Completely remove the geometric grid / lattice background pattern (grid lines, squares, pale cyan/gray shading), Pokédex numbers, gender/shiny buttons, and tile borders—including any grid background trapped inside enclosed gaps (between legs, arms, tails, or accessories).',
+    '  3) Protect white costumes & bodies: NEVER blindly delete all white/light-gray pixels globally (which puts holes in white hats, eyes, or fur).',
+    '  4) Preferred method: If image editing/segmentation is available, cleanly erase overlapping UI (CP arc, white panel) and reconstruct any occluded Pokémon silhouette before exporting transparent RGBA. If using Python only, use foreground segmentation / edge-aware masking rather than single-color thresholding, remove detached thin arc/dot artifacts via connected-component filtering, clear enclosed background holes, and apply light edge defringing (no white halo).',
+    '- Reuse identical costume images: if the same Pokémon with the exact same costume and shiny status appears multiple times, include only ONE PNG in the ZIP and reuse its filename.',
+    '',
+    '[B] Background Images (Location BG / Special BG) — REQUIRED when a special/location background is visible:',
+    '- Create a reusable background image (JPEG or PNG, e.g. bg_tokyo.jpg, bg_tainan.jpg, bg_wild_area.jpg) and include it in the ZIP.',
+    '- If image editing/generation is available, cleanly remove the Pokémon, CP arc, icons, and white info panel to reconstruct the scenic background. If only Python is available, crop the upper scenic background area cleanly and save it.',
+    '- Reuse identical background images: if multiple Pokémon share the same Location/Special background, include only ONE background file in the ZIP and reuse the exact same filename in the BgImageFile column.',
+    '- If NO costume Pokémon AND NO special/location background exists, the ZIP contains only list.csv.',
+    '',
+    '2) The headerless CSV inside the ZIP (list.csv) with EXACTLY 11 columns and exactly ONE row:',
+    'Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note,ImageFile,BgImageFile',
+    'Rules:',
+    '- Type: OFFER (For Trade; default) or WANT (Looking For). FT / LF are also accepted.',
+    '- PokemonName: Official English Pokémon name (put regional prefix in Form, e.g. Vulpix,Alola)',
+    '- Form: normal, alola, galar, hisui, paldea, origin, Unown letter (A-Z,!,?), Vivillon/Furfrou/Spinda/Oricorio/Flabébé/Rotom/Incarnate/Therian/Paldean Tauros (Combat/Blaze/Aqua)/Lycanroc/Toxtricity/Pumpkaboo size/Urshifu/Minior core (Red/Orange/Yellow/Green/Blue/Indigo/Violet Core) or other multi-form name, OR for Costume Pokémon write the concise costume name directly (e.g. Safari Hat, Red hooded costume) instead of generic "costume". Append (Male)/(Female) (or ♂/♀) to Form for ANY Pokémon when gender matters (e.g. Safari Hat (Female), Alola (Male), Female).',
+    '- Shiny: set to yes whenever the Pokémon shows shiny coloration or sparkle effects around it; otherwise no.',
+    '- Gigantamax / SpecialMove: yes or no',
+    '- Background: none, location, or special',
+    '- Qty: Integer count (merge identical rows with summed Qty; default 1)',
+    '- Note (REQUIRED when Background is location or special): For Location BG, ALWAYS write the official in-game event city/landmark name (e.g. Tokyo LBG, Chiba, Tennozu, Sendai, Tainan)—official Location BG city names are NOT private GPS info. For Special BG, ALWAYS write the event/theme/species background name (e.g. Wild Area, GO Fest, Zamazenta BG). Exclude ONLY personal info like Trainer Name or the personal catch address/map at the bottom of the screen.',
+    '- ImageFile (10th column): exact costume PNG filename from the ZIP ONLY for Costume Pokémon; MUST be BLANK for non-costume Pokémon.',
+    '- BgImageFile (11th column): exact shared background filename from the ZIP (e.g. bg_tokyo.jpg) when a Location/Special background image is created; otherwise BLANK.',
+    '- Always include all 11 columns (10 commas per row) even when ImageFile or BgImageFile is blank.',
+    '- Exclude untradable Mythical Pokémon (Mew, Celebi, Jirachi, Deoxys, Darkrai, Genesect, Hoopa, Zarude). Meltan and Melmetal ARE tradable and may be included.',
+    '',
+    'Example (one row only):',
+    'OFFER,Pikachu,Safari Hat,yes,location,no,no,1,Tokyo LBG,01_pikachu_safari.png,bg_tokyo.jpg'
+  ].join('\n');
+}
+
 
 export class HostUI {
   constructor({ store, pokedex, showToast, onStateChanged, onCatalogUpdated, syncModalLock }) {
@@ -1177,8 +1317,6 @@ export class HostUI {
       shinyOnlyCostumes: false
     };
     this._el('#input-add-search').value = '';
-    const singleAiEl = this._el('#input-single-ai');
-    if (singleAiEl) singleAiEl.value = '';
     this._renderAddModal();
     this._el('#modal-add').hidden = false;
     this.syncModalLock();
@@ -1247,8 +1385,6 @@ export class HostUI {
       shinyOnlyCostumes: false
     };
     this._el('#input-add-search').value = '';
-    const singleAiEl = this._el('#input-single-ai');
-    if (singleAiEl) singleAiEl.value = '';
     this._syncManifestAndRefreshEditor();
     this._renderAddModal();
     this._el('#modal-add').hidden = false;
@@ -1464,14 +1600,10 @@ export class HostUI {
     const activePreviewUrl = ed.pendingCustomImage || (ed.customImageId ? this.store.getCustomImage(ed.customImageId) : '') || this._resolveRoPreviewSrc(ed.roCostume, 'costume');
     const lblCImg = this._el('#lbl-custom-img');
     if (lblCImg) lblCImg.textContent = t('fieldCustomImage', lang);
-    const lblSingleAi = this._el('#lbl-single-ai-title');
-    if (lblSingleAi) lblSingleAi.textContent = t('singleAiTitle', lang);
-    const hintSingleAi = this._el('#lbl-single-ai-hint');
-    if (hintSingleAi) hintSingleAi.textContent = t('singleAiHint', lang);
-    const btnSingleAi = this._el('#btn-single-ai-copy');
-    if (btnSingleAi) btnSingleAi.textContent = t('btnListImageCopyPrompt', lang);
-    const lblSingleAiPaste = this._el('#lbl-single-ai-paste');
-    if (lblSingleAiPaste) lblSingleAiPaste.textContent = t('bulkPasteAiLabel', lang);
+    const lblAdvanced = this._el('#lbl-advanced-title');
+    if (lblAdvanced) lblAdvanced.textContent = t('advancedTitle', lang);
+    const btnOpenSingleAi = this._el('#btn-open-single-ai-zip');
+    if (btnOpenSingleAi) btnOpenSingleAi.textContent = t('singleAiTitle', lang);
     const lblBgField = this._el('#lbl-bg-img-field');
     if (lblBgField) lblBgField.textContent = t('fieldBgImage', lang);
     const btnPickCImg = this._el('#btn-pick-custom-img');
@@ -2330,7 +2462,7 @@ export class HostUI {
 
 
   async _copySingleAiPrompt() {
-    const prompt = this._appendRoCatalogHintToPrompt(getAiSinglePrompt(this.lang));
+    const prompt = this._appendRoCatalogHintToPrompt(getAiSingleZipPrompt(this.lang));
     try {
       await navigator.clipboard.writeText(prompt);
       this.showToast(t('toastPromptCopied', this.lang));
@@ -2339,21 +2471,53 @@ export class HostUI {
     }
   }
 
-  // Parse one AI reply row (same CSV format as bulk import) and fill the
-  // add/edit editor fields. Catalog costume/bg link only on an exact
-  // catalog match while the catalog is enabled; otherwise the costume /
-  // background name goes to the manual fields for the user to adjust.
-  async _applySingleAiReply(rawText) {
+  _openSingleAiZipModal() {
+    const lang = this.lang;
+    this._singleAiZipReady = false;
+    const title = this._el('#single-ai-zip-title');
+    if (title) title.textContent = t('singleAiTitle', lang);
+    const hint = this._el('#single-ai-zip-hint');
+    if (hint) hint.textContent = t('singleAiHint', lang);
+    const acc = this._el('#single-ai-zip-accuracy');
+    if (acc) acc.textContent = t('aiAccuracyNote', lang);
+    const copyBtn = this._el('#btn-single-ai-zip-copy');
+    if (copyBtn) copyBtn.textContent = t('btnListImageCopyPrompt', lang);
+    const pickBtn = this._el('#btn-single-ai-zip-pick');
+    if (pickBtn) pickBtn.textContent = t('btnPickSingleAiZip', lang);
+    const regBtn = this._el('#btn-single-ai-zip-register');
+    if (regBtn) { regBtn.textContent = t('btnRegisterSingleAiZip', lang); regBtn.hidden = true; }
+    const summaryEl = this._el('#single-ai-zip-summary');
+    if (summaryEl) { summaryEl.textContent = ''; summaryEl.hidden = true; }
+    this._el('#modal-single-ai-zip').hidden = false;
+    this.syncModalLock();
+  }
+
+  // Single-Pokémon AI ZIP import (same asset-ZIP format as the former
+  // bulk import): one CSV row + cropped costume/background images.
+  // Edit mode keeps the species locked and updates attributes + images.
+  async _handleSingleAiZipFile(file) {
+    if (!file) return false;
+    let extracted;
+    try {
+      extracted = await extractAssetsFromZip(file);
+    } catch {
+      extracted = { images: [], csvText: '' };
+    }
+    if (!extracted.csvText) {
+      this.showToast(t('toastSingleAiFailed', this.lang), { duration: 4200 });
+      return false;
+    }
+    return this._applySingleAiZip(extracted.csvText, extracted.images || []);
+  }
+
+  async _applySingleAiZip(csvText, images) {
     const lang = this.lang;
     const ed = this.editor;
     if (!ed) return false;
-    // Accept the whole AI reply as pasted: prefer the CSV row(s) and
-    // ignore surrounding explanation text / code fences. Only when no
-    // Type row exists, fall back to scanning for a row without Type.
-    const csvLines = extractAiCsvLines(rawText);
+    const csvLines = extractAiCsvLines(csvText);
     const lines = csvLines.length
       ? csvLines
-      : String(rawText || '')
+      : String(csvText || '')
           .split(/\r?\n/)
           .map((l) => l.trim())
           .filter((l) => l && !/^```/.test(l) && !/^~~~/.test(l));
@@ -2390,7 +2554,9 @@ export class HostUI {
         gmax: parseBoolToken(cols[5]),
         move: parseBoolToken(cols[6]),
         qty: Math.max(1, parseInt(cols[7], 10) || 1),
-        note: String(cols[8] || '').trim().slice(0, 24)
+        note: String(cols[8] || '').trim().slice(0, 24),
+        imageFile: String(cols[9] || '').trim(),
+        bgImageFile: String(cols[10] || '').trim()
       };
       break;
     }
@@ -2398,6 +2564,23 @@ export class HostUI {
       this.showToast(t('toastSingleAiFailed', lang), { duration: 4200 });
       return false;
     }
+    // Attach cropped images from the ZIP (same asset-ZIP format as the
+    // former bulk import): match by ImageFile / BgImageFile name, else
+    // fall back to the first costume / bg_ image in the ZIP.
+    const findImg = (fileName, isBg) => {
+      const base = String(fileName || '').split('/').pop().toLowerCase();
+      return images.find((im) => im.name.toLowerCase() === base)
+        || images.find((im) => /^bg(?:[_\-]|$)/i.test(im.name) === isBg)
+        || null;
+    };
+    const costumeImg = findImg(parsed.imageFile, false);
+    const bgImg = findImg(parsed.bgImageFile, true);
+    let costumeDataUrl = '';
+    let bgDataUrl = '';
+    try {
+      if (costumeImg) costumeDataUrl = await compressCustomImageFile(costumeImg.blob, 256);
+      if (bgImg) bgDataUrl = await compressBgImageFile(bgImg.blob, 360);
+    } catch { /* keep names only */ }
 
     // Edit mode keeps the species locked; attributes still apply.
     if (ed.mode !== 'edit') {
@@ -2418,6 +2601,17 @@ export class HostUI {
     ed.note = parsed.note;
     ed.roCostume = null;
     ed.roBg = null;
+    if (costumeDataUrl) {
+      ed.pendingCustomImage = costumeDataUrl;
+      ed.pendingCustomImageLabel = parsed.formLabel || costumeImg.name;
+      ed.customImageId = '';
+    }
+    if (bgDataUrl) {
+      ed.pendingBgImage = bgDataUrl;
+      ed.pendingBgImageLabel = parsed.note || bgImg.name;
+      ed.bgImageId = '';
+      if (ed.bg === 'none') ed.bg = 'location';
+    }
     ed.roCostumeQuery = '';
     ed.roBgQuery = '';
 
@@ -2477,8 +2671,33 @@ export class HostUI {
 
     this._resetPickerAutoScrollState({ costume: Boolean(ed.roCostume), bg: Boolean(ed.roBg) });
     this._renderAddModal();
-    this.showToast(t('toastSingleAiApplied', lang));
+    const names = this.pokedex.getNames(ed.selectedDex);
+    const summaryEl = this._el('#single-ai-zip-summary');
+    if (summaryEl) {
+      const parts = [
+        `${names[lang] || names.en || ''} #${ed.selectedDex}`,
+        parsed.formLabel || parsed.form,
+        parsed.shiny ? '✨' : '',
+        parsed.bg !== 'none' ? parsed.bg : '',
+        costumeImg ? `🖼️ ${costumeImg.name}` : '',
+        bgImg ? `🏞️ ${bgImg.name}` : ''
+      ].filter(Boolean).join(' / ');
+      summaryEl.textContent = `${parts} — ${t('singleAiZipReady', lang)}`;
+      summaryEl.hidden = false;
+    }
+    const regBtn = this._el('#btn-single-ai-zip-register');
+    if (regBtn) regBtn.hidden = false;
+    this._singleAiZipReady = true;
     return true;
+  }
+
+
+  async _registerSingleAiZip() {
+    if (!this._singleAiZipReady) return;
+    this._singleAiZipReady = false;
+    this._el('#modal-single-ai-zip').hidden = true;
+    await this._saveAddModal();
+    this.syncModalLock();
   }
 
   async _copyAiCsvPrompt() {
@@ -3647,6 +3866,7 @@ export class HostUI {
         ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: meta.dupCount || 0, myth: meta.mythCount || 0, err: meta.errCount || 0 }))}${meta.matchedImgCount > 0 ? ` · 🖼️ ${meta.matchedImgCount}/${okList.length}${meta.mergedImgCount > 0 ? ` (→${meta.matchedImgCount - meta.mergedImgCount})` : ''}` : ''}${meta.matchedBgCount > 0 ? ` · 🏞️ ${meta.matchedBgCount}` : ''}${meta.roMatchedCount > 0 ? ` · ☁️ ${meta.roMatchedCount}` : ''}${meta.roAmbiguousCount > 0 ? ` · ⚠️ ${meta.roAmbiguousCount}` : ''}
       </div>
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateOptional', lang))}</p>
+      <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('aiAccuracyNote', lang))}</p>
       ${unmatchedBtnHtml}
       ${csvCatalogBarHtml}
       <div class="csv-preview-list">
@@ -4067,14 +4287,21 @@ export class HostUI {
     });
 
     // Add/Edit Modal Events
-    this._el('#btn-single-ai-copy')?.addEventListener('click', () => this._copySingleAiPrompt());
-    this._el('#input-single-ai')?.addEventListener('paste', (e) => {
-      const text = e.clipboardData?.getData('text') || '';
-      setTimeout(() => {
-        const val = this._el('#input-single-ai')?.value || text;
-        if (val.trim()) this._applySingleAiReply(val);
-      }, 50);
+    this._el('#btn-open-single-ai-zip')?.addEventListener('click', () => this._openSingleAiZipModal());
+    this._el('#btn-close-single-ai-zip')?.addEventListener('click', () => {
+      this._el('#modal-single-ai-zip').hidden = true;
+      this.syncModalLock();
     });
+    this._el('#btn-single-ai-zip-copy')?.addEventListener('click', () => this._copySingleAiPrompt());
+    this._el('#btn-single-ai-zip-pick')?.addEventListener('click', () => {
+      const inp = this._el('#input-single-ai-zip');
+      if (inp) { inp.value = ''; inp.click(); }
+    });
+    this._el('#input-single-ai-zip')?.addEventListener('change', (e) => {
+      const f = (e.target.files || [])[0];
+      if (f) this._handleSingleAiZipFile(f);
+    });
+    this._el('#btn-single-ai-zip-register')?.addEventListener('click', () => this._registerSingleAiZip());
     this._el('#btn-close-add').addEventListener('click', () => {
       this._resetPickerAutoScrollState({ costume: false, bg: false });
       this._el('#modal-add').hidden = true;
@@ -4095,8 +4322,6 @@ export class HostUI {
       this.editor.region = btn.dataset.addRegion;
       this.editor.regionLimit = 120;
       this._el('#input-add-search').value = '';
-    const singleAiEl = this._el('#input-single-ai');
-    if (singleAiEl) singleAiEl.value = '';
       this._renderAddSearchResults();
       const listEl = this._el('#add-search-results');
       if (listEl) listEl.scrollTop = 0;

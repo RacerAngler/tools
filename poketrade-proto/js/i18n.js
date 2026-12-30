@@ -354,9 +354,8 @@ export const UI_STRINGS = {
     fieldCustomImage: '衣装の画像（任意・カタログに無い場合）',
     fieldBgImage: '背景の画像（任意・カタログに無い場合）',
     singleAiTitle: '🤖 画像から読み取る（任意）',
-    singleAiHint: '指示文をコピーして画像と一緒にAIアプリへ渡し、返ってきた回答を貼り付けると下の欄に反映されます。',
-    toastSingleAiApplied: '読み取った内容を反映しました。確認して保存してください。',
-    toastSingleAiFailed: '回答を読み取れませんでした。AIの回答をそのまま貼り付けてください。',
+    singleAiHint: '指示文をコピーして画像と一緒にAIアプリへ渡し、返ってきたZIPファイル（CSV＋切り出し画像）を選ぶと、内容を確認して登録できます。',
+    toastSingleAiFailed: 'ZIPを読み取れませんでした。AIが出力したZIPファイルを選んでください。',
     btnPickCustomImage: '📷 画像を選ぶ',
     btnClearCustomImage: '削除',
     addCustomImgHint: '紙ボード印刷と自分のカタログに反映されます。画像はこの端末の中にあるため、外部通信（クラウド同期）がOFFのときはQRを開いた相手画面には出ません',
@@ -721,7 +720,7 @@ export const UI_STRINGS = {
     btnEmptyAdd: '＋ 1体ずつ追加',
     listImageTitle: '📷 リスト画像から作る',
     listImageStep1: 'リストの画像を用意します（画像出力ファイル、交換ボードの写真、タグ画面のスクリーンショット等・複数可）',
-    listImageStep2: '下のボタンで「AIへの指示文」をコピーし、Claude・Gemini等のAIアプリに画像と一緒に貼って送る（個人情報は隠して）',
+    listImageStep2: '下のボタンで「AIへの指示文」をコピーし、Claude・Gemini等のAIアプリに画像と一緒に貼って送る（トレーナー名やフレンドコードなどの個人情報は、画像に含めないでください）',
     listImageStep3: 'AIの回答をコピーして下の欄に貼り付ける',
     listImageNoAiNote: 'AIアプリがない場合は、こちらから登録できます：',
     btnNoAiRapid: '📝 タップでまとめて登録',
@@ -734,6 +733,11 @@ export const UI_STRINGS = {
     listImageShort2: 'AIに渡す',
     listImageShort3: '回答を貼る',
     csvCandidateOptional: '候補は選ばなくても取り込めます。後で変更できます。',
+    aiAccuracyNote: 'AIの読み取りは画像やモデルにより誤ることがあります。取り込む前に内容をご確認ください。',
+    advancedTitle: '上級者向け（任意）',
+    btnPickSingleAiZip: '📦 ZIPファイルを選ぶ',
+    singleAiZipReady: '読み取り結果を確認して「登録」を押してください。',
+    btnRegisterSingleAiZip: '登録',
     guestCtaNoteSend: '押すと、選んだ内容が相手に送られます。片方だけでも、未選択でも送れます。',
     guestCtaNoteQr: '押すとQRコードが表示されます。相手のカメラに見せてください。片方だけでも、未選択でも作れます。',
     guestHelpTitle: '使い方（ゲスト向け）',
@@ -1194,9 +1198,8 @@ export const UI_STRINGS = {
     fieldCustomImage: 'Costume image (optional · if not in the catalog)',
     fieldBgImage: 'Background image (optional · if not in the catalog)',
     singleAiTitle: '🤖 Read from an image (optional)',
-    singleAiHint: 'Copy the instructions, send them with the image in an AI app, then paste the reply to fill in the fields below.',
-    toastSingleAiApplied: 'Filled in from the reply. Please check and save.',
-    toastSingleAiFailed: 'Could not read that reply. Please paste the AI reply as-is.',
+    singleAiHint: 'Copy the instructions, send them with the image in an AI app, then choose the returned ZIP file (CSV + cropped images) to check and register.',
+    toastSingleAiFailed: 'Could not read that ZIP. Please choose the ZIP file output by the AI.',
     btnPickCustomImage: '📷 Choose Image',
     btnClearCustomImage: 'Remove',
     addCustomImgHint: 'Shown on Paper Board (PDF/PNG) & your Catalog. The image stays on this device, so it is not shown on the partner QR screen when Cloud Sync is OFF.',
@@ -1561,7 +1564,7 @@ export const UI_STRINGS = {
     btnEmptyAdd: '＋ Add one by one',
     listImageTitle: '📷 Build from a list image',
     listImageStep1: 'Prepare an image of your list (exported image file, photo of your trade board, screenshot of a tag screen, etc. · multiple images OK)',
-    listImageStep2: 'Copy the AI instructions with the button below and send them with the image in an AI app such as Claude or Gemini (hide personal info)',
+    listImageStep2: 'Copy the AI instructions with the button below and send them with the image in an AI app such as Claude or Gemini (do not include personal info such as your trainer name or friend code in the image)',
     listImageStep3: 'Copy the AI reply and paste it below',
     listImageNoAiNote: 'No AI app? You can register here instead:',
     btnNoAiRapid: '📝 Tap to add many',
@@ -1574,6 +1577,11 @@ export const UI_STRINGS = {
     listImageShort2: 'Give it to AI',
     listImageShort3: 'Paste the reply',
     csvCandidateOptional: 'You can import without choosing candidates. You can change them later.',
+    aiAccuracyNote: 'AI reading can be wrong depending on the image and model. Please check the contents before importing.',
+    advancedTitle: 'Advanced (optional)',
+    btnPickSingleAiZip: '📦 Choose ZIP file',
+    singleAiZipReady: 'Check the result, then tap Register.',
+    btnRegisterSingleAiZip: 'Register',
     guestCtaNoteSend: 'This sends your selection to your partner. One side only, or nothing selected, is OK.',
     guestCtaNoteQr: 'This shows a QR code. Show it to your partner’s camera. One side only, or nothing selected, is OK.',
     guestHelpTitle: 'How to Use (Guest)',
@@ -1986,9 +1994,8 @@ btnApproach: '出示QR', btnAdd: '+新增', btnAddPokemon: '＋寶可夢', btnBu
     fieldCustomImage: '服裝圖片（選填・目錄中沒有時）',
     fieldBgImage: '背景圖片（選填・目錄中沒有時）',
     singleAiTitle: '🤖 從圖片讀取（選填）',
-    singleAiHint: '複製指示，連同圖片貼到 AI 工具，再貼上回覆即可填入下方欄位。',
-    toastSingleAiApplied: '已依回覆填入，請確認後儲存。',
-    toastSingleAiFailed: '無法讀取該回覆，請直接貼上 AI 回覆。',
+    singleAiHint: '複製指示，連同圖片送到 AI 工具，再選擇回傳的 ZIP 檔（CSV＋裁切圖片），確認後即可登錄。',
+    toastSingleAiFailed: '無法讀取該 ZIP，請選擇 AI 輸出的 ZIP 檔。',
     btnPickCustomImage: '📷 選擇圖片',
     btnClearCustomImage: '刪除',
     addCustomImgHint: '會顯示於紙本交換板（PDF/PNG）與自己的目錄。圖片只存在這台裝置上，關閉雲端連線時不會顯示於對方 QR 畫面。',
@@ -2323,7 +2330,7 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     btnEmptyAdd: '＋ 逐一新增',
     listImageTitle: '📷 用清單圖片建立',
     listImageStep1: '準備清單圖片（圖片輸出檔、交換板的照片、標籤畫面的截圖等・可多張）',
-    listImageStep2: '用下方按鈕複製「給 AI 的指示」，連同圖片貼到 Claude、Gemini 等 AI 工具並送出（請遮蔽個資）',
+    listImageStep2: '用下方按鈕複製「給 AI 的指示」，連同圖片貼到 Claude、Gemini 等 AI 工具並送出（請勿在圖片中包含訓練家名稱、好友代碼等個人資訊）',
     listImageStep3: '複製 AI 回覆並貼到下方欄位',
     listImageNoAiNote: '沒有 AI 應用程式的話，也可以從這裡登錄：',
     btnNoAiRapid: '📝 點擊一次登錄多隻',
@@ -2336,6 +2343,11 @@ pokedexCacheCount: '已快取：{count} 種（{source}）', pokedexSourceApi: 'P
     listImageShort2: '交給 AI',
     listImageShort3: '貼上回覆',
     csvCandidateOptional: '不選候選也可以匯入，之後可以更改。',
+    aiAccuracyNote: 'AI 讀取可能因圖片與模型而有誤，匯入前請確認內容。',
+    advancedTitle: '進階（選填）',
+    btnPickSingleAiZip: '📦 選擇 ZIP 檔',
+    singleAiZipReady: '請確認讀取結果後按「登錄」。',
+    btnRegisterSingleAiZip: '登錄',
     guestCtaNoteSend: '按下後會把選擇內容送給對方。只選一邊或未選擇也可以送出。',
     guestCtaNoteQr: '按下後會顯示 QR 碼，請給對方的相機看。只選一邊或未選擇也可以建立。',
     guestHelpTitle: '使用說明（訪客）',
@@ -2748,9 +2760,8 @@ btnApproach: '出示QR', btnAdd: '+添加', btnAddPokemon: '＋宝可梦', btnBu
     fieldCustomImage: '服装图片（选填・目录中没有时）',
     fieldBgImage: '背景图片（选填・目录中没有时）',
     singleAiTitle: '🤖 从图片读取（选填）',
-    singleAiHint: '复制指示，连同图片粘贴到 AI 工具，再粘贴回复即可填入下方栏位。',
-    toastSingleAiApplied: '已按回复填入，请确认后保存。',
-    toastSingleAiFailed: '无法读取该回复，请直接粘贴 AI 回复。',
+    singleAiHint: '复制指示，连同图片发到 AI 工具，再选择返回的 ZIP 文件（CSV＋裁切图片），确认后即可录入。',
+    toastSingleAiFailed: '无法读取该 ZIP，请选择 AI 输出的 ZIP 文件。',
     btnPickCustomImage: '📷 选择图片',
     btnClearCustomImage: '删除',
     addCustomImgHint: '会显示在纸质交换板（PDF/PNG）和自己的目录中。图片只存在这台设备上，关闭云端连接时不会显示在对方 QR 画面。',
@@ -3085,7 +3096,7 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     btnEmptyAdd: '＋ 逐个添加',
     listImageTitle: '📷 用列表图片创建',
     listImageStep1: '准备列表图片（图片导出文件、交换板的照片、标签画面的截图等・可多张）',
-    listImageStep2: '用下方按钮复制“给 AI 的指示”，连同图片粘贴到 Claude、Gemini 等 AI 工具并发送（请遮蔽个人信息）',
+    listImageStep2: '用下方按钮复制“给 AI 的指示”，连同图片粘贴到 Claude、Gemini 等 AI 工具并发送（请勿在图片中包含训练家名称、好友代码等个人信息）',
     listImageStep3: '复制 AI 回复并粘贴到下方栏位',
     listImageNoAiNote: '没有 AI 应用程序的话，也可以从这里登记：',
     btnNoAiRapid: '📝 点击一次登记多只',
@@ -3098,6 +3109,11 @@ pokedexCacheCount: '已缓存：{count} 种（{source}）', pokedexSourceApi: 'P
     listImageShort2: '交给 AI',
     listImageShort3: '粘贴回复',
     csvCandidateOptional: '不选候选也可以导入，之后可以更改。',
+    aiAccuracyNote: 'AI 读取可能因图片与模型而有误，导入前请确认内容。',
+    advancedTitle: '高级（可选）',
+    btnPickSingleAiZip: '📦 选择 ZIP 文件',
+    singleAiZipReady: '请确认读取结果后按“录入”。',
+    btnRegisterSingleAiZip: '录入',
     guestCtaNoteSend: '按下后会把选择内容发给对方。只选一边或未选择也可以发送。',
     guestCtaNoteQr: '按下后会显示二维码，请给对方的相机看。只选一边或未选择也可以创建。',
     guestHelpTitle: '使用说明（访客）',
@@ -3510,9 +3526,8 @@ btnApproach: 'QR 보여주기', btnAdd: '+추가', btnAddPokemon: '＋포켓몬'
     fieldCustomImage: '코스튬 이미지 (선택 · 카탈로그에 없을 때)',
     fieldBgImage: '배경 이미지 (선택 · 카탈로그에 없을 때)',
     singleAiTitle: '🤖 이미지에서 읽기 (선택)',
-    singleAiHint: '지시문을 복사해 이미지와 함께 AI 앱에 보내고, 답변을 붙여넣으면 아래 칸에 반영됩니다.',
-    toastSingleAiApplied: '답변 내용을 반영했습니다. 확인하고 저장하세요.',
-    toastSingleAiFailed: '답변을 읽지 못했습니다. AI 답변을 그대로 붙여넣으세요.',
+    singleAiHint: '지시문을 복사해 이미지와 함께 AI 앱에 보내고, 돌아온 ZIP 파일(CSV+잘라낸 이미지)을 선택하면 내용을 확인해 등록할 수 있습니다.',
+    toastSingleAiFailed: 'ZIP을 읽지 못했습니다. AI가 출력한 ZIP 파일을 선택해 주세요.',
     btnPickCustomImage: '📷 이미지 선택',
     btnClearCustomImage: '삭제',
     addCustomImgHint: '종이 보드(PDF/PNG)와 내 카탈로그에 반영됩니다. 이미지는 이 기기 안에만 있어 외부 통신(클라우드 동기화)이 OFF일 때는 QR 상대 화면에 표시되지 않습니다.',
@@ -3847,7 +3862,7 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     btnEmptyAdd: '＋ 하나씩 추가',
     listImageTitle: '📷 목록 이미지로 만들기',
     listImageStep1: '목록 이미지를 준비합니다 (이미지 출력 파일, 교환 보드 사진, 태그 화면 스크린샷 등 · 여러 장 가능)',
-    listImageStep2: '아래 버튼으로 「AI 지시문」을 복사해 Claude·Gemini 등 AI 앱에 이미지와 함께 붙여넣어 보내기 (개인정보는 가리기)',
+    listImageStep2: '아래 버튼으로 「AI 지시문」을 복사해 Claude·Gemini 등 AI 앱에 이미지와 함께 붙여넣어 보내기 (트레이너명이나 프렌드 코드 등 개인정보는 이미지에 포함하지 마세요)',
     listImageStep3: 'AI 답변을 복사해 아래 칸에 붙여넣기',
     listImageNoAiNote: 'AI 앱이 없다면 여기서 등록할 수도 있습니다:',
     btnNoAiRapid: '📝 탭으로 한 번에 등록',
@@ -3860,6 +3875,11 @@ pokedexCacheCount: '캐시됨: {count}종 ({source})', pokedexSourceApi: 'PokeAP
     listImageShort2: 'AI에 전달',
     listImageShort3: '답변 붙여넣기',
     csvCandidateOptional: '후보를 고르지 않아도 가져올 수 있습니다. 나중에 바꿀 수 있습니다.',
+    aiAccuracyNote: 'AI 읽기는 이미지와 모델에 따라 틀릴 수 있습니다. 가져오기 전에 내용을 확인해 주세요.',
+    advancedTitle: '고급 (선택)',
+    btnPickSingleAiZip: '📦 ZIP 파일 선택',
+    singleAiZipReady: '읽은 결과를 확인하고 「등록」을 눌러 주세요.',
+    btnRegisterSingleAiZip: '등록',
     guestCtaNoteSend: '누르면 선택한 내용이 상대에게 전송됩니다. 한쪽만, 또는 선택 없이도 보낼 수 있습니다.',
     guestCtaNoteQr: '누르면 QR 코드가 표시됩니다. 상대 카메라에 보여주세요. 한쪽만, 또는 선택 없이도 만들 수 있습니다.',
     guestHelpTitle: '사용법 (게스트용)',
@@ -4272,9 +4292,8 @@ btnApproach: 'แสดง QR', btnAdd: '+เพิ่ม', btnAddPokemon: '＋�
     fieldCustomImage: 'ภาพชุดคอสตูม (ไม่บังคับ · เมื่อไม่มีในแคตตาล็อก)',
     fieldBgImage: 'ภาพพื้นหลัง (ไม่บังคับ · เมื่อไม่มีในแคตตาล็อก)',
     singleAiTitle: '🤖 อ่านจากภาพ (ไม่บังคับ)',
-    singleAiHint: 'คัดลอกคำสั่ง ส่งพร้อมภาพในแอป AI แล้ววางคำตอบเพื่อเติมช่องด้านล่าง',
-    toastSingleAiApplied: 'เติมจากคำตอบแล้ว โปรดตรวจสอบและบันทึก',
-    toastSingleAiFailed: 'อ่านคำตอบไม่ได้ โปรดวางคำตอบจาก AI ตามเดิม',
+    singleAiHint: 'คัดลอกคำสั่ง ส่งพร้อมภาพในแอป AI แล้วเลือกไฟล์ ZIP ที่ได้กลับมา (CSV + ภาพที่ตัดออก) เพื่อตรวจสอบและลงทะเบียน',
+    toastSingleAiFailed: 'อ่าน ZIP ไม่ได้ โปรดเลือกไฟล์ ZIP ที่ AI สร้าง',
     btnPickCustomImage: '📷 เลือกรูปภาพ',
     btnClearCustomImage: 'ลบ',
     addCustomImgHint: 'แสดงในบอร์ดกระดาษ (PDF/PNG) และแคตตาล็อกของคุณ ภาพอยู่เฉพาะในเครื่องนี้ หากปิดการเชื่อมต่อคลาวด์ จะไม่แสดงบนหน้า QR ของอีกฝ่าย',
@@ -4609,7 +4628,7 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     btnEmptyAdd: '＋ เพิ่มทีละตัว',
     listImageTitle: '📷 สร้างจากภาพรายการ',
     listImageStep1: 'เตรียมภาพรายการ (ไฟล์ภาพที่ส่งออก ภาพถ่ายบอร์ดแลกเปลี่ยน ภาพแคปหน้าจอแท็ก เป็นต้น · หลายภาพได้)',
-    listImageStep2: 'คัดลอก「คำสั่งสำหรับ AI」ด้วยปุ่มด้านล่าง แล้ววางพร้อมภาพในแอป AI เช่น Claude, Gemini แล้วส่ง (ปิดข้อมูลส่วนตัว)',
+    listImageStep2: 'คัดลอก「คำสั่งสำหรับ AI」ด้วยปุ่มด้านล่าง แล้ววางพร้อมภาพในแอป AI เช่น Claude, Gemini แล้วส่ง (อย่ารวมข้อมูลส่วนตัว เช่น ชื่อเทรนเนอร์หรือรหัสเพื่อนไว้ในภาพ)',
     listImageStep3: 'คัดลอกคำตอบจาก AI แล้ววางในช่องด้านล่าง',
     listImageNoAiNote: 'หากไม่มีแอป AI ลงทะเบียนจากตรงนี้ได้:',
     btnNoAiRapid: '📝 แตะเพื่อลงทะเบียนหลายตัว',
@@ -4622,6 +4641,11 @@ pokedexCacheCount: 'แคชแล้ว: {count} ชนิด ({source})', pok
     listImageShort2: 'ส่งให้ AI',
     listImageShort3: 'วางคำตอบ',
     csvCandidateOptional: 'นำเข้าได้โดยไม่ต้องเลือกตัวเลือก เปลี่ยนภายหลังได้',
+    aiAccuracyNote: 'การอ่านของ AI อาจผิดพลาดได้ตามภาพและโมเดล โปรดตรวจสอบเนื้อหาก่อนนำเข้า',
+    advancedTitle: 'ขั้นสูง (ไม่บังคับ)',
+    btnPickSingleAiZip: '📦 เลือกไฟล์ ZIP',
+    singleAiZipReady: 'ตรวจสอบผลที่อ่านได้ แล้วกดลงทะเบียน',
+    btnRegisterSingleAiZip: 'ลงทะเบียน',
     guestCtaNoteSend: 'กดแล้วเนื้อหาที่เลือกจะถูกส่งให้คู่ค้า เลือกด้านเดียวหรือไม่ได้เลือกก็ส่งได้',
     guestCtaNoteQr: 'กดแล้วจะแสดง QR โค้ด ให้กล้องของคู่ค้าสแกน เลือกด้านเดียวหรือไม่ได้เลือกก็สร้างได้',
     guestHelpTitle: 'วิธีใช้งาน (สำหรับแขก)',
@@ -5034,9 +5058,8 @@ btnApproach: 'QR zeigen', btnAdd: '+ Hinzufügen', btnAddPokemon: '＋ Pokémon'
     fieldCustomImage: 'Kostümbild (optional · falls nicht im Katalog)',
     fieldBgImage: 'Hintergrundbild (optional · falls nicht im Katalog)',
     singleAiTitle: '🤖 Aus Bild lesen (optional)',
-    singleAiHint: 'Anweisung kopieren, mit dem Bild in einer KI-App senden und die Antwort einfügen, um die Felder unten auszufüllen.',
-    toastSingleAiApplied: 'Aus der Antwort ausgefüllt. Bitte prüfen und speichern.',
-    toastSingleAiFailed: 'Antwort konnte nicht gelesen werden. Bitte die KI-Antwort unverändert einfügen.',
+    singleAiHint: 'Anweisung kopieren, mit dem Bild in einer KI-App senden und die zurückgegebene ZIP-Datei (CSV + ausgeschnittene Bilder) wählen, um zu prüfen und zu registrieren.',
+    toastSingleAiFailed: 'ZIP konnte nicht gelesen werden. Bitte die von der KI ausgegebene ZIP-Datei wählen.',
     btnPickCustomImage: '📷 Bild wählen',
     btnClearCustomImage: 'Entfernen',
     addCustomImgHint: 'Erscheint auf dem Papier-Board (PDF/PNG) & im eigenen Katalog. Das Bild bleibt auf diesem Gerät und erscheint bei deaktiviertem Cloud-Sync nicht auf dem Partner-QR-Bildschirm.',
@@ -5371,7 +5394,7 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     btnEmptyAdd: '＋ Einzeln hinzufügen',
     listImageTitle: '📷 Aus Listenbild erstellen',
     listImageStep1: 'Listenbild bereitstellen (exportierte Bilddatei, Foto deines Tauschboards, Screenshot einer Tag-Ansicht usw. · mehrere Bilder möglich)',
-    listImageStep2: 'KI-Anweisung mit der Schaltfläche unten kopieren und mit dem Bild in einer KI-App wie Claude oder Gemini senden (persönliche Daten verbergen)',
+    listImageStep2: 'KI-Anweisung mit der Schaltfläche unten kopieren und mit dem Bild in einer KI-App wie Claude oder Gemini senden (keine persönlichen Daten wie Trainername oder Freundescode im Bild)',
     listImageStep3: 'KI-Antwort kopieren und unten einfügen',
     listImageNoAiNote: 'Keine KI-App? Du kannst hier stattdessen registrieren:',
     btnNoAiRapid: '📝 Per Tippen viele hinzufügen',
@@ -5384,6 +5407,11 @@ pokedexCacheCount: 'Im Cache: {count} Arten ({source})', pokedexSourceApi: 'Poke
     listImageShort2: 'An KI geben',
     listImageShort3: 'Antwort einfügen',
     csvCandidateOptional: 'Import geht auch ohne Kandidatenwahl. Später änderbar.',
+    aiAccuracyNote: 'Die KI-Erkennung kann je nach Bild und Modell fehlerhaft sein. Bitte prüfe den Inhalt vor dem Import.',
+    advancedTitle: 'Erweitert (optional)',
+    btnPickSingleAiZip: '📦 ZIP-Datei wählen',
+    singleAiZipReady: 'Prüfe das Ergebnis und tippe auf Registrieren.',
+    btnRegisterSingleAiZip: 'Registrieren',
     guestCtaNoteSend: 'Sendet deine Auswahl an den Partner. Nur eine Seite oder keine Auswahl ist OK.',
     guestCtaNoteQr: 'Zeigt einen QR-Code. Zeige ihn der Kamera des Partners. Nur eine Seite oder keine Auswahl ist OK.',
     guestHelpTitle: 'Anleitung (Gast)',
@@ -5746,37 +5774,6 @@ export function getAiCsvPrompt(lang = 'en') {
   const reportLang = getPromptReportLangName(lang);
   return (
     AI_CSV_PROMPT_EN +
-    `\n\nLanguage Rule:\n- Keep all CSV data and internal processing in English.\n- Write all progress updates and your final processing report in ${reportLang}.`
-  );
-}
-
-// Single-Pokémon variant of the bulk prompt: exactly one CSV row for the
-// main Pokémon in the image, pasted into the add/edit modal.
-export const AI_SINGLE_PROMPT_EN = `Read the Pokémon GO screenshot and identify the single main Pokémon shown (the largest / centered one; ignore any others). Output exactly one headerless CSV row inside a single code block.
-
-Format:
-Type,PokemonName,Form,Shiny,Background,Gigantamax,SpecialMove,Qty,Note
-
-Rules:
-- Type: always OFFER.
-- Do not crop, create, or export any images or files. Output only the one CSV row.
-- PokemonName: Official English Pokémon name (e.g., Pikachu, Rayquaza, Unown)
-- Put regional prefix in Form, not PokemonName (e.g., Alolan Vulpix -> Vulpix,Alola)
-- Form: Normal / Alola / Galar / Hisui / Paldea / Origin / concise Costume name directly (e.g. Safari Hat, GO Fest 2026 Blue Cap; avoid generic "Costume") / Unown letter (A-Z,!,?) / other special form name. Append (Male) or (Female) to the Form when gender matters.
-- Shiny: Yes / No (Yes whenever the Pokémon shows shiny coloration or sparkle effects; otherwise No)
-- Background: Location BG / Special BG / No
-- Gigantamax: Yes / No
-- SpecialMove: Yes / No (No if unknown)
-- Qty: 1
-- Note (REQUIRED for Location BG / Special BG): write the official event city / landmark name (e.g., Osaka BG) for Location BG, or the short event/theme background name (e.g., Wild Area) for Special BG. Exclude personal info such as Trainer Name or the personal catch address/map.
-
-Example:
-OFFER,Pikachu,Safari Hat,Yes,Location BG,No,No,1,Osaka BG`;
-
-export function getAiSinglePrompt(lang = 'en') {
-  const reportLang = getPromptReportLangName(lang);
-  return (
-    AI_SINGLE_PROMPT_EN +
     `\n\nLanguage Rule:\n- Keep all CSV data and internal processing in English.\n- Write all progress updates and your final processing report in ${reportLang}.`
   );
 }

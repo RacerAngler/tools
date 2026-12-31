@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.24 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.25 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.24';
+} from './city-aliases.js?v=1.5.25';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -5436,6 +5436,20 @@ function dexFileToDataUrl(file) {
   });
 }
 
+// Convert an uploaded dex image to JPEG (white background) to keep sheets light.
+async function dexFileToJpegDataUrl(file) {
+  const src = await dexFileToDataUrl(file);
+  const img = await dexLoadImage(src);
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth || img.width;
+  canvas.height = img.naturalHeight || img.height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0);
+  return canvas.toDataURL('image/jpeg', 0.88);
+}
+
 function dexLoadImage(dataUrl) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -5506,7 +5520,7 @@ async function dexBuildPikachuSheets(items, assetByKey) {
       });
       ctx.textAlign = 'left';
     }
-    sheets.push({ kind: `pikachu-${s + 1}`, dataUrl: canvas.toDataURL('image/png') });
+    sheets.push({ kind: `pikachu-${s + 1}`, dataUrl: canvas.toDataURL('image/jpeg', 0.88) });
   }
   return sheets;
 }
@@ -5541,8 +5555,8 @@ async function dexBuildAndSave() {
     dexSetStatus('図鑑を生成中…');
     const pikachuSheets = await dexBuildPikachuSheets(items, assetByKey);
     const sheets = [
-      { kind: 'unown', dataUrl: await dexFileToDataUrl(unownFile) },
-      { kind: 'vivillon', dataUrl: await dexFileToDataUrl(vivFile) },
+      { kind: 'unown', dataUrl: await dexFileToJpegDataUrl(unownFile) },
+      { kind: 'vivillon', dataUrl: await dexFileToJpegDataUrl(vivFile) },
       ...pikachuSheets
     ];
     dexSetStatus(`図鑑 ${sheets.length}枚を保存中…`);

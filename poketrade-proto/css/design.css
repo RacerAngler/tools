@@ -11578,3 +11578,30 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
 .bulk-list-image-card .bulk-ai-next-banner{margin-top:10px}
 .bulk-list-image-card .field-group{margin-top:10px;margin-bottom:0}
 #bulk-panel-csv .list-image-noai{margin:0 0 10px}
+
+/* v1.9.1-proto.8: highlight external-connection settings when 81+ QR
+   targets need it; no-AI escape inside the list-image card */
+.media-settings-details.is-qr-needed{
+  border:2px solid var(--warn-amber);
+  border-radius:12px;
+  background:rgba(180,83,9,.08);
+  padding:8px 10px;
+  box-shadow:0 0 0 3px rgba(180,83,9,.18);
+}
+.settings-media-qr-note{
+  margin:6px 0 0;
+  font-size:.82rem;
+  font-weight:800;
+  line-height:1.5;
+  color:var(--warn-amber);
+}
+.bulk-list-image-card .list-image-noai{margin:12px 0 0}
+.list-image-noai-btns{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.list-image-noai-btns .btn{
+  flex:1 1 30%;
+  min-width:0;
+  white-space:normal;
+  text-align:center;
+  line-height:1.35;
+  padding:6px 4px;
+}

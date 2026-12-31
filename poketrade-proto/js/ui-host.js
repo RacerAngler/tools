@@ -2884,7 +2884,7 @@ export class HostUI {
     const liCrop = this._el('#btn-list-image-crop');
     if (liCrop) liCrop.textContent = t('btnNoAiCrop', lang);
     const liAddOne = this._el('#btn-list-image-add-one');
-    if (liAddOne) liAddOne.textContent = t('btnEmptyAdd', lang);
+    if (liAddOne) liAddOne.textContent = t('btnNoAiAddOne', lang);
     const liCopy = this._el('#btn-list-image-copy-prompt');
     if (liCopy) liCopy.textContent = t('btnListImageCopyPrompt', lang);
     const liCard = this._el('#bulk-list-image-card');

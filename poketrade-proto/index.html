@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.7">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.8">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v191p7';
+      var RECOVER_KEY = 'poketrade_boot_recover_v191p8';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -327,6 +327,7 @@
                   <div>
                     <h2 class="section-title" data-i18n="settingsMediaTitle" style="margin:0;"></h2>
                     <div class="field-help" data-i18n="settingsMediaCollapsedNote" style="margin:2px 0 0;"></div>
+                    <div id="settings-media-qr-note" class="settings-media-qr-note" data-i18n="settingsMediaQrNeedNote" hidden></div>
                   </div>
                 </summary>
                 <div style="margin-top:12px;">
@@ -1436,6 +1437,14 @@
             </div>
             <p id="bulk-override-hint" class="field-help" style="margin:2px 0 0;"></p>
           </div>
+          <div class="list-image-noai">
+            <span id="bulk-list-image-noai"></span>
+            <div class="list-image-noai-btns">
+              <button id="btn-list-image-rapid" class="btn btn-secondary btn-xs" type="button"></button>
+              <button id="btn-list-image-crop" class="btn btn-secondary btn-xs" type="button"></button>
+              <button id="btn-list-image-add-one" class="btn btn-secondary btn-xs" type="button"></button>
+            </div>
+          </div>
         </div>
 
         <div id="bulk-panel-crop">
@@ -1519,13 +1528,6 @@
         </div>
 
         <div id="bulk-panel-csv" hidden>
-          <div class="list-image-noai">
-            <span id="bulk-list-image-noai"></span>
-            <button id="btn-list-image-rapid" class="btn btn-secondary btn-xs" type="button"></button>
-            <button id="btn-list-image-crop" class="btn btn-secondary btn-xs" type="button"></button>
-            <button id="btn-list-image-add-one" class="btn btn-secondary btn-xs" type="button"></button>
-          </div>
-
           <input id="input-bulk-images" type="file" accept="image/*" multiple hidden>
 
 
@@ -3230,6 +3232,14 @@
         normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) &&
         String(prefs.mediaApiKey || '').trim()
       );
+      // v1.9.1-proto.8: 81+ QR targets need the external connection, so
+      // highlight this section until it is set up (kvOn). Runs on every
+      // render and on toggle/save/clear via syncCloudFeatureGates.
+      const qrNeedKv = Boolean(store.getQrTargetStats?.().isOverMax) && !kvOn;
+      const mediaDetails = $('#details-settings-media');
+      if (mediaDetails) mediaDetails.classList.toggle('is-qr-needed', qrNeedKv);
+      const mediaQrNote = $('#settings-media-qr-note');
+      if (mediaQrNote) mediaQrNote.hidden = !qrNeedKv;
       const sharedOn = Boolean(prefs.sharedKvEnabled);
       const sharedToggle = $('#toggle-shared-kv');
       if (sharedToggle) sharedToggle.disabled = !kvOn && !sharedOn;
@@ -3777,9 +3787,9 @@
           { duration: sharedToast.duration || 3600 }
         );
       } else {
-        syncCloudFeatureGates();
-      showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
+        showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
       }
+      syncCloudFeatureGates();
     });
 
     $('#btn-clear-media-settings')?.addEventListener('click', async () => {

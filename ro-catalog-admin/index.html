@@ -216,6 +216,24 @@
           <p id="pack-rebuild-status" class="status-msg" hidden></p>
         </div>
 
+                <!-- AI Reference Dex Card -->
+        <div class="card">
+          <div class="sec-head-row">
+            <h2 class="sec-title" style="margin:0;">📖 AI参照図鑑</h2>
+            <button id="btn-dex-build" class="btn btn-primary btn-xs" type="button">📖 図鑑を生成して保存</button>
+          </div>
+          <p class="help-text" style="margin-top:6px;">画像読み取りAIへ参照画像として渡す図鑑です。衣装ピカチュウ図鑑（3枚）はカタログから生成し、アンノーン／ビビヨン図鑑は画像ファイルを選択してください。5枚すべて保存できた場合のみ manifest を更新します。</p>
+          <label class="field" style="margin-top:8px;">
+            <span class="field-lbl">アンノーン図鑑（画像）</span>
+            <input id="inp-dex-unown" type="file" accept="image/*">
+          </label>
+          <label class="field" style="margin-top:8px;">
+            <span class="field-lbl">ビビヨン図鑑（画像）</span>
+            <input id="inp-dex-vivillon" type="file" accept="image/*">
+          </label>
+          <p id="dex-status" class="status-msg" hidden></p>
+        </div>
+
         <!-- KV 1-Key City Aliases Dictionary Card -->
         <div class="card">
           <div class="sec-head-row">

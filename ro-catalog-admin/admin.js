@@ -616,7 +616,8 @@ async function loadManifestFromServer({ silent = false } = {}) {
       updatedAt: data.updatedAt || '',
       aliasesVersion: typeof data.aliasesVersion === 'string' ? data.aliasesVersion.trim() : '',
       items: Array.isArray(data.items) ? data.items : [],
-      thumbPacks: data.thumbPacks && typeof data.thumbPacks === 'object' ? data.thumbPacks : {}
+      thumbPacks: data.thumbPacks && typeof data.thumbPacks === 'object' ? data.thumbPacks : {},
+      dex: data.dex && typeof data.dex === 'object' ? data.dex : null
     };
     state.aliasesVersion = state.manifest.aliasesVersion;
     state.kvMode = data.kvMode || '';
@@ -5410,3 +5411,156 @@ if (state.workerUrl && state.adminKey) {
     }
   });
 })();
+
+// -------------------- AI Reference Dex (Unown / Vivillon / costume Pikachu) --------------------
+// Generates costume Pikachu dex sheets (6x6, labels = catalog names, Female
+// duplicates removed) on a browser canvas, takes Unown/Vivillon dex images
+// from file inputs, and saves all sheets via POST /catalog/admin/dex.
+// The Worker writes assets first and updates manifest.dex only after every
+// sheet succeeded, so a failure never leaves the manifest pointing at
+// missing sheets.
+function dexSetStatus(msg, isError = false) {
+  const el = $('#dex-status');
+  if (!el) return;
+  el.hidden = !msg;
+  el.textContent = msg || '';
+  el.classList.toggle('is-error', Boolean(isError));
+}
+
+function dexFileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('画像ファイルを読めませんでした'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function dexLoadImage(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('画像を読み込めませんでした'));
+    img.src = dataUrl;
+  });
+}
+
+async function dexFetchStdAssets(items) {
+  const byKey = new Map();
+  const keys = items.map((it) => it.stdKey).filter(Boolean);
+  for (let i = 0; i < keys.length; i += 30) {
+    const chunk = keys.slice(i, i + 30);
+    const res = await adminFetch('/catalog/admin/assets', {
+      method: 'POST',
+      body: { keys: chunk },
+      timeoutMs: TIMEOUT_MIGRATE_MS
+    });
+    const assets = res?.assets && typeof res.assets === 'object' ? res.assets : {};
+    for (const k of chunk) {
+      if (typeof assets[k] === 'string' && assets[k].startsWith('data:image/')) byKey.set(k, assets[k]);
+    }
+  }
+  return byKey;
+}
+
+async function dexBuildPikachuSheets(items, assetByKey) {
+  const COLS = 6, ROWS = 6, TILE = 256, TITLE_H = 56;
+  const sheets = [];
+  for (let s = 0; s * COLS * ROWS < items.length; s++) {
+    const chunk = items.slice(s * COLS * ROWS, (s + 1) * COLS * ROWS);
+    const canvas = document.createElement('canvas');
+    canvas.width = COLS * TILE;
+    canvas.height = ROWS * TILE + TITLE_H;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#111111';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(`Pikachu Costume Dex ${s + 1} (reference only, do not count)`, 16, 38);
+    for (let n = 0; n < chunk.length; n++) {
+      const it = chunk[n];
+      const x = (n % COLS) * TILE, y = TITLE_H + Math.floor(n / COLS) * TILE;
+      ctx.strokeStyle = '#b4bec8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 3, y + 3, TILE - 7, TILE - 7);
+      const dataUrl = assetByKey.get(it.stdKey);
+      if (dataUrl) {
+        const img = await dexLoadImage(dataUrl);
+        const scale = Math.min((TILE - 24) / img.width, (TILE - 64) / img.height);
+        const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+        ctx.drawImage(img, x + (TILE - w) / 2, y + 8, w, h);
+      }
+      ctx.fillStyle = '#111111';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.textAlign = 'center';
+      const words = String(it.label || '').split(/\s+/);
+      const lines = [];
+      let cur = '';
+      for (const w of words) {
+        if (cur && ctx.measureText(`${cur} ${w}`).width > TILE - 16) { lines.push(cur); cur = w; }
+        else cur = cur ? `${cur} ${w}` : w;
+      }
+      if (cur) lines.push(cur);
+      lines.slice(0, 2).forEach((line, li) => {
+        ctx.fillText(line, x + TILE / 2, y + TILE - 28 + li * 20);
+      });
+      ctx.textAlign = 'left';
+    }
+    sheets.push({ kind: `pikachu-${s + 1}`, dataUrl: canvas.toDataURL('image/png') });
+  }
+  return sheets;
+}
+
+async function dexBuildAndSave() {
+  if (isAnyCatalogMutationInFlight()) {
+    showToast('他の保存処理の実行中は図鑑を保存できません');
+    return;
+  }
+  const unownFile = $('#inp-dex-unown')?.files?.[0];
+  const vivFile = $('#inp-dex-vivillon')?.files?.[0];
+  if (!unownFile || !vivFile) {
+    dexSetStatus('アンノーン図鑑とビビヨン図鑑の画像を両方選択してください。', true);
+    return;
+  }
+  const items = (state.manifest.items || [])
+    .filter((it) => it && it.kind === 'costume' && Number(it.dex) === 25
+      && !String(it.label || '').endsWith('(Female)') && it.stdKey);
+  if (!items.length) {
+    dexSetStatus('カタログに衣装ピカチュウがありません。先に接続して読み込んでください。', true);
+    return;
+  }
+  const lockToken = acquireMutationLock('dex_save');
+  if (!lockToken) return;
+  try {
+    dexSetStatus(`衣装ピカチュウ ${items.length}種の画像を取得中…`);
+    const assetByKey = await dexFetchStdAssets(items);
+    const missing = items.filter((it) => !assetByKey.has(it.stdKey));
+    if (missing.length) {
+      throw new Error(`画像を取得できない衣装が ${missing.length}件あります（${missing[0].label} 等）。図鑑は保存していません`);
+    }
+    dexSetStatus('図鑑を生成中…');
+    const pikachuSheets = await dexBuildPikachuSheets(items, assetByKey);
+    const sheets = [
+      { kind: 'unown', dataUrl: await dexFileToDataUrl(unownFile) },
+      { kind: 'vivillon', dataUrl: await dexFileToDataUrl(vivFile) },
+      ...pikachuSheets
+    ];
+    dexSetStatus(`図鑑 ${sheets.length}枚を保存中…`);
+    const res = await adminFetch('/catalog/admin/dex', {
+      method: 'POST',
+      timeoutMs: TIMEOUT_MIGRATE_MS,
+      body: { version: new Date().toISOString().slice(0, 10), sheets }
+    });
+    dexSetStatus(`✅ 図鑑 ${res.dex.sheets.length}枚を保存しました（版 ${res.dex.version}）`);
+    recordOpLog({ action: 'update', target: 'AI参照図鑑', status: 'ok', detail: `${res.dex.sheets.length}枚保存（版 ${res.dex.version}）` });
+    showToast('AI参照図鑑を保存しました');
+    await loadManifestFromServer({ silent: true });
+  } catch (err) {
+    dexSetStatus(`エラー: ${err.message}`, true);
+    recordOpLog({ action: 'update', target: 'AI参照図鑑', status: 'error', detail: err.message });
+  } finally {
+    releaseMutationLock(lockToken);
+  }
+}
+
+$('#btn-dex-build')?.addEventListener('click', () => { dexBuildAndSave(); });

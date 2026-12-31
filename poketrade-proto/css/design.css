@@ -11572,3 +11572,9 @@ html[data-theme="dark"] .approach-expiry-badge {
 body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
   bottom:calc(36px + env(safe-area-inset-bottom));
 }
+
+/* v1.9.1-proto.7: paste step inside list-image card */
+.bulk-list-image-card .bulk-paste-label{margin-top:14px}
+.bulk-list-image-card .bulk-ai-next-banner{margin-top:10px}
+.bulk-list-image-card .field-group{margin-top:10px;margin-bottom:0}
+#bulk-panel-csv .list-image-noai{margin:0 0 10px}

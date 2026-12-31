@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.6">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.7">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v191p6';
+      var RECOVER_KEY = 'poketrade_boot_recover_v191p7';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1417,14 +1417,24 @@
             <li id="bulk-list-image-step-2"></li>
             <li id="bulk-list-image-step-3"></li>
           </ol>
-          <div class="list-image-noai">
-            <span id="bulk-list-image-noai"></span>
-            <button id="btn-list-image-rapid" class="btn btn-secondary btn-xs" type="button"></button>
-            <button id="btn-list-image-crop" class="btn btn-secondary btn-xs" type="button"></button>
-            <button id="btn-list-image-add-one" class="btn btn-secondary btn-xs" type="button"></button>
-          </div>
           <div class="bulk-list-image-actions">
             <button id="btn-list-image-copy-prompt" class="btn btn-primary btn-sm" type="button"></button>
+          </div>
+          <div id="bulk-ai-next-banner" class="bulk-ai-next-banner" role="status" hidden></div>
+          <div class="field-label bulk-paste-label" id="lbl-bulk-paste-ai"></div>
+          <div class="bulk-csv-toolbar">
+            <button id="btn-paste-bulk-csv" class="btn btn-primary btn-sm" type="button"></button>
+            <button id="btn-clear-bulk-csv" class="btn btn-secondary btn-sm" type="button"></button>
+          </div>
+          <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
+          <div class="field-group">
+            <span class="field-label" id="lbl-bulk-override"></span>
+            <div class="segmented-tabs segmented-tabs-3" style="margin-bottom:4px;">
+              <button id="btn-bulk-override-auto" class="seg-tab is-active" type="button" data-override="auto"></button>
+              <button id="btn-bulk-override-want" class="seg-tab" type="button" data-override="want"></button>
+              <button id="btn-bulk-override-offer" class="seg-tab" type="button" data-override="offer"></button>
+            </div>
+            <p id="bulk-override-hint" class="field-help" style="margin:2px 0 0;"></p>
           </div>
         </div>
 
@@ -1509,26 +1519,16 @@
         </div>
 
         <div id="bulk-panel-csv" hidden>
-          <div id="bulk-ai-next-banner" class="bulk-ai-next-banner" role="status" hidden></div>
+          <div class="list-image-noai">
+            <span id="bulk-list-image-noai"></span>
+            <button id="btn-list-image-rapid" class="btn btn-secondary btn-xs" type="button"></button>
+            <button id="btn-list-image-crop" class="btn btn-secondary btn-xs" type="button"></button>
+            <button id="btn-list-image-add-one" class="btn btn-secondary btn-xs" type="button"></button>
+          </div>
 
           <input id="input-bulk-images" type="file" accept="image/*" multiple hidden>
 
-          <div class="field-label bulk-paste-label" id="lbl-bulk-paste-ai"></div>
-          <div class="bulk-csv-toolbar">
-            <button id="btn-paste-bulk-csv" class="btn btn-primary btn-sm" type="button"></button>
-            <button id="btn-clear-bulk-csv" class="btn btn-secondary btn-sm" type="button"></button>
-          </div>
-          <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
 
-          <div class="field-group">
-            <span class="field-label" id="lbl-bulk-override"></span>
-            <div class="segmented-tabs segmented-tabs-3" style="margin-bottom:4px;">
-              <button id="btn-bulk-override-auto" class="seg-tab is-active" type="button" data-override="auto"></button>
-              <button id="btn-bulk-override-want" class="seg-tab" type="button" data-override="want"></button>
-              <button id="btn-bulk-override-offer" class="seg-tab" type="button" data-override="offer"></button>
-            </div>
-            <p id="bulk-override-hint" class="field-help" style="margin:2px 0 0;"></p>
-          </div>
           <details class="bulk-adv-details" id="bulk-ai-adv-details">
             <summary id="lbl-bulk-ai-adv"></summary>
             <div class="field-group" style="margin-top:8px;margin-bottom:6px;">

@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.23 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.24 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.23';
+} from './city-aliases.js?v=1.5.24';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)

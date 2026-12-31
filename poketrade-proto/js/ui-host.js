@@ -3912,8 +3912,8 @@ export class HostUI {
         ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: meta.dupCount || 0, myth: meta.mythCount || 0, err: meta.errCount || 0 }))}${meta.matchedImgCount > 0 ? ` · 🖼️ ${meta.matchedImgCount}/${okList.length}${meta.mergedImgCount > 0 ? ` (→${meta.matchedImgCount - meta.mergedImgCount})` : ''}` : ''}${meta.matchedBgCount > 0 ? ` · 🏞️ ${meta.matchedBgCount}` : ''}${meta.roMatchedCount > 0 ? ` · ☁️ ${meta.roMatchedCount}` : ''}${meta.roAmbiguousCount > 0 ? ` · ⚠️ ${meta.roAmbiguousCount}` : ''}
       </div>
       ${(this.bulk._noTypeCount || 0) > 0 ? `<p class="field-help" role="alert" style="margin:0 0 8px;">⚠️ ${escapeHtml(t('bulkNoTypeRowsNote', lang))}</p>` : ''}
-      <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateOptional', lang))}</p>
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateBenefit', lang))}</p>
+      <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateOptional', lang))}</p>
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('aiAccuracyNote', lang))}</p>
       ${unmatchedBtnHtml}
       ${csvCatalogBarHtml}

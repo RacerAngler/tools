@@ -11605,3 +11605,16 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
   line-height:1.35;
   padding:6px 4px;
 }
+
+/* v1.9.1-proto.9: no-AI jump link above the copy button */
+.list-image-noai-link{
+  display:block;margin:10px 0 0;padding:4px 2px;background:none;border:none;
+  color:var(--warn-amber);font-size:.8rem;font-weight:800;line-height:1.45;
+  text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer;
+}
+.bulk-list-image-card .bulk-list-image-actions{margin-top:4px}
+.list-image-noai.is-flash{animation:list-image-noai-flash 2.6s ease-out}
+@keyframes list-image-noai-flash{
+  0%,55%{box-shadow:0 0 0 4px rgba(245,158,11,.55);background:rgba(245,158,11,.22)}
+  100%{box-shadow:0 0 0 0 rgba(245,158,11,0);background:rgba(180,83,9,.08)}
+}

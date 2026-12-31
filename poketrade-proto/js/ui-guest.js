@@ -1008,6 +1008,14 @@ export class GuestUI {
     this._el('#guide-guest-host-offers').textContent =
       t('guideGuestHostOffers', lang, { host: hostNick });
     this._el('#guide-guest-you-offer').textContent = t('guideGuestYouOffer', lang);
+    const introEl = this._el('#guest-first-intro');
+    if (introEl) {
+      let introSeen = false;
+      try { introSeen = window.localStorage.getItem(IS_PROTO ? 'poketrade_proto_guest_intro_seen_v1' : 'poketrade_guest_intro_seen_v1') === '1'; } catch {}
+      introEl.hidden = introSeen || this.isPreview || this.isCatalogMode;
+      const introText = this._el('#guest-first-intro-text');
+      if (introText) introText.textContent = t('guestFirstIntro', lang);
+    }
 
     this._el('#btn-guest-add-custom').textContent = t('btnAdd', lang);
     const selAllBtn = this._el('#btn-guest-select-all');
@@ -1173,7 +1181,7 @@ export class GuestUI {
     const sentState = this._getInboxSentState();
     if (ctaNote) {
       ctaNote.hidden = false;
-      ctaNote.textContent = t(sentState.isInbox ? 'guestCtaNoteSend' : 'guestCtaNoteQr', lang);
+      ctaNote.textContent = t(sentState.isAlreadySent ? 'guestSentNote' : sentState.isInbox ? 'guestCtaNoteSend' : 'guestCtaNoteQr', lang);
     }
     genBtn.disabled = false;
     genBtn.classList.toggle('is-sent-done', sentState.isAlreadySent);
@@ -1602,6 +1610,11 @@ export class GuestUI {
       this._loadGuestImagesOnDemand();
     });
 
+    this._el('#btn-guest-first-intro-close')?.addEventListener('click', () => {
+      try { window.localStorage.setItem(IS_PROTO ? 'poketrade_proto_guest_intro_seen_v1' : 'poketrade_guest_intro_seen_v1', '1'); } catch {}
+      const introEl = this._el('#guest-first-intro');
+      if (introEl) introEl.hidden = true;
+    });
     this._el('#btn-guest-scan-host')?.addEventListener('click', () => {
       this.onScanNextHost(this.lang);
     });

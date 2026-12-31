@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.10">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.1-proto.11">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v191p10';
+      var RECOVER_KEY = 'poketrade_boot_recover_v191p11';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -600,6 +600,10 @@
           <div id="guest-board-error-title" class="guest-board-error-title"></div>
           <p id="guest-board-error-body" class="guest-board-error-body"></p>
           <button id="btn-guest-board-retry" class="btn btn-primary btn-block" type="button"></button>
+        </div>
+        <div id="guest-first-intro" class="guest-first-intro" role="status" hidden>
+          <span id="guest-first-intro-text"></span>
+          <button id="btn-guest-first-intro-close" class="btn btn-icon btn-xs" type="button" aria-label="Close">✕</button>
         </div>
         <!-- Pinned Guest Controls (Search/Sort -> AND Filters) -->
         <div class="panel-pinned-controls">

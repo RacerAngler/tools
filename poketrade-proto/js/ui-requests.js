@@ -76,6 +76,7 @@ export class RequestsUI {
     this.syncModalLock = syncModalLock || (() => {});
 
     this.selectedGuestId = null;
+    this.newRequestGuestIds = new Set();
     this.activeSubTab = 'pending'; // 'pending' | 'completed' // null = Parent Guest List, string = Child Guest Detail
     this.lastApproachUrl = '';
     this.lastApproachToken = '';
@@ -210,8 +211,12 @@ export class RequestsUI {
     }
 
     const inboxObj = this._hasKvConfigured() ? await this._ensureHostInbox(selectedTtlSec) : null;
-    if (this._hasKvConfigured() && !inboxObj) {
-      this.showToast(t('toastApproachInboxFailed', state.prefs.hostLang));
+    if (this._hasKvConfigured() && !inboxObj?.inboxRef) {
+      const reason = inboxObj?.errorReason || '';
+      const key = reason === 'shared_owner_required' ? 'toastSharedKvOwnerRequired'
+        : reason === 'shared_registry_unavailable' ? 'toastSharedKvRegistryUnavailable'
+        : 'toastApproachInboxFailed';
+      this.showToast(t(key, state.prefs.hostLang), { duration: key === 'toastApproachInboxFailed' ? 3600 : 6200 });
     }
     const inboxRef = inboxObj?.inboxRef || '';
     if (Number(inboxObj?.expiresAt) > 0) expiryCandidates.push(Number(inboxObj.expiresAt));
@@ -682,7 +687,7 @@ export class RequestsUI {
     const prefs = this.store.getState().prefs || {};
     const base = normalizeWorkerBaseUrl(prefs.mediaWorkerUrl);
     const key = String(prefs.mediaApiKey || '').trim();
-    if (!base || !key) return null;
+    if (!base || !key) return { errorReason: 'not_configured' };
 
     const reqTtl = Math.max(60, Math.min(2592000, Math.round(Number(ttlSeconds) || DEFAULT_APPROACH_QR_TTL_SEC)));
     const minRem = Math.max(60000, Math.round(reqTtl * 0.7 * 1000));
@@ -717,14 +722,14 @@ export class RequestsUI {
         ownerId: currentOwnerId
       };
       const saved = this._saveCachedInboxes([entry, ...list.filter((x) => x.inboxId !== entry.inboxId)]);
-      if (!saved) return null;
+      if (!saved) return { errorReason: 'storage_failed' };
       return {
         inboxRef: created.inboxRef,
         expiresAt: Number(created.expiresAt) || 0,
         ttlSeconds: entry.ttlSeconds
       };
     }
-    return null;
+    return { errorReason: created.reason || 'http' };
   }
 
   _getInboxSeenKey() {
@@ -872,6 +877,7 @@ export class RequestsUI {
           const up = this.store.upsertScannedGuest(decoded);
           if (up?.ok) {
             imported += 1;
+            if (up.guest?.guestId) this.newRequestGuestIds.add(String(up.guest.guestId));
             if (itemId && !seenSet.has(itemId)) {
               seenSet.add(itemId);
               seenList.push(itemId);
@@ -895,6 +901,8 @@ export class RequestsUI {
       }
       this.render();
       if (imported > 0) {
+        const newCard = this._el('#list-requests .guest-rank-card.is-new-request');
+        if (newCard && newCard.offsetParent !== null) newCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
         this.showToast(t('toastInboxImported', lang, { count: imported }));
       } else if (!silentIfEmpty) {
         this.showToast(t('toastInboxEmpty', lang));
@@ -1044,7 +1052,7 @@ export class RequestsUI {
             }
 
             return `
-              <button class="guest-rank-card is-pending-card ${isCatalog ? 'is-inperson-card' : ''} ${stats.mutualCount > 0 ? 'has-mutual' : ''}"
+              <button class="guest-rank-card is-pending-card ${isCatalog ? 'is-inperson-card' : ''} ${stats.mutualCount > 0 ? 'has-mutual' : ''} ${this.newRequestGuestIds.has(String(guest.guestId)) ? 'is-new-request' : ''}"
                       data-open-guest="${escapeHtml(guest.guestId)}" type="button">
                 <div class="guest-rank-top">
                   <div class="guest-rank-ident">
@@ -1052,6 +1060,7 @@ export class RequestsUI {
                     ${renderSourceBadge(guest.source || 'qr', lang)}
                     ${!isCatalog ? `<span class="guest-id-chip mono">${escapeHtml(guest.guestId)}</span>` : ''}
                     <span class="guest-rank-name">${escapeHtml(partnerTitle)}</span>
+                    ${this.newRequestGuestIds.has(String(guest.guestId)) ? `<span class="tag tag-new-request">🆕 ${escapeHtml(t('badgeNewRequest', lang))}</span>` : ''}
                     <span>${langFlag(guest.lang)}</span>
                   </div>
                   <span class="mono guest-time">${timeStr}</span>
@@ -1575,6 +1584,7 @@ export class RequestsUI {
 
       const openBtn = e.target.closest('[data-open-guest]');
       if (openBtn) {
+        this.newRequestGuestIds.delete(String(openBtn.dataset.openGuest));
         this.selectedGuestId = openBtn.dataset.openGuest;
         this.render();
         return;

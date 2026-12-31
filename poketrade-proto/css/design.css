@@ -11620,3 +11620,10 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
   0%,55%{box-shadow:0 0 0 4px rgba(245,158,11,.55);background:rgba(245,158,11,.22)}
   100%{box-shadow:0 0 0 0 rgba(245,158,11,0);background:rgba(180,83,9,.08)}
 }
+
+/* v1.9.1-proto.11 persona priorities */
+.guest-first-intro{display:flex;align-items:center;gap:8px;margin:8px 12px 0;padding:8px 10px;border:1px dashed var(--accent,#2dd4bf);border-radius:10px;font-size:.85rem;line-height:1.45}
+.guest-first-intro[hidden]{display:none}
+.guest-first-intro span{flex:1}
+.guest-rank-card.is-new-request{outline:2px solid var(--accent,#2dd4bf);outline-offset:1px}
+.tag-new-request{font-weight:700}

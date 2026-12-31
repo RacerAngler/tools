@@ -3913,6 +3913,7 @@ export class HostUI {
       </div>
       ${(this.bulk._noTypeCount || 0) > 0 ? `<p class="field-help" role="alert" style="margin:0 0 8px;">⚠️ ${escapeHtml(t('bulkNoTypeRowsNote', lang))}</p>` : ''}
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateOptional', lang))}</p>
+      <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateBenefit', lang))}</p>
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('aiAccuracyNote', lang))}</p>
       ${unmatchedBtnHtml}
       ${csvCatalogBarHtml}

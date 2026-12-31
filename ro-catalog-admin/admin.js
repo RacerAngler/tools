@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.25 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.26 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.25';
+} from './city-aliases.js?v=1.5.26';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -55,8 +55,10 @@ const COMMON_DEX_MAP = {
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+const DEFAULT_WORKER_URL = 'https://catalog.poketradeboard.workers.dev';
+
 const state = {
-  workerUrl: '',
+  workerUrl: DEFAULT_WORKER_URL,
   adminKey: '',
   workerVersion: '',
   aliasesVersion: '',
@@ -575,7 +577,7 @@ function loadConnFromStorage() {
     const raw = localStorage.getItem(STORAGE_CONN_KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      state.workerUrl = normalizeUrl(p.workerUrl || '');
+      state.workerUrl = normalizeUrl(p.workerUrl || '') || DEFAULT_WORKER_URL;
       // Strip legacy plaintext adminKey from localStorage if migrated from proto.1
       if (p && Object.prototype.hasOwnProperty.call(p, 'adminKey')) {
         localStorage.setItem(STORAGE_CONN_KEY, JSON.stringify({ workerUrl: state.workerUrl }));

@@ -11606,13 +11606,15 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
   padding:6px 4px;
 }
 
-/* v1.9.1-proto.9: no-AI jump link above the copy button */
+/* v1.9.1-proto.10: no-AI jump link, right-aligned so it reads as a
+   side note rather than pointing at the copy button below it. */
 .list-image-noai-link{
-  display:block;margin:10px 0 0;padding:4px 2px;background:none;border:none;
-  color:var(--warn-amber);font-size:.8rem;font-weight:800;line-height:1.45;
-  text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer;
+  display:block;width:fit-content;max-width:100%;margin:8px 0 10px auto;padding:4px 2px;
+  background:none;border:none;color:var(--warn-amber);
+  font-size:.74rem;font-weight:700;line-height:1.45;text-align:right;
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer;
 }
-.bulk-list-image-card .bulk-list-image-actions{margin-top:4px}
+.bulk-list-image-card .bulk-list-image-actions{margin-top:0}
 .list-image-noai.is-flash{animation:list-image-noai-flash 2.6s ease-out}
 @keyframes list-image-noai-flash{
   0%,55%{box-shadow:0 0 0 4px rgba(245,158,11,.55);background:rgba(245,158,11,.22)}

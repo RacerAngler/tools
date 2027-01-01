@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.2-proto.1">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.1">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v192p1';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p1';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -301,6 +301,23 @@
               </div>
               <p class="field-help" data-i18n="settingsExportTip"></p>
               <button id="btn-settings-export-pdf" class="btn btn-primary btn-block" type="button" data-i18n="btnOpenExportPdf"></button>
+            </article>
+
+            <article id="card-settings-server" class="panel-card">
+              <div class="section-title-row">
+                <h2 class="section-title" data-i18n="serverLoginTitle"></h2>
+              </div>
+              <p class="field-help" data-i18n="serverLoginHint"></p>
+              <div id="server-google-btn-wrap">
+                <div id="server-google-btn" style="min-height:44px;"></div>
+                <p class="field-help" data-i18n="serverLoginOriginHint" style="margin:4px 0 0;"></p>
+              </div>
+              <p id="server-login-status" class="field-help" role="status" style="margin:8px 0 0;"></p>
+              <p id="server-sync-status" class="field-help" role="status" style="margin:2px 0 0;" hidden></p>
+              <div class="btn-row" style="margin:8px 0 0;">
+                <button id="btn-server-choice-review" class="btn btn-accent btn-sm" type="button" hidden></button>
+                <button id="btn-server-logout" class="btn btn-secondary btn-sm" type="button" hidden></button>
+              </div>
             </article>
 
             <article id="card-settings-media" class="panel-card">
@@ -1426,6 +1443,15 @@
           <div class="bulk-list-image-actions">
             <button id="btn-list-image-copy-prompt" class="btn btn-primary btn-sm" type="button"></button>
           </div>
+          <div id="server-read-box" style="margin-top:10px;">
+            <p class="field-help" id="server-read-hint" style="margin:0 0 6px;"></p>
+            <input id="input-server-read-images" type="file" accept="image/*" multiple hidden>
+            <div class="btn-row" style="margin-bottom:0;">
+              <button id="btn-server-read-pick" class="btn btn-secondary btn-sm" type="button" disabled></button>
+              <button id="btn-server-read" class="btn btn-accent btn-sm" type="button" disabled></button>
+            </div>
+            <p id="server-read-status" class="field-help" role="status" style="margin:6px 0 0;"></p>
+          </div>
           <div id="bulk-ai-next-banner" class="bulk-ai-next-banner" role="status" hidden></div>
           <div class="field-label bulk-paste-label" id="lbl-bulk-paste-ai"></div>
           <div class="bulk-csv-toolbar">
@@ -1795,6 +1821,21 @@
           onerror="window.__ptQrLibStatus = Object.assign(window.__ptQrLibStatus || {}, { jsqr: 'cdn' }); var s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'; document.head.appendChild(s);"></script>
 
   <!-- PokéTrade Board Application Bootstrap (Auto-detects -proto) -->
+    <!-- ==================== MODAL: SERVER BOARD CHOICE ==================== -->
+    <div id="modal-server-choice" class="modal-backdrop is-center is-top-layer" data-close-backdrop hidden>
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title" id="server-choice-title"></h2>
+        </div>
+        <p class="field-help" id="server-choice-body" style="white-space:pre-line;"></p>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button id="btn-server-choice-server" class="btn btn-primary btn-block" type="button"></button>
+          <button id="btn-server-choice-device" class="btn btn-secondary btn-block" type="button"></button>
+          <button id="btn-server-choice-later" class="btn btn-ghost btn-block" type="button"></button>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== MODAL: EXPORT-STYLE CARD ZOOM ==================== -->
     <div id="modal-card-zoom" class="modal-backdrop is-center is-top-layer card-zoom-backdrop" hidden>
       <div id="card-zoom-rotatable" class="card-zoom-box">
@@ -1859,6 +1900,7 @@
       hydrateStoreRoAssets
     } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
+    import { initServerSync, renderServerSyncUi } from './js/server-sync.js';
     import { escapeHtml, renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
     installPokeImgFallback();
@@ -2524,6 +2566,7 @@
       if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;
       renderRoCatalogStatus(lang);
       renderCloudBackupStatus(lang);
+      renderServerSyncUi(lang);
       const hasFriendCode = Boolean(String(state.profile.friendCode || '').replace(/\D/g, ''));
       if ($('#btn-open-friend-from-settings')) {
         $('#btn-open-friend-from-settings').hidden = !hasFriendCode;
@@ -5056,6 +5099,15 @@
     }
 
     window.__ptBootOk = true;
+    if (!isGuestMode) {
+      initServerSync({
+        store,
+        showToast,
+        onBoardApplied: () => renderAll(),
+        syncModalLock,
+        getLang: () => store.getState().prefs.hostLang
+      });
+    }
     // Phase 1: Defer SW precache (cache:'reload') on guest/deal boot until host list & assets settle + idle
     if (isGuestMode) {
       if (bootGuestPromise) {

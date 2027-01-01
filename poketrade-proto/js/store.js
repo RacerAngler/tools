@@ -17,7 +17,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.15';
+export const APP_PROTO_TAG = 'proto.16';
 export const APP_BUILD_DATE = '2027-01-01';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -355,6 +355,18 @@ function sanitizeSharedKvPrefs(prefs) {
   return prefs;
 }
 
+// proto.16: personal-KV issuance and sharing mode were abolished by user
+// decision. Stored Worker URL/key/name values are left untouched (no data
+// loss, guest-side reading of printed b=/ib= QRs needs none of them), but
+// every enable flag is forced off on load/import so no code path can
+// issue to the personal Worker again.
+function disableLegacyPersonalKvPrefs(prefs) {
+  prefs.cloudSyncEnabled = false;
+  prefs.sharedKvEnabled = false;
+  prefs.showLegacyCloud = false;
+  return prefs;
+}
+
 function sanitizePokemonImagePrefs(prefs) {
   prefs.pokemonImagesOptIn = Boolean(prefs.pokemonImagesOptIn);
   prefs.silhouetteBaseUrl = sanitizeSilhouetteBaseUrl(prefs.silhouetteBaseUrl);
@@ -614,11 +626,9 @@ export class Store {
         if (!SUPPORTED_LANG_SET.has(mergedPrefs.partnerLang)) {
           mergedPrefs.partnerLang = sysLang === 'en' ? 'ja' : 'en';
         }
-        if (parsed.prefs?.cloudSyncEnabled === undefined && mergedPrefs.mediaWorkerUrl && mergedPrefs.mediaApiKey) {
-          mergedPrefs.cloudSyncEnabled = true;
-        }
         mergedPrefs.approachQrTtlSeconds = sanitizeApproachQrTtl(mergedPrefs.approachQrTtlSeconds);
         sanitizeSharedKvPrefs(mergedPrefs);
+        disableLegacyPersonalKvPrefs(mergedPrefs);
         sanitizeSortDirPrefs(mergedPrefs);
         sanitizePokemonImagePrefs(mergedPrefs);
         return mergedPrefs;
@@ -805,7 +815,7 @@ export class Store {
   // Legacy personal-Worker (external connection) section visibility.
   // Default hidden; settings/data are kept regardless of visibility.
   setShowLegacyCloud(enabled) {
-    this.state.prefs.showLegacyCloud = Boolean(enabled);
+    this.state.prefs.showLegacyCloud = false; // proto.16: legacy section removed
     this._save();
   }
 
@@ -899,21 +909,16 @@ export class Store {
       this.state.prefs.catalogWorkerUrl = String(catalogWorkerUrl || '').trim().replace(/\/+$/, '');
     }
     if (typeof enabled === 'boolean') {
-      this.state.prefs.cloudSyncEnabled = enabled;
+      this.state.prefs.cloudSyncEnabled = false; // proto.16: personal KV abolished
     } else if (!this.state.prefs.mediaWorkerUrl || !this.state.prefs.mediaApiKey) {
       this.state.prefs.cloudSyncEnabled = false;
-    }
-    if (!this.state.prefs.mediaWorkerUrl || !this.state.prefs.mediaApiKey) {
-      this.state.prefs.useCloudBoardQr = false;
     }
     this._save();
   }
 
   setCloudSyncEnabled(enabled) {
-    this.state.prefs.cloudSyncEnabled = Boolean(enabled);
-    if (!this.state.prefs.cloudSyncEnabled) {
-      this.state.prefs.useCloudBoardQr = false;
-    }
+    // proto.16: personal KV abolished; never re-enable.
+    this.state.prefs.cloudSyncEnabled = false;
     this._save();
   }
 
@@ -925,7 +930,7 @@ export class Store {
   setSharedKv({ enabled, name, id, legacyOwner } = {}) {
     if (name !== undefined) this.state.prefs.sharedKvName = String(name || '').trim().slice(0, 24);
     if (id !== undefined) this.state.prefs.sharedKvId = String(id || '').trim().toLowerCase();
-    if (enabled !== undefined) this.state.prefs.sharedKvEnabled = Boolean(enabled);
+    if (enabled !== undefined) this.state.prefs.sharedKvEnabled = false; // proto.16: sharing mode abolished
     if (legacyOwner !== undefined) this.state.prefs.sharedKvLegacyOwner = Boolean(legacyOwner);
     sanitizeSharedKvPrefs(this.state.prefs);
     sanitizeSortDirPrefs(this.state.prefs);
@@ -2108,9 +2113,6 @@ export class Store {
         if (!SUPPORTED_LANG_SET.has(merged.partnerLang)) {
           merged.partnerLang = sysLang === 'en' ? 'ja' : 'en';
         }
-        if (payload.prefs?.cloudSyncEnabled === undefined && merged.mediaWorkerUrl && merged.mediaApiKey) {
-          merged.cloudSyncEnabled = true;
-        }
         merged.approachQrTtlSeconds = sanitizeApproachQrTtl(merged.approachQrTtlSeconds);
         // Sharing identity belongs to this device, not to the backup:
         // always keep the current device's settings on restore.
@@ -2119,6 +2121,7 @@ export class Store {
         merged.sharedKvId = String(this.state?.prefs?.sharedKvId || '');
         merged.sharedKvLegacyOwner = Boolean(this.state?.prefs?.sharedKvLegacyOwner);
         sanitizeSharedKvPrefs(merged);
+        disableLegacyPersonalKvPrefs(merged);
         sanitizeSortDirPrefs(merged);
         sanitizePokemonImagePrefs(merged);
         return merged;

@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.15">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.16">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p14';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p16';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -318,6 +318,23 @@
                 <button id="btn-server-choice-review" class="btn btn-accent btn-sm" type="button" hidden></button>
                 <button id="btn-server-logout" class="btn btn-secondary btn-sm" type="button" hidden></button>
               </div>
+              <div style="margin-top:12px;">
+                  <label class="cloud-sync-toggle-row">
+                    <input id="toggle-cloud-board-qr" type="checkbox">
+                    <span data-i18n="toggleCloudBoardQrLabel"></span>
+                  </label>
+                  <div id="settings-approach-ttl-wrap" class="settings-approach-ttl-wrap">
+                    <span class="field-label" data-i18n="settingsApproachTtlLabel"></span>
+                    <div id="settings-approach-ttl-group" class="segmented-tabs export-seg-4" role="group" aria-label="Screen QR Expiry">
+                      <button class="seg-tab" data-settings-approach-ttl="21600" type="button" data-i18n="qrTtl6h" aria-pressed="false"></button>
+                      <button class="seg-tab is-active" data-settings-approach-ttl="86400" type="button" data-i18n="qrTtl24h" aria-pressed="true"></button>
+                      <button class="seg-tab" data-settings-approach-ttl="259200" type="button" data-i18n="qrTtl3d" aria-pressed="false"></button>
+                      <button class="seg-tab" data-settings-approach-ttl="604800" type="button" data-i18n="qrTtl7d" aria-pressed="false"></button>
+                    </div>
+                    <p class="field-help" data-i18n="settingsApproachTtlHint" style="margin:4px 0 0;"></p>
+                    <p id="approach-ttl-need-sync" class="field-help" data-i18n="cloudBackupNeedLogin" hidden></p>
+                  </div>
+              </div>
               <div id="server-share-panel" hidden>
                 <div class="section-title-row" style="margin-top:12px;">
                   <h3 class="section-title" id="server-share-title"></h3>
@@ -353,76 +370,6 @@
                   <input id="input-catalog-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-catalog.example.workers.dev" autocomplete="off">
                 </label>
               </div>
-              <details id="details-settings-media" class="media-settings-details">
-                <summary>
-                  <div>
-                    <h2 class="section-title" data-i18n="settingsMediaTitle" style="margin:0;"></h2>
-                    <div class="field-help" data-i18n="settingsMediaCollapsedNote" style="margin:2px 0 0;"></div>
-                    <div id="settings-media-qr-note" class="settings-media-qr-note" data-i18n="settingsMediaQrNeedNote" hidden></div>
-                  </div>
-                </summary>
-                <div style="margin-top:12px;">
-                  <p class="field-help" data-i18n="settingsMediaTip" style="margin-bottom:6px;"></p>
-                  <p style="margin:0 0 8px;">
-                    <a href="./setup.html" class="btn btn-accent btn-sm btn-block" style="margin-bottom:6px;" data-i18n="btnOpenSetupPage">🛠️ Cloudflare KV 専用セットアップページを開く</a>
-                    <button id="btn-media-open-help" class="btn-help-link" type="button" data-help-jump="sec5#cloudflare-privacy" data-i18n="btnMediaOpenHelp"></button>
-                  </p>
-                  <label class="field-group">
-                    <span class="field-label" data-i18n="fieldMediaWorkerUrl"></span>
-                    <input id="input-media-worker-url" class="text-input mono" type="url" placeholder="https://poketrade-media.example.workers.dev" autocomplete="off">
-                  </label>
-                  <label class="field-group">
-                    <span class="field-label" data-i18n="fieldMediaApiKey"></span>
-                    <input id="input-media-api-key" class="text-input mono" type="password" placeholder="••••••••" autocomplete="off">
-                  </label>
-                  <p class="field-help" style="margin:-4px 0 8px;">
-                    <a href="./setup.html#reset-key" class="link-inline" data-i18n="btnMediaResetKeyLink">🔑 合言葉（UPLOAD_KEY）を忘れた・再発行する</a>
-                  </p>
-                  <label class="cloud-sync-toggle-row">
-                    <input id="toggle-cloud-sync" type="checkbox">
-                    <span data-i18n="toggleCloudSyncLabel"></span>
-                  </label>
-                  <label class="cloud-sync-toggle-row">
-                    <input id="toggle-cloud-board-qr" type="checkbox">
-                    <span data-i18n="toggleCloudBoardQrLabel"></span>
-                  </label>
-                  <label class="cloud-sync-toggle-row" id="web-push-toggle-row">
-                    <input id="toggle-web-push" type="checkbox">
-                    <span data-i18n="toggleWebPushLabel"></span>
-                  </label>
-                  <p id="web-push-status" class="field-help web-push-status" role="status" hidden></p>
-                  <label class="cloud-sync-toggle-row" id="shared-kv-toggle-row">
-                    <input id="toggle-shared-kv" type="checkbox">
-                    <span data-i18n="toggleSharedKvLabel"></span>
-                  </label>
-                  <p id="shared-kv-need-sync" class="field-help" data-i18n="webPushStatusNeedCloudSync" hidden></p>
-                  <div id="shared-kv-name-wrap" hidden>
-                    <label class="field-group">
-                      <span class="field-label" data-i18n="sharedKvNameLabel"></span>
-                      <input id="input-shared-kv-name" class="text-input" type="text" maxlength="24" autocomplete="off">
-                    </label>
-                    <p class="field-help" data-i18n="sharedKvNameHint" style="margin:4px 0 8px;"></p>
-                  </div>
-                  <div id="settings-approach-ttl-wrap" class="settings-approach-ttl-wrap">
-                    <span class="field-label" data-i18n="settingsApproachTtlLabel"></span>
-                    <div id="settings-approach-ttl-group" class="segmented-tabs export-seg-4" role="group" aria-label="Screen QR Expiry">
-                      <button class="seg-tab" data-settings-approach-ttl="21600" type="button" data-i18n="qrTtl6h" aria-pressed="false"></button>
-                      <button class="seg-tab is-active" data-settings-approach-ttl="86400" type="button" data-i18n="qrTtl24h" aria-pressed="true"></button>
-                      <button class="seg-tab" data-settings-approach-ttl="259200" type="button" data-i18n="qrTtl3d" aria-pressed="false"></button>
-                      <button class="seg-tab" data-settings-approach-ttl="604800" type="button" data-i18n="qrTtl7d" aria-pressed="false"></button>
-                    </div>
-                    <p class="field-help" data-i18n="settingsApproachTtlHint" style="margin:4px 0 0;"></p>
-                    <p id="approach-ttl-need-sync" class="field-help" data-i18n="webPushStatusNeedCloudSync" hidden></p>
-                  </div>
-                  <div class="btn-row" style="margin-bottom:0;">
-                    <button id="btn-test-cloud-sync" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestCloudSync"></button>
-                    <button id="btn-test-web-push" class="btn btn-accent btn-sm" type="button" data-i18n="btnTestWebPush" hidden></button>
-                    <button id="btn-save-media-settings" class="btn btn-primary btn-sm" type="button" data-i18n="btnSaveMediaSettings"></button>
-                    <button id="btn-clear-media-settings" class="btn btn-secondary btn-sm" type="button" data-i18n="btnClearMediaSettings"></button>
-                  </div>
-                  <p id="cloud-sync-test-status" class="cloud-sync-test-status" role="status" hidden></p>
-                </div>
-              </details>
             </article>
 
             <article class="panel-card">
@@ -534,10 +481,6 @@
                 <h2 class="section-title" data-i18n="settingsTestModeTitle"></h2>
               </div>
               <p class="field-help" data-i18n="settingsTestModeTip"></p>
-              <label class="cloud-sync-toggle-row" style="margin-bottom:8px;">
-                <input id="toggle-legacy-cloud" type="checkbox">
-                <span data-i18n="toggleLegacyCloudLabel"></span>
-              </label>
               <div id="wrap-server-read-effort" hidden>
                 <span class="field-label" data-i18n="serverReadEffortLabel"></span>
                 <div id="server-read-effort-group" class="segmented-tabs" role="group" aria-label="AI reading effort" style="margin-bottom:8px;">
@@ -1933,7 +1876,7 @@
     import { RequestsUI } from './js/ui-requests.js';
     import { BoardAndToolsUI, renderGroupedPhrasesHtml } from './js/ui-board.js';
     import { HelpUI } from './js/ui-help.js';
-    import { normalizeWorkerBaseUrl, testWorkerConnection, fetchCloudBackupSlots, uploadCloudBackupSlot, downloadCloudBackupSlot, deleteCloudBackupSlot, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification, deriveSharedKvId, registerSharedMember, checkSharedModeStarted, setSharedKvOwnerId, getSharedKvOwnerId } from './js/media-sync.js';
+    import { normalizeWorkerBaseUrl, urlBase64ToUint8Array, fetchPushPublicKey, checkPushSubscriptionStatus, registerPushSubscription, unregisterPushSubscription, sendTestPushNotification } from './js/media-sync.js';
     import {
       resolveCatalogBaseUrl,
       resolveCatalogManifestBaseUrl,
@@ -1946,7 +1889,7 @@
       hydrateStoreRoAssets
     } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
-    import { initServerSync, renderServerSyncUi, refreshServerSharePanel } from './js/server-sync.js';
+    import { initServerSync, renderServerSyncUi, refreshServerSharePanel, isServerLoggedIn, listServerBackups, saveServerBackup, downloadServerBackup, deleteServerBackup } from './js/server-sync.js';
     import { escapeHtml, renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
     installPokeImgFallback();
@@ -2228,11 +2171,8 @@
         switchHostTab('settings');
         renderAll();
         requestAnimationFrame(() => {
-          const det = $('#details-settings-media');
-          if (det) {
-            det.open = true;
-            det.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }
+          const card = $('#card-settings-server');
+          if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       },
       onLaunchGuestPreview: async (token, partnerLang, mediaRef = '', catalogRef = '', boardRef = '', shareId = '') => {
@@ -2332,11 +2272,8 @@
         switchHostTab('settings');
         renderAll();
         requestAnimationFrame(() => {
-          const det = $('#details-settings-media');
-          if (det) {
-            det.open = true;
-            det.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }
+          const card = $('#card-settings-server');
+          if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       }
     });
@@ -2550,13 +2487,6 @@
       badge.hidden = !hasValue;
     }
 
-    // Sharing mode owner header is sent only while sharing is enabled.
-    function syncSharedKvOwnerFromPrefs() {
-      const prefs = store.getState().prefs || {};
-      setSharedKvOwnerId(prefs.sharedKvEnabled ? (prefs.sharedKvId || '') : '');
-      return getSharedKvOwnerId();
-    }
-
     function renderHostUI() {
       const state = store.getState();
       const lang = state.prefs.hostLang;
@@ -2587,19 +2517,12 @@
       $('#input-trainer-name').value = state.profile.trainerName;
       $('#input-friend-code').value = state.profile.friendCode;
       syncFriendExchangeBadge();
-      if ($('#input-media-worker-url')) $('#input-media-worker-url').value = state.prefs.mediaWorkerUrl || '';
-      if ($('#input-media-api-key')) $('#input-media-api-key').value = state.prefs.mediaApiKey || '';
       if ($('#input-catalog-worker-url')) $('#input-catalog-worker-url').value = state.prefs.catalogWorkerUrl || '';
-      if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = Boolean(state.prefs.cloudSyncEnabled);
-      if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = Boolean(state.prefs.sharedKvEnabled);
-      if ($('#input-shared-kv-name')) $('#input-shared-kv-name').value = state.prefs.sharedKvName || state.profile?.nickname || '';
-      if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = !state.prefs.sharedKvEnabled;
-      syncSharedKvOwnerFromPrefs();
       if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = Boolean(state.prefs.useCloudBoardQr);
       const syncSettingsApproachTtlUi = () => {
         const curPrefs = store.getState().prefs || {};
         const curTtl = String(curPrefs.approachQrTtlSeconds || 86400);
-        const cloudOn = Boolean(curPrefs.cloudSyncEnabled);
+        const cloudOn = isServerLoggedIn();
         const wrap = $('#settings-approach-ttl-wrap');
         if (wrap) wrap.classList.toggle('is-muted', !cloudOn);
         if ($('#approach-ttl-need-sync')) $('#approach-ttl-need-sync').hidden = cloudOn;
@@ -2625,17 +2548,6 @@
         $('#btn-open-friend-from-settings').hidden = !hasFriendCode;
       }
       applyGlobalTheme(getStoredThemeMode());
-      const showTest = Boolean(state.prefs.showTestButtons);
-      // Legacy personal-Worker section: hidden by default (test-mode
-      // toggle in the test card shows it). Already-configured users keep
-      // it visible so their setup stays reachable; data/settings are
-      // never cleared by hiding.
-      const legacyConfigured = Boolean(state.prefs.cloudSyncEnabled
-        || String(state.prefs.mediaWorkerUrl || '').trim());
-      const showLegacyCloud = Boolean(state.prefs.showLegacyCloud) || legacyConfigured;
-      if ($('#details-settings-media')) $('#details-settings-media').hidden = !showLegacyCloud;
-      if ($('#cloud-backup-box')) $('#cloud-backup-box').hidden = !showLegacyCloud;
-      if ($('#toggle-legacy-cloud')) $('#toggle-legacy-cloud').checked = Boolean(state.prefs.showLegacyCloud);
       if ($('#wrap-server-read-effort')) $('#wrap-server-read-effort').hidden = !showTest;
       $$('#server-read-effort-group [data-read-effort]').forEach((btn) => {
         const active = btn.dataset.readEffort === (state.prefs.serverReadEffort === 'high' ? 'high' : 'medium');
@@ -2695,11 +2607,6 @@
       const mode = btn.dataset.themeMode;
       store.setThemeMode(mode);
       applyGlobalTheme(mode);
-    });
-
-    $('#toggle-legacy-cloud')?.addEventListener('change', (e) => {
-      store.setShowLegacyCloud(e.target.checked);
-      renderAll();
     });
 
     $('#toggle-pokemon-images')?.addEventListener('change', (e) => {
@@ -2859,35 +2766,9 @@
 
     let lastCloudTestAt = 0;
 
-    $('#toggle-cloud-sync')?.addEventListener('change', (e) => {
-      const checked = Boolean(e.target.checked);
-      const prefs = store.getState().prefs || {};
-      if (checked && (!prefs.mediaWorkerUrl || !prefs.mediaApiKey)) {
-        e.target.checked = false;
-        showToast(t('toastCloudSyncNeedSave', prefs.hostLang));
-        return;
-      }
-      store.setCloudSyncEnabled(checked);
-      if (!checked && $('#toggle-cloud-board-qr')) {
-        $('#toggle-cloud-board-qr').checked = false;
-      }
-      if ($('#settings-approach-ttl-wrap')) {
-        $('#settings-approach-ttl-wrap').classList.toggle('is-muted', !checked);
-      }
-      syncCloudFeatureGates();
-      hostUI.renderLists();
-      requestsUI.render();
-    });
-
     $('#toggle-cloud-board-qr')?.addEventListener('change', (e) => {
-      const checked = Boolean(e.target.checked);
-      const prefs = store.getState().prefs || {};
-      if (checked && (!prefs.cloudSyncEnabled || !prefs.mediaWorkerUrl || !prefs.mediaApiKey)) {
-        e.target.checked = false;
-        showToast(t('toastCloudBoardNeedCloudSync', prefs.hostLang));
-        return;
-      }
-      store.setUseCloudBoardQr(checked);
+      // Link QR is issued by the server share (proto.15+); no personal KV.
+      store.setUseCloudBoardQr(Boolean(e.target.checked));
       hostUI.renderLists();
       requestsUI.render();
     });
@@ -3007,6 +2888,7 @@
 
     // Awaited, busy-locked cleanup so a fast re-enable can never race with old unsubscribe()
     async function cleanupPushOnWorkerChange(oldBase, oldKey) {
+      return; // proto.16: legacy personal-Worker push abolished
       const prevCleanup = webPushState.cleanupInFlight;
       if (prevCleanup) {
         await prevCleanup.catch(() => {});
@@ -3140,6 +3022,7 @@
     }
 
     async function refreshWebPushSubscriptionState({ syncWithServer = true, forceServerSync = false } = {}) {
+      return; // proto.16: legacy personal-Worker push abolished
       if (webPushState.busy || webPushState.cleanupInFlight) {
         // Do not silently drop a forced re-attach (e.g. owner change
         // while a sync is running): retry shortly after it finishes.
@@ -3360,35 +3243,16 @@
     // cloud sync OFF (or Worker unsaved) => muted + disabled + reason.
     // Turning an already-enabled shared mode OFF stays allowed.
     function syncCloudFeatureGates() {
-      const prefs = store.getState().prefs || {};
-      const kvOn = Boolean(
-        prefs.cloudSyncEnabled &&
-        normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) &&
-        String(prefs.mediaApiKey || '').trim()
-      );
-      // v1.9.1-proto.8: 81+ QR targets need the external connection, so
-      // highlight this section until it is set up (kvOn). Runs on every
-      // render and on toggle/save/clear via syncCloudFeatureGates.
-      const qrNeedKv = Boolean(store.getQrTargetStats?.().isOverMax) && !kvOn;
-      const mediaDetails = $('#details-settings-media');
-      if (mediaDetails) mediaDetails.classList.toggle('is-qr-needed', qrNeedKv);
-      const mediaQrNote = $('#settings-media-qr-note');
-      if (mediaQrNote) mediaQrNote.hidden = !qrNeedKv;
-      const sharedOn = Boolean(prefs.sharedKvEnabled);
-      const sharedToggle = $('#toggle-shared-kv');
-      if (sharedToggle) sharedToggle.disabled = !kvOn && !sharedOn;
-      const sharedRow = $('#shared-kv-toggle-row');
-      if (sharedRow) sharedRow.classList.toggle('is-muted', !kvOn && !sharedOn);
-      if ($('#shared-kv-need-sync')) $('#shared-kv-need-sync').hidden = kvOn || sharedOn;
-      const nameInput = $('#input-shared-kv-name');
-      if (nameInput) nameInput.disabled = !kvOn;
+      // proto.16: personal KV abolished. The only remaining gate is the
+      // server login, which controls screen-QR expiry selection.
+      const loggedIn = isServerLoggedIn();
       const ttlWrap = $('#settings-approach-ttl-wrap');
-      if (ttlWrap) ttlWrap.classList.toggle('is-muted', !kvOn);
-      if ($('#approach-ttl-need-sync')) $('#approach-ttl-need-sync').hidden = kvOn;
+      if (ttlWrap) ttlWrap.classList.toggle('is-muted', !loggedIn);
+      if ($('#approach-ttl-need-sync')) $('#approach-ttl-need-sync').hidden = loggedIn;
       $$('#settings-approach-ttl-group [data-settings-approach-ttl]').forEach((btn) => {
-        btn.disabled = !kvOn;
+        btn.disabled = !loggedIn;
       });
-      return kvOn;
+      return loggedIn;
     }
 
     function renderWebPushStatus() {
@@ -3396,11 +3260,7 @@
       const prefs = state.prefs || {};
       const lang = prefs.hostLang || 'ja';
       const showTest = Boolean(prefs.showTestButtons);
-      const kvOn = Boolean(
-        prefs.cloudSyncEnabled &&
-        normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) &&
-        String(prefs.mediaApiKey || '').trim()
-      );
+      const kvOn = false; // proto.16: legacy personal-Worker push abolished
       const support = getWebPushSupportState();
 
       const toggleEl = $('#toggle-web-push');
@@ -3576,89 +3436,6 @@
       }
     }
 
-    $('#toggle-web-push')?.addEventListener('change', (e) => {
-      setWebPushEnabled(Boolean(e.target.checked));
-    });
-
-    $('#btn-toggle-inbox-push')?.addEventListener('click', () => {
-      setWebPushEnabled(!webPushState.subscribed);
-    });
-
-    $('#btn-test-web-push')?.addEventListener('click', async () => {
-      if (webPushState.busy || webPushState.cleanupInFlight) return;
-      const prefs = store.getState().prefs || {};
-      const lang = prefs.hostLang || 'ja';
-      const base = normalizeWorkerBaseUrl(prefs.mediaWorkerUrl);
-      const key = String(prefs.mediaApiKey || '').trim();
-      if (!base || !key) return;
-      if (!webPushState.subscribed) {
-        showToast(t('toastWebPushTestNoSubs', lang), { duration: 3600 });
-        return;
-      }
-      const btn = $('#btn-test-web-push');
-      if (btn) btn.disabled = true;
-      try {
-        // Re-attach owner / re-register first so a stale subscription
-        // is healed before measuring delivery.
-        await refreshWebPushSubscriptionState({ syncWithServer: true, forceServerSync: true }).catch(() => {});
-        if (!webPushState.subscribed) {
-          showToast(t('toastWebPushTestZero', lang), { duration: 5200 });
-          return;
-        }
-        let res = await sendTestPushNotification({ workerUrl: base, apiKey: key });
-        const isDeadSubscription = (r) =>
-          (r.pruned > 0 && !(r.sent > 0)) ||
-          (Array.isArray(r.details) && r.details.some((d) => d && (d.status === 404 || d.status === 410)) && !(r.sent > 0)) ||
-          r.total === 0;
-        if (isDeadSubscription(res) && res.reason !== 'shared_owner_required' && res.reason !== 'unsupported') {
-          // Subscription expired (410) and was pruned server-side, or
-          // no recipient is registered: recreate it and retry once.
-          const recreated = await recreateExpiredPushSubscription({ base, key });
-          if (!recreated) {
-            showToast(t('webPushStatusExpired', lang), { duration: 7200 });
-            return;
-          }
-          res = await sendTestPushNotification({ workerUrl: base, apiKey: key });
-          if (res.ok && res.sent > 0) {
-            showToast(t('toastWebPushReRegistered', lang, { sent: res.sent }), { duration: 7200 });
-            return;
-          }
-          if (isDeadSubscription(res)) {
-            webPushState.subscribed = false;
-            webPushState.subscriptionExpired = true;
-            webPushState.statusKey = 'webPushStatusExpired';
-            webPushState.statusTone = 'warn';
-            renderWebPushStatus();
-            showToast(t('webPushStatusExpired', lang), { duration: 7200 });
-            return;
-          }
-        }
-        if (res.ok && res.sent > 0) {
-          showToast(t('toastWebPushTestDetail', lang, { sent: res.sent, total: res.total || res.sent, failed: res.failed || 0 }), { duration: 7200 });
-        } else if (res.reason === 'shared_owner_required') {
-          webPushState.subscribed = false;
-          webPushState.statusKey = 'webPushStatusSharedOff';
-          webPushState.statusTone = 'warn';
-          renderWebPushStatus();
-          showToast(t('webPushStatusSharedOff', lang), { duration: 5200 });
-        } else if (res.reason === 'unsupported') {
-          showToast(t('webPushStatusWorkerOld', lang), { duration: 4800 });
-        } else {
-          showToast(t('toastWebPushError', lang), { duration: 6000 });
-        }
-      } finally {
-        if (btn) btn.disabled = !webPushState.subscribed;
-      }
-    });
-
-    function clearPwaAppBadge() {
-      try {
-        if (navigator && typeof navigator.clearAppBadge === 'function') {
-          navigator.clearAppBadge().catch(() => {});
-        }
-      } catch {}
-    }
-
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         clearPwaAppBadge();
@@ -3702,62 +3479,6 @@
       });
     }
 
-    $('#btn-test-cloud-sync')?.addEventListener('click', async () => {
-      const now = Date.now();
-      if (now - lastCloudTestAt < 3000) return;
-      lastCloudTestAt = now;
-      const lang = store.getState().prefs.hostLang;
-      const urlVal = ($('#input-media-worker-url')?.value || '').trim();
-      const keyVal = ($('#input-media-api-key')?.value || '').trim();
-      const stEl = $('#cloud-sync-test-status');
-      const btn = $('#btn-test-cloud-sync');
-      if (stEl) {
-        stEl.className = 'cloud-sync-test-status';
-        stEl.textContent = t('cloudSyncTestTesting', lang);
-        stEl.hidden = false;
-      }
-      if (btn) btn.disabled = true;
-      try {
-        const res = await testWorkerConnection({ workerUrl: urlVal, apiKey: keyVal });
-        if (stEl) {
-          if (res.ok) {
-            stEl.className = 'cloud-sync-test-status is-ok';
-            stEl.textContent = t('cloudSyncTestOk', lang);
-          } else {
-            stEl.className = 'cloud-sync-test-status is-err';
-            const k =
-              res.reason === 'missing' ? 'cloudSyncTestMissing' :
-              res.reason === 'auth' ? 'cloudSyncTestAuthErr' :
-              res.reason === 'unsupported' ? 'cloudSyncTestUnsupported' :
-              'cloudSyncTestNetErr';
-            stEl.textContent = t(k, lang);
-          }
-        }
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    });
-
-    function renderRoCatalogStatus(lang = store.getState().prefs.hostLang) {
-      const el = $('#ro-catalog-status');
-      if (!el) return;
-      const manifest = getCachedManifest();
-      const cacheSt = getRoCacheStats();
-      if (manifest && Array.isArray(manifest.items) && manifest.items.length > 0) {
-        const mb = (cacheSt.totalBytes / (1024 * 1024)).toFixed(1);
-        const citySt = getCityAliasesStats();
-        const citySuffix = citySt.count > 0 ? t('roCityDictSuffix', lang, { count: citySt.count }) : '';
-        el.textContent = t('roCatalogStatusLoaded', lang, {
-          items: manifest.items.length,
-          ver: manifest.version || '1',
-          cache: cacheSt.count,
-          mb
-        }) + citySuffix;
-      } else {
-        el.textContent = t('roCatalogStatusEmpty', lang);
-      }
-    }
-
     $('#input-catalog-worker-url')?.addEventListener('change', (e) => {
       const rawVal = String(e.target.value || '').trim();
       const lang = store.getState().prefs?.hostLang;
@@ -3777,180 +3498,6 @@
       if ($('#wrap-catalog-worker-url')) $('#wrap-catalog-worker-url').hidden = !(showTestNow || Boolean(savedUrl));
       renderRoCatalogStatus();
       showToast(t('toastSaved', stNow.prefs?.hostLang));
-    });
-
-    $('#toggle-shared-kv')?.addEventListener('change', (e) => {
-      const on = Boolean(e.target.checked);
-      if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = !on;
-      if (on && $('#input-shared-kv-name') && !$('#input-shared-kv-name').value.trim()) {
-        $('#input-shared-kv-name').value = store.getState().profile?.nickname || '';
-      }
-    });
-
-    $('#btn-save-media-settings')?.addEventListener('click', async () => {
-      const prevPrefs = store.getState().prefs || {};
-      const oldBase = normalizeWorkerBaseUrl(prevPrefs.mediaWorkerUrl);
-      const oldKey = String(prevPrefs.mediaApiKey || '').trim();
-      const urlVal = ($('#input-media-worker-url')?.value || '').trim();
-      const keyVal = ($('#input-media-api-key')?.value || '').trim();
-      const enabledVal = Boolean($('#toggle-cloud-sync')?.checked);
-      const newBase = normalizeWorkerBaseUrl(urlVal);
-      const workerChangedOrOff = !enabledVal || newBase !== oldBase || keyVal !== oldKey;
-      const hadPush = webPushState.subscribed || Boolean(webPushState.endpoint) || loadWebPushPref().desired;
-      const hadPushDesired = loadWebPushPref().desired || webPushState.subscribed;
-      if (workerChangedOrOff && (hadPush || oldBase)) {
-        await cleanupPushOnWorkerChange(oldBase, oldKey);
-      }
-      store.updateMediaSettings({ workerUrl: urlVal, apiKey: keyVal, enabled: enabledVal });
-      if (!enabledVal || !urlVal || !keyVal) {
-        store.setUseCloudBoardQr(false);
-        if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
-      }
-      // Sharing mode registration (v1.8.8). Result toast is shown at the
-      // end instead of the generic "saved" toast so warnings are visible.
-      let sharedToast = null;
-      {
-        const prevShared = {
-          enabled: Boolean(prevPrefs.sharedKvEnabled),
-          name: String(prevPrefs.sharedKvName || ''),
-          id: String(prevPrefs.sharedKvId || ''),
-          legacyOwner: Boolean(prevPrefs.sharedKvLegacyOwner)
-        };
-        const prevOwnerId = prevShared.enabled ? prevShared.id : '';
-        const sharedOn = Boolean($('#toggle-shared-kv')?.checked);
-        const sharedName = String($('#input-shared-kv-name')?.value || '').trim().slice(0, 24);
-        const restorePrevSharedUi = () => {
-          if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = prevShared.enabled;
-          if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = !prevShared.enabled;
-          if ($('#input-shared-kv-name') && prevShared.name) $('#input-shared-kv-name').value = prevShared.name;
-        };
-        if (sharedOn && !sharedName) {
-          sharedToast = { key: 'toastSharedKvNameRequired', duration: 4200 };
-          if (prevShared.enabled) {
-            // Keep the existing valid sharing state untouched.
-            restorePrevSharedUi();
-          } else {
-            if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
-            if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
-            store.setSharedKv({ enabled: false });
-          }
-        } else if (sharedOn) {
-          // Registered devices keep their internal ID across renames;
-          // only first registration derives the ID from the name.
-          const sharedId = prevShared.id || deriveSharedKvId(sharedName);
-          if (!enabledVal || !newBase || !keyVal) {
-            sharedToast = { key: 'toastSharedKvRegisterFailed', duration: 4200 };
-            if (prevShared.enabled) {
-              restorePrevSharedUi();
-            } else {
-              if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
-              if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
-              // Do not persist an unregistered derived ID.
-              store.setSharedKv({ enabled: false, name: sharedName });
-            }
-          } else {
-            const reg = await registerSharedMember({ workerUrl: urlVal, apiKey: keyVal, id: sharedId, name: sharedName });
-            if (reg.ok) {
-              store.setSharedKv({ enabled: true, name: sharedName, id: sharedId, legacyOwner: reg.legacyOwner });
-              sharedToast = { key: 'toastSharedKvRegistered', params: { name: sharedName }, duration: 3600 };
-            } else {
-              const msgKey = reg.reason === 'unsupported' ? 'toastSharedKvWorkerOld'
-                : reg.reason === 'name_taken' ? 'toastSharedKvNameTaken'
-                : reg.reason === 'auth' ? 'toastSharedKvAuthErr'
-                : reg.reason === 'registry_unavailable' ? 'toastSharedKvRegistryUnavailable'
-                : reg.reason === 'timeout' ? 'toastSharedKvTimeout'
-                : reg.reason === 'registration_race' ? 'toastSharedKvRace'
-                : reg.reason === 'network' ? 'toastSharedKvNetworkErr'
-                : 'toastSharedKvRegisterFailed';
-              sharedToast = { key: msgKey, duration: 5200 };
-              if (prevShared.enabled && prevShared.id === sharedId) {
-                // Registration/update failed but the previous valid state
-                // (enabled, name, ID) stays in effect.
-                restorePrevSharedUi();
-              } else {
-                if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
-                if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
-                store.setSharedKv({ enabled: false, name: sharedName, id: prevShared.id || '' });
-              }
-            }
-          }
-        } else {
-          store.setSharedKv({
-            enabled: false,
-            name: sharedName || prevShared.name,
-            id: prevShared.id,
-            legacyOwner: prevShared.legacyOwner
-          });
-          // If sharing already started on this Worker, an OFF/unregistered
-          // device cannot use backup/inbox/push. Warn instead of a plain
-          // "saved" so the family member is not misled.
-          if (enabledVal && newBase && keyVal) {
-            const probe = await checkSharedModeStarted({ workerUrl: urlVal, apiKey: keyVal }).catch(() => null);
-            if (probe?.started) {
-              sharedToast = { key: 'toastSharedKvOwnerRequired', duration: 6000 };
-            }
-          }
-        }
-        const newOwnerId = syncSharedKvOwnerFromPrefs();
-        if (newOwnerId !== prevOwnerId) {
-          // Owner changed (including ON->OFF): force a Push re-sync so the
-          // subscription is re-attached to the new owner, or the real
-          // shared-off state is shown instead of a stale ON.
-          if (newOwnerId && hadPushDesired && workerChangedOrOff && enabledVal && newBase && keyVal) {
-            // Worker change cleanup dropped the subscription/desire:
-            // restore the desire so auto-heal re-registers on the new
-            // Worker under the new owner.
-            saveWebPushPref({ desired: true, baseUrl: newBase, endpoint: '' });
-          }
-          await refreshWebPushSubscriptionState({ forceServerSync: true }).catch(() => {});
-        }
-      }
-      if ($('#settings-approach-ttl-wrap')) {
-        $('#settings-approach-ttl-wrap').classList.toggle('is-muted', !store.getState().prefs.cloudSyncEnabled);
-      }
-      cloudBackupSlots = null;
-      renderCloudBackupStatus();
-      hostUI.renderLists();
-      requestsUI.render();
-      renderRoCatalogStatus();
-      if (webPushState.statusKey !== 'webPushStatusSharedOff') webPushState.statusKey = '';
-      renderWebPushStatus();
-      if (sharedToast) {
-        showToast(
-          t(sharedToast.key, store.getState().prefs.hostLang, sharedToast.params || {}),
-          { duration: sharedToast.duration || 3600 }
-        );
-      } else {
-        showToast(t('toastMediaSettingsSaved', store.getState().prefs.hostLang));
-      }
-      syncCloudFeatureGates();
-    });
-
-    $('#btn-clear-media-settings')?.addEventListener('click', async () => {
-      const prevPrefs = store.getState().prefs || {};
-      const oldBase = normalizeWorkerBaseUrl(prevPrefs.mediaWorkerUrl);
-      const oldKey = String(prevPrefs.mediaApiKey || '').trim();
-      await cleanupPushOnWorkerChange(oldBase, oldKey);
-      store.updateMediaSettings({ workerUrl: '', apiKey: '', enabled: false });
-      store.setSharedKv({ enabled: false });
-      syncSharedKvOwnerFromPrefs();
-      if ($('#toggle-shared-kv')) $('#toggle-shared-kv').checked = false;
-      if ($('#shared-kv-name-wrap')) $('#shared-kv-name-wrap').hidden = true;
-      if ($('#input-media-worker-url')) $('#input-media-worker-url').value = '';
-      if ($('#input-media-api-key')) $('#input-media-api-key').value = '';
-      if ($('#toggle-cloud-sync')) $('#toggle-cloud-sync').checked = false;
-      if ($('#toggle-cloud-board-qr')) $('#toggle-cloud-board-qr').checked = false;
-      if ($('#settings-approach-ttl-wrap')) $('#settings-approach-ttl-wrap').classList.add('is-muted');
-      syncCloudFeatureGates();
-      if ($('#cloud-sync-test-status')) $('#cloud-sync-test-status').hidden = true;
-      webPushState.statusKey = '';
-      renderWebPushStatus();
-      cloudBackupSlots = null;
-      renderCloudBackupStatus();
-      hostUI.renderLists();
-      requestsUI.render();
-      renderRoCatalogStatus();
-      showToast(t('toastMediaSettingsCleared', store.getState().prefs.hostLang));
     });
 
     $('#toggle-ro-catalog')?.addEventListener('change', async (e) => {
@@ -4102,8 +3649,8 @@
     }
 
     function hasPersonalKvForBackup() {
-      const prefs = store.getState().prefs || {};
-      return Boolean(String(prefs.mediaWorkerUrl || '').trim() && String(prefs.mediaApiKey || '').trim());
+      // proto.16: backups live on the server; login is the only gate.
+      return isServerLoggedIn();
     }
 
     function syncCloudBackupButtons() {
@@ -4129,7 +3676,7 @@
       const ready = hasPersonalKvForBackup();
       if (!ready) {
         stEl.hidden = false;
-        stEl.textContent = t('cloudBackupNeedKv', lang);
+        stEl.textContent = t('cloudBackupNeedLogin', lang);
       } else if (!Array.isArray(cloudBackupSlots)) {
         stEl.hidden = false;
         stEl.textContent = t('cloudBackupStatusUnchecked', lang);
@@ -4182,18 +3729,15 @@
 
     function showCloudBackupErrorToast(reason, lang) {
       const key =
-        reason === 'shared_owner_required' ? 'toastSharedKvOwnerRequired' :
-        reason === 'registry_unavailable' ? 'toastSharedKvRegistryUnavailable' :
-        reason === 'auth' ? 'toastCloudBackupAuthErr' :
+        reason === 'login_required' ? 'cloudBackupNeedLogin' :
         reason === 'too_large' ? 'toastCloudBackupTooLarge' :
-        reason === 'unsupported' ? 'toastCloudBackupUnsupported' :
         reason === 'not_found' ? 'toastCloudBackupNotFound' :
         'toastCloudBackupErr';
-      showToast(t(key, lang), { duration: reason === 'too_large' || reason === 'unsupported' || reason === 'shared_owner_required' ? 5200 : 2600 });
+      showToast(t(key, lang), { duration: reason === 'too_large' ? 5200 : 2600 });
     }
 
     async function refreshCloudBackupSlots(prefs, lang) {
-      const res = await fetchCloudBackupSlots({ workerUrl: prefs.mediaWorkerUrl, apiKey: prefs.mediaApiKey });
+      const res = await listServerBackups();
       if (!res.ok) {
         showCloudBackupErrorToast(res.reason, lang);
         return null;
@@ -4265,10 +3809,7 @@
           }
           if (!window.confirm(confirmMsg)) return;
 
-          const res = await uploadCloudBackupSlot({
-            workerUrl: prefs.mediaWorkerUrl,
-            apiKey: prefs.mediaApiKey,
-            slot,
+          const res = await saveServerBackup(slot, {
             label: cleanLabel,
             backupJson: store.exportCloudBackupJson({ label: cleanLabel })
           });
@@ -4307,35 +3848,16 @@
           });
           if (!window.confirm(confirmMsg)) return;
 
-          const dl = await downloadCloudBackupSlot({
-            workerUrl: prefs.mediaWorkerUrl,
-            apiKey: prefs.mediaApiKey,
-            slot
-          });
+          const dl = await downloadServerBackup(slot);
           if (!dl.ok) {
             showCloudBackupErrorToast(dl.reason, lang);
             return;
           }
-          if (expectedSavedAt && dl.updatedAt && dl.updatedAt !== expectedSavedAt) {
+          if (expectedSavedAt && dl.updatedAt && String(dl.updatedAt) !== String(expectedSavedAt)) {
             const driftMsg = t('confirmCloudBackupRestoreChanged', lang, {
               time: formatCloudBackupTime(dl.updatedAt)
             });
             if (!window.confirm(driftMsg)) return;
-          }
-          const preCbPrefs = store.getState().prefs || {};
-          const oldCbBase = normalizeWorkerBaseUrl(preCbPrefs.mediaWorkerUrl);
-          const oldCbKey = String(preCbPrefs.mediaApiKey || '').trim();
-          store.importBackupJson(dl.jsonText, {
-            preserveLocalImages: true,
-            preserveConnection: true,
-            listsOnly
-          });
-          const impSt = store.getState();
-          const newCbBase = normalizeWorkerBaseUrl(impSt.prefs?.mediaWorkerUrl);
-          const newCbKey = String(impSt.prefs?.mediaApiKey || '').trim();
-          const newCbEnabled = Boolean(impSt.prefs?.cloudSyncEnabled && newCbBase && newCbKey);
-          if (!newCbEnabled || newCbBase !== oldCbBase || newCbKey !== oldCbKey) {
-            await cleanupPushOnWorkerChange(oldCbBase, oldCbKey);
           }
           maybeLoadThaiNames(
             impSt.prefs.hostLang,
@@ -4380,11 +3902,7 @@
           });
           if (!window.confirm(delMsg)) return;
 
-          const res = await deleteCloudBackupSlot({
-            workerUrl: prefs.mediaWorkerUrl,
-            apiKey: prefs.mediaApiKey,
-            slot
-          });
+          const res = await deleteServerBackup(slot);
           if (res.ok) {
             cloudBackupSlots = slots.map((x) =>
               x.slot === slot ? { slot, exists: false, metadata: null } : x
@@ -5195,6 +4713,7 @@
         syncModalLock,
         getLang: () => store.getState().prefs.hostLang,
         onLoginStateChanged: (loggedIn) => {
+          cloudBackupSlots = null;
           renderAll();
           if (loggedIn && !isGuestMode) {
             requestsUI.checkHostInbox({ silentIfEmpty: true });

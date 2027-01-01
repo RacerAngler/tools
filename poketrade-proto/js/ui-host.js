@@ -16,7 +16,7 @@ import {
 } from './pokedex.js';
 import { makeItemDedupKey, extractImageKeyword, resolveCustomImage, resolveBgImage } from './store.js';
 import { shouldUseSilhouette } from './display-images.js';
-import { normalizeWorkerBaseUrl } from './media-sync.js';
+import { isServerLoggedIn } from './server-sync.js';
 import {
   resolveCatalogBaseUrl,
   resolveCatalogManifestBaseUrl,
@@ -724,7 +724,7 @@ export class HostUI {
     if (!el) return;
 
     const prefs = this.store.getState().prefs || {};
-    const hasKv = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+    const hasKv = isServerLoggedIn(); // proto.16: cloud QR = server share
 
     if (hasKv) {
       el.className = 'qr-meter qr-meter-compact is-cloud';

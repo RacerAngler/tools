@@ -1582,7 +1582,7 @@ export class ExportUI {
     syncGroup('data-exp-scope', this.opts.scope);
     const qrStats = this.store.getQrTargetStats();
     const prefs = this.store.getState().prefs || {};
-    const kvReady = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+    const kvReady = false; // proto.16: personal-KV issuance abolished
     const needsCloudQr = qrStats.isOverMax || Boolean(prefs.useCloudBoardQr);
     const qrBlockedNoKv = needsCloudQr && !kvReady && !isServerLoggedIn();
     if (qrBlockedNoKv && this.opts.includeQr) {
@@ -1907,7 +1907,7 @@ export class ExportUI {
 
     const qrStats = this.store.getQrTargetStats();
     const prefs = state.prefs || {};
-    const kvReady = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+    const kvReady = false; // proto.16: personal-KV issuance abolished
     const needsCloudQr = qrStats.isOverMax || Boolean(prefs.useCloudBoardQr);
     const loggedIn = isServerLoggedIn();
     // Printed QR: a server share replaces the KV cloud board / board
@@ -1995,7 +1995,7 @@ export class ExportUI {
       }
     }
     let mediaRef = '';
-    if (state.prefs.cloudSyncEnabled && state.prefs.mediaWorkerUrl) {
+    if (false) { // proto.16: personal-KV media upload abolished (guest m= reading remains)
       const cachedBoard = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('board') : null;
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,

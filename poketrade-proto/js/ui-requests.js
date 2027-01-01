@@ -16,7 +16,7 @@ import {
   decodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef, publishCloudBoard, loadBoardInboxes, pruneBoardInboxById, getSharedKvOwnerId, inboxOwnerMatches } from './media-sync.js';
+import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, encodeInboxRef, publishCloudBoard } from './media-sync.js';
 import { resolveCatalogManifestBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
 import { isServerLoggedIn, ensureServerShare, listServerInbox, markServerInboxRead } from './server-sync.js';
 
@@ -121,7 +121,7 @@ export class RequestsUI {
     const expiryCandidates = [];
 
     let mediaRef = '';
-    if (state.prefs.cloudSyncEnabled && state.prefs.mediaWorkerUrl) {
+    if (false) { // proto.16: personal-KV media upload abolished (guest m= reading remains)
       const cachedQr = typeof this.store.getMediaCache === 'function' ? this.store.getMediaCache('qr') : null;
       const up = await uploadMediaBundle({
         workerUrl: state.prefs.mediaWorkerUrl,
@@ -630,8 +630,9 @@ export class RequestsUI {
   }
 
   _hasKvConfigured() {
-    const prefs = this.store.getState().prefs || {};
-    return Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
+    // proto.16: personal-KV issuance abolished. Stored settings are kept
+    // but never used for issuing; guest b=/ib= reading stays in ui-guest.
+    return false;
   }
 
   _loadCachedInboxes() {
@@ -795,7 +796,7 @@ export class RequestsUI {
   }
 
   async checkHostInbox({ silentIfEmpty = false, bypassThrottle = false } = {}) {
-    if (!this._hasKvConfigured() && !isServerLoggedIn()) return 0;
+    if (!isServerLoggedIn()) return 0; // proto.16: inbox is server-only
     if (this._inboxCheckInFlight) return this._inboxCheckInFlight;
     const now = Date.now();
     if (!bypassThrottle && this._lastInboxCheckAt && now - this._lastInboxCheckAt < 3000) return 0;
@@ -811,37 +812,9 @@ export class RequestsUI {
 
   async _runCheckHostInbox({ silentIfEmpty = false } = {}) {
     const lang = this.hostLang;
-    const prefs = this.store.getState().prefs || {};
-    const kvOn = this._hasKvConfigured();
-    const base = kvOn ? normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) : '';
-    const key = kvOn ? String(prefs.mediaApiKey || '').trim() : '';
-    const serverOn = isServerLoggedIn();
-    if (!kvOn && !serverOn) {
-      if (!silentIfEmpty) this.showToast(t('toastInboxEmpty', lang));
-      return 0;
-    }
-
-    // Gather all active inbox targets for this Worker: active screen inboxes (up to 4) + printed board inboxes (up to 8)
-    const targets = [];
-    const seenInboxIds = new Set();
-    const currentOwnerId = getSharedKvOwnerId();
-    const isLegacyOwner = Boolean(prefs.sharedKvEnabled && prefs.sharedKvLegacyOwner);
-    const screenInboxes = this._loadCachedInboxes();
-    for (const si of screenInboxes) {
-      if (!inboxOwnerMatches(si.ownerId, currentOwnerId, isLegacyOwner)) continue;
-      if (si.baseUrl !== base || !si.inboxId || seenInboxIds.has(si.inboxId)) continue;
-      seenInboxIds.add(si.inboxId);
-      targets.push({ inboxId: si.inboxId, kind: 'screen' });
-    }
-    const boardInboxes = loadBoardInboxes(IS_PROTO);
-    for (const bi of boardInboxes) {
-      if (!inboxOwnerMatches(bi.ownerId, currentOwnerId, isLegacyOwner)) continue;
-      if (bi.baseUrl !== base || !bi.inboxId || seenInboxIds.has(bi.inboxId)) continue;
-      seenInboxIds.add(bi.inboxId);
-      targets.push({ inboxId: bi.inboxId, kind: 'board' });
-    }
-
-    if (!targets.length && !serverOn) {
+    // proto.16: host inbox is server-only. Personal-KV inbox targets
+    // cached on this device are intentionally no longer polled.
+    if (!isServerLoggedIn()) {
       if (!silentIfEmpty) this.showToast(t('toastInboxEmpty', lang));
       return 0;
     }
@@ -849,19 +822,10 @@ export class RequestsUI {
     const btn = this._el('#btn-check-inbox');
     if (btn) btn.disabled = true;
     try {
-      const [results, serverRes] = await Promise.all([
-        Promise.all(
-          targets.map(async (target) => ({
-            target,
-            res: await fetchHostInbox({ workerUrl: base, apiKey: key, inboxId: target.inboxId })
-          }))
-        ),
-        serverOn ? listServerInbox({ limit: 200 }) : Promise.resolve(null)
-      ]);
+      const serverRes = await listServerInbox({ limit: 200 });
 
       let anyOk = false;
       let anyErr = false;
-      let anySharedOff = false;
       const mergedItems = [];
       // Server inbox items: payload is the PTB1 return token (string).
       // Imported (or already-seen / undecodable) items are marked read
@@ -880,32 +844,12 @@ export class RequestsUI {
           anyErr = true;
         }
       }
-      for (const { target, res } of results) {
-        if (!res.ok) {
-          anyErr = true;
-          if (res.reason === 'shared_owner_required') anySharedOff = true;
-          continue;
-        }
-        anyOk = true;
-        if (res.expired) {
-          if (target.kind === 'board') {
-            pruneBoardInboxById(IS_PROTO, target.inboxId);
-          } else if (target.kind === 'screen') {
-            this._pruneCachedInboxById(target.inboxId);
-          }
-          continue;
-        }
-        for (const it of res.items || []) {
-          if (it && it.raw) mergedItems.push(it);
-        }
-      }
-
       if (!anyOk) {
-        if (!silentIfEmpty) this.showToast(t(anySharedOff ? 'toastSharedKvOwnerRequired' : 'toastInboxError', lang), { duration: anySharedOff ? 6000 : 2600 });
+        if (!silentIfEmpty) this.showToast(t('toastInboxError', lang), { duration: 2600 });
         return 0;
       }
       if (!mergedItems.length) {
-        if (!silentIfEmpty) this.showToast(t(anySharedOff ? 'toastSharedKvOwnerRequired' : anyErr ? 'toastInboxError' : 'toastInboxEmpty', lang), { duration: anySharedOff ? 6000 : 2600 });
+        if (!silentIfEmpty) this.showToast(t(anyErr ? 'toastInboxError' : 'toastInboxEmpty', lang), { duration: 2600 });
         return 0;
       }
       // Sort chronologically so newer updates from the same guest apply last
@@ -979,14 +923,14 @@ export class RequestsUI {
   }
 
   render() {
-    const kvOn = this._hasKvConfigured() || isServerLoggedIn();
+    const kvOn = isServerLoggedIn();
     const scanBtn = this._el('#btn-scan-guest');
     const inboxBtn = this._el('#btn-check-inbox');
     const fallbackScanBtn = this._el('#btn-scan-guest-fallback');
     if (scanBtn) scanBtn.hidden = kvOn;
     if (inboxBtn) inboxBtn.hidden = !kvOn;
     const pushBellBtn = this._el('#btn-toggle-inbox-push');
-    if (pushBellBtn) pushBellBtn.hidden = !this._hasKvConfigured();
+    if (pushBellBtn) pushBellBtn.hidden = true; // legacy push abolished; server push UI is a later phase
     if (fallbackScanBtn) {
       fallbackScanBtn.hidden = !kvOn;
       fallbackScanBtn.title = t('btnScanGuest', this.hostLang);

@@ -1116,7 +1116,8 @@ async function handleServerRead() {
 // is the capability for viewing the board and submitting to the host's
 // server inbox. The synced board payload is never shared as-is (it holds
 // trainer name / friend code); only the privacy-strict host token goes up.
-// Personal-KV board/inbox paths stay available for logged-out hosts.
+// Personal-KV issuance was abolished in proto.16; guest-side reading of
+// already-printed b=/ib= QRs remains in ui-guest/media-sync.
 // ---------------------------------------------------------------------------
 
 export const SHARE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -1307,6 +1308,71 @@ export async function markServerInboxRead(id) {
 export async function deleteServerInbox(id) {
   const { status, ok } = await authedApi(`/api/inbox/${encodeURIComponent(id)}`, { method: 'DELETE' });
   return { ok, status, reason: ok ? '' : (status ? shareReason(status) : 'network') };
+}
+
+
+// --- Server backup slots (proto.16; replaces personal-KV cloud backup) ---
+// The payload is the same cloud-lite backup JSON object the personal-KV
+// slots stored (inline images stripped by store.exportCloudBackupJson).
+// Listing returns metadata only; restore fetches one slot's payload.
+function backupReason(status) {
+  if (status === 401) return 'login_required';
+  if (status === 404) return 'not_found';
+  if (status === 413) return 'too_large';
+  return 'http';
+}
+
+export async function listServerBackups() {
+  if (!S.loggedIn) return { ok: false, reason: 'login_required', slots: [] };
+  const { status, ok, data } = await authedApi('/api/backup');
+  if (!ok || !Array.isArray(data?.slots)) {
+    return { ok: false, status, reason: status ? backupReason(status) : 'network', slots: [] };
+  }
+  return { ok: true, slots: data.slots };
+}
+
+export async function saveServerBackup(slot, { label = '', backupJson = '' } = {}) {
+  if (!S.loggedIn) return { ok: false, reason: 'login_required' };
+  let payload = null;
+  try { payload = JSON.parse(String(backupJson || '')); } catch { return { ok: false, reason: 'bad_payload' }; }
+  if (!payload || typeof payload !== 'object') return { ok: false, reason: 'bad_payload' };
+  const { status, ok, data } = await authedApi(`/api/backup/${slot}`, {
+    method: 'PUT',
+    body: { label: String(label || '').slice(0, 100), payload }
+  });
+  if (!ok) return { ok: false, status, reason: status ? backupReason(status) : 'network' };
+  const wants = payload.data?.wants;
+  const offers = payload.data?.offers;
+  return {
+    ok: true,
+    metadata: {
+      label: data?.label || label || '',
+      savedAt: Number(data?.updatedAt) || Date.now(),
+      updatedAt: Number(data?.updatedAt) || Date.now(),
+      wantCount: Array.isArray(wants) ? wants.length : 0,
+      offerCount: Array.isArray(offers) ? offers.length : 0,
+      bytes: new TextEncoder().encode(JSON.stringify(payload)).length
+    }
+  };
+}
+
+export async function downloadServerBackup(slot) {
+  if (!S.loggedIn) return { ok: false, reason: 'login_required' };
+  const { status, ok, data } = await authedApi(`/api/backup/${slot}`);
+  if (!ok) return { ok: false, status, reason: status ? backupReason(status) : 'network' };
+  if (!data?.payload || typeof data.payload !== 'object') return { ok: false, reason: 'not_found' };
+  return {
+    ok: true,
+    jsonText: JSON.stringify(data.payload),
+    label: data.label || data.payload.backupLabel || '',
+    updatedAt: Number(data.updatedAt) || 0
+  };
+}
+
+export async function deleteServerBackup(slot) {
+  if (!S.loggedIn) return { ok: false, reason: 'login_required' };
+  const { status, ok } = await authedApi(`/api/backup/${slot}`, { method: 'DELETE' });
+  return { ok, status, reason: ok ? '' : (status ? backupReason(status) : 'network') };
 }
 
 // --- Settings panel: issued shares (revoke) + server inbox (read/delete) ---

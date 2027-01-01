@@ -327,6 +327,7 @@ const S = {
   readTimer: null,
   readStatusKey: null,
   readStatusVars: {},
+  readPointsUsed: null, // points deducted by the last read attempt
   onLoginStateChanged: () => {},
   deletingAccount: false, // account deletion in flight; blocks saves/logout
   sharePanel: null, // { shares, inbox, unreadCount, loading, error } settings list
@@ -505,12 +506,24 @@ export function renderServerSyncUi(lang) {
     const statusText = $('#server-read-status-text') || readStatus;
     const spinner = $('#server-read-spinner');
     if (spinner) spinner.hidden = !S.reading;
-    if (S.readStatusKey) statusText.textContent = t(S.readStatusKey, L, S.readStatusVars);
+    if (S.readStatusKey) {
+      statusText.textContent = t(S.readStatusKey, L, S.readStatusVars);
+      // Show what the last attempt actually deducted (points), on
+      // success and on a billed failure alike; 0 means no deduction
+      // (provider failure), which is worth stating too.
+      if (Number.isInteger(S.readPointsUsed)
+          && S.readStatusKey !== 'serverReadReading') {
+        statusText.textContent += ' '
+          + t('serverReadPointsUsed', L, { points: S.readPointsUsed });
+      }
+    }
     else if (S.readFiles.length) statusText.textContent = t('serverReadSelected', L, { n: S.readFiles.length });
     else statusText.textContent = '';
   }
   const hintEl = $('#server-read-hint');
   if (hintEl) hintEl.textContent = t('serverReadHint', L);
+  const pointsHintEl = $('#server-read-points-hint');
+  if (pointsHintEl) pointsHintEl.textContent = t('serverReadPointsHint', L);
   // Inline login directly below the (disabled) read button: choosing
   // images comes first, the login wall only appears where it is
   // needed (not in Settings).
@@ -523,7 +536,8 @@ export function renderServerSyncUi(lang) {
   const openExtBtn = $('#btn-server-read-open-ext');
   if (openExtBtn) {
     openExtBtn.textContent = t('serverReadOpenExtAi', L);
-    openExtBtn.hidden = !(S.loggedIn && S.remaining === 0);
+    openExtBtn.hidden = !(S.loggedIn
+      && (S.remaining === 0 || S.readStatusKey === 'serverReadLimit'));
   }
   renderServerSharePanel(L);
 }
@@ -1808,6 +1822,7 @@ async function handleServerRead() {
   S.readStartedAt = Date.now();
   S.readStatusKey = 'serverReadReading';
   S.readStatusVars = { sec: 0 };
+  S.readPointsUsed = null;
   renderServerSyncUi();
   clearInterval(S.readTimer);
   S.readTimer = setInterval(() => {
@@ -1823,10 +1838,12 @@ async function handleServerRead() {
     const { status, data } = await api('/api/read', { method: 'POST', body: { images } });
     if (!sessionIsCurrent(generation, userId)) return;
     if (status === 200 && data?.ok) {
-      if (Number.isInteger(data.limit) && Number.isInteger(data.used)) {
-        S.limit = data.limit;
+      if (Number.isInteger(data.limit)) S.limit = data.limit;
+      if (Number.isInteger(data.remaining)) S.remaining = data.remaining;
+      else if (Number.isInteger(data.limit) && Number.isInteger(data.used)) {
         S.remaining = Math.max(0, data.limit - data.used);
       }
+      S.readPointsUsed = Number.isInteger(data.pointsUsed) ? data.pointsUsed : null;
       const csv = extractCsvText(data.text);
       const textarea = $('#input-bulk-csv');
       if (textarea) {
@@ -1861,8 +1878,10 @@ async function handleServerRead() {
         }));
       } catch {}
     } else if (status === 429) {
-      S.remaining = 0;
-      if (Number.isInteger(data?.limit)) S.limit = data.limit;
+      // A failure-limit 429 can still have points remaining.
+      S.remaining = Number.isInteger(data?.remaining) ? data.remaining : 0;
+      if (Number.isInteger(data?.limit)
+          && !String(data?.error || '').includes('failure')) S.limit = data.limit;
       S.readStatusKey = 'serverReadLimit';
       S.readStatusVars = {};
     } else if (status === 401) {
@@ -1876,6 +1895,9 @@ async function handleServerRead() {
       S.readStatusKey = 'serverReadBadImage';
       S.readStatusVars = {};
     } else if (status === 502 || status === 503) {
+      if (Number.isInteger(data?.remaining)) S.remaining = data.remaining;
+      if (Number.isInteger(data?.limit)) S.limit = data.limit;
+      S.readPointsUsed = Number.isInteger(data?.pointsUsed) ? data.pointsUsed : null;
       S.readStatusKey = 'serverReadServerError';
       S.readStatusVars = {};
     } else {

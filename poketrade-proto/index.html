@@ -44,7 +44,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.14">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.15">
   <script>
     (function () {
       window.__ptBootOk = false;
@@ -317,6 +317,14 @@
               <div class="btn-row" style="margin:8px 0 0;">
                 <button id="btn-server-choice-review" class="btn btn-accent btn-sm" type="button" hidden></button>
                 <button id="btn-server-logout" class="btn btn-secondary btn-sm" type="button" hidden></button>
+              </div>
+              <div id="server-share-panel" hidden>
+                <div class="section-title-row" style="margin-top:12px;">
+                  <h3 class="section-title" id="server-share-title"></h3>
+                  <button id="btn-server-share-refresh" class="btn btn-secondary btn-sm" type="button"></button>
+                </div>
+                <p class="field-help" id="server-share-hint"></p>
+                <div id="server-share-body"></div>
               </div>
             </article>
 
@@ -1938,7 +1946,7 @@
       hydrateStoreRoAssets
     } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
-    import { initServerSync, renderServerSyncUi } from './js/server-sync.js';
+    import { initServerSync, renderServerSyncUi, refreshServerSharePanel } from './js/server-sync.js';
     import { escapeHtml, renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
     installPokeImgFallback();
@@ -2227,18 +2235,20 @@
           }
         });
       },
-      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '', catalogRef = '', boardRef = '') => {
+      onLaunchGuestPreview: async (token, partnerLang, mediaRef = '', catalogRef = '', boardRef = '', shareId = '') => {
         isGuestMode = true;
         $('#host-shell').hidden = true;
         $('#guest-shell').hidden = false;
-        if (boardRef) {
+        if (shareId) {
+          await guestUI.loadFromShareId(shareId, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
+        } else if (boardRef) {
           await guestUI.loadFromBoardRef(boardRef, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
         } else {
           await guestUI.loadFromToken(token, { lang: partnerLang, isPreview: true, canReturnToHost: false, mediaRef, catalogRef });
         }
         syncModalLock();
       },
-      onLaunchGuestFromHost: async ({ token = '', boardRef = '', mediaRef = '', catalogRef = '', inboxRef = '' }) => {
+      onLaunchGuestFromHost: async ({ token = '', boardRef = '', shareId = '', mediaRef = '', catalogRef = '', inboxRef = '' }) => {
         isGuestMode = true;
         $('#guest-shell').hidden = false;
         $('#guest-shell').classList.add('is-sheet-mode');
@@ -2251,7 +2261,9 @@
           catalogRef,
           inboxRef
         };
-        const ok = boardRef
+        const ok = shareId
+          ? await guestUI.loadFromShareId(shareId, opts)
+          : boardRef
           ? await guestUI.loadFromBoardRef(boardRef, opts)
           : await guestUI.loadFromToken(token, opts);
         if (!ok && !guestUI.boardLoadError) {
@@ -2399,7 +2411,7 @@
         requestsUI.openScanModal({
           mode: 'host-qr',
           lang: guestLang,
-          onHostQrScanned: async ({ token = '', boardRef = '', mediaRef = '', catalogRef = '', inboxRef = '' }) => {
+          onHostQrScanned: async ({ token = '', boardRef = '', shareId = '', mediaRef = '', catalogRef = '', inboxRef = '' }) => {
             const opts = {
               lang: guestUI.lang || guestLang,
               isPreview: guestUI.isPreview,
@@ -2409,7 +2421,8 @@
               catalogRef: catalogRef || '',
               inboxRef: inboxRef || ''
             };
-            if (boardRef) await guestUI.loadFromBoardRef(boardRef, opts);
+            if (shareId) await guestUI.loadFromShareId(shareId, opts);
+            else if (boardRef) await guestUI.loadFromBoardRef(boardRef, opts);
             else await guestUI.loadFromToken(token, opts);
           }
         });
@@ -5125,7 +5138,7 @@
       const validLang = detectSystemLang();
       isGuestMode = true;
       bootDealPromise = openDealSheetMode(params.get('d'), { lang: validLang, isPreview: false });
-    } else if (params.get('mode') === 'guest' && (params.get('d') || params.get('b'))) {
+    } else if (params.get('mode') === 'guest' && (params.get('d') || params.get('b') || params.get('s'))) {
       const validLang = detectSystemLang();
       isGuestMode = true;
       $('#host-shell').hidden = true;
@@ -5137,7 +5150,9 @@
         catalogRef: params.get('c') || '',
         inboxRef: params.get('ib') || ''
       };
-      bootGuestPromise = params.get('b')
+      bootGuestPromise = params.get('s')
+        ? guestUI.loadFromShareId(params.get('s'), gOpts)
+        : params.get('b')
         ? guestUI.loadFromBoardRef(params.get('b'), gOpts)
         : guestUI.loadFromToken(params.get('d'), gOpts);
       bootGuestPromise.then((ok) => {
@@ -5178,7 +5193,14 @@
         showToast,
         onBoardApplied: () => renderAll(),
         syncModalLock,
-        getLang: () => store.getState().prefs.hostLang
+        getLang: () => store.getState().prefs.hostLang,
+        onLoginStateChanged: (loggedIn) => {
+          renderAll();
+          if (loggedIn && !isGuestMode) {
+            requestsUI.checkHostInbox({ silentIfEmpty: true });
+            refreshServerSharePanel();
+          }
+        }
       });
     }
     // Phase 1: Defer SW precache (cache:'reload') on guest/deal boot until host list & assets settle + idle

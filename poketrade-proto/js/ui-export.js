@@ -16,6 +16,7 @@ import {
   renderQrToCanvas
 } from './qr.js';
 import { uploadMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard, ensureBoardInbox } from './media-sync.js';
+import { isServerLoggedIn, ensureServerShare } from './server-sync.js';
 import { resolveCatalogManifestBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
 import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
 import {
@@ -1583,7 +1584,7 @@ export class ExportUI {
     const prefs = this.store.getState().prefs || {};
     const kvReady = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
     const needsCloudQr = qrStats.isOverMax || Boolean(prefs.useCloudBoardQr);
-    const qrBlockedNoKv = needsCloudQr && !kvReady;
+    const qrBlockedNoKv = needsCloudQr && !kvReady && !isServerLoggedIn();
     if (qrBlockedNoKv && this.opts.includeQr) {
       this.opts.includeQr = false;
     }
@@ -1618,7 +1619,7 @@ export class ExportUI {
     syncGroup('data-exp-qr', this.opts.includeQr ? 'on' : 'off');
     syncGroup('data-exp-ttl', String(activeTtl));
 
-    const canBoardInbox = Boolean(this.opts.includeQr && kvReady);
+    const canBoardInbox = Boolean(this.opts.includeQr && (kvReady || isServerLoggedIn()));
     if (!canBoardInbox && this.opts.includeBoardInbox) {
       this.opts.includeBoardInbox = false;
     }
@@ -1637,7 +1638,7 @@ export class ExportUI {
     }
 
     const hasPersonalMedia = [...wants, ...offers].some((it) => Boolean(it?.customImageId || it?.bgImageId));
-    const showQrTtl = Boolean(this.opts.includeQr && kvReady && (needsCloudQr || this.opts.includeBoardInbox || hasPersonalMedia));
+    const showQrTtl = Boolean(this.opts.includeQr && (kvReady || isServerLoggedIn()) && (needsCloudQr || this.opts.includeBoardInbox || hasPersonalMedia));
     const ttlWrap = this._el('#export-qr-ttl-wrap');
     if (ttlWrap) {
       ttlWrap.hidden = !showQrTtl;
@@ -1908,7 +1909,13 @@ export class ExportUI {
     const prefs = state.prefs || {};
     const kvReady = Boolean(prefs.cloudSyncEnabled && normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) && String(prefs.mediaApiKey || '').trim());
     const needsCloudQr = qrStats.isOverMax || Boolean(prefs.useCloudBoardQr);
-    if (needsCloudQr && !kvReady) return null;
+    const loggedIn = isServerLoggedIn();
+    // Printed QR: a server share replaces the KV cloud board / board
+    // inbox when logged in and the QR needs the cloud (81+ / link mode)
+    // or the host opted into receiving guest wishes. Otherwise the
+    // printed QR stays the never-expiring offline form.
+    const useServerShare = loggedIn && (needsCloudQr || Boolean(this.opts.includeBoardInbox));
+    if (needsCloudQr && !kvReady && !loggedIn) return null;
 
     const encoded = await encodeHostPayload({
       hostUid,
@@ -1933,7 +1940,27 @@ export class ExportUI {
     const hLang = state.prefs.hostLang || 'ja';
 
     let boardRef = '';
-    if (needsCloudQr) {
+    let shareId = '';
+    if (useServerShare) {
+      const share = await ensureServerShare({
+        payloadToken: encoded.token,
+        catalogRef,
+        ttlSeconds: BOARD_TTL_SEC,
+        minRemainingMs: BOARD_MIN_REMAINING_MS,
+        label: state.profile.nickname || null
+      });
+      if (share.ok && share.shareId) {
+        shareId = share.shareId;
+        if (Number(share.expiresAt) > 0) expiryCandidates.push(Number(share.expiresAt));
+      } else if (needsCloudQr && !kvReady) {
+        warnings.push(t(share.reason === 'too_many' ? 'toastServerShareTooMany' : 'toastServerShareFailed', hLang));
+        return { canvas: null, expiresAt: 0, hasInbox: false, warnings };
+      } else {
+        // Fall through to KV / offline below.
+        warnings.push(t('toastServerShareFallback', hLang));
+      }
+    }
+    if (!shareId && needsCloudQr) {
       const pub = await publishCloudBoard({
         workerUrl: prefs.mediaWorkerUrl,
         apiKey: prefs.mediaApiKey || '',
@@ -2012,7 +2039,7 @@ export class ExportUI {
     }
 
     let inboxRef = '';
-    if (this.opts.includeBoardInbox && kvReady) {
+    if (!shareId && this.opts.includeBoardInbox && kvReady) {
       const ibx = await ensureBoardInbox({
         isProto: IS_PROTO,
         workerUrl: prefs.mediaWorkerUrl,
@@ -2046,9 +2073,10 @@ export class ExportUI {
       wants: activeWants,
       offers: activeOffers,
       mediaRef,
-      catalogRef: boardRef ? '' : catalogRef,
+      catalogRef: boardRef || shareId ? '' : catalogRef,
       inboxRef,
       boardRef,
+      shareId,
       preEncoded: encoded
     });
     const qrCanvas = document.createElement('canvas');
@@ -2073,7 +2101,7 @@ export class ExportUI {
       canvas: qrCanvas,
       expiresAt,
       ttlSeconds: BOARD_TTL_SEC,
-      hasInbox: Boolean(inboxRef),
+      hasInbox: Boolean(inboxRef || shareId),
       warnings
     };
   }

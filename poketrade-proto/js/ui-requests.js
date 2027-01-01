@@ -12,11 +12,13 @@ import {
   RETURN_QR_PREFIX,
   encodeHostPayload,
   buildHostShareUrl,
+  parseHostShareUrl,
   decodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
 import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, fetchHostInbox, encodeInboxRef, publishCloudBoard, loadBoardInboxes, pruneBoardInboxById, getSharedKvOwnerId, inboxOwnerMatches } from './media-sync.js';
 import { resolveCatalogManifestBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
+import { isServerLoggedIn, ensureServerShare, listServerInbox, markServerInboxRead } from './server-sync.js';
 
 
 
@@ -171,14 +173,42 @@ export class RequestsUI {
 
     const stats = this.store.getQrTargetStats();
     const needsCloudBoard = stats.isOverMax || Boolean(state.prefs.useCloudBoardQr);
+    const loggedIn = isServerLoggedIn();
     let boardRef = '';
-    if (needsCloudBoard) {
+    let shareId = '';
+    let serverShareError = '';
+    if (loggedIn) {
+      // Logged in: QR issuance is the server share_id form (proto.15) at
+      // any list size, so 81+ no longer needs the personal KV Worker and
+      // the guest inbox comes with the same id.
+      const share = await ensureServerShare({
+        payloadToken: encoded.token,
+        catalogRef,
+        ttlSeconds: selectedTtlSec,
+        minRemainingMs,
+        label: state.profile.nickname || null
+      });
+      if (share.ok && share.shareId) {
+        shareId = share.shareId;
+        if (Number(share.expiresAt) > 0) expiryCandidates.push(Number(share.expiresAt));
+      } else if (needsCloudBoard && !this._hasKvConfigured()) {
+        // No offline/KV fallback can carry this list: surface the error.
+        return { serverShareError: share.reason || 'error', stats: encoded.stats };
+      } else {
+        // Fall back to the previous route (offline token, or KV cloud
+        // board below when the list needs it) instead of no QR at all.
+        serverShareError = share.reason || 'error';
+        const errKey = serverShareError === 'too_many' ? 'toastServerShareTooMany' : 'toastServerShareFallback';
+        this.showToast(t(errKey, state.prefs.hostLang), { duration: 4200 });
+      }
+    }
+    if (!shareId && needsCloudBoard) {
       if (!this._hasKvConfigured()) {
         return { blockedNoKv: true, stats: encoded.stats };
       }
       const pub = await publishCloudBoard({
         workerUrl: state.prefs.mediaWorkerUrl,
-        apiKey: state.prefs.mediaApiKey || '',
+        apiKey: state.prefs.mediaApiKey,
         payloadToken: encoded.token,
         catalogRef,
         history: this.store.getCloudBoardHistory(),
@@ -210,8 +240,10 @@ export class RequestsUI {
       }
     }
 
-    const inboxObj = this._hasKvConfigured() ? await this._ensureHostInbox(selectedTtlSec) : null;
-    if (this._hasKvConfigured() && !inboxObj?.inboxRef) {
+    // KV inbox only when the QR is not a server share (the share id is
+    // already the inbox address).
+    const inboxObj = !shareId && this._hasKvConfigured() ? await this._ensureHostInbox(selectedTtlSec) : null;
+    if (!shareId && this._hasKvConfigured() && !inboxObj?.inboxRef) {
       const reason = inboxObj?.errorReason || '';
       const key = reason === 'shared_owner_required' ? 'toastSharedKvOwnerRequired'
         : reason === 'shared_registry_unavailable' ? 'toastSharedKvRegistryUnavailable'
@@ -232,18 +264,20 @@ export class RequestsUI {
       wants: activeWants,
       offers: activeOffers,
       mediaRef,
-      catalogRef: boardRef ? '' : catalogRef,
+      catalogRef: boardRef || shareId ? '' : catalogRef,
       inboxRef,
       boardRef,
+      shareId,
       preEncoded: encoded
     });
     this.lastApproachUrl = res.url;
     this.lastApproachToken = res.token;
     this.lastApproachBoardRef = boardRef;
+    this.lastApproachShareId = shareId;
     this.lastApproachMediaRef = mediaRef;
     this.lastApproachCatalogRef = catalogRef;
     this.lastApproachExpiresAt = expiresAt;
-    return { ...res, mediaRef, catalogRef, boardRef, expiresAt, ttlSeconds: selectedTtlSec };
+    return { ...res, mediaRef, catalogRef, boardRef, shareId, serverShareError, expiresAt, ttlSeconds: selectedTtlSec };
   }
 
   async _renderApproachModal() {
@@ -298,10 +332,11 @@ export class RequestsUI {
     const expiryBadgeEl = this._el('#approach-expiry-badge');
     if (expiryBadgeEl) expiryBadgeEl.hidden = true;
 
-    if (needsCloudBoard && !this._hasKvConfigured()) {
+    if (needsCloudBoard && !this._hasKvConfigured() && !isServerLoggedIn()) {
       this.lastApproachUrl = '';
       this.lastApproachToken = '';
       this.lastApproachBoardRef = '';
+      this.lastApproachShareId = '';
       if (kvGuard) {
         kvGuard.hidden = false;
         this._el('#approach-kv-guard-title').textContent = t('approachKvGuardTitle', hLang);
@@ -326,8 +361,9 @@ export class RequestsUI {
       if (qrStage) qrStage.hidden = true;
       if (kvGuard) {
         kvGuard.hidden = false;
-        this._el('#approach-kv-guard-title').textContent = t('approachCloudErrTitle', hLang);
-        this._el('#approach-kv-guard-desc').textContent = t('approachCloudErrDesc', hLang);
+        const serverErr = Boolean(res.serverShareError);
+        this._el('#approach-kv-guard-title').textContent = t(serverErr ? 'approachServerErrTitle' : 'approachCloudErrTitle', hLang);
+        this._el('#approach-kv-guard-desc').textContent = t(serverErr ? 'approachServerErrDesc' : 'approachCloudErrDesc', hLang);
         this._el('#btn-approach-go-settings').textContent = t('btnOpenKvSettings', hLang);
       }
       if (copyBtn) copyBtn.disabled = true;
@@ -335,7 +371,14 @@ export class RequestsUI {
       return;
     }
 
-    this._el('#approach-stats').textContent = res.isCloudBoard
+    this._el('#approach-stats').textContent = res.isServerShare
+      ? t('approachStatsServer', hLang, {
+          wants: res.stats.wantsCount,
+          offers: res.stats.offersCount,
+          total: res.stats.totalItems,
+          ecc: DEFAULT_QR_ECC
+        })
+      : res.isCloudBoard
       ? t('approachStatsCloud', hLang, {
           wants: res.stats.wantsCount,
           offers: res.stats.offersCount,
@@ -499,26 +542,9 @@ export class RequestsUI {
   }
 
   async _handleScannedHostQr(rawText, { fromCamera = false } = {}) {
-    const trimmed = String(rawText || '').trim();
     const lang = this.scanLang || this.hostLang;
-    let token = '';
-    let boardRef = '';
-    let mediaRef = '';
-    let catalogRef = '';
-    let inboxRef = '';
-    try {
-      const u = new URL(trimmed);
-      if (u.searchParams.get('mode') === 'guest' && (u.searchParams.get('d') || u.searchParams.get('b'))) {
-        token = u.searchParams.get('d') || '';
-        boardRef = u.searchParams.get('b') || '';
-        mediaRef = u.searchParams.get('m') || '';
-        catalogRef = u.searchParams.get('c') || '';
-        inboxRef = u.searchParams.get('ib') || '';
-      }
-    } catch {
-      // Not a full URL
-    }
-    if (!token && !boardRef) {
+    const parts = parseHostShareUrl(rawText);
+    if (!parts) {
       const now = Date.now();
       if (!fromCamera || now - this.lastScanErrorAt > 1800) {
         this.lastScanErrorAt = now;
@@ -528,7 +554,7 @@ export class RequestsUI {
     }
     this.closeScanModal();
     if (this.onHostQrScanned) {
-      await this.onHostQrScanned({ token, boardRef, mediaRef, catalogRef, inboxRef });
+      await this.onHostQrScanned(parts);
     }
     return true;
   }
@@ -769,7 +795,7 @@ export class RequestsUI {
   }
 
   async checkHostInbox({ silentIfEmpty = false, bypassThrottle = false } = {}) {
-    if (!this._hasKvConfigured()) return 0;
+    if (!this._hasKvConfigured() && !isServerLoggedIn()) return 0;
     if (this._inboxCheckInFlight) return this._inboxCheckInFlight;
     const now = Date.now();
     if (!bypassThrottle && this._lastInboxCheckAt && now - this._lastInboxCheckAt < 3000) return 0;
@@ -786,9 +812,11 @@ export class RequestsUI {
   async _runCheckHostInbox({ silentIfEmpty = false } = {}) {
     const lang = this.hostLang;
     const prefs = this.store.getState().prefs || {};
-    const base = normalizeWorkerBaseUrl(prefs.mediaWorkerUrl);
-    const key = String(prefs.mediaApiKey || '').trim();
-    if (!base || !key) {
+    const kvOn = this._hasKvConfigured();
+    const base = kvOn ? normalizeWorkerBaseUrl(prefs.mediaWorkerUrl) : '';
+    const key = kvOn ? String(prefs.mediaApiKey || '').trim() : '';
+    const serverOn = isServerLoggedIn();
+    if (!kvOn && !serverOn) {
       if (!silentIfEmpty) this.showToast(t('toastInboxEmpty', lang));
       return 0;
     }
@@ -813,7 +841,7 @@ export class RequestsUI {
       targets.push({ inboxId: bi.inboxId, kind: 'board' });
     }
 
-    if (!targets.length) {
+    if (!targets.length && !serverOn) {
       if (!silentIfEmpty) this.showToast(t('toastInboxEmpty', lang));
       return 0;
     }
@@ -821,17 +849,37 @@ export class RequestsUI {
     const btn = this._el('#btn-check-inbox');
     if (btn) btn.disabled = true;
     try {
-      const results = await Promise.all(
-        targets.map(async (target) => ({
-          target,
-          res: await fetchHostInbox({ workerUrl: base, apiKey: key, inboxId: target.inboxId })
-        }))
-      );
+      const [results, serverRes] = await Promise.all([
+        Promise.all(
+          targets.map(async (target) => ({
+            target,
+            res: await fetchHostInbox({ workerUrl: base, apiKey: key, inboxId: target.inboxId })
+          }))
+        ),
+        serverOn ? listServerInbox({ limit: 200 }) : Promise.resolve(null)
+      ]);
 
       let anyOk = false;
       let anyErr = false;
       let anySharedOff = false;
       const mergedItems = [];
+      // Server inbox items: payload is the PTB1 return token (string).
+      // Imported (or already-seen / undecodable) items are marked read
+      // below so the unread count reflects what still needs attention;
+      // deletion stays a manual action in Settings.
+      const serverItems = [];
+      if (serverRes) {
+        if (serverRes.ok) {
+          anyOk = true;
+          for (const it of serverRes.items || []) {
+            const raw = typeof it?.payload === 'string' ? it.payload : '';
+            if (raw) serverItems.push({ id: String(it.id || ''), raw, at: Number(it.createdAt) || 0, server: true, readAt: it.readAt || null });
+          }
+          mergedItems.push(...serverItems);
+        } else {
+          anyErr = true;
+        }
+      }
       for (const { target, res } of results) {
         if (!res.ok) {
           anyErr = true;
@@ -890,10 +938,27 @@ export class RequestsUI {
             }
           }
         } catch {
-          // skip invalid entry
+          // Undecodable entry: remember it so it is not retried (and a
+          // server item is marked read) on every check.
+          if (itemId && !seenSet.has(itemId)) {
+            seenSet.add(itemId); seenList.push(itemId); seenChanged = true;
+          }
+          if (!seenSet.has(rawHash)) {
+            seenSet.add(rawHash); seenList.push(rawHash); seenChanged = true;
+          }
         }
       }
       if (seenChanged) this._saveSeenInboxIds(seenList);
+      // Mark server items read once handled here (imported, duplicate of
+      // an earlier import, or undecodable): re-checking must not recount
+      // them as unread forever. Items whose upsert was rejected (wrong
+      // host / expired snapshot) stay unread for manual review/delete.
+      const handledServerIds = serverItems
+        .filter((it) => it.id && !it.readAt && (seenSet.has(it.id) || seenSet.has(this._hashInboxPayload(it.raw))))
+        .map((it) => it.id);
+      if (handledServerIds.length) {
+        await Promise.all(handledServerIds.map((id) => markServerInboxRead(id).catch(() => null)));
+      }
       if (this.store.getState().guests.some((g) => g?.lang === 'th') && this.pokedex?.loadThaiNames) {
         this.pokedex.loadThaiNames().then((changed) => {
           if (changed) this.render();
@@ -914,14 +979,14 @@ export class RequestsUI {
   }
 
   render() {
-    const kvOn = this._hasKvConfigured();
+    const kvOn = this._hasKvConfigured() || isServerLoggedIn();
     const scanBtn = this._el('#btn-scan-guest');
     const inboxBtn = this._el('#btn-check-inbox');
     const fallbackScanBtn = this._el('#btn-scan-guest-fallback');
     if (scanBtn) scanBtn.hidden = kvOn;
     if (inboxBtn) inboxBtn.hidden = !kvOn;
     const pushBellBtn = this._el('#btn-toggle-inbox-push');
-    if (pushBellBtn) pushBellBtn.hidden = !kvOn;
+    if (pushBellBtn) pushBellBtn.hidden = !this._hasKvConfigured();
     if (fallbackScanBtn) {
       fallbackScanBtn.hidden = !kvOn;
       fallbackScanBtn.title = t('btnScanGuest', this.hostLang);
@@ -1464,7 +1529,7 @@ export class RequestsUI {
       const res = await this._buildCurrentHostQr();
       if (res.blockedNoKv || res.cloudBoardError || !res.url) return;
       this._el('#modal-approach').hidden = true;
-      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '', res.boardRef || '');
+      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '', res.boardRef || '', res.shareId || '');
     });
 
     // Requests tab top actions
@@ -1490,8 +1555,11 @@ export class RequestsUI {
         this.showToast(t('approachKvGuardDesc', this.hostLang, { total: res.stats?.totalItems || 0, max: this.store.getQrTargetStats().max }));
         return;
       }
-      if (res.cloudBoardError || !res.url) return;
-      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '', res.boardRef || '');
+      if (res.cloudBoardError || !res.url) {
+        if (res.serverShareError) this.showToast(t('approachServerErrDesc', this.hostLang), { duration: 4200 });
+        return;
+      }
+      this.onLaunchGuestPreview(res.token, this.partnerLang, res.mediaRef || '', res.catalogRef || '', res.boardRef || '', res.shareId || '');
     });
 
     // Scan Modal Controls

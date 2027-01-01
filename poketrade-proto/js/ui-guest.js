@@ -21,6 +21,7 @@ import {
   renderQrToCanvas
 } from './qr.js';
 import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox, decodeBoardRef, fetchCloudBoard } from './media-sync.js';
+import { fetchServerShare, submitServerShareInbox, isValidShareId } from './server-sync.js';
 import { fetchAndApplyCatalogRefToPayload, applyCatalogBgLabelsOnlyToPayload } from './catalog-sync.js';
 import { setGuestRoDisplayOverride } from './store.js';
 import { shouldUseSilhouette } from './display-images.js';
@@ -61,6 +62,7 @@ export class GuestUI {
     this.activeHostKey = '';
     this.activeToken = '';
     this.activeInboxRef = '';
+    this.activeShareId = '';
     this.activeCatalogRef = '';
     this.activeMediaRef = '';
     this.guestImagesLoaded = false;
@@ -167,6 +169,7 @@ export class GuestUI {
       nickname: this.hostPayload.nickname || '',
       token: this.activeToken || '',
       inboxRef: this.activeInboxRef || '',
+      shareId: this.activeShareId || '',
       catalogRef: this.activeCatalogRef || '',
       mediaRef: this.activeMediaRef || '',
       guestImagesLoaded: Boolean(this.guestImagesLoaded),
@@ -191,6 +194,7 @@ export class GuestUI {
     this.activeHostKey = entry.key;
     this.activeToken = entry.token || '';
     this.activeInboxRef = entry.inboxRef || '';
+    this.activeShareId = entry.shareId || '';
     this.activeCatalogRef = entry.catalogRef || '';
     this.activeMediaRef = entry.mediaRef || '';
     this.guestImagesLoaded = Boolean(entry.guestImagesLoaded);
@@ -391,6 +395,40 @@ export class GuestUI {
     });
   }
 
+  // Server share QR (?s=<shareId>, proto.15): fetch the frozen snapshot
+  // without login, then run the usual guest flow. The share id doubles
+  // as the inbox address for the "send to host" submission.
+  async loadFromShareId(shareId, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '' } = {}) {
+    const effectiveLang = lang || this.store.getState().prefs.partnerLang || 'en';
+    const retry = () => this.loadFromShareId(shareId, { lang, isPreview, canReturnToHost, showMatchPopup, mediaRef, catalogRef });
+    if (!isValidShareId(shareId)) {
+      this._showBoardLoadError('fetch', effectiveLang, retry);
+      return false;
+    }
+    this.showToast(t('toastCloudBoardLoading', effectiveLang));
+    const res = await fetchServerShare(shareId);
+    if (!res.ok || !res.payload) {
+      this._showBoardLoadError(res.reason === 'expired' || res.reason === 'not_found' ? 'expired' : 'fetch', effectiveLang, retry);
+      return false;
+    }
+    this._hideBoardLoadError();
+    return this.loadFromToken(res.payload, {
+      lang: effectiveLang,
+      isPreview,
+      canReturnToHost,
+      showMatchPopup,
+      mediaRef,
+      catalogRef: res.catalogRef || catalogRef,
+      shareId
+    });
+  }
+
+  // Inbox target key for sent-state tracking: server share or KV inbox.
+  _inboxTargetKey() {
+    if (this.activeShareId) return `share:${this.activeShareId}`;
+    return this.activeInboxRef || '';
+  }
+
   openCatalogMode({ partnerLang = null, primarySide = 'guest', resetPicks = true, existingGuestId = null } = {}) {
     const state = this.store.getState();
     const activeOffers = (state.offers || [])
@@ -405,6 +443,7 @@ export class GuestUI {
     this.isPreview = false;
     this.canReturnToHost = true;
     this.activeInboxRef = '';
+    this.activeShareId = '';
     this.activeCatalogRef = '';
     this.activeMediaRef = '';
     this.guestImagesLoaded = false;
@@ -469,10 +508,11 @@ export class GuestUI {
     }
   }
 
-  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '' } = {}) {
+  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '', shareId = '' } = {}) {
     this.isCatalogMode = false;
     this.catalogReuseGuestId = null;
     this.activeInboxRef = String(inboxRef || '');
+    this.activeShareId = String(shareId || '');
     this.lang = lang || this.store.getState().prefs.partnerLang || 'en';
     this._ensureThaiNamesForLang(this.lang);
     this.activeTab = 'host-offers';
@@ -836,7 +876,7 @@ export class GuestUI {
 
     const savedNick = String(state.guestSession.nickname || '').trim();
     const showNickChip = Boolean(!this.isCatalogMode && savedNick && !this.isEditingNick);
-    const showAddNickChip = Boolean(!this.isCatalogMode && !savedNick && !this.isEditingNick && !this.activeInboxRef);
+    const showAddNickChip = Boolean(!this.isCatalogMode && !savedNick && !this.isEditingNick && !this._inboxTargetKey());
     const nickChipBtn = this._el('#btn-guest-nick-chip');
     if (nickChipBtn) {
       nickChipBtn.hidden = !(showNickChip || showAddNickChip);
@@ -849,7 +889,7 @@ export class GuestUI {
       }
     }
 
-    const useFooterNick = Boolean(this.activeInboxRef && !this.isPreview && !showNickChip && !this.isEditingNick);
+    const useFooterNick = Boolean(this._inboxTargetKey() && !this.isPreview && !showNickChip && !this.isEditingNick);
     const nickBar = this._el('#guest-nick-bar');
     if (nickBar) nickBar.hidden = !this.isEditingNick;
 
@@ -1148,11 +1188,11 @@ export class GuestUI {
   }
 
   _getInboxSentState() {
-    if (!this.activeInboxRef || this.isPreview) {
+    if (!this._inboxTargetKey() || this.isPreview) {
       return { isInbox: false, hasSentBefore: false, isAlreadySent: false, sig: '' };
     }
     const sig = this._computeGuestSubmissionSig();
-    const rec = this._loadSentInboxMap()[this.activeInboxRef];
+    const rec = this._loadSentInboxMap()[this._inboxTargetKey()];
     const notExpired = Boolean(rec && rec.sig && (!rec.at || (Date.now() - Number(rec.at)) < 24 * 60 * 60 * 1000));
     const hasSentBefore = notExpired;
     const isAlreadySent = Boolean(hasSentBefore && rec.sig === sig);
@@ -1508,7 +1548,7 @@ export class GuestUI {
 
   // -------------------- One-Way KV Submit or Return QR Fallback --------------------
   async _handleGuestSubmitOrQr() {
-    if (!this.activeInboxRef || this.isPreview) {
+    if (!this._inboxTargetKey() || this.isPreview) {
       return this._openReturnQrModal();
     }
     const lang = this.lang;
@@ -1542,9 +1582,11 @@ export class GuestUI {
         customOffers: this.customOffers.filter((c) => c && c.selected !== false)
       });
       this.lastReturnPayload = res.payload;
-      const sub = await submitToHostInbox({ inboxRef: this.activeInboxRef, returnPayload: res.payload });
+      const sub = this.activeShareId
+        ? await submitServerShareInbox(this.activeShareId, res.payload)
+        : await submitToHostInbox({ inboxRef: this.activeInboxRef, returnPayload: res.payload });
       if (sub.ok) {
-        this._saveSentInboxEntry(this.activeInboxRef, sentState.sig);
+        this._saveSentInboxEntry(this._inboxTargetKey(), sentState.sig);
         this._persistCurrentHostSession();
         this._syncGuestFooterCta();
         this.showToast(t(sub.duplicate ? 'toastInboxAlreadySent' : 'toastInboxSent', lang));

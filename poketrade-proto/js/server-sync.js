@@ -248,6 +248,8 @@ const S = {
   readTimer: null,
   readStatusKey: null,
   readStatusVars: {},
+  onLoginStateChanged: () => {},
+  sharePanel: null, // { shares, inbox, unreadCount, loading, error } settings list
   gisReady: false,
   gisLang: null,
   gisTheme: null
@@ -414,6 +416,7 @@ export function renderServerSyncUi(lang) {
     openExtBtn.textContent = t('serverReadOpenExtAi', L);
     openExtBtn.hidden = !(S.loggedIn && S.remaining === 0);
   }
+  renderServerSharePanel(L);
 }
 
 // The GIS button is intentionally always the light "outline" variant,
@@ -848,6 +851,7 @@ function handleSessionExpired() {
   S.loginStatusKey = 'serverLoginFailed';
   S.syncStatusKey = null;
   renderServerSyncUi();
+  S.onLoginStateChanged(S.loggedIn);
 }
 
 async function refreshMe(generation = S.generation) {
@@ -859,11 +863,13 @@ async function refreshMe(generation = S.generation) {
     S.remaining = Number.isInteger(data.read?.remaining) ? data.read.remaining : null;
     S.limit = Number.isInteger(data.read?.limit) ? data.read.limit : null;
     S.loginStatusKey = null;
+    S.onLoginStateChanged(S.loggedIn);
     return true;
   }
   if (status === 401) {
     S.loggedIn = false;
     S.userId = null;
+    S.onLoginStateChanged(S.loggedIn);
     return false;
   }
   throw new Error(`me ${status}`);
@@ -925,7 +931,9 @@ async function handleLogout() {
   S.loginStatusKey = null;
   S.syncStatusKey = null;
   S.readStatusKey = null;
+  S.sharePanel = null;
   renderServerSyncUi();
+  S.onLoginStateChanged(S.loggedIn);
   try {
     await api('/auth/logout', { method: 'POST', body: {} });
   } catch {
@@ -1100,7 +1108,310 @@ async function handleServerRead() {
 // Init
 // ---------------------------------------------------------------------------
 
-export async function initServerSync({ store, showToast, onBoardApplied, syncModalLock, getLang }) {
+// ---------------------------------------------------------------------------
+// Server share QR + guest inbox (proto.15, phase 3)
+// A logged-in host issues a share: the frozen host-QR token snapshot is
+// stored on the server under an unguessable share_id (22 chars, 128-bit)
+// and the QR carries only ?s=<shareId>. Guests need no login: the same id
+// is the capability for viewing the board and submitting to the host's
+// server inbox. The synced board payload is never shared as-is (it holds
+// trainer name / friend code); only the privacy-strict host token goes up.
+// Personal-KV board/inbox paths stay available for logged-out hosts.
+// ---------------------------------------------------------------------------
+
+export const SHARE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const SHARE_CACHE_KEY = IS_PROTO ? 'poketrade_proto_server_share_v1' : 'poketrade_server_share_v1';
+
+export function isServerLoggedIn() { return Boolean(S.loggedIn); }
+export function getServerUserId() { return S.loggedIn ? S.userId : null; }
+export function isValidShareId(id) { return SHARE_ID_RE.test(String(id || '')); }
+
+// Snapshot stored in a share: same shape the personal-KV cloud board used
+// ({ v:2, d:<host token>, c:<catalogRef> }), so guest decoding is shared.
+export function buildSharePayload(token, catalogRef = '') {
+  return { v: 2, d: String(token || ''), c: String(catalogRef || '') };
+}
+export function parseSharePayload(payload) {
+  if (typeof payload === 'string') {
+    const raw = payload.trim();
+    if (raw.startsWith('{')) {
+      try {
+        const inner = JSON.parse(raw);
+        if (inner && typeof inner.d === 'string' && inner.d.trim()) {
+          return { token: inner.d.trim(), catalogRef: typeof inner.c === 'string' ? inner.c.trim() : '' };
+        }
+      } catch { /* fall through: treat as bare token */ }
+    }
+    return raw ? { token: raw, catalogRef: '' } : null;
+  }
+  if (payload && typeof payload === 'object' && typeof payload.d === 'string' && payload.d.trim()) {
+    return { token: payload.d.trim(), catalogRef: typeof payload.c === 'string' ? payload.c.trim() : '' };
+  }
+  return null;
+}
+
+function shareReason(status) {
+  if (status === 401) return 'login_required';
+  if (status === 410) return 'expired';
+  if (status === 404) return 'not_found';
+  if (status === 429) return 'too_many';
+  if (status === 413) return 'too_large';
+  return 'http';
+}
+
+async function authedApi(path, opts) {
+  try {
+    const { status, ok, data } = await api(path, opts);
+    if (status === 401 && S.loggedIn) handleSessionExpired();
+    return { status, ok, data };
+  } catch {
+    return { status: 0, ok: false, data: null };
+  }
+}
+
+// Guest endpoints: no session cookie / bearer token is sent, so a guest
+// who happens to be logged in does not identify themselves to the host's
+// share. share_id alone is the capability.
+async function guestApi(path, { method = 'GET', body = null } = {}) {
+  try {
+    const res = await fetch(`${SERVER_BASE_URL}${path}`, {
+      method,
+      credentials: 'omit',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined
+    });
+    let data = null;
+    try { data = await res.json(); } catch {}
+    return { status: res.status, ok: res.ok, data };
+  } catch {
+    return { status: 0, ok: false, data: null };
+  }
+}
+
+export async function createServerShare({ payload, ttlSeconds, label = null } = {}) {
+  if (!S.loggedIn) return { ok: false, reason: 'login_required' };
+  const ttl = Math.max(60, Math.min(90 * 24 * 60 * 60, Math.round(Number(ttlSeconds) || 86400)));
+  const { status, ok, data } = await authedApi('/api/shares', {
+    method: 'POST',
+    body: { payload, ttlSeconds: ttl, ...(label ? { label: String(label).slice(0, 100) } : {}) }
+  });
+  if (!ok || !isValidShareId(data?.shareId)) {
+    return { ok: false, status, reason: status ? shareReason(status) : 'network' };
+  }
+  return {
+    ok: true, shareId: data.shareId, rev: data.rev ?? null,
+    createdAt: Number(data.createdAt) || Date.now(),
+    expiresAt: Number(data.expiresAt) || (Date.now() + ttl * 1000),
+    ttlSeconds: Number(data.ttlSeconds) || ttl
+  };
+}
+
+function loadShareCache() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(SHARE_CACHE_KEY) || 'null');
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch { return null; }
+}
+function saveShareCache(entry) {
+  try { window.localStorage.setItem(SHARE_CACHE_KEY, JSON.stringify(entry)); } catch {}
+}
+
+// Issue (or reuse) a share for this exact snapshot + TTL. Reuse mirrors
+// the cloud-board rule (identical payload, same TTL, >=70% lifetime left)
+// so reopening the QR modal does not burn the 50-active-share cap. The
+// cache is keyed by account, so an account switch never reuses a share
+// owned by the previous login.
+export async function ensureServerShare({ payloadToken, catalogRef = '', ttlSeconds, minRemainingMs = 0, label = null } = {}) {
+  if (!S.loggedIn) return { ok: false, reason: 'login_required' };
+  const token = String(payloadToken || '').trim();
+  if (!token) return { ok: false, reason: 'no_payload' };
+  const ttl = Math.max(60, Math.min(90 * 24 * 60 * 60, Math.round(Number(ttlSeconds) || 86400)));
+  const payload = buildSharePayload(token, catalogRef);
+  const hash = payloadFingerprint({ payload, ttl });
+  const now = Date.now();
+  const minRem = Math.max(60000, Number(minRemainingMs) || Math.round(ttl * 0.7 * 1000));
+  const cached = loadShareCache();
+  if (cached && cached.userId === S.userId && cached.hash === hash
+      && isValidShareId(cached.shareId) && Number(cached.expiresAt) - now >= minRem) {
+    return {
+      ok: true, reused: true, shareId: cached.shareId,
+      createdAt: Number(cached.createdAt) || now,
+      expiresAt: Number(cached.expiresAt), ttlSeconds: ttl
+    };
+  }
+  const created = await createServerShare({ payload, ttlSeconds: ttl, label });
+  if (created.ok) {
+    saveShareCache({
+      userId: S.userId, hash, shareId: created.shareId,
+      createdAt: created.createdAt, expiresAt: created.expiresAt, ttlSeconds: ttl
+    });
+  }
+  return created;
+}
+
+export async function listServerShares(limit = 50) {
+  const { status, ok, data } = await authedApi(`/api/shares?limit=${limit}`);
+  if (!ok || !Array.isArray(data?.shares)) {
+    return { ok: false, status, reason: status ? shareReason(status) : 'network', shares: [] };
+  }
+  return { ok: true, shares: data.shares };
+}
+
+export async function revokeServerShare(shareId) {
+  if (!isValidShareId(shareId)) return { ok: false, reason: 'not_found' };
+  const { status, ok } = await authedApi(`/api/shares/${encodeURIComponent(shareId)}`, { method: 'DELETE' });
+  if (ok) {
+    const cached = loadShareCache();
+    if (cached?.shareId === shareId) saveShareCache({ ...cached, expiresAt: 0 });
+  }
+  return { ok, status, reason: ok ? '' : (status ? shareReason(status) : 'network') };
+}
+
+export async function fetchServerShare(shareId) {
+  if (!isValidShareId(shareId)) return { ok: false, reason: 'invalid_ref' };
+  const { status, ok, data } = await guestApi(`/api/shares/${encodeURIComponent(shareId)}`);
+  if (!ok) return { ok: false, status, reason: status ? shareReason(status) : 'network' };
+  const parsed = parseSharePayload(data?.payload);
+  if (!parsed) return { ok: false, status, reason: 'bad_response' };
+  return {
+    ok: true, shareId, payload: parsed.token, catalogRef: parsed.catalogRef,
+    label: data.label ?? null,
+    createdAt: Number(data.createdAt) || 0, expiresAt: Number(data.expiresAt) || 0
+  };
+}
+
+export async function submitServerShareInbox(shareId, returnPayload) {
+  if (!isValidShareId(shareId)) return { ok: false, reason: 'invalid_ref' };
+  const { status, ok, data } = await guestApi(
+    `/api/shares/${encodeURIComponent(shareId)}/inbox`,
+    { method: 'POST', body: { payload: String(returnPayload || '') } }
+  );
+  if (!ok) return { ok: false, status, reason: status ? shareReason(status) : 'network' };
+  return { ok: true, id: data?.id || '', duplicate: Boolean(data?.duplicate) };
+}
+
+export async function listServerInbox({ limit = 200, unreadOnly = false } = {}) {
+  const q = `limit=${Math.max(1, Math.min(200, limit))}${unreadOnly ? '&unreadOnly=1' : ''}`;
+  const { status, ok, data } = await authedApi(`/api/inbox?${q}`);
+  if (!ok || !Array.isArray(data?.items)) {
+    return { ok: false, status, reason: status ? shareReason(status) : 'network', items: [], unreadCount: 0 };
+  }
+  return { ok: true, items: data.items, unreadCount: Number(data.unreadCount) || 0 };
+}
+
+export async function markServerInboxRead(id) {
+  const { status, ok } = await authedApi(`/api/inbox/${encodeURIComponent(id)}/read`, { method: 'POST', body: {} });
+  return { ok, status, reason: ok ? '' : (status ? shareReason(status) : 'network') };
+}
+
+export async function deleteServerInbox(id) {
+  const { status, ok } = await authedApi(`/api/inbox/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return { ok, status, reason: ok ? '' : (status ? shareReason(status) : 'network') };
+}
+
+// --- Settings panel: issued shares (revoke) + server inbox (read/delete) ---
+function escHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+function fmtPanelDate(ms) {
+  const d = new Date(Number(ms) || 0);
+  if (Number.isNaN(d.getTime()) || !ms) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+export async function refreshServerSharePanel() {
+  if (!S.loggedIn) { S.sharePanel = null; renderServerSharePanel(); return; }
+  S.sharePanel = { ...(S.sharePanel || {}), loading: true, error: false };
+  renderServerSharePanel();
+  const [sharesRes, inboxRes] = await Promise.all([listServerShares(50), listServerInbox({ limit: 50 })]);
+  if (!S.loggedIn) return;
+  S.sharePanel = {
+    loading: false,
+    error: !(sharesRes.ok && inboxRes.ok),
+    shares: sharesRes.shares || [],
+    inbox: inboxRes.items || [],
+    unreadCount: inboxRes.unreadCount || 0
+  };
+  renderServerSharePanel();
+}
+
+async function handleSharePanelClick(e) {
+  const btn = e.target.closest('[data-share-action]');
+  if (!btn || btn.disabled) return;
+  const action = btn.dataset.shareAction;
+  const id = btn.dataset.shareId || '';
+  btn.disabled = true;
+  try {
+    if (action === 'revoke') {
+      if (!window.confirm(t('serverShareRevokeConfirm', S.getLang()))) return;
+      await revokeServerShare(id);
+    } else if (action === 'read') {
+      await markServerInboxRead(id);
+    } else if (action === 'delete') {
+      if (!window.confirm(t('serverInboxDeleteConfirm', S.getLang()))) return;
+      await deleteServerInbox(id);
+    } else return;
+    await refreshServerSharePanel();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderServerSharePanel(lang) {
+  const panel = $('#server-share-panel');
+  if (!panel) return;
+  const L = lang || S.getLang();
+  panel.hidden = !S.loggedIn;
+  if (!S.loggedIn) return;
+  const title = $('#server-share-title');
+  if (title) title.textContent = t('serverShareTitle', L);
+  const hint = $('#server-share-hint');
+  if (hint) hint.textContent = t('serverShareHint', L);
+  const refreshBtn = $('#btn-server-share-refresh');
+  if (refreshBtn) {
+    refreshBtn.textContent = t('serverShareRefreshBtn', L);
+    refreshBtn.disabled = Boolean(S.sharePanel?.loading);
+  }
+  const body = $('#server-share-body');
+  if (!body) return;
+  const st = S.sharePanel;
+  if (!st) { body.innerHTML = ''; return; }
+  if (st.loading && !st.shares) {
+    body.innerHTML = `<p class="field-help">${escHtml(t('serverShareLoading', L))}</p>`;
+    return;
+  }
+  if (st.error) {
+    body.innerHTML = `<p class="field-help">${escHtml(t('serverShareLoadError', L))}</p>`;
+    return;
+  }
+  const shares = (st.shares || []).filter((x) => x.status === 'active');
+  const inbox = st.inbox || [];
+  const shareRows = shares.length ? shares.map((x) => `
+    <div class="server-share-row">
+      <span>${escHtml(t('serverShareRow', L, { dt: fmtPanelDate(x.expiresAt), n: x.inboxCount || 0 }))}${x.unreadCount ? ` · ${escHtml(t('serverInboxUnreadBadge', L, { n: x.unreadCount }))}` : ''}</span>
+      <button class="btn btn-ghost btn-sm" type="button" data-share-action="revoke" data-share-id="${escHtml(x.shareId)}">${escHtml(t('serverShareRevokeBtn', L))}</button>
+    </div>`).join('')
+    : `<p class="field-help">${escHtml(t('serverShareEmpty', L))}</p>`;
+  const inboxRows = inbox.length ? inbox.map((x) => `
+    <div class="server-share-row">
+      <span>${escHtml(fmtPanelDate(x.createdAt))}${x.readAt ? '' : ` · ${escHtml(t('serverInboxUnreadBadge', L, { n: 1 }))}`}</span>
+      <span class="server-share-row-btns">
+        ${x.readAt ? '' : `<button class="btn btn-ghost btn-sm" type="button" data-share-action="read" data-share-id="${escHtml(x.id)}">${escHtml(t('serverInboxReadBtn', L))}</button>`}
+        <button class="btn btn-ghost btn-sm" type="button" data-share-action="delete" data-share-id="${escHtml(x.id)}">${escHtml(t('serverInboxDeleteBtn', L))}</button>
+      </span>
+    </div>`).join('')
+    : `<p class="field-help">${escHtml(t('serverInboxEmpty', L))}</p>`;
+  body.innerHTML = `
+    <div class="field-label">${escHtml(t('serverShareListTitle', L, { n: shares.length }))}</div>
+    ${shareRows}
+    <div class="field-label" style="margin-top:8px;">${escHtml(t('serverInboxListTitle', L, { n: st.unreadCount || 0 }))}</div>
+    ${inboxRows}`;
+}
+
+export async function initServerSync({ store, showToast, onBoardApplied, syncModalLock, getLang, onLoginStateChanged }) {
   if (S.initialized) return;
   S.initialized = true;
   S.store = store;
@@ -1108,6 +1419,7 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   if (typeof onBoardApplied === 'function') S.onBoardApplied = onBoardApplied;
   if (typeof syncModalLock === 'function') S.syncModalLock = syncModalLock;
   if (typeof getLang === 'function') S.getLang = getLang;
+  if (typeof onLoginStateChanged === 'function') S.onLoginStateChanged = onLoginStateChanged;
   S.marker = loadMarker();
 
   // Any store save may be a board change; scheduleSave compares the payload
@@ -1123,6 +1435,8 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   };
 
   $('#btn-server-logout')?.addEventListener('click', handleLogout);
+  $('#btn-server-share-refresh')?.addEventListener('click', () => refreshServerSharePanel());
+  $('#server-share-panel')?.addEventListener('click', handleSharePanelClick);
   $('#btn-server-choice-review')?.addEventListener('click', openChoiceModal);
   $('#btn-server-choice-server')?.addEventListener('click', () => {
     const pending = S.pendingChoice;

@@ -318,6 +318,7 @@ export async function buildHostShareUrl({
   inboxRef = '',
   catalogRef = '',
   boardRef = '',
+  shareId = '',
   preEncoded = null
 }) {
   const { token, stats } = preEncoded || await encodeHostPayload({
@@ -332,7 +333,14 @@ export async function buildHostShareUrl({
   url.search = '';
   url.searchParams.set('mode', 'guest');
   url.searchParams.set('l', partnerLang || 'en');
-  if (boardRef) {
+  // Share QR (?s=<shareId>, proto.15): the board snapshot and the guest
+  // inbox both live on the server under one unguessable id, so the QR
+  // carries neither the list (d=) nor a personal-KV board/inbox ref
+  // (b=/ib=). Older clients ignore s= and stay in host mode; d=/b= QRs
+  // issued before keep working unchanged.
+  if (shareId) {
+    url.searchParams.set('s', String(shareId));
+  } else if (boardRef) {
     url.searchParams.set('b', String(boardRef));
   } else {
     url.searchParams.set('d', token);
@@ -346,11 +354,34 @@ export async function buildHostShareUrl({
     url: fullUrl,
     token,
     boardRef: boardRef ? String(boardRef) : '',
+    shareId: shareId ? String(shareId) : '',
     isCloudBoard: Boolean(boardRef),
+    isServerShare: Boolean(shareId),
     stats: { ...stats, urlChars: fullUrl.length }
   };
 }
 
+
+// Parse a host share URL (scanned/pasted) into its guest-launch parts.
+// Accepts every issued form: offline ?d=, personal-KV cloud board ?b=
+// (plus ?ib= inbox), and server share ?s=<shareId> (proto.15). Returns
+// null when the text is not a guest URL with a payload reference.
+export function parseHostShareUrl(rawText) {
+  let u;
+  try { u = new URL(String(rawText || '').trim()); } catch { return null; }
+  if (u.searchParams.get('mode') !== 'guest') return null;
+  const parts = {
+    token: u.searchParams.get('d') || '',
+    boardRef: u.searchParams.get('b') || '',
+    shareId: u.searchParams.get('s') || '',
+    mediaRef: u.searchParams.get('m') || '',
+    catalogRef: u.searchParams.get('c') || '',
+    inboxRef: u.searchParams.get('ib') || '',
+    lang: u.searchParams.get('l') || ''
+  };
+  if (!parts.token && !parts.boardRef && !parts.shareId) return null;
+  return parts;
+}
 
 // ==========================================================================
 // Deal Confirmation QR (Host -> Guest GO Search Sheet, ?mode=deal)

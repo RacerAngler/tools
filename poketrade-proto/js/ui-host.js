@@ -3942,25 +3942,8 @@ export class HostUI {
       `
       : '';
 
-    // One guidance bar at a time, in the order the user must act:
-    // step 1 = Pokémon-images opt-in (silhouette mode hides candidate
-    // images), step 2 = load the costume/background catalog (candidate
-    // thumbnails cannot be fetched until it is loaded). Showing both
-    // bars at once read as the same note twice.
     const catalogNotLoaded =
       this.store.getState().prefs?.roCatalogEnabled !== true;
-    const showCsvCatalogBar = catalogNotLoaded && !shouldUseSilhouette();
-    const csvCatalogBarHtml = showCsvCatalogBar
-      ? `
-        <div id="csv-catalog-load-bar" class="guest-ro-load-bar">
-          <div class="guest-ro-load-info">
-            <span class="guest-ro-load-label">${escapeHtml(t('catalogLoadLabel', lang))}</span>
-            <span class="guest-ro-load-note">${escapeHtml(t('previewCatalogStepNote', lang))}</span>
-          </div>
-          <button id="btn-csv-load-catalog" class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" ${this.bulk.csvCatalogLoading ? 'disabled' : ''}>${escapeHtml(t(this.bulk.csvCatalogLoading ? 'catalogLoadLoading' : 'catalogLoadBtn', lang))}</button>
-        </div>
-      `
-      : '';
 
     // Rows that need a check: server-reading uncertainty notes matched
     // by Pokémon name / dex number, unreadable rows, and rows with
@@ -3985,22 +3968,24 @@ export class HostUI {
       ? `<details class="bulk-uncertain-notes"><summary>${escapeHtml(t('bulkUncertainNotesTitle', lang))}</summary><ul>${uncertainNotes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul></details>`
       : '';
 
-    // Silhouette-by-default: costume/background candidate images stay
-    // hidden until the one-time Pokémon-images opt-in. Offer it here,
-    // where candidates are picked; turning it on also covers the lists
-    // after registering (no reverting to silhouettes).
+    // One short guidance bar for candidate images. The two settings
+    // stay separate (catalog setting is kept for existing users);
+    // only the guidance is combined, and the button names say it all.
     const hasCandidateImages = parsed.some((row) => row.ok && (
       row.roCostumeItem || row.roBgItem
       || (row.roCostumeCandidates && row.roCostumeCandidates.length)
       || (row.roBgCandidates && row.roBgCandidates.length)
     ));
-    const imagesOptInBarHtml = (shouldUseSilhouette() && hasCandidateImages)
+    const needsImagesOptIn = shouldUseSilhouette() && hasCandidateImages;
+    const needsCatalogLoad = catalogNotLoaded && hasCandidateImages;
+    const imagesGuideBarHtml = (needsImagesOptIn || needsCatalogLoad)
       ? `
         <div class="guest-ro-load-bar">
           <div class="guest-ro-load-info">
-            <span class="guest-ro-load-note">${escapeHtml(t(catalogNotLoaded ? 'previewImagesStepNote' : 'previewImagesOptInNote', lang))}</span>
+            <span class="guest-ro-load-note">${escapeHtml(t('previewImagesNote', lang))}</span>
           </div>
-          <button class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" data-images-opt-in="1">${escapeHtml(t('btnPreviewImagesOptIn', lang))}</button>
+          ${needsImagesOptIn ? `<button class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" data-images-opt-in="1">${escapeHtml(t('btnPreviewImagesOptIn', lang))}</button>` : ''}
+          ${needsCatalogLoad ? `<button id="btn-csv-load-catalog" class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" ${this.bulk.csvCatalogLoading ? 'disabled' : ''}>${escapeHtml(t(this.bulk.csvCatalogLoading ? 'catalogLoadLoading' : 'btnPreviewCatalogShow', lang))}</button>` : ''}
         </div>
       `
       : '';
@@ -4019,7 +4004,7 @@ export class HostUI {
       ${uncertainNotesHtml}
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('previewCheckNote', lang))}</p>
       ${unmatchedBtnHtml}
-      ${imagesOptInBarHtml || csvCatalogBarHtml}
+      ${imagesGuideBarHtml}
       <div class="csv-preview-list">
         ${parsed
           .map((row) => {
@@ -4041,6 +4026,12 @@ export class HostUI {
             const roBThumbKey = row.roBgItem ? resolveItemAssetKeys(row.roBgItem, false).thumbKey : '';
             const costumeSrc = d._bulkImageDataUrl || (!shouldUseSilhouette() && roCThumbKey ? this.bulk.roThumbMap[roCThumbKey] || '' : '');
             const bgSrc = d._bulkBgImageDataUrl || (!shouldUseSilhouette() && roBThumbKey ? this.bulk.roThumbMap[roBThumbKey] || '' : '');
+            // Base thumbnail for every row: getArtworkUrl returns the
+            // silhouette while images are off and the artwork once the
+            // user opts in. Previously rows only had costume/background
+            // thumbs, so neither silhouette nor artwork ever appeared.
+            const baseSrc = getArtworkUrl(d.dex, d.shiny, { form: d.form, gmax: d.gmax, gender: d.gender });
+            const mainSrc = costumeSrc || baseSrc;
 
             const roBadges = [];
             if (row.roCostumeItem) {
@@ -4087,7 +4078,8 @@ export class HostUI {
                 const ts = !shouldUseSilhouette() && ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
                 const shTag = d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
                 const sub = formatCandSub(cand);
-                return `<button class="ro-cand-card" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img" src="${ts}" alt="" decoding="async">` : '<span class="ro-cand-img is-empty">🎭</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
+                const candSrc = ts || (shouldUseSilhouette() ? getArtworkUrl(d.dex, false) : '');
+                return `<button class="ro-cand-card" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${candSrc ? `<img class="ro-cand-img" src="${candSrc}" alt="" decoding="async"${ts ? '' : ` onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});"`}>` : '<span class="ro-cand-img is-empty">🎭</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
               ambBlocks.push(`
                 <div class="ro-amb-row">
@@ -4145,7 +4137,7 @@ export class HostUI {
                 <div class="csv-row-main">
                   ${needsCheck ? `<span class="bulk-uncertain-badge">${escapeHtml(t('bulkUncertainBadge', lang))}</span>` : ''}
                   ${bgSrc ? `<img class="csv-row-thumb is-bg-thumb" src="${bgSrc}" alt="" decoding="async">` : ''}
-                  ${costumeSrc ? `<img class="csv-row-thumb" src="${costumeSrc}" alt="" decoding="async">` : ''}
+                  ${mainSrc ? `<img class="csv-row-thumb" src="${mainSrc}" alt="" decoding="async"${mainSrc === baseSrc ? ` onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});"` : ''}><span class="sprite-fallback mono" hidden>#${d.dex}</span>` : ''}
                   <span class="mono-pill">${escapeHtml(t(row.type === 'want' ? 'tabWant' : 'tabOffer', lang))}</span>
                   ${row.willMerge ? `<span class="mono-pill mono-pill-merge">${escapeHtml(t('csvTagMerged', lang))}</span>` : ''}
                   <strong>${escapeHtml(d.name[lang] || d.name.en)}</strong>

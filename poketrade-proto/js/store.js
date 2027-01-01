@@ -1,4 +1,9 @@
 import { detectSystemLang, SUPPORTED_LANGS } from './i18n.js';
+import {
+  configurePokemonImageDisplay,
+  sanitizeSilhouetteBaseUrl,
+  shouldUseSilhouette
+} from './display-images.js';
 
 const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 
@@ -12,7 +17,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.8';
+export const APP_PROTO_TAG = 'proto.9';
 export const APP_BUILD_DATE = '2027-01-01';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -135,6 +140,13 @@ export function resolveCustomImage(item) {
   if (!activeRoCatalogEnabled && !guestRoDisplayOverride) {
     return '';
   }
+  // Silhouette-by-default: catalog costume images show only after the
+  // user opts in to Pokémon images (or while no silhouette source is
+  // configured yet, when display falls back to conventional). Images
+  // the user added themselves (above) always show.
+  if (shouldUseSilhouette()) {
+    return '';
+  }
   if (!item.roCostumePendingStd && item.roCostumeStdKey && typeof activeRoAssets[item.roCostumeStdKey] === 'string') {
     return activeRoAssets[item.roCostumeStdKey];
   }
@@ -156,6 +168,9 @@ export function resolveBgImage(item) {
     return activeBgImages[item.bgImageId];
   }
   if (!activeRoCatalogEnabled && !guestRoDisplayOverride) {
+    return '';
+  }
+  if (shouldUseSilhouette()) {
     return '';
   }
   if (!item.roBgPendingStd && item.roBgStdKey && typeof activeRoAssets[item.roBgStdKey] === 'string') {
@@ -333,6 +348,19 @@ function sanitizeSharedKvPrefs(prefs) {
   return prefs;
 }
 
+function sanitizePokemonImagePrefs(prefs) {
+  prefs.pokemonImagesOptIn = Boolean(prefs.pokemonImagesOptIn);
+  prefs.silhouetteBaseUrl = sanitizeSilhouetteBaseUrl(prefs.silhouetteBaseUrl);
+  return prefs;
+}
+
+function syncPokemonImageDisplay(prefs) {
+  configurePokemonImageDisplay({
+    optIn: Boolean(prefs?.pokemonImagesOptIn),
+    baseUrl: prefs?.silhouetteBaseUrl || ''
+  });
+}
+
 function createEmptyState() {
   const sysLang = detectSystemLang();
   return {
@@ -363,7 +391,13 @@ function createEmptyState() {
       sharedKvEnabled: false,
       sharedKvName: '',
       sharedKvId: '',
-      sharedKvLegacyOwner: false
+      sharedKvLegacyOwner: false,
+      // Silhouette-by-default Pokémon image display (opt-in to show
+      // sprites + costume/background). silhouetteBaseUrl stays empty
+      // until the dedicated silhouette Worker exists; while empty,
+      // display falls back to conventional images.
+      pokemonImagesOptIn: false,
+      silhouetteBaseUrl: ''
     },
     profile: {
       nickname: '',
@@ -513,6 +547,7 @@ export class Store {
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
     activeBgImageLabels = this.state.bgImageLabels || {};
+    syncPokemonImageDisplay(this.state.prefs);
   }
 
   _buildLiteStateSnapshot(st) {
@@ -579,6 +614,7 @@ export class Store {
         mergedPrefs.approachQrTtlSeconds = sanitizeApproachQrTtl(mergedPrefs.approachQrTtlSeconds);
         sanitizeSharedKvPrefs(mergedPrefs);
         sanitizeSortDirPrefs(mergedPrefs);
+        sanitizePokemonImagePrefs(mergedPrefs);
         return mergedPrefs;
       })(),
       profile: { ...base.profile, ...(parsed.profile || {}) },
@@ -696,6 +732,7 @@ export class Store {
   // as done lets that stale board overwrite newer data after a reload.
   _save() {
     activeRoCatalogEnabled = Boolean(this.state.prefs?.roCatalogEnabled);
+    syncPokemonImageDisplay(this.state.prefs);
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
     activeBgImageLabels = this.state.bgImageLabels || {};
@@ -811,6 +848,23 @@ export class Store {
   setRoCatalogEnabled(enabled) {
     this.state.prefs.roCatalogEnabled = Boolean(enabled);
     this._save();
+  }
+
+  // Opt-in to showing Pokémon sprites + costume/background images.
+  // Default off: silhouettes (once a silhouette source is configured).
+  setPokemonImagesOptIn(enabled) {
+    this.state.prefs.pokemonImagesOptIn = Boolean(enabled);
+    this._save();
+  }
+
+  // Silhouette source base URL (future dedicated Worker). No settings
+  // UI yet; returns false for a non-https / invalid URL.
+  setSilhouetteBaseUrl(url) {
+    const raw = String(url || '').trim();
+    if (raw && !sanitizeSilhouetteBaseUrl(raw)) return false;
+    this.state.prefs.silhouetteBaseUrl = sanitizeSilhouetteBaseUrl(raw);
+    this._save();
+    return true;
   }
 
   setCatalogWorkerUrl(catalogWorkerUrl) {
@@ -2060,6 +2114,7 @@ export class Store {
         merged.sharedKvLegacyOwner = Boolean(this.state?.prefs?.sharedKvLegacyOwner);
         sanitizeSharedKvPrefs(merged);
         sanitizeSortDirPrefs(merged);
+        sanitizePokemonImagePrefs(merged);
         return merged;
       })(),
       profile: { ...base.profile, ...(payload.profile || {}) },

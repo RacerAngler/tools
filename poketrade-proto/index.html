@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.8">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.9">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p8';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p9';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -322,6 +322,11 @@
 
             <article id="card-settings-media" class="panel-card">
               <div class="ro-catalog-top-panel">
+                <label class="cloud-sync-toggle-row" style="margin-bottom:4px;">
+                  <input id="toggle-pokemon-images" type="checkbox">
+                  <span data-i18n="togglePokemonImagesLabel"></span>
+                </label>
+                <p class="field-help" data-i18n="togglePokemonImagesHint" style="margin:0 0 8px;"></p>
                 <label class="cloud-sync-toggle-row" style="margin-bottom:4px;">
                   <input id="toggle-ro-catalog" type="checkbox">
                   <span data-i18n="toggleRoCatalogLabel"></span>
@@ -1438,48 +1443,28 @@
             <strong id="bulk-list-image-title"></strong>
             <button id="btn-help-bulk" class="btn-help-link" type="button" data-help-jump="sec2#list-image-detail"></button>
           </div>
-          <div class="list-image-flow" aria-hidden="true">
-            <div class="list-image-flow-step"><span class="list-image-flow-icon">📷</span><span id="bulk-list-image-short-1"></span></div>
-            <span class="list-image-flow-arrow">→</span>
-            <div class="list-image-flow-step"><span class="list-image-flow-icon">🤖</span><span id="bulk-list-image-short-2"></span></div>
-            <span class="list-image-flow-arrow">→</span>
-            <div class="list-image-flow-step"><span class="list-image-flow-icon">✅</span><span id="bulk-list-image-short-3"></span></div>
-          </div>
-          <div class="list-image-samples">
-            <div class="list-image-samples-title" id="bulk-list-image-sample-title"></div>
-            <div class="list-image-samples-row">
-              <figure class="list-image-sample">
-                <img class="list-image-sample-img" data-sample="offer" alt="" loading="lazy" decoding="async">
-                <figcaption id="bulk-list-image-sample-1"></figcaption>
-              </figure>
-              <figure class="list-image-sample">
-                <img class="list-image-sample-img" data-sample="want" alt="" loading="lazy" decoding="async">
-                <figcaption id="bulk-list-image-sample-2"></figcaption>
-              </figure>
-              <figure class="list-image-sample">
-                <img class="list-image-sample-img" data-sample="board" alt="" loading="lazy" decoding="async">
-                <figcaption id="bulk-list-image-sample-3"></figcaption>
-              </figure>
-            </div>
-            <p class="field-help list-image-sample-note" id="bulk-list-image-sample-note"></p>
-          </div>
-          <ol class="bulk-mini-steps list-image-detail">
+          <ol class="bulk-mini-steps list-image-detail" start="0">
+            <li id="bulk-list-image-step-0"></li>
             <li id="bulk-list-image-step-1"></li>
             <li id="bulk-list-image-step-2"></li>
             <li id="bulk-list-image-step-3"></li>
           </ol>
           <div id="server-read-box" style="margin-top:10px;">
-            <p class="field-help" id="server-read-hint" style="margin:0 0 6px;"></p>
             <input id="input-server-read-images" type="file" accept="image/*" multiple hidden>
+            <div class="server-read-step-row">
+              <span class="server-read-step-num" aria-hidden="true">1</span>
+              <button id="btn-server-read-pick" class="btn btn-secondary" type="button"></button>
+            </div>
+            <div class="server-read-step-row">
+              <span class="server-read-step-num" aria-hidden="true">2</span>
+              <button id="btn-server-read" class="btn btn-accent" type="button" disabled></button>
+            </div>
             <div id="server-read-login-wrap" hidden>
               <div class="server-read-login-title" id="server-read-login-title"></div>
               <p class="field-help" id="server-read-login-hint" style="margin:0 0 8px;"></p>
               <div class="server-google-btn-slot is-prominent" id="server-google-btn-inline"></div>
             </div>
-            <div class="btn-row server-read-actions" style="margin-bottom:0;">
-              <button id="btn-server-read-pick" class="btn btn-secondary" type="button"></button>
-              <button id="btn-server-read" class="btn btn-accent" type="button" disabled hidden></button>
-            </div>
+            <p class="field-help" id="server-read-hint" style="margin:6px 0 0;"></p>
             <p id="server-read-status" class="field-help server-read-status" role="status" style="margin:6px 0 0;"><span id="server-read-spinner" class="server-read-spinner" aria-hidden="true" hidden></span><span id="server-read-status-text"></span></p>
             <button id="btn-server-read-open-ext" class="btn btn-secondary btn-sm" type="button" style="margin-top:6px;" hidden></button>
           </div>
@@ -1953,10 +1938,8 @@
     } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
     import { initServerSync, renderServerSyncUi } from './js/server-sync.js';
-    import { SAMPLE_IMAGES } from './js/sample-images.js';
     import { escapeHtml, renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
-    document.querySelectorAll('img[data-sample]').forEach((img) => { img.src = SAMPLE_IMAGES[img.dataset.sample] || ''; });
     installPokeImgFallback();
     await loadFormsArtworkMap();
 
@@ -2615,6 +2598,7 @@
       };
       syncSettingsApproachTtlUi();
       syncCloudFeatureGates();
+      if ($('#toggle-pokemon-images')) $('#toggle-pokemon-images').checked = Boolean(state.prefs.pokemonImagesOptIn);
       const roOn = Boolean(state.prefs.roCatalogEnabled);
       if ($('#toggle-ro-catalog')) $('#toggle-ro-catalog').checked = roOn;
       if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;
@@ -2700,6 +2684,11 @@
 
     $('#toggle-legacy-cloud')?.addEventListener('change', (e) => {
       store.setShowLegacyCloud(e.target.checked);
+      renderAll();
+    });
+
+    $('#toggle-pokemon-images')?.addEventListener('change', (e) => {
+      store.setPokemonImagesOptIn(e.target.checked);
       renderAll();
     });
 

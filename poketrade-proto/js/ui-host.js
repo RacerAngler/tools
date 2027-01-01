@@ -15,6 +15,7 @@ import {
   sortPokemonItems
 } from './pokedex.js';
 import { makeItemDedupKey, extractImageKeyword, resolveCustomImage, resolveBgImage } from './store.js';
+import { shouldUseSilhouette } from './display-images.js';
 import { normalizeWorkerBaseUrl } from './media-sync.js';
 import {
   resolveCatalogBaseUrl,
@@ -1128,7 +1129,7 @@ export class HostUI {
   }
 
   _observeLazyRoThumbs(containerEl, { slotKey = '', cover = false, root = null } = {}) {
-    if (!containerEl) return;
+    if (!containerEl || shouldUseSilhouette()) return;
     const key = slotKey || containerEl.id || 'default';
     this._disconnectLazyRoThumbs(key);
 
@@ -1281,7 +1282,7 @@ export class HostUI {
   }
 
   _resolveRoPreviewSrc(roObj, kind) {
-    if (!roObj) return '';
+    if (!roObj || shouldUseSilhouette()) return '';
     const resolved = kind === 'bg' ? resolveBgImage(roObj) : resolveCustomImage(roObj);
     if (resolved) return resolved;
     const tKey = kind === 'bg' ? roObj.roBgThumbKey : roObj.roCostumeThumbKey;
@@ -1921,7 +1922,7 @@ export class HostUI {
           <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
                   data-pick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
             <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy"
-                 onerror="this.style.display='none'" decoding="async">
+                 onerror="window.__pokeImgFallback(this, ${Number(entry.dex) || 0});" decoding="async">
             <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
             ${untradable
               ? `<span class="tag tag-out">🚫 ${escapeHtml(t('badgeUntradable', lang))}</span>`
@@ -2042,8 +2043,8 @@ export class HostUI {
     for (const entry of orderedCostumeEntries) {
       const it = entry.item;
       const k = entry.keys;
-      const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveCustomImage({ roCostumeThumbKey: k.thumbKey }))) || '';
-      const lazyAttr = (!src && k.thumbKey)
+      const src = shouldUseSilhouette() ? '' : ((k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveCustomImage({ roCostumeThumbKey: k.thumbKey }))) || '');
+      const lazyAttr = (!src && k.thumbKey && !shouldUseSilhouette())
         ? ` data-lazy-thumb-key="${escapeHtml(k.thumbKey)}" data-lazy-thumb-ver="${Number(k.v) || 1}"`
         : '';
       const isSel = hasRoSelected && (ed.roCostume?.roCostumeId === it.id || (ed.roCostume?.label && ed.roCostume.label === entry.label));
@@ -2223,8 +2224,8 @@ export class HostUI {
     const prevBgScrollTop = this._isSyncRerender ? roBgGrid.scrollTop : 0;
     roBgGrid.innerHTML = res.items.map((it) => {
       const k = resolveItemAssetKeys(it, false);
-      const src = (k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveBgImage({ roBgThumbKey: k.thumbKey }))) || '';
-      const lazyAttr = (!src && k.thumbKey)
+      const src = shouldUseSilhouette() ? '' : ((k.thumbKey && (this.roThumbCache[k.thumbKey] || resolveBgImage({ roBgThumbKey: k.thumbKey }))) || '');
+      const lazyAttr = (!src && k.thumbKey && !shouldUseSilhouette())
         ? ` data-lazy-thumb-key="${escapeHtml(k.thumbKey)}" data-lazy-thumb-ver="${Number(k.v) || 1}"`
         : '';
       const isSel = !ed.pendingBgImage && !ed.bgImageId && ed.roBg?.roBgId === it.id;
@@ -2870,26 +2871,10 @@ export class HostUI {
     if (gs3) gs3.textContent = t('bulkMiniStep3', lang);
     const liTitle = this._el('#bulk-list-image-title');
     if (liTitle) liTitle.textContent = t('listImageTitle', lang);
-    const li1 = this._el('#bulk-list-image-step-1');
-    const li2 = this._el('#bulk-list-image-step-2');
-    const li3 = this._el('#bulk-list-image-step-3');
-    if (li1) li1.textContent = t('listImageStep1', lang);
-    if (li2) li2.textContent = t('listImageStep2', lang);
-    if (li3) li3.textContent = t('listImageStep3', lang);
-    const lis1 = this._el('#bulk-list-image-short-1');
-    const lis2 = this._el('#bulk-list-image-short-2');
-    const lis3 = this._el('#bulk-list-image-short-3');
-    if (lis1) lis1.textContent = t('listImageShort1', lang);
-    if (lis2) lis2.textContent = t('listImageShort2', lang);
-    if (lis3) lis3.textContent = t('listImageShort3', lang);
-    const sampleTitle = this._el('#bulk-list-image-sample-title');
-    if (sampleTitle) sampleTitle.textContent = t('listImageSampleTitle', lang);
-    for (let i = 1; i <= 3; i++) {
-      const cap = this._el(`#bulk-list-image-sample-${i}`);
-      if (cap) cap.textContent = t(`listImageSample${i}`, lang);
+    for (let i = 0; i <= 3; i++) {
+      const li = this._el(`#bulk-list-image-step-${i}`);
+      if (li) li.textContent = t(`listImageStep${i}`, lang);
     }
-    const sampleNote = this._el('#bulk-list-image-sample-note');
-    if (sampleNote) sampleNote.textContent = t('listImageSampleNote', lang);
     const liNoAi = this._el('#bulk-list-image-noai');
     if (liNoAi) liNoAi.textContent = t('listImageNoAiNote', lang);
     const otherTitle = this._el('#lbl-bulk-other-methods');

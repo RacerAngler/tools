@@ -372,14 +372,20 @@ export function renderServerSyncUi(lang) {
   }
   const readBtn = $('#btn-server-read');
   if (readBtn) {
-    // Before login the Google button is the main action; the read
-    // button (with this month's remaining count) appears after login.
-    readBtn.hidden = !S.loggedIn;
-    readBtn.textContent = t('serverReadBtn', L, { remaining: S.remaining ?? '-' });
+    // The read button is always shown so the step order is visible.
+    // Before login it is disabled (pale) with the monthly free quota,
+    // and the login box sits directly below it; after login it shows
+    // this month's remaining count.
+    readBtn.hidden = false;
+    readBtn.textContent = S.loggedIn
+      ? t('serverReadBtn', L, { remaining: S.remaining ?? '-' })
+      : t('serverReadBtnLoggedOut', L);
     readBtn.disabled = !S.loggedIn || S.reading || !S.readFiles.length || S.remaining === 0;
+    readBtn.classList.toggle('is-logged-out', !S.loggedIn);
+    readBtn.setAttribute('aria-disabled', String(readBtn.disabled));
   }
-  const readActions = $('.server-read-actions');
-  if (readActions) readActions.classList.toggle('is-logged-out', !S.loggedIn);
+  const readBox = $('#server-read-box');
+  if (readBox) readBox.classList.toggle('is-logged-out', !S.loggedIn);
   const readStatus = $('#server-read-status');
   if (readStatus) {
     // Elapsed-seconds updates every second while reading; keep them
@@ -394,8 +400,9 @@ export function renderServerSyncUi(lang) {
   }
   const hintEl = $('#server-read-hint');
   if (hintEl) hintEl.textContent = t('serverReadHint', L);
-  // Inline login at the reading step: choosing images comes first, the
-  // login wall only appears where it is needed (not in Settings).
+  // Inline login directly below the (disabled) read button: choosing
+  // images comes first, the login wall only appears where it is
+  // needed (not in Settings).
   const inlineLogin = $('#server-read-login-wrap');
   if (inlineLogin) inlineLogin.hidden = S.loggedIn;
   const loginTitle = $('#server-read-login-title');

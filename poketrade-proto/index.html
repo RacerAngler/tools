@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.20">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.21">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p20';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p21';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -2208,7 +2208,6 @@
           : await guestUI.loadFromToken(token, opts);
         if (!ok && !guestUI.boardLoadError) {
           isGuestMode = false;
-          guestUI.clearGuestImageOverride();
           $('#guest-shell').classList.remove('is-sheet-mode');
           renderAll();
         }
@@ -2332,7 +2331,6 @@
       },
       onExitPreview: () => {
         isGuestMode = false;
-        guestUI.clearGuestImageOverride();
         guestUI.isCatalogMode = false;
         $('#guest-shell').classList.remove('is-sheet-mode');
         $('#guest-shell').hidden = true;
@@ -2342,7 +2340,6 @@
       },
       onSimulateHostScan: async (returnPayload) => {
         isGuestMode = false;
-        guestUI.clearGuestImageOverride();
         renderAll();
         switchHostTab('requests');
         await requestsUI.importReturnPayload(returnPayload, { fromCamera: false });
@@ -3510,7 +3507,6 @@
           clearPwaAppBadge();
           if (!($('#guest-shell')?.hidden ?? true) && (guestUI.isPreview || guestUI.canReturnToHost || guestUI.isCatalogMode)) {
             isGuestMode = false;
-            guestUI.clearGuestImageOverride();
             guestUI.isCatalogMode = false;
             $('#guest-shell').classList.remove('is-sheet-mode');
             $('#guest-shell').hidden = true;
@@ -4739,7 +4735,6 @@
       bootGuestPromise.then((ok) => {
         if (!ok && !guestUI.boardLoadError) {
           isGuestMode = false;
-          guestUI.clearGuestImageOverride();
           $('#guest-shell').hidden = true;
           $('#host-shell').hidden = false;
           renderAll();

@@ -24,7 +24,7 @@ import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox, decodeB
 import { fetchServerShare, submitServerShareInbox, isValidShareId } from './server-sync.js';
 import { fetchAndApplyCatalogRefToPayload, applyCatalogBgLabelsOnlyToPayload } from './catalog-sync.js';
 import { setGuestRoDisplayOverride } from './store.js';
-import { shouldUseSilhouette, setGuestImageDisplayOverride } from './display-images.js';
+import { shouldUseSilhouette } from './display-images.js';
 import {
   BASE_FORMS,
   escapeHtml,
@@ -290,16 +290,19 @@ export class GuestUI {
     }
   }
 
-  // Every guest-list entry starts as silhouettes (proto.20), whatever
-  // the host image setting on this device says. The "show images"
-  // button on the guest screen is the guest's own opt-in for this
-  // viewing; it does not change the host setting.
-  _enterGuestImageMode() {
-    setGuestImageDisplayOverride(false);
-  }
-
-  clearGuestImageOverride() {
-    setGuestImageDisplayOverride(null);
+  // Host and guest screens share one image display setting on this
+  // device (proto.21): a guest list follows prefs.pokemonImagesOptIn
+  // / roCatalogEnabled as-is. When the catalog is already on, the
+  // deferred costume/background images load automatically, once per
+  // list; a failure leaves the load bar as the retry button.
+  _maybeAutoLoadGuestImages() {
+    if (!this.hostPayload || this.guestImagesLoading || this.guestImagesLoaded) return;
+    if (!this._hasDeferredGuestImages()) return;
+    if (this.store.getState().prefs?.roCatalogEnabled !== true) return;
+    const key = `${this.activeToken}|${this.activeCatalogRef}|${this.activeMediaRef}`;
+    if (this._guestAutoLoadAttemptKey === key) return;
+    this._guestAutoLoadAttemptKey = key;
+    Promise.resolve().then(() => this._loadGuestImagesOnDemand({ auto: true }));
   }
 
   openSavedSession({ lang, canReturnToHost = true } = {}) {
@@ -309,7 +312,6 @@ export class GuestUI {
     this._ensureThaiNamesForLang(this.lang);
     this.isPreview = false;
     this.canReturnToHost = Boolean(canReturnToHost);
-    this._enterGuestImageMode();
     this._syncHostNicknameToGuest();
     const current = this.savedHosts.find((h) => h.key === this.activeHostKey) || this._getMostRecentSavedHost();
     this._applyHostSession(current);
@@ -444,8 +446,6 @@ export class GuestUI {
   }
 
   openCatalogMode({ partnerLang = null, primarySide = 'guest', resetPicks = true, existingGuestId = null } = {}) {
-    // Host-initiated catalog: follow the host image setting.
-    this.clearGuestImageOverride();
     const state = this.store.getState();
     const activeOffers = (state.offers || [])
       .filter((o) => !o.paused && Number(o.qty) > 0)
@@ -525,7 +525,6 @@ export class GuestUI {
   }
 
   async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '', shareId = '', mediaBundle = null } = {}) {
-    this._enterGuestImageMode();
     this.isCatalogMode = false;
     this.catalogReuseGuestId = null;
     this.activeInboxRef = String(inboxRef || '');
@@ -554,7 +553,7 @@ export class GuestUI {
       const payload = await decodeHostPayload(token);
       // proto.19: host custom/background images embedded in the server
       // share. Inline images follow silhouette mode (store resolvers),
-      // so they stay hidden until the guest opts in to images.
+      // so they stay hidden while the shared image setting is off.
       if (mediaBundle) applyMediaBundleToPayload(payload, mediaBundle);
       this.hostPayload = payload;
       this.activeToken = token;
@@ -670,11 +669,11 @@ export class GuestUI {
       }
       return;
     }
-    // Images are on for this viewing but deferred costume/background
-    // images are not loaded yet (e.g. the first load failed): keep
-    // the bar as the retry button. The host catalog setting never
-    // auto-loads here — a guest list starts as silhouettes and only
-    // the guest's own press loads images (proto.20).
+    // Images are on (shared host/guest setting) but deferred
+    // costume/background images are not loaded yet: if the catalog
+    // setting is on they auto-load; until then / after a failure the
+    // bar stays as the load/retry button.
+    this._maybeAutoLoadGuestImages();
     const show = Boolean(this._hasDeferredGuestImages() && !this.guestImagesLoaded);
     bar.hidden = !show;
     if (!show) return;
@@ -689,19 +688,22 @@ export class GuestUI {
     }
   }
 
-  // One explicit press on the guest screen: images on for this
-  // viewing only (proto.20 — the host image/catalog settings on this
-  // device are not changed), then costume/background via the
-  // deferred catalog/media load. If the deferred load fails, images
-  // stay on and the bar becomes the catalog retry button.
+  // One explicit press on the guest screen (proto.18, restored in
+  // proto.21): turn the shared Pokémon-image setting on, then load
+  // costume/background via the deferred catalog/media load; success
+  // also turns the catalog setting on. With nothing deferred to
+  // load, both settings turn on directly. If the deferred load
+  // fails, images stay on and the bar becomes the catalog retry
+  // button.
   async _showGuestImages() {
-    setGuestImageDisplayOverride(true);
+    this.store.setPokemonImagesOptIn(true);
     setGuestRoDisplayOverride(true);
     if (this._hasDeferredGuestImages() && !this.guestImagesLoaded) {
       this.render();
       await this._loadGuestImagesOnDemand();
       return;
     }
+    this.store.setRoCatalogEnabled(true);
     this.render();
   }
 
@@ -769,9 +771,10 @@ export class GuestUI {
 
       if (anySuccess) {
         this.guestImagesLoaded = true;
-        // Guest opt-in covers this viewing only; the host image and
-        // catalog settings stay untouched (proto.20).
-        setGuestImageDisplayOverride(true);
+        // Shared setting (proto.21): a successful guest-screen load
+        // turns the catalog (and with it Pokémon images) on for the
+        // whole device, host screens included.
+        this.store.setRoCatalogEnabled(true);
         setGuestRoDisplayOverride(true);
         if (partialFailed || anyFailed) {
           this.showToast(t('toastCatalogMediaPartialError', this.lang), { duration: 3800 });

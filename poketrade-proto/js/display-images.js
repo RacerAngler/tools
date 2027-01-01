@@ -19,14 +19,11 @@ export const DEFAULT_SILHOUETTE_BASE_URL = 'https://silhouette.poketradeboard.wo
 
 let optIn = false;
 let baseUrl = DEFAULT_SILHOUETTE_BASE_URL;
-// Guest-screen override (proto.20): null = follow the host setting.
-// A guest list opened from a QR always starts as silhouettes, even on
-// a device whose host setting already opted in to Pokémon images —
-// the host's opt-in is not the guest's. The guest screen sets this to
-// false on entry and to true only when its own "show images" button
-// is pressed; leaving the guest screen resets it to null so host
-// screens keep following the host setting.
-let guestOptInOverride = null;
+// One shared display setting for host and guest screens on this
+// device (proto.21, reverting the proto.20 guest-only override at
+// the user's direction): if Pokémon images are on, a guest list
+// opened from a QR shows images from the start; if off, it starts
+// as silhouettes with the "show images" button.
 
 // Accept only https URLs (http on localhost for development), stored
 // without a trailing slash. Anything else becomes '' (unset).
@@ -48,16 +45,8 @@ export function configurePokemonImageDisplay({ optIn: nextOptIn, baseUrl: nextBa
   baseUrl = sanitizeSilhouetteBaseUrl(nextBaseUrl) || DEFAULT_SILHOUETTE_BASE_URL;
 }
 
-export function setGuestImageDisplayOverride(next) {
-  guestOptInOverride = next === null || next === undefined ? null : Boolean(next);
-}
-
-export function getGuestImageDisplayOverride() {
-  return guestOptInOverride;
-}
-
 export function isPokemonImagesOptIn() {
-  return guestOptInOverride !== null ? guestOptInOverride : optIn;
+  return optIn;
 }
 
 export function getSilhouetteBaseUrl() {

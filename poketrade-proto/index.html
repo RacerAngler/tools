@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.21">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.22">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p21';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p22';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -342,6 +342,10 @@
                 </div>
                 <p class="field-help" id="server-share-hint"></p>
                 <div id="server-share-body"></div>
+              </div>
+              <div id="server-delete-account-wrap" hidden>
+                <p class="field-help" id="server-delete-account-hint" style="margin:12px 0 8px;"></p>
+                <button id="btn-server-delete-account" class="btn btn-danger-outline btn-sm" type="button"></button>
               </div>
             </article>
 
@@ -1821,6 +1825,27 @@
           <button id="btn-server-choice-server" class="btn btn-primary btn-block" type="button"></button>
           <button id="btn-server-choice-device" class="btn btn-secondary btn-block" type="button"></button>
           <button id="btn-server-choice-later" class="btn btn-ghost btn-block" type="button"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: SERVER ACCOUNT DELETE ==================== -->
+    <!-- No data-close-backdrop: backdrop clicks are handled in
+         server-sync.js so the modal cannot be dismissed mid-deletion. -->
+    <div id="modal-server-delete-account" class="modal-backdrop is-center is-top-layer" hidden>
+      <div class="modal-sheet" role="alertdialog" aria-modal="true" aria-labelledby="server-delete-account-title">
+        <div class="modal-header">
+          <h2 class="modal-title" id="server-delete-account-title"></h2>
+        </div>
+        <p class="field-help" id="server-delete-account-body" style="white-space:pre-line;"></p>
+        <label class="cloud-sync-toggle-row" style="margin:12px 0;">
+          <input id="chk-server-delete-account-understand" type="checkbox">
+          <span id="server-delete-account-understand-label"></span>
+        </label>
+        <p class="field-help" id="server-delete-account-error" role="alert" hidden></p>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button id="btn-server-delete-account-confirm" class="btn btn-primary btn-block" type="button" disabled></button>
+          <button id="btn-server-delete-account-cancel" class="btn btn-secondary btn-block" type="button"></button>
         </div>
       </div>
     </div>

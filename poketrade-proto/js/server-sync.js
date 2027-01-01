@@ -249,6 +249,7 @@ const S = {
   readStatusKey: null,
   readStatusVars: {},
   onLoginStateChanged: () => {},
+  deletingAccount: false, // account deletion in flight; blocks saves/logout
   sharePanel: null, // { shares, inbox, unreadCount, loading, error } settings list
   gisReady: false,
   gisLang: null,
@@ -364,6 +365,16 @@ export function renderServerSyncUi(lang) {
     reviewBtn.hidden = !(S.loggedIn && S.pendingChoice);
     reviewBtn.textContent = t('serverChoiceReviewBtn', L);
   }
+  const deleteWrap = $('#server-delete-account-wrap');
+  if (deleteWrap) deleteWrap.hidden = !S.loggedIn;
+  const deleteHint = $('#server-delete-account-hint');
+  if (deleteHint) deleteHint.textContent = t('serverDeleteAccountHint', L);
+  const deleteBtn = $('#btn-server-delete-account');
+  if (deleteBtn) {
+    deleteBtn.textContent = t('serverDeleteAccountBtn', L);
+    deleteBtn.disabled = S.deletingAccount;
+  }
+  renderDeleteAccountModal(L);
   if (S.gisReady && (S.gisLang !== L || S.gisTheme !== currentGisTheme())) renderGoogleButton(L);
 
   // List-image reading box
@@ -584,6 +595,7 @@ function closeChoiceModal() {
 }
 
 async function putBoard(rev) {
+  if (S.deletingAccount) { S.dirty = true; return; }
   if (!S.loggedIn || S.saving || S.pendingChoice || S.needsReconcile) {
     if (S.loggedIn && !S.pendingChoice) S.dirty = true;
     return;
@@ -665,6 +677,10 @@ async function putBoard(rev) {
 
 function scheduleSave(delay = SAVE_DEBOUNCE_MS) {
   if (S.applying) return;
+  // No save may start while the account is being deleted: a PUT landing
+  // after the server-side deletion could resurrect a board row. The
+  // edit stays dirty and is rescheduled if the deletion fails.
+  if (S.deletingAccount) { S.dirty = true; return; }
   // Boot check failed earlier: an edit is a chance to re-establish sync
   // instead of silently staying local-only for the whole session.
   if (S.needsMeCheck) {
@@ -842,6 +858,9 @@ function clearSessionState() {
   S.failureNotified = false;
   const modal = $('#modal-server-choice');
   if (modal) modal.hidden = true;
+  const deleteModal = $('#modal-server-delete-account');
+  if (deleteModal) deleteModal.hidden = true;
+  S.deletingAccount = false;
   S.syncModalLock();
 }
 
@@ -913,6 +932,7 @@ async function handleGoogleCredential(response) {
 }
 
 async function handleLogout() {
+  if (S.deletingAccount) return;
   // Clear the local session first (generation bump makes every in-flight
   // completion a no-op), then tell the server to drop the session cookie.
   // The local logged-out flag also stops the automatic login check until
@@ -941,6 +961,119 @@ async function handleLogout() {
   } finally {
     saveSessionToken('');
   }
+}
+
+// ---------------------------------------------------------------------------
+// Account deletion (settings card -> confirmation modal -> logged out)
+// ---------------------------------------------------------------------------
+
+function renderDeleteAccountModal(lang) {
+  const L = lang || S.getLang();
+  const title = $('#server-delete-account-title');
+  if (title) title.textContent = t('serverDeleteAccountTitle', L);
+  const body = $('#server-delete-account-body');
+  if (body) body.textContent = t('serverDeleteAccountBody', L);
+  const understandLabel = $('#server-delete-account-understand-label');
+  if (understandLabel) understandLabel.textContent = t('serverDeleteAccountUnderstand', L);
+  const chk = $('#chk-server-delete-account-understand');
+  if (chk) chk.disabled = S.deletingAccount;
+  const confirmBtn = $('#btn-server-delete-account-confirm');
+  if (confirmBtn) {
+    confirmBtn.textContent = t(
+      S.deletingAccount ? 'serverDeleteAccountDeleting' : 'serverDeleteAccountConfirmBtn', L
+    );
+    confirmBtn.disabled = S.deletingAccount || !(chk && chk.checked);
+  }
+  const cancelBtn = $('#btn-server-delete-account-cancel');
+  if (cancelBtn) {
+    cancelBtn.textContent = t('btnCancel', L);
+    cancelBtn.disabled = S.deletingAccount;
+  }
+}
+
+function openDeleteAccountModal() {
+  if (!S.loggedIn || S.deletingAccount) return;
+  const modal = $('#modal-server-delete-account');
+  if (!modal) return;
+  const chk = $('#chk-server-delete-account-understand');
+  if (chk) chk.checked = false;
+  const errorEl = $('#server-delete-account-error');
+  if (errorEl) { errorEl.hidden = true; errorEl.textContent = ''; }
+  renderDeleteAccountModal();
+  modal.hidden = false;
+  S.syncModalLock();
+}
+
+function closeDeleteAccountModal() {
+  if (S.deletingAccount) return; // never dismiss mid-deletion
+  const modal = $('#modal-server-delete-account');
+  if (modal) modal.hidden = true;
+  S.syncModalLock();
+}
+
+async function handleDeleteAccount() {
+  if (!S.loggedIn || S.deletingAccount) return;
+  const chk = $('#chk-server-delete-account-understand');
+  if (!chk?.checked) return;
+  const generation = S.generation;
+  const userId = S.userId;
+  S.deletingAccount = true;
+  const errorEl = $('#server-delete-account-error');
+  if (errorEl) { errorEl.hidden = true; errorEl.textContent = ''; }
+  renderServerSyncUi();
+  // Stop pending/in-flight writes from landing after the deletion
+  // (scheduleSave/putBoard also refuse to start while deletingAccount).
+  clearTimeout(S.saveTimer);
+  while (S.saving || S.reading) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    if (!sessionIsCurrent(generation, userId)) return;
+  }
+  let res = null;
+  try {
+    res = await api('/api/account', { method: 'DELETE', body: { confirm: 'DELETE' } });
+  } catch { /* network failure: handled below as a retryable failure */ }
+  if (!sessionIsCurrent(generation, userId)) return;
+  if (res?.ok) {
+    // Same local cleanup as an explicit logout (the server already
+    // invalidated every session and cleared the cookie): drop the
+    // token/marker and suppress the automatic login check until the
+    // user signs in again, which creates a fresh empty account. The
+    // list on this device is intentionally left untouched.
+    try { window.localStorage.setItem(LOGGED_OUT_KEY, '1'); } catch {}
+    S.marker = null;
+    try { window.localStorage.removeItem(MARKER_KEY); } catch {}
+    try { window.google?.accounts?.id?.disableAutoSelect(); } catch {}
+    saveSessionToken('');
+    clearSessionState(); // also closes the modal, bumps generation
+    S.remaining = null;
+    S.limit = null;
+    S.loginStatusKey = 'serverDeleteAccountDone';
+    S.syncStatusKey = null;
+    S.readStatusKey = null;
+    S.sharePanel = null;
+    renderServerSyncUi();
+    S.onLoginStateChanged(S.loggedIn);
+    S.showToast(t('serverDeleteAccountDone', S.getLang()));
+    return;
+  }
+  S.deletingAccount = false;
+  if (res?.status === 401) {
+    // Session already dead (e.g. deleted on another device): fall back
+    // to the logged-out state instead of offering a retry that cannot
+    // authenticate. The account may or may not be gone, so no "done".
+    closeDeleteAccountModal();
+    handleSessionExpired();
+    S.showToast(t('serverDeleteAccountFailed', S.getLang()));
+    return;
+  }
+  // Retryable failure: keep the modal open with the error, and resume
+  // syncing any edits that were held back during the attempt.
+  if (errorEl) {
+    errorEl.textContent = t('serverDeleteAccountFailed', S.getLang());
+    errorEl.hidden = false;
+  }
+  renderServerSyncUi();
+  if (S.dirty && !S.pendingChoice) scheduleSave(0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1566,6 +1699,13 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   };
 
   $('#btn-server-logout')?.addEventListener('click', handleLogout);
+  $('#btn-server-delete-account')?.addEventListener('click', openDeleteAccountModal);
+  $('#btn-server-delete-account-cancel')?.addEventListener('click', closeDeleteAccountModal);
+  $('#btn-server-delete-account-confirm')?.addEventListener('click', handleDeleteAccount);
+  $('#chk-server-delete-account-understand')?.addEventListener('change', () => renderDeleteAccountModal());
+  $('#modal-server-delete-account')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeDeleteAccountModal();
+  });
   $('#btn-server-share-refresh')?.addEventListener('click', () => refreshServerSharePanel());
   $('#server-share-panel')?.addEventListener('click', handleSharePanelClick);
   $('#btn-server-choice-review')?.addEventListener('click', openChoiceModal);

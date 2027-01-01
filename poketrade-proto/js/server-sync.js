@@ -98,7 +98,17 @@ export function decideBoardSync({ serverPayload, serverRev, localPayload, marker
   const localHash = payloadFingerprint(localPayload);
   const localChanged = localHash !== marker.hash;
   if (serverRev === marker.rev) {
-    // Server has not moved since our last sync.
+    // Same rev but different content. If the server copy is still exactly
+    // what this device last synced (marker.serverHash), only this device
+    // moved, so uploading is the normal offline-edit path. If the server
+    // content itself differs from what was synced at this rev (e.g. the
+    // server was reset and another device saved back up to the same rev),
+    // it is a conflict: never overwrite silently. Markers written before
+    // serverHash existed fall back to the local-changed check for one
+    // boot, then get rewritten with a serverHash.
+    if (marker.serverHash && payloadFingerprint(serverPayload) !== marker.serverHash) {
+      return 'choice';
+    }
     return localChanged ? 'upload' : 'none';
   }
   if (serverRev > marker.rev) {
@@ -106,9 +116,41 @@ export function decideBoardSync({ serverPayload, serverRev, localPayload, marker
     // no unsynced changes of its own.
     return localChanged ? 'choice' : 'apply';
   }
-  // Server rev went backwards (e.g. server data was reset): this device
-  // holds the newest known copy, so send it.
-  return 'upload';
+  // Server rev went backwards (e.g. server data was reset and another
+  // device already saved a new board at a lower rev). This device cannot
+  // tell whether its copy is newer, so always ask instead of uploading
+  // unconditionally.
+  return 'choice';
+}
+
+// True when a payload carries no list items (profile-only counts as empty
+// for the overwrite warning: sending it would erase the server lists).
+export function isEmptyBoardPayload(payload) {
+  const counts = boardPayloadCounts(payload);
+  return counts.want === 0 && counts.offer === 0;
+}
+
+// One-line profile summary for the choice modal ('' when unset).
+export function boardProfileSummary(payload) {
+  const p = payload?.profile || {};
+  return [p.nickname, p.trainerName, p.friendCode]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join(' / ');
+}
+
+// Best-effort updated-at from a board API response (ISO string or epoch
+// seconds/milliseconds, under any of the usual field names). Returns
+// epoch milliseconds or null when the server did not send one.
+export function boardUpdatedAtMs(data) {
+  const raw = data?.updatedAt ?? data?.updated_at ?? data?.savedAt
+    ?? data?.modifiedAt ?? data?.payload?.updatedAt ?? null;
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return raw < 1e12 ? Math.round(raw * 1000) : Math.round(raw);
+  }
+  const parsed = Date.parse(String(raw));
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 // Extract the CSV rows from a server reading result. The result text also
@@ -143,10 +185,21 @@ const S = {
   limit: null,
   rev: null,
   marker: null,
-  pendingChoice: null, // { serverPayload, serverRev, kind: 'first' | 'conflict' }
+  syncedHash: null, // fingerprint of what the server holds (in-memory)
+  pendingChoice: null, // { serverPayload, serverRev, serverUpdatedAt, kind, generation, userId }
+  choiceConfirmArmed: false, // empty-device overwrite needs a 2nd tap
   saving: false,
+  savingGeneration: null,
   dirty: false,
   applying: false,
+  localSaveFailed: false, // last localStorage write of the board failed
+  generation: 0, // bumped on logout / session expiry / login start
+  needsMeCheck: false, // boot /api/me failed; retry on online/visible/edit
+  needsReconcile: false, // GET /api/board failed; sync not established yet
+  reconciling: false,
+  reconcileGeneration: null,
+  retryTimer: null,
+  failureNotified: false,
   saveTimer: null,
   loginStatusKey: null, // overrides the default login status line
   syncStatusKey: null,
@@ -172,23 +225,49 @@ function loadMarker() {
 function saveMarker() {
   try {
     if (S.marker) window.localStorage.setItem(MARKER_KEY, JSON.stringify(S.marker));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function markerForCurrentUser() {
   return S.marker && S.userId && S.marker.userId === S.userId ? S.marker : null;
 }
 
-function setMarker(rev, payloadForHash = null) {
+// True while `generation`/`userId` still describe the live session. Async
+// completions (PUT 409, board fetch, image reading) check this before
+// touching the UI, so a response that lands after logout or an account
+// switch cannot open the choice modal or replace the local board.
+function sessionIsCurrent(generation, userId) {
+  return S.loggedIn && S.generation === generation
+    && (userId === undefined || S.userId === userId);
+}
+
+// Record a successful sync. The persisted marker is what protects the
+// next boot: if the local board itself could not be written to
+// localStorage, the marker must NOT advance, otherwise a reload would
+// resurrect the old board next to a new marker and it would look like a
+// fresh local edit that overwrites the server. In that case only the
+// in-memory rev/syncedHash move, and the caller shows the local-save
+// failure instead of "saved". Returns true when the marker persisted.
+function setMarker(rev, payloadForHash = null, serverPayloadForHash = null) {
   S.rev = rev;
+  const hash = payloadFingerprint(payloadForHash || buildBoardPayload(S.store.getState()));
+  S.syncedHash = hash;
+  if (S.localSaveFailed) return false;
   S.marker = {
     userId: S.userId,
     rev,
-    // Hash what the server actually holds, not the current local state:
-    // edits made while a save was in flight must stay "unsaved".
-    hash: payloadFingerprint(payloadForHash || buildBoardPayload(S.store.getState()))
+    hash,
+    // Fingerprint of the payload as the server holds it (before local
+    // label union / normalization), for the same-rev conflict check.
+    serverHash: payloadFingerprint(
+      serverPayloadForHash || payloadForHash || buildBoardPayload(S.store.getState())
+    ),
+    at: Date.now()
   };
-  saveMarker();
+  return saveMarker();
 }
 
 async function api(path, { method = 'GET', body = null } = {}) {
@@ -297,9 +376,11 @@ function loadGoogleIdentity() {
 // Board sync
 // ---------------------------------------------------------------------------
 
-function applyServerPayload(payload, rev) {
+function applyServerPayload(payload, rev, generation = S.generation, userId = S.userId) {
+  if (!sessionIsCurrent(generation, userId)) return false;
   if (!payload || !Array.isArray(payload.wants) || !Array.isArray(payload.offers)) return false;
   const state = S.store.getState();
+  let saved = false;
   S.applying = true;
   try {
     state.wants = payload.wants;
@@ -314,40 +395,88 @@ function applyServerPayload(payload, rev) {
     state.bgImageKinds = { ...(state.bgImageKinds || {}), ...(payload.bgImageKinds || {}) };
     state.bgImageLabels = { ...(state.bgImageLabels || {}), ...(payload.bgImageLabels || {}) };
     state.customImageLabels = { ...(state.customImageLabels || {}), ...(payload.customImageLabels || {}) };
-    S.store._save();
+    saved = S.store._save() === true;
   } finally {
     S.applying = false;
   }
-  S.pendingChoice = null;
+  S.localSaveFailed = !saved;
   S.dirty = false;
-  setMarker(rev);
-  S.syncStatusKey = 'serverSyncSaved';
+  S.choiceConfirmArmed = false;
+  if (!saved) {
+    // The board is only in memory; a reload brings back the old board.
+    // Do not advance the marker and do not claim "saved": with the old
+    // marker kept, the next boot re-applies the server board or asks
+    // again instead of uploading the stale board over the server.
+    // pendingChoice stays so the user can retry from the review button.
+    S.rev = rev;
+    S.syncedHash = payloadFingerprint(buildBoardPayload(state));
+    if (!S.pendingChoice) {
+      S.pendingChoice = {
+        serverPayload: payload, serverRev: rev, serverUpdatedAt: null,
+        kind: 'conflict', generation: S.generation, userId: S.userId
+      };
+    }
+    S.syncStatusKey = 'serverSyncLocalSaveFailed';
+    S.onBoardApplied();
+    renderServerSyncUi();
+    S.showToast(t('serverSyncLocalSaveFailed', S.getLang()));
+    return false;
+  }
+  S.pendingChoice = null;
+  const markerPersisted = setMarker(rev, null, payload);
+  S.syncStatusKey = markerPersisted ? 'serverSyncSaved' : 'serverSyncLocalSaveFailed';
   S.onBoardApplied();
   renderServerSyncUi();
   return true;
+}
+
+function formatUpdatedAt(ms, lang) {
+  if (!Number.isFinite(ms)) return t('serverChoiceUnknownTime', lang);
+  try {
+    return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' })
+      .format(new Date(ms));
+  } catch {
+    return new Date(ms).toLocaleString();
+  }
 }
 
 function openChoiceModal() {
   const pending = S.pendingChoice;
   const modal = $('#modal-server-choice');
   if (!pending || !modal) return;
+  if (!sessionIsCurrent(pending.generation, pending.userId)) return;
   const lang = S.getLang();
+  const localPayload = buildBoardPayload(S.store.getState());
   const server = boardPayloadCounts(pending.serverPayload);
-  const local = boardPayloadCounts(buildBoardPayload(S.store.getState()));
+  const local = boardPayloadCounts(localPayload);
+  const marker = markerForCurrentUser();
   $('#server-choice-title').textContent = t(
     pending.kind === 'conflict' ? 'serverConflictTitle' : 'serverChoiceTitle', lang
   );
-  $('#server-choice-body').textContent = t('serverChoiceBody', lang, {
-    sw: server.want, so: server.offer, lw: local.want, lo: local.offer
-  });
+  const lines = [
+    t('serverChoiceBody', lang, {
+      sw: server.want, so: server.offer, lw: local.want, lo: local.offer,
+      supdated: formatUpdatedAt(pending.serverUpdatedAt, lang),
+      lupdated: formatUpdatedAt(marker?.at, lang),
+      sprofile: boardProfileSummary(pending.serverPayload) || t('serverChoiceNoProfile', lang),
+      lprofile: boardProfileSummary(localPayload) || t('serverChoiceNoProfile', lang)
+    }),
+    // Both directions destroy the other side; say so before the buttons.
+    t('serverChoiceDestructive', lang)
+  ];
+  if (S.choiceConfirmArmed) lines.push(t('serverChoiceEmptyOverwriteWarn', lang));
+  $('#server-choice-body').textContent = lines.join('\n\n');
   $('#btn-server-choice-server').textContent = t('serverChoiceUseServer', lang);
-  $('#btn-server-choice-device').textContent = t('serverChoiceUseDevice', lang);
+  $('#btn-server-choice-device').textContent = t(
+    S.choiceConfirmArmed ? 'serverChoiceConfirmOverwrite' : 'serverChoiceUseDevice', lang
+  );
   $('#btn-server-choice-later').textContent = t('serverChoiceLater', lang);
   modal.hidden = false;
   S.syncModalLock();
 }
 
 function closeChoiceModal() {
+  S.choiceConfirmArmed = false;
   const modal = $('#modal-server-choice');
   if (modal) modal.hidden = true;
   S.syncModalLock();
@@ -355,10 +484,12 @@ function closeChoiceModal() {
 }
 
 async function putBoard(rev) {
-  if (!S.loggedIn || S.saving) {
-    if (S.loggedIn) S.dirty = true;
+  if (!S.loggedIn || S.saving || S.pendingChoice || S.needsReconcile) {
+    if (S.loggedIn && !S.pendingChoice) S.dirty = true;
     return;
   }
+  const generation = S.generation;
+  const userId = S.userId;
   const payload = buildBoardPayload(S.store.getState());
   if (new TextEncoder().encode(JSON.stringify(payload)).length > MAX_BOARD_BYTES) {
     S.syncStatusKey = 'serverSyncTooLarge';
@@ -367,23 +498,40 @@ async function putBoard(rev) {
     return;
   }
   S.saving = true;
+  S.savingGeneration = generation;
   S.dirty = false;
   S.syncStatusKey = 'serverSyncSaving';
   renderServerSyncUi();
+  let savedOk = false;
   try {
     const { status, data } = await api('/api/board', {
       method: 'PUT',
       body: { rev, payload }
     });
+    // Logged out / account switched while saving: drop the result
+    // entirely (a late 409 must not open the choice modal logged-out).
+    if (!sessionIsCurrent(generation, userId)) return;
     if (status === 200 && Number.isInteger(data?.rev)) {
-      setMarker(data.rev, payload);
-      S.syncStatusKey = 'serverSyncSaved';
+      const markerPersisted = setMarker(data.rev, payload);
+      savedOk = true;
+      // Server has it, but if this device could not persist the board
+      // (or the marker), do not claim "saved" and keep the old marker.
+      S.syncStatusKey = markerPersisted && !S.localSaveFailed
+        ? 'serverSyncSaved' : 'serverSyncLocalSaveFailed';
+      if (S.syncStatusKey === 'serverSyncLocalSaveFailed') {
+        S.showToast(t('serverSyncLocalSaveFailed', S.getLang()));
+      }
     } else if (status === 409) {
+      clearTimeout(S.saveTimer);
       S.pendingChoice = {
         serverPayload: data?.payload || null,
         serverRev: Number.isInteger(data?.rev) ? data.rev : rev,
-        kind: 'conflict'
+        serverUpdatedAt: boardUpdatedAtMs(data),
+        kind: 'conflict',
+        generation,
+        userId
       };
+      S.choiceConfirmArmed = false;
       S.syncStatusKey = 'serverSyncConflict';
       renderServerSyncUi();
       openChoiceModal();
@@ -399,95 +547,214 @@ async function putBoard(rev) {
       S.dirty = true;
     }
   } catch {
+    if (!sessionIsCurrent(generation, userId)) return;
     S.syncStatusKey = 'serverSyncFailed';
     S.dirty = true;
   } finally {
-    S.saving = false;
+    if (S.savingGeneration === generation) {
+      S.saving = false;
+      S.savingGeneration = null;
+    }
     renderServerSyncUi();
   }
   // Changes that landed while saving go out in a follow-up save.
-  if (S.dirty && S.loggedIn && !S.pendingChoice && S.syncStatusKey === 'serverSyncSaved') {
+  if (savedOk && S.dirty && sessionIsCurrent(generation, userId) && !S.pendingChoice) {
     scheduleSave(0);
   }
 }
 
 function scheduleSave(delay = SAVE_DEBOUNCE_MS) {
-  if (!S.loggedIn || S.applying) return;
+  if (S.applying) return;
+  // Boot check failed earlier: an edit is a chance to re-establish sync
+  // instead of silently staying local-only for the whole session.
+  if (S.needsMeCheck) {
+    scheduleSyncRetry();
+    return;
+  }
+  if (!S.loggedIn) return;
   if (S.pendingChoice) {
-    S.syncStatusKey = 'serverSyncConflict';
+    if (S.syncStatusKey !== 'serverSyncLocalSaveFailed') {
+      S.syncStatusKey = 'serverSyncConflict';
+    }
     renderServerSyncUi();
     return;
   }
-  if (S.rev === null) return;
-  const marker = markerForCurrentUser();
+  if (S.needsReconcile || S.rev === null) {
+    // The board fetch never succeeded, so there is no rev to save
+    // against. Mark dirty, show the failure, and retry the fetch;
+    // reconcile will upload/apply/ask once it gets through.
+    S.dirty = true;
+    S.syncStatusKey = 'serverSyncFailed';
+    renderServerSyncUi();
+    scheduleSyncRetry();
+    return;
+  }
   const hash = payloadFingerprint(buildBoardPayload(S.store.getState()));
-  if (marker && marker.rev === S.rev && marker.hash === hash) return;
+  if (S.syncedHash !== null && S.syncedHash === hash) {
+    if (S.localSaveFailed) {
+      S.syncStatusKey = 'serverSyncLocalSaveFailed';
+      renderServerSyncUi();
+    }
+    return;
+  }
   S.dirty = true;
   S.syncStatusKey = 'serverSyncUnsaved';
   renderServerSyncUi();
   clearTimeout(S.saveTimer);
-  S.saveTimer = setTimeout(() => putBoard(S.rev), delay);
+  S.saveTimer = setTimeout(() => {
+    if (!S.pendingChoice && !S.needsReconcile) putBoard(S.rev);
+  }, delay);
+}
+
+// Retry whichever boot step failed (login check, then board fetch).
+// Called on online / visibility-visible / edit; in-flight calls coalesce.
+function scheduleSyncRetry(immediate = false) {
+  if (!S.needsMeCheck && !S.needsReconcile) return;
+  clearTimeout(S.retryTimer);
+  S.retryTimer = setTimeout(() => { retrySync(); }, immediate ? 0 : 800);
+}
+
+async function retrySync() {
+  if (S.needsMeCheck) {
+    const generation = S.generation;
+    try {
+      const ok = await refreshMe(generation);
+      if (generation !== S.generation) return;
+      S.needsMeCheck = false;
+      S.failureNotified = false;
+      renderServerSyncUi();
+      if (ok) await reconcileBoard();
+    } catch {
+      if (generation !== S.generation) return;
+      S.needsMeCheck = true;
+      S.loginStatusKey = 'serverLoginCheckFailed';
+      notifySyncFailure('serverLoginCheckFailed');
+      renderServerSyncUi();
+    }
+    return;
+  }
+  if (S.needsReconcile && S.loggedIn) await reconcileBoard();
+}
+
+function notifySyncFailure(key) {
+  if (S.failureNotified) return;
+  S.failureNotified = true;
+  S.showToast(t(key, S.getLang()));
 }
 
 async function reconcileBoard() {
+  if (!S.loggedIn || S.reconciling) return;
+  const generation = S.generation;
+  const userId = S.userId;
+  S.reconciling = true;
+  S.reconcileGeneration = generation;
   let res;
   try {
     res = await api('/api/board');
   } catch {
+    if (S.reconcileGeneration === generation) {
+      S.reconciling = false;
+      S.reconcileGeneration = null;
+    }
+    if (!sessionIsCurrent(generation, userId)) return;
+    // Keep sync visibly broken and retryable (online / visible / edit)
+    // instead of silently disabling it for the rest of the session.
+    S.needsReconcile = true;
     S.syncStatusKey = 'serverSyncFailed';
+    notifySyncFailure('serverSyncFailed');
     renderServerSyncUi();
     return;
   }
+  if (S.reconcileGeneration === generation) {
+    S.reconciling = false;
+    S.reconcileGeneration = null;
+  }
+  if (!sessionIsCurrent(generation, userId)) return;
   if (res.status === 401) {
     handleSessionExpired();
     return;
   }
   if (!res.ok) {
+    S.needsReconcile = true;
     S.syncStatusKey = 'serverSyncFailed';
+    notifySyncFailure('serverSyncFailed');
     renderServerSyncUi();
     return;
   }
+  S.needsReconcile = false;
+  S.failureNotified = false;
   const serverPayload = res.data?.payload || null;
   const serverRev = Number.isInteger(res.data?.rev) ? res.data.rev : 0;
   const localPayload = buildBoardPayload(S.store.getState());
+  const marker = markerForCurrentUser();
   const action = decideBoardSync({
     serverPayload,
     serverRev,
     localPayload,
-    marker: markerForCurrentUser()
+    marker
   });
   if (action === 'upload') {
     S.rev = serverRev;
     await putBoard(serverRev);
   } else if (action === 'apply') {
-    if (applyServerPayload(serverPayload, serverRev)) {
+    if (applyServerPayload(serverPayload, serverRev, generation, userId)) {
       S.showToast(t('serverBoardApplied', S.getLang()));
     }
   } else if (action === 'choice') {
     S.rev = serverRev;
-    S.pendingChoice = { serverPayload, serverRev, kind: 'first' };
+    S.pendingChoice = {
+      serverPayload,
+      serverRev,
+      serverUpdatedAt: boardUpdatedAtMs(res.data),
+      kind: marker ? 'conflict' : 'first',
+      generation,
+      userId
+    };
+    S.choiceConfirmArmed = false;
     S.syncStatusKey = 'serverSyncConflict';
     renderServerSyncUi();
     openChoiceModal();
   } else {
-    setMarker(serverRev);
-    S.syncStatusKey = 'serverSyncSaved';
+    const markerPersisted = setMarker(serverRev, localPayload, serverPayload);
+    S.syncStatusKey = markerPersisted && !S.localSaveFailed
+      ? 'serverSyncSaved' : 'serverSyncLocalSaveFailed';
     renderServerSyncUi();
   }
 }
 
-function handleSessionExpired() {
+function clearSessionState() {
+  S.generation += 1;
+  clearTimeout(S.saveTimer);
+  clearTimeout(S.retryTimer);
   S.loggedIn = false;
   S.userId = null;
   S.rev = null;
+  S.syncedHash = null;
   S.pendingChoice = null;
+  S.choiceConfirmArmed = false;
+  S.dirty = false;
+  S.saving = false;
+  S.savingGeneration = null;
+  S.reconciling = false;
+  S.reconcileGeneration = null;
+  S.needsMeCheck = false;
+  S.needsReconcile = false;
+  S.failureNotified = false;
+  const modal = $('#modal-server-choice');
+  if (modal) modal.hidden = true;
+  S.syncModalLock();
+}
+
+function handleSessionExpired() {
+  clearSessionState();
   S.loginStatusKey = 'serverLoginFailed';
   S.syncStatusKey = null;
   renderServerSyncUi();
 }
 
-async function refreshMe() {
+async function refreshMe(generation = S.generation) {
   const { status, data } = await api('/api/me');
+  if (generation !== S.generation) return false;
   if (status === 200 && data?.userId) {
     S.loggedIn = true;
     S.userId = data.userId;
@@ -511,45 +778,55 @@ async function handleGoogleCredential(response) {
     renderServerSyncUi();
     return;
   }
+  // New session generation: any in-flight save/fetch/read from the
+  // previous account must not touch the UI after this point.
+  clearSessionState();
+  const generation = S.generation;
   S.checking = true;
   S.loginStatusKey = null;
+  S.syncStatusKey = null;
   renderServerSyncUi();
   try {
     const { status } = await api('/auth/google', { method: 'POST', body: { credential } });
+    if (generation !== S.generation) return;
     if (status !== 200) throw new Error(`auth ${status}`);
     try { window.localStorage.removeItem(LOGGED_OUT_KEY); } catch {}
-    const ok = await refreshMe();
+    const ok = await refreshMe(generation);
+    if (generation !== S.generation) return;
     if (!ok) throw new Error('me after auth');
     S.checking = false;
     renderServerSyncUi();
     await reconcileBoard();
   } catch {
+    if (generation !== S.generation) return;
     S.checking = false;
     S.loggedIn = false;
+    S.needsMeCheck = true;
     S.loginStatusKey = 'serverLoginFailed';
     renderServerSyncUi();
   }
 }
 
-function handleLogout() {
-  // The server has no logout endpoint yet, so the session cookie stays.
-  // Remember the logout on this device and skip the automatic login check
-  // until the user logs in again with the Google button.
+async function handleLogout() {
+  // Clear the local session first (generation bump makes every in-flight
+  // completion a no-op), then tell the server to drop the session cookie.
+  // The local logged-out flag also stops the automatic login check until
+  // the user logs in again with the Google button, even if the POST
+  // cannot reach the server.
   try { window.localStorage.setItem(LOGGED_OUT_KEY, '1'); } catch {}
   try { window.google?.accounts?.id?.disableAutoSelect(); } catch {}
-  clearTimeout(S.saveTimer);
-  S.loggedIn = false;
-  S.userId = null;
-  S.rev = null;
+  clearSessionState();
   S.remaining = null;
   S.limit = null;
-  S.pendingChoice = null;
-  S.dirty = false;
   S.loginStatusKey = null;
   S.syncStatusKey = null;
   S.readStatusKey = null;
-  closeChoiceModal();
   renderServerSyncUi();
+  try {
+    await api('/auth/logout', { method: 'POST', body: {} });
+  } catch {
+    // Local logout already done; the flag above covers a dead network.
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -617,13 +894,17 @@ async function filesToReadImages(files) {
 
 async function handleServerRead() {
   if (!S.loggedIn || S.reading || !S.readFiles.length) return;
+  const generation = S.generation;
+  const userId = S.userId;
   S.reading = true;
   S.readStatusKey = 'serverReadReading';
   S.readStatusVars = {};
   renderServerSyncUi();
   try {
     const images = await filesToReadImages(S.readFiles);
+    if (!sessionIsCurrent(generation, userId)) return;
     const { status, data } = await api('/api/read', { method: 'POST', body: { images } });
+    if (!sessionIsCurrent(generation, userId)) return;
     if (status === 200 && data?.ok) {
       if (Number.isInteger(data.limit) && Number.isInteger(data.used)) {
         S.limit = data.limit;
@@ -655,6 +936,7 @@ async function handleServerRead() {
       S.readStatusVars = {};
     }
   } catch {
+    if (!sessionIsCurrent(generation, userId)) return;
     S.readStatusKey = 'serverReadFailed';
     S.readStatusVars = {};
   } finally {
@@ -682,6 +964,9 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   const originalSave = store._save.bind(store);
   store._save = (...args) => {
     const result = originalSave(...args);
+    // Track whether the board actually reached localStorage; marker
+    // advancement and the "saved" label depend on it (see setMarker).
+    S.localSaveFailed = result !== true;
     scheduleSave();
     return result;
   };
@@ -690,16 +975,37 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   $('#btn-server-choice-review')?.addEventListener('click', openChoiceModal);
   $('#btn-server-choice-server')?.addEventListener('click', () => {
     const pending = S.pendingChoice;
+    if (!pending || !sessionIsCurrent(pending.generation, pending.userId)) {
+      closeChoiceModal();
+      return;
+    }
     closeChoiceModal();
-    if (pending && applyServerPayload(pending.serverPayload, pending.serverRev)) {
+    if (applyServerPayload(
+      pending.serverPayload, pending.serverRev, pending.generation, pending.userId
+    )) {
       S.showToast(t('serverBoardApplied', S.getLang()));
     }
   });
   $('#btn-server-choice-device')?.addEventListener('click', async () => {
     const pending = S.pendingChoice;
+    if (!pending || !sessionIsCurrent(pending.generation, pending.userId)) {
+      closeChoiceModal();
+      return;
+    }
+    // An empty device overwriting a non-empty server board (the classic
+    // new-phone accident) needs a second, explicit confirmation tap.
+    const localPayload = buildBoardPayload(S.store.getState());
+    if (!S.choiceConfirmArmed
+      && isEmptyBoardPayload(localPayload)
+      && !isEmptyBoardPayload(pending.serverPayload)) {
+      S.choiceConfirmArmed = true;
+      openChoiceModal();
+      return;
+    }
     S.pendingChoice = null;
+    S.choiceConfirmArmed = false;
     closeChoiceModal();
-    if (pending) await putBoard(pending.serverRev);
+    await putBoard(pending.serverRev);
   });
   $('#btn-server-choice-later')?.addEventListener('click', closeChoiceModal);
 
@@ -721,10 +1027,15 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   $('#btn-server-read')?.addEventListener('click', handleServerRead);
 
   window.addEventListener('online', () => {
-    if (S.loggedIn && S.dirty && !S.pendingChoice) scheduleSave(0);
+    if (S.needsMeCheck || S.needsReconcile) scheduleSyncRetry(true);
+    else if (S.loggedIn && S.dirty && !S.pendingChoice) scheduleSave(0);
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && S.loggedIn && S.dirty && !S.pendingChoice && !S.saving) {
+    if (document.visibilityState === 'visible') {
+      if (S.needsMeCheck || S.needsReconcile) scheduleSyncRetry(true);
+      else if (S.loggedIn && S.dirty && !S.pendingChoice) scheduleSave(0);
+    } else if (document.visibilityState === 'hidden'
+      && S.loggedIn && S.dirty && !S.pendingChoice && !S.needsReconcile && !S.saving) {
       clearTimeout(S.saveTimer);
       putBoard(S.rev);
     }
@@ -763,15 +1074,21 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   }
   S.checking = true;
   renderServerSyncUi();
+  const generation = S.generation;
   try {
-    const ok = await refreshMe();
+    const ok = await refreshMe(generation);
+    if (generation !== S.generation) return;
     S.checking = false;
     renderServerSyncUi();
     if (ok) await reconcileBoard();
   } catch {
+    if (generation !== S.generation) return;
     S.checking = false;
     S.loggedIn = false;
+    // Not a definitive logout: retry on online / visible / edit.
+    S.needsMeCheck = true;
     S.loginStatusKey = 'serverLoginCheckFailed';
+    notifySyncFailure('serverLoginCheckFailed');
     renderServerSyncUi();
   }
 }

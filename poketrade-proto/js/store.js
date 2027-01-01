@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.1';
+export const APP_PROTO_TAG = 'proto.2';
 export const APP_BUILD_DATE = '2027-01-01';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -688,6 +688,10 @@ export class Store {
     }
   }
 
+  // Returns true only when the main state actually reached localStorage.
+  // Callers that advance sync markers / claim "saved" must check this:
+  // on quota failure the stored board stays old, and treating the save
+  // as done lets that stale board overwrite newer data after a reload.
   _save() {
     activeRoCatalogEnabled = Boolean(this.state.prefs?.roCatalogEnabled);
     activeCustomImages = this.state.customImages || {};
@@ -695,18 +699,21 @@ export class Store {
     activeBgImageLabels = this.state.bgImageLabels || {};
     if (this._loadCorruptGuard) {
       console.warn('[PokéTrade] Skipped automatic overwrite while corrupt-state guard is active.');
-      return;
+      return false;
     }
+    let saved = true;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
     } catch (err) {
       console.error('Failed to persist state to localStorage:', err);
+      saved = false;
     }
     try {
       window.localStorage.setItem(BACKUP_LITE_KEY, JSON.stringify(this._buildLiteStateSnapshot(this.state)));
     } catch {
       // Ignore quota errors on secondary backup
     }
+    return saved;
   }
 
   getState() {

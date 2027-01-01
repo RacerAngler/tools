@@ -25,6 +25,7 @@ const STORAGE_THEME_KEY = 'poketrade_ro_admin_theme_v1';
 const STORAGE_LOGS_KEY = 'poketrade_ro_admin_logs_v1';
 const STORAGE_DESYNC_KEY = 'poketrade_ro_admin_desync_v1';
 const STORAGE_ORPHAN_PACKS_KEY = 'poketrade_ro_admin_orphan_packs_v1';
+const STORAGE_SIL_CONN_KEY = 'poketrade_ro_admin_silhouette_conn_v1';
 const ADMIN_THUMB_CACHE_NAME = 'poketrade-ro-admin-thumbs-v1';
 const ADMIN_PACK_THRESHOLD = 4;
 const MAX_OP_LOGS = 10;
@@ -101,6 +102,7 @@ const state = {
   packDesync: null,
   orphanPacks: { keys: [], errors: [], scannedAt: '', source: '', listComplete: true, nextCursor: '', manifestStatus: '', manifestVersion: '', manifestItemCount: 0, livePackCount: 0, unsafeToDelete: false, unsafeReasons: [], packIntegrity: null, missingLivePackKeys: [], scanToken: '' },
   cityDict: { version: '', updatedAt: '', status: '', parseError: '', entries: null, byteLength: 0, loaded: false },
+  silhouette: { workerUrl: '', queue: [] }, // queue: [{dex, name, blob}]
   quota: null,
   quotaLoading: false
 };
@@ -699,7 +701,8 @@ const LOG_ACTION_LABELS = {
   import: '復元・移行',
   pack_rebuild: 'パック構築',
   pack_cleanup: '孤児パック掃除',
-  city_dict: '都市辞書更新'
+  city_dict: '都市辞書更新',
+  silhouette: 'シルエット取込'
 };
 
 function renderLogsList() {
@@ -992,6 +995,8 @@ const MUTATION_LABELS = {
   single_save: '単体保存（登録／更新）',
   single_delete: 'アセット削除',
   bulk_delete_costumes: '衣装一括削除',
+  dex_save: 'AI参照図鑑保存',
+  silhouette_import: 'シルエット一括登録',
   import: 'バックアップ復元・移行',
   export: 'バックアップ書き出し'
 };
@@ -1034,7 +1039,10 @@ function syncMutationLockUi() {
     '#btn-meta-csv-open',
     '#btn-meta-csv-preview',
     '#btn-bulk-delete-ids-check',
-    '#btn-bulk-delete-ids-run'
+    '#btn-bulk-delete-ids-run',
+    '#btn-sil-pick',
+    '#btn-sil-check',
+    '#btn-dex-build'
   ];
   for (const sel of alwaysLockBtns) {
     const el = $(sel);
@@ -1044,6 +1052,10 @@ function syncMutationLockUi() {
   if (bulkBtn) {
     const selectedCount = (state.bulkItems || []).filter((x) => x.selected).length;
     bulkBtn.disabled = locked || selectedCount === 0;
+  }
+  const silBtn = $('#btn-sil-upload');
+  if (silBtn) {
+    silBtn.disabled = locked || !(state.silhouette?.queue || []).length;
   }
 }
 
@@ -5580,3 +5592,286 @@ async function dexBuildAndSave() {
 }
 
 $('#btn-dex-build')?.addEventListener('click', () => { dexBuildAndSave(); });
+
+// -------------------- Silhouette Bulk Import (dedicated Worker + KV) --------------------
+// Default-display silhouettes live on a separate Worker/KV from the catalog.
+// The Worker URL is silhouette-specific (persisted in localStorage, URL only);
+// the admin key reuses the catalog connection's ADMIN_KEY (set the same value
+// as the silhouette Worker's ADMIN_KEY secret). ZIP extraction reuses the
+// existing extractZip(); filenames must be 図鑑番号4桁_英語名.png
+// (e.g. 0025_Pikachu.png) — the dex number is taken from the filename prefix.
+const SIL_MAX_PNG_BYTES = 256 * 1024; // mirrors worker-silhouette.js
+const SIL_CHUNK_ITEMS = 40; // mirrors worker MAX_ITEMS_PER_REQUEST
+const SIL_CHUNK_BASE64_BYTES = 3_500_000;
+const SIL_FILENAME_RE = /^(\d{1,4})(?:[_-].*)?\.png$/i;
+
+function silSetStatus(msg, kind = '') {
+  const el = $('#sil-status');
+  if (!el) return;
+  el.hidden = !msg;
+  el.textContent = msg || '';
+  el.classList.toggle('is-ok', kind === 'ok');
+  el.classList.toggle('is-err', kind === 'err');
+}
+
+function silSetFailures(lines) {
+  const el = $('#sil-failures');
+  if (!el) return;
+  el.hidden = !lines.length;
+  el.textContent = lines.join('\n');
+}
+
+function silWorkerBase() {
+  return normalizeUrl($('#inp-sil-worker-url')?.value || state.silhouette.workerUrl);
+}
+
+function silSaveWorkerUrl() {
+  const url = normalizeUrl($('#inp-sil-worker-url')?.value || '');
+  state.silhouette.workerUrl = url;
+  try {
+    if (url) localStorage.setItem(STORAGE_SIL_CONN_KEY, JSON.stringify({ workerUrl: url }));
+    else localStorage.removeItem(STORAGE_SIL_CONN_KEY);
+  } catch {}
+  return url;
+}
+
+function silLoadWorkerUrl() {
+  try {
+    const p = JSON.parse(localStorage.getItem(STORAGE_SIL_CONN_KEY) || 'null');
+    state.silhouette.workerUrl = normalizeUrl(p?.workerUrl || '');
+  } catch {
+    state.silhouette.workerUrl = '';
+  }
+  const inp = $('#inp-sil-worker-url');
+  if (inp) inp.value = state.silhouette.workerUrl;
+}
+
+function silRenderQueueSummary(extra = '') {
+  const el = $('#sil-queue-summary');
+  const queue = state.silhouette.queue;
+  if (el) {
+    el.hidden = !queue.length && !extra;
+    el.textContent = queue.length
+      ? `登録待ち ${queue.length}件（図鑑番号 ${Math.min(...queue.map((x) => x.dex))}〜${Math.max(...queue.map((x) => x.dex))}）${extra}`
+      : extra;
+  }
+  syncMutationLockUi();
+}
+
+async function silFetch(path, { method = 'GET', body = null, withKey = false, timeoutMs = 30000 } = {}) {
+  const base = silWorkerBase();
+  if (!base) throw new Error('シルエットWorker URLを設定してください');
+  if (withKey && !state.adminKey) {
+    throw new Error('上の接続設定に管理者合言葉（ADMIN_KEY）を入力してください');
+  }
+  const headers = {};
+  if (withKey) headers['X-Admin-Key'] = state.adminKey;
+  if (body !== null) headers['Content-Type'] = 'application/json';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), Math.max(3000, timeoutMs));
+  let resp;
+  try {
+    resp = await fetch(`${base}${path}`, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal
+    });
+  } catch (rawErr) {
+    if (rawErr?.name === 'AbortError') throw new Error('タイムアウトしました（電波状況を確認して再試行してください）');
+    throw new Error('シルエットWorkerに接続できません（URLを確認してください）');
+  } finally {
+    clearTimeout(timer);
+  }
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const err = new Error(data.error || `HTTP ${resp.status}`);
+    err.status = resp.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+async function silCheckManifest() {
+  silSaveWorkerUrl();
+  try {
+    silSetStatus('登録状況を確認中…');
+    const m = await silFetch('/silhouette/manifest');
+    let authNote = '';
+    if (state.adminKey) {
+      try {
+        await silFetch('/admin/silhouette/ping', { withKey: true });
+        authNote = '・管理キー認証OK';
+      } catch (err) {
+        authNote = `・管理キー認証NG（${err.message}）`;
+      }
+    } else {
+      authNote = '・管理キー未入力（登録には上の接続設定への入力が必要）';
+    }
+    silSetStatus(
+      `登録済み ${m.count ?? 0}件（版 ${m.version ?? 0}${m.updatedAt ? `・更新 ${formatLogTime(m.updatedAt)}` : ''}）${authNote}`,
+      authNote.includes('認証NG') ? 'err' : 'ok'
+    );
+  } catch (err) {
+    silSetStatus(`エラー: ${err.message}`, 'err');
+  }
+}
+
+async function silHandlePickedFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  silSetStatus('ファイルを確認中…');
+  silSetFailures([]);
+  const byDex = new Map(state.silhouette.queue.map((x) => [x.dex, x]));
+  const skipped = [];
+  let duplicateCount = 0;
+  let addedCount = 0;
+
+  const consider = (name, blob) => {
+    const m = String(name || '').match(SIL_FILENAME_RE);
+    const dex = m ? parseInt(m[1], 10) : 0;
+    if (!dex || dex > 9999) {
+      skipped.push(`${name}（ファイル名が 図鑑番号4桁_英語名.png 形式ではありません）`);
+      return;
+    }
+    if (blob.size > SIL_MAX_PNG_BYTES) {
+      skipped.push(`${name}（${Math.round(blob.size / 1024)}KB・上限 ${SIL_MAX_PNG_BYTES / 1024}KB 超過）`);
+      return;
+    }
+    if (byDex.has(dex)) duplicateCount++;
+    else addedCount++;
+    byDex.set(dex, { dex, name, blob }); // last file wins per dex
+  };
+
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name) || f.type.includes('zip')) {
+      const { images } = await extractZip(f);
+      if (!images.length) skipped.push(`${f.name}（ZIP内に画像が見つかりません）`);
+      for (const img of images) {
+        if (/\.png$/i.test(img.name)) consider(img.name, img.blob);
+        else skipped.push(`${img.name}（PNG以外は対象外）`);
+      }
+    } else if (/\.png$/i.test(f.name)) {
+      consider(f.name, f);
+    } else {
+      skipped.push(`${f.name}（ZIP/PNG以外は対象外）`);
+    }
+  }
+
+  state.silhouette.queue = Array.from(byDex.values()).sort((a, b) => a.dex - b.dex);
+  silRenderQueueSummary(
+    `／今回追加 ${addedCount}件${duplicateCount ? `・重複上書き ${duplicateCount}件` : ''}${skipped.length ? `・対象外 ${skipped.length}件` : ''}`
+  );
+  silSetStatus(
+    skipped.length
+      ? `対象外 ${skipped.length}件を除いてキューに入れました。内容を確認して「一括登録」を押してください。`
+      : 'キューに入れました。内容を確認して「一括登録」を押してください。',
+    skipped.length ? 'err' : 'ok'
+  );
+  silSetFailures(skipped.slice(0, 50));
+}
+
+function silBlobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+    reader.onerror = () => reject(new Error('ファイルを読めませんでした'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function silUploadQueue() {
+  if (isAnyCatalogMutationInFlight()) {
+    showToast(`${getActiveMutationLabel()}の実行中はシルエットを登録できません`);
+    return;
+  }
+  const queue = state.silhouette.queue;
+  if (!queue.length) return;
+  silSaveWorkerUrl();
+  if (!silWorkerBase()) {
+    silSetStatus('シルエットWorker URLを設定してください。', 'err');
+    return;
+  }
+  if (!state.adminKey) {
+    silSetStatus('上の接続設定に管理者合言葉（ADMIN_KEY）を入力してください。', 'err');
+    return;
+  }
+  if (!confirm(`シルエット ${queue.length}件を専用KVへ一括登録しますか？\n（同じ図鑑番号の既存シルエットは上書きされます）`)) return;
+
+  const lockToken = acquireMutationLock('silhouette_import');
+  if (!lockToken) return;
+  const savedDex = new Set();
+  const failureLines = [];
+  let lastVersion = null;
+  try {
+    // Chunk by item count and approximate base64 size.
+    const chunks = [];
+    let chunk = [];
+    let chunkBytes = 0;
+    for (const item of queue) {
+      const est = Math.ceil(item.blob.size * 1.37) + 64;
+      if (chunk.length && (chunk.length >= SIL_CHUNK_ITEMS || chunkBytes + est > SIL_CHUNK_BASE64_BYTES)) {
+        chunks.push(chunk);
+        chunk = [];
+        chunkBytes = 0;
+      }
+      chunk.push(item);
+      chunkBytes += est;
+    }
+    if (chunk.length) chunks.push(chunk);
+
+    for (let i = 0; i < chunks.length; i++) {
+      silSetStatus(`登録中… ${savedDex.size}/${queue.length}件（${i + 1}/${chunks.length} チャンク）`);
+      const items = [];
+      for (const item of chunks[i]) {
+        items.push({ dex: item.dex, pngBase64: await silBlobToBase64(item.blob) });
+      }
+      const res = await silFetch('/admin/silhouette', { method: 'POST', body: { items }, withKey: true });
+      for (const dex of res.saved || []) savedDex.add(dex);
+      if (res.version != null) lastVersion = res.version;
+      const nameByDex = new Map(chunks[i].map((x) => [x.dex, x.name]));
+      for (const f of res.failed || []) {
+        failureLines.push(`${nameByDex.get(f.dex) || `#${f.dex}`}（${f.error}）`);
+      }
+    }
+
+    // Keep only unsaved items in the queue so a retry sends just those.
+    state.silhouette.queue = queue.filter((x) => !savedDex.has(x.dex));
+    silRenderQueueSummary();
+    const failCount = queue.length - savedDex.size;
+    const summary = `シルエット登録: 成功 ${savedDex.size}件 / 失敗 ${failCount}件${lastVersion != null ? `（版 ${lastVersion}）` : ''}`;
+    silSetStatus(failCount ? `⚠️ ${summary}。失敗分はキューに残しました。` : `✅ ${summary}`, failCount ? 'err' : 'ok');
+    silSetFailures(failureLines.slice(0, 50));
+    recordOpLog({
+      action: 'silhouette',
+      target: `シルエット一括登録（${queue.length}件）`,
+      status: failCount ? (savedDex.size ? 'partial' : 'error') : 'ok',
+      detail: summary
+    });
+    showToast(summary);
+  } catch (err) {
+    state.silhouette.queue = queue.filter((x) => !savedDex.has(x.dex));
+    silRenderQueueSummary();
+    silSetStatus(`エラー: ${err.message}（登録済み ${savedDex.size}件・残りはキューに保持）`, 'err');
+    silSetFailures(failureLines.slice(0, 50));
+    recordOpLog({
+      action: 'silhouette',
+      target: `シルエット一括登録（${queue.length}件）`,
+      status: savedDex.size ? 'partial' : 'error',
+      detail: `${err.message}（登録済み ${savedDex.size}件）`
+    });
+  } finally {
+    releaseMutationLock(lockToken);
+  }
+}
+
+silLoadWorkerUrl();
+$('#inp-sil-worker-url')?.addEventListener('change', silSaveWorkerUrl);
+$('#btn-sil-check')?.addEventListener('click', () => { silCheckManifest(); });
+$('#btn-sil-pick')?.addEventListener('click', () => { $('#inp-sil-files')?.click(); });
+$('#inp-sil-files')?.addEventListener('change', (e) => {
+  silHandlePickedFiles(e.target.files).catch((err) => silSetStatus(`エラー: ${err.message}`, 'err'));
+  e.target.value = '';
+});
+$('#btn-sil-upload')?.addEventListener('click', () => { silUploadQueue(); });

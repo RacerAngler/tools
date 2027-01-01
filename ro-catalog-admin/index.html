@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.26">
+  <link rel="stylesheet" href="./admin.css?v=1.5.27">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.26</span>
+          <span class="pill-ver mono">v1.5.27</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -175,6 +175,23 @@
           <div id="bulk-progress" class="status-msg" hidden></div>
           <div id="bulk-retry-guide" class="trouble-guide-box" role="note" hidden></div>
           <button id="btn-bulk-upload" class="btn btn-primary btn-block" type="button" hidden>☁️ 選択項目をKVへ一括登録</button>
+        </div>
+
+        <!-- Silhouette Bulk Import Card (dedicated Worker + KV) -->
+        <div class="card">
+          <h2 class="sec-title">👤 シルエット取り込み</h2>
+          <p class="help-text">既定表示用シルエット（128px透過PNG）を専用Worker＋専用KVへ一括登録します。ファイル名は <code>図鑑番号4桁_英語名.png</code>（例: <code>0025_Pikachu.png</code>）形式で、ZIPまたは複数PNGをそのまま選べます。同じ図鑑番号は上書きされます。管理キーは上の接続設定の管理者合言葉（ADMIN_KEY）を流用します（シルエットWorkerにも同じ値を設定してください）。</p>
+          <label class="field">
+            <span class="field-lbl">シルエットWorker URL（URLのみ端末保存）</span>
+            <input id="inp-sil-worker-url" class="input mono" type="url" placeholder="https://silhouette.poketradeboard.workers.dev" autocomplete="off">
+          </label>
+          <button id="btn-sil-check" class="btn btn-secondary btn-sm btn-block" type="button">🔍 登録状況を確認（manifest）</button>
+          <input id="inp-sil-files" type="file" accept=".zip,application/zip,.png,image/png" multiple hidden>
+          <button id="btn-sil-pick" class="btn btn-accent btn-block" type="button" style="margin-top:8px;">📂 ZIPまたはPNGを選ぶ</button>
+          <p id="sil-queue-summary" class="status-msg" hidden></p>
+          <button id="btn-sil-upload" class="btn btn-primary btn-block" type="button" style="margin-top:8px;" disabled>☁️ シルエットを一括登録</button>
+          <p id="sil-status" class="status-msg" hidden></p>
+          <pre id="sil-failures" class="orphan-keys-pre mono" hidden></pre>
         </div>
       </section>
 
@@ -413,6 +430,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.26"></script>
+  <script type="module" src="./admin.js?v=1.5.27"></script>
 </body>
 </html>

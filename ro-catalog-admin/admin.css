@@ -492,7 +492,7 @@ details[open] > .card-summary::after { transform: rotate(180deg); }
   border: 1.5px solid var(--border);
 }
 .status-msg.is-ok { background: var(--teal-soft); border-color: var(--teal); color: var(--teal); }
-.status-msg.is-err { background: rgba(225, 29, 72, 0.12); border-color: var(--red); color: var(--red); }
+.status-msg.is-err, .status-msg.is-error { background: rgba(225, 29, 72, 0.12); border-color: var(--red); color: var(--red); }
 
 .divider {
   height: 1px;

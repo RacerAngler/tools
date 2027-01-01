@@ -11718,3 +11718,18 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
 /* v1.9.3-proto.15: server share / inbox settings rows */
 .server-share-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--border,#e2e8f0);font-size:.9em}
 .server-share-row-btns{display:flex;gap:4px;flex-shrink:0}
+
+/* v1.9.3-proto.29: guest footer actions always stay on one row.
+   The QR-alt button is the third item; the old 2-column grid wrapped it
+   onto a second row and doubled the footer height. Flex nowrap with a
+   shrinkable main CTA keeps phrases / send / QR side by side at any
+   width or language length. */
+.guest-footer{gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+.guest-cta-note{margin:0;font-size:.72rem;line-height:1.35}
+.guest-cta-note:empty{display:none}
+.guest-footer-actions{display:flex;flex-wrap:nowrap;gap:8px;align-items:stretch}
+.guest-footer-actions .guest-phrases-btn{flex:0 0 48px;min-width:48px;padding:0}
+.guest-footer-actions #btn-generate-return-qr{flex:1 1 auto;width:auto;min-width:0;min-height:44px;padding:0 10px;overflow:hidden}
+.guest-footer-actions #btn-generate-return-qr>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.guest-footer-actions #btn-generate-return-qr .req-mutual-pill{flex:0 0 auto}
+.guest-footer-actions .guest-qr-alt-btn{flex:0 0 auto;min-height:44px;padding:0 10px}

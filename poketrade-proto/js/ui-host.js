@@ -2816,50 +2816,93 @@ export class HostUI {
     return prefs.roCatalogEnabled === true ? resolveCatalogBaseUrl(prefs) : '';
   }
 
-  async _loadCatalogForCsv() {
-    if (this.bulk.csvCatalogLoading || this._isRefreshingCatalog) return;
+  // Single preview action: one explicit press opts in to BOTH Pokémon
+  // image display and the costume/background catalog, then candidate
+  // images are fetched and shown. The Settings tab keeps the two as
+  // separate toggles, so either can be turned back off independently
+  // and an existing catalog setting is never reset by merely opening
+  // the preview (this runs only on the button press).
+  async _showPreviewImages() {
+    if (this.bulk.csvCatalogLoading) return;
     const lang = this.lang;
-    const prefs = this.store.getState().prefs || {};
-    const baseUrl = resolveCatalogManifestBaseUrl(prefs);
-    if (!baseUrl || navigator.onLine === false) {
-      this.showToast(t('catalogLoadFail', lang), { duration: 4200 });
-      return;
-    }
+    const catalogWasOff = this.store.getState().prefs?.roCatalogEnabled !== true;
+    this.store.setPokemonImagesOptIn(true);
+    this.store.setRoCatalogEnabled(true);
+    const imgToggle = document.querySelector('#toggle-pokemon-images');
+    if (imgToggle) imgToggle.checked = true;
+    const roToggle = document.querySelector('#toggle-ro-catalog');
+    if (roToggle) roToggle.checked = true;
+    const roBox = document.querySelector('#ro-catalog-settings-box');
+    if (roBox) roBox.hidden = false;
+    this.renderLists();
+    this.onCatalogUpdated?.();
+    // Keep the single button visible (disabled, loading label) until
+    // candidate thumbnails are in, even though both settings are
+    // already on.
     this.bulk.csvCatalogLoading = true;
-    this._renderCsvCatalogLoadBar();
+    this._renderPreviewImagesBar();
     try {
-      const res = await syncCatalogManifest(baseUrl, { force: true, manual: true });
-      if (!res?.ok || !res.manifest) {
+      if (!catalogWasOff) {
+        // Catalog already on: thumbs skipped while silhouette mode was
+        // on are fetched now so the candidates actually appear.
+        await this._fetchPreviewCandidateThumbs();
+        this._renderCsvPreviewHtml();
+        this.onStateChanged?.();
+        return;
+      }
+      const prefs = this.store.getState().prefs || {};
+      const baseUrl = resolveCatalogManifestBaseUrl(prefs);
+      if (!baseUrl || navigator.onLine === false) {
+        // Both settings stay on (explicit press); sprites show and any
+        // already-matched candidate thumbs are still attempted.
+        await this._fetchPreviewCandidateThumbs();
+        this._renderCsvPreviewHtml();
+        this.onStateChanged?.();
         this.showToast(t('catalogLoadFail', lang), { duration: 4200 });
         return;
       }
-      // Explicit load = opt-in: turn the persistent catalog setting on.
-      this.store.setRoCatalogEnabled(true);
+      const res = await syncCatalogManifest(baseUrl, { force: true, manual: true });
+      if (!res?.ok || !res.manifest) {
+        await this._fetchPreviewCandidateThumbs();
+        this._renderCsvPreviewHtml();
+        this.onStateChanged?.();
+        this.showToast(t('catalogLoadFail', lang), { duration: 4200 });
+        return;
+      }
       this.onCatalogUpdated?.();
       if ((this._el('#input-bulk-csv')?.value || '').trim()) {
+        // Re-parse so rows re-match against the fresh manifest, then
+        // fetch candidate thumbs deterministically (the parse stage-1
+        // fetch is fire-and-forget and may not have landed yet).
         await this._parseAndPreviewCsv();
+        await this._fetchPreviewCandidateThumbs();
+        this._renderCsvPreviewHtml();
       } else {
+        await this._fetchPreviewCandidateThumbs();
         this._renderCsvPreviewHtml();
       }
       this.onStateChanged?.();
       this.showToast(t('toastRoCatalogEnabled', lang), { duration: 3200 });
     } catch {
+      await this._fetchPreviewCandidateThumbs().catch(() => {});
+      this._renderCsvPreviewHtml();
+      this.onStateChanged?.();
       this.showToast(t('catalogLoadFail', lang), { duration: 4200 });
     } finally {
       this.bulk.csvCatalogLoading = false;
-      this._renderCsvCatalogLoadBar();
+      this._renderPreviewImagesBar();
     }
   }
 
-  _renderCsvCatalogLoadBar() {
-    // The load bar is rendered inside the CSV preview, directly above the list.
+  _renderPreviewImagesBar() {
+    // The bar is rendered inside the CSV preview, directly above the list.
     // Re-rendering the preview reflects loading / loaded / failed states.
     if ((this.bulk.csvParsed || []).length) this._renderCsvPreviewHtml();
   }
 
   _renderBulkModal() {
     const lang = this.lang;
-    this._renderCsvCatalogLoadBar();
+    this._renderPreviewImagesBar();
     this._el('#bulk-modal-title').textContent = t('bulkModalTitle', lang);
     const gTitle = this._el('#bulk-mini-guide-title');
     if (gTitle) gTitle.textContent = t('bulkMiniGuideTitle', lang);
@@ -3968,24 +4011,22 @@ export class HostUI {
       ? `<details class="bulk-uncertain-notes"><summary>${escapeHtml(t('bulkUncertainNotesTitle', lang))}</summary><ul>${uncertainNotes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul></details>`
       : '';
 
-    // One short guidance bar for candidate images. The two settings
-    // stay separate (catalog setting is kept for existing users);
-    // only the guidance is combined, and the button names say it all.
+    // One button, no guidance text: the silhouettes in the rows below
+    // plus this single action. Pressing it turns on both Pokémon
+    // image display and the costume/background catalog (Settings
+    // keeps them as separate toggles). Shown while either is off, and
+    // while loading after the press.
     const hasCandidateImages = parsed.some((row) => row.ok && (
       row.roCostumeItem || row.roBgItem
       || (row.roCostumeCandidates && row.roCostumeCandidates.length)
       || (row.roBgCandidates && row.roBgCandidates.length)
     ));
-    const needsImagesOptIn = shouldUseSilhouette() && hasCandidateImages;
-    const needsCatalogLoad = catalogNotLoaded && hasCandidateImages;
-    const imagesGuideBarHtml = (needsImagesOptIn || needsCatalogLoad)
+    const showImagesBar = hasCandidateImages
+      && (shouldUseSilhouette() || catalogNotLoaded || this.bulk.csvCatalogLoading);
+    const imagesGuideBarHtml = showImagesBar
       ? `
-        <div class="guest-ro-load-bar">
-          <div class="guest-ro-load-info">
-            <span class="guest-ro-load-note">${escapeHtml(t('previewImagesNote', lang))}</span>
-          </div>
-          ${needsImagesOptIn ? `<button class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" data-images-opt-in="1">${escapeHtml(t('btnPreviewImagesOptIn', lang))}</button>` : ''}
-          ${needsCatalogLoad ? `<button id="btn-csv-load-catalog" class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" ${this.bulk.csvCatalogLoading ? 'disabled' : ''}>${escapeHtml(t(this.bulk.csvCatalogLoading ? 'catalogLoadLoading' : 'btnPreviewCatalogShow', lang))}</button>` : ''}
+        <div class="guest-ro-load-bar preview-images-bar">
+          <button class="btn btn-secondary btn-xs guest-ro-load-btn preview-images-btn" type="button" data-preview-show-images="1" ${this.bulk.csvCatalogLoading ? 'disabled' : ''}>${escapeHtml(t(this.bulk.csvCatalogLoading ? 'catalogLoadLoading' : 'btnPreviewShowImages', lang))}</button>
         </div>
       `
       : '';
@@ -4168,20 +4209,6 @@ export class HostUI {
       setTimeout(() => target.classList.remove('is-check-flash'), 2600);
     });
 
-    previewEl.querySelector('[data-images-opt-in]')?.addEventListener('click', async () => {
-      this.store.setPokemonImagesOptIn(true);
-      const toggle = document.querySelector('#toggle-pokemon-images');
-      if (toggle) toggle.checked = true;
-      this.renderLists();
-      // Candidate thumbnails are fetched only when the catalog is
-      // loaded; without it, re-rendering shows the step-2 catalog
-      // load bar. With it, fetch any missing thumbs first so the
-      // candidates actually appear (re-parsing alone did not fetch
-      // thumbs that were skipped while silhouette mode was on).
-      await this._fetchPreviewCandidateThumbs();
-      this._renderCsvPreviewHtml();
-    });
-
     previewEl.querySelectorAll('[data-bulk-resolve]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const action = btn.dataset.bulkResolve;
@@ -4233,8 +4260,8 @@ export class HostUI {
 
     this._renderBulkRoBrowsePortal();
 
-    previewEl.querySelector('#btn-csv-load-catalog')?.addEventListener('click', () => {
-      this._loadCatalogForCsv();
+    previewEl.querySelector('[data-preview-show-images]')?.addEventListener('click', () => {
+      this._showPreviewImages();
     });
 
     previewEl.querySelectorAll('[data-ro-refresh-unmatched]').forEach((btn) => {

@@ -11237,6 +11237,19 @@ html[data-theme="dark"] .guest-ro-load-btn {
   border-color: #14B8A6;
   color: #5EEAD4;
 }
+/* v1.9.3-proto.14: import-preview bar is one full-width button with no
+   guidance text, so nothing is squeezed vertically beside nowrap
+   buttons; the label may wrap instead of overflowing. */
+.preview-images-bar {
+  justify-content: stretch;
+}
+.preview-images-btn {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 36px;
+  white-space: normal;
+  line-height: 1.25;
+}
 
 /* ==================== v1.8.8-proto.1: Per-QR Expiry Presets ==================== */
 .export-seg-4 {

@@ -108,6 +108,10 @@ export function payloadFingerprint(payload) {
 export function decideBoardSync({ serverPayload, serverRev, localPayload, marker }) {
   if (!serverPayload) return 'upload';
   if (stableStringify(serverPayload) === stableStringify(localPayload)) return 'none';
+  // An empty device must never silently overwrite a non-empty server
+  // board (e.g. list deleted while logged out, then logged back in):
+  // always ask, whatever the marker says.
+  if (isEmptyBoardPayload(localPayload) && !isEmptyBoardPayload(serverPayload)) return 'choice';
   if (!marker || !Number.isInteger(marker.rev)) return 'choice';
   const localHash = payloadFingerprint(localPayload);
   const localChanged = localHash !== marker.hash;
@@ -834,6 +838,11 @@ async function handleLogout() {
   // the user logs in again with the Google button, even if the POST
   // cannot reach the server.
   try { window.localStorage.setItem(LOGGED_OUT_KEY, '1'); } catch {}
+  // Drop the sync marker: after an explicit logout the next login must
+  // compare against the server afresh (choice modal when they differ),
+  // not treat edits made while logged out as a normal offline upload.
+  S.marker = null;
+  try { window.localStorage.removeItem(MARKER_KEY); } catch {}
   try { window.google?.accounts?.id?.disableAutoSelect(); } catch {}
   clearSessionState();
   S.remaining = null;
@@ -953,13 +962,24 @@ async function handleServerRead() {
       handleSessionExpired();
       S.readStatusKey = 'serverReadNeedLogin';
       S.readStatusVars = {};
+    } else if (status === 413) {
+      S.readStatusKey = 'serverReadTooLarge';
+      S.readStatusVars = {};
+    } else if (status === 400) {
+      S.readStatusKey = 'serverReadBadImage';
+      S.readStatusVars = {};
+    } else if (status === 502 || status === 503) {
+      S.readStatusKey = 'serverReadServerError';
+      S.readStatusVars = {};
     } else {
       S.readStatusKey = 'serverReadFailed';
       S.readStatusVars = {};
     }
-  } catch {
+  } catch (err) {
     if (!sessionIsCurrent(generation, userId)) return;
-    S.readStatusKey = 'serverReadFailed';
+    S.readStatusKey = err?.message === 'images too large' ? 'serverReadTooLarge'
+      : err?.message === 'bad image' ? 'serverReadBadImage'
+      : 'serverReadFailed';
     S.readStatusVars = {};
   } finally {
     S.reading = false;

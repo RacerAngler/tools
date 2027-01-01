@@ -419,7 +419,8 @@ export class GuestUI {
       showMatchPopup,
       mediaRef,
       catalogRef: res.catalogRef || catalogRef,
-      shareId
+      shareId,
+      mediaBundle: res.mediaBundle || null
     });
   }
 
@@ -508,7 +509,7 @@ export class GuestUI {
     }
   }
 
-  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '', shareId = '' } = {}) {
+  async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '', shareId = '', mediaBundle = null } = {}) {
     this.isCatalogMode = false;
     this.catalogReuseGuestId = null;
     this.activeInboxRef = String(inboxRef || '');
@@ -535,6 +536,10 @@ export class GuestUI {
 
     try {
       const payload = await decodeHostPayload(token);
+      // proto.19: host custom/background images embedded in the server
+      // share. Inline images follow silhouette mode (store resolvers),
+      // so they stay hidden until the guest opts in to images.
+      if (mediaBundle) applyMediaBundleToPayload(payload, mediaBundle);
       this.hostPayload = payload;
       this.activeToken = token;
       this.activeCatalogRef = String(catalogRef || '');

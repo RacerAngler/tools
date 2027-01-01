@@ -16,7 +16,7 @@ import {
   decodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, encodeInboxRef, publishCloudBoard, getSharedKvOwnerId, inboxOwnerMatches } from './media-sync.js';
+import { uploadMediaBundle, buildCompressedMediaBundle, normalizeWorkerBaseUrl, createHostInbox, encodeInboxRef, publishCloudBoard, getSharedKvOwnerId, inboxOwnerMatches } from './media-sync.js';
 import { resolveCatalogManifestBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
 import { isServerLoggedIn, ensureServerShare, listServerInbox, markServerInboxRead } from './server-sync.js';
 
@@ -181,15 +181,23 @@ export class RequestsUI {
       // Logged in: QR issuance is the server share_id form (proto.15) at
       // any list size, so 81+ no longer needs the personal KV Worker and
       // the guest inbox comes with the same id.
+      const shareMedia = await buildCompressedMediaBundle({
+        wants: activeWants, offers: activeOffers,
+        customImages: state.customImages || {}, bgImages: state.bgImages || {}
+      });
       const share = await ensureServerShare({
         payloadToken: encoded.token,
         catalogRef,
+        mediaBundle: shareMedia,
         ttlSeconds: selectedTtlSec,
         minRemainingMs,
         label: state.profile.nickname || null
       });
       if (share.ok && share.shareId) {
         shareId = share.shareId;
+        if (Number(share.mediaDropped) > 0) {
+          this.showToast(t('toastShareMediaTrimmed', state.prefs.hostLang, { n: share.mediaDropped }), { duration: 4200 });
+        }
         if (Number(share.expiresAt) > 0) expiryCandidates.push(Number(share.expiresAt));
       } else if (needsCloudBoard && !this._hasKvConfigured()) {
         // No offline/KV fallback can carry this list: surface the error.

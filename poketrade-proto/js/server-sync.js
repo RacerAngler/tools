@@ -1129,8 +1129,71 @@ export function isValidShareId(id) { return SHARE_ID_RE.test(String(id || '')); 
 
 // Snapshot stored in a share: same shape the personal-KV cloud board used
 // ({ v:2, d:<host token>, c:<catalogRef> }), so guest decoding is shared.
-export function buildSharePayload(token, catalogRef = '') {
-  return { v: 2, d: String(token || ''), c: String(catalogRef || '') };
+// proto.19 adds m:<media bundle> — the host's custom/background images
+// for the listed items, in the personal-KV media bundle shape — so the
+// guest screen shows them again (silhouette mode still hides them:
+// resolveCustomImage/resolveBgImage gate inline images). Shares issued
+// before proto.19 have no m and parse exactly as before.
+export const MAX_SHARE_PAYLOAD_BYTES = 512 * 1024;
+
+export function sanitizeShareMediaBundle(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (!raw.imgs || typeof raw.imgs !== 'object' || Array.isArray(raw.imgs)) return null;
+  const imgs = {};
+  for (const [k, v] of Object.entries(raw.imgs)) {
+    if (k && typeof v === 'string' && v.startsWith('data:image/')) imgs[k] = v;
+  }
+  if (!Object.keys(imgs).length) return null;
+  const rows = (list) => (Array.isArray(list) ? list : [])
+    .filter((r) => Array.isArray(r) && Number.isInteger(r[0]) && r[0] >= 0)
+    .map((r) => [r[0], imgs[r[1]] ? String(r[1]) : '', imgs[r[2]] ? String(r[2]) : ''])
+    .filter((r) => r[1] || r[2]);
+  const w = rows(raw.w);
+  const o = rows(raw.o);
+  if (!w.length && !o.length) return null;
+  const used = new Set([...w, ...o].flatMap((r) => [r[1], r[2]]).filter(Boolean));
+  for (const k of Object.keys(imgs)) if (!used.has(k)) delete imgs[k];
+  return { v: 1, imgs, w, o };
+}
+
+export function buildSharePayload(token, catalogRef = '', mediaBundle = null) {
+  const payload = { v: 2, d: String(token || ''), c: String(catalogRef || '') };
+  const m = sanitizeShareMediaBundle(mediaBundle);
+  if (m) payload.m = m;
+  return payload;
+}
+
+function sharePayloadBytes(payload) {
+  return new TextEncoder().encode(JSON.stringify(payload)).length;
+}
+
+// Fit the media bundle into the server's 512KB share-payload cap.
+// Overflow policy: images are compressed first (caller), then dropped
+// largest-first until the payload fits; the QR itself is always issued
+// (a share without some images beats no QR / a 413). Returns the fitted
+// bundle (or null) plus included/dropped image counts for the host toast.
+export function fitShareMediaBundle(token, catalogRef, mediaBundle) {
+  const bundle = sanitizeShareMediaBundle(mediaBundle);
+  if (!bundle) return { bundle: null, included: 0, dropped: 0 };
+  const total = Object.keys(bundle.imgs).length;
+  const work = { v: 1, imgs: { ...bundle.imgs }, w: bundle.w.map((r) => [...r]), o: bundle.o.map((r) => [...r]) };
+  let dropped = 0;
+  while (Object.keys(work.imgs).length
+      && sharePayloadBytes(buildSharePayload(token, catalogRef, work)) > MAX_SHARE_PAYLOAD_BYTES) {
+    const largest = Object.entries(work.imgs).sort((a, b) => b[1].length - a[1].length)[0][0];
+    delete work.imgs[largest];
+    dropped++;
+    for (const list of [work.w, work.o]) {
+      for (const row of list) {
+        if (row[1] === largest) row[1] = '';
+        if (row[2] === largest) row[2] = '';
+      }
+    }
+    work.w = work.w.filter((r) => r[1] || r[2]);
+    work.o = work.o.filter((r) => r[1] || r[2]);
+  }
+  const fitted = sanitizeShareMediaBundle(work);
+  return { bundle: fitted, included: fitted ? Object.keys(fitted.imgs).length : 0, dropped: total - (fitted ? Object.keys(fitted.imgs).length : 0) };
 }
 export function parseSharePayload(payload) {
   if (typeof payload === 'string') {
@@ -1139,14 +1202,14 @@ export function parseSharePayload(payload) {
       try {
         const inner = JSON.parse(raw);
         if (inner && typeof inner.d === 'string' && inner.d.trim()) {
-          return { token: inner.d.trim(), catalogRef: typeof inner.c === 'string' ? inner.c.trim() : '' };
+          return { token: inner.d.trim(), catalogRef: typeof inner.c === 'string' ? inner.c.trim() : '', mediaBundle: sanitizeShareMediaBundle(inner.m) };
         }
       } catch { /* fall through: treat as bare token */ }
     }
-    return raw ? { token: raw, catalogRef: '' } : null;
+    return raw ? { token: raw, catalogRef: '', mediaBundle: null } : null;
   }
   if (payload && typeof payload === 'object' && typeof payload.d === 'string' && payload.d.trim()) {
-    return { token: payload.d.trim(), catalogRef: typeof payload.c === 'string' ? payload.c.trim() : '' };
+    return { token: payload.d.trim(), catalogRef: typeof payload.c === 'string' ? payload.c.trim() : '', mediaBundle: sanitizeShareMediaBundle(payload.m) };
   }
   return null;
 }
@@ -1222,12 +1285,14 @@ function saveShareCache(entry) {
 // so reopening the QR modal does not burn the 50-active-share cap. The
 // cache is keyed by account, so an account switch never reuses a share
 // owned by the previous login.
-export async function ensureServerShare({ payloadToken, catalogRef = '', ttlSeconds, minRemainingMs = 0, label = null } = {}) {
+export async function ensureServerShare({ payloadToken, catalogRef = '', mediaBundle = null, ttlSeconds, minRemainingMs = 0, label = null } = {}) {
   if (!S.loggedIn) return { ok: false, reason: 'login_required' };
   const token = String(payloadToken || '').trim();
   if (!token) return { ok: false, reason: 'no_payload' };
   const ttl = Math.max(60, Math.min(90 * 24 * 60 * 60, Math.round(Number(ttlSeconds) || 86400)));
-  const payload = buildSharePayload(token, catalogRef);
+  const fitted = fitShareMediaBundle(token, catalogRef, mediaBundle);
+  const payload = buildSharePayload(token, catalogRef, fitted.bundle);
+  const mediaInfo = { mediaIncluded: fitted.included, mediaDropped: fitted.dropped };
   const hash = payloadFingerprint({ payload, ttl });
   const now = Date.now();
   const minRem = Math.max(60000, Number(minRemainingMs) || Math.round(ttl * 0.7 * 1000));
@@ -1235,7 +1300,7 @@ export async function ensureServerShare({ payloadToken, catalogRef = '', ttlSeco
   if (cached && cached.userId === S.userId && cached.hash === hash
       && isValidShareId(cached.shareId) && Number(cached.expiresAt) - now >= minRem) {
     return {
-      ok: true, reused: true, shareId: cached.shareId,
+      ok: true, reused: true, shareId: cached.shareId, ...mediaInfo,
       createdAt: Number(cached.createdAt) || now,
       expiresAt: Number(cached.expiresAt), ttlSeconds: ttl
     };
@@ -1247,7 +1312,7 @@ export async function ensureServerShare({ payloadToken, catalogRef = '', ttlSeco
       createdAt: created.createdAt, expiresAt: created.expiresAt, ttlSeconds: ttl
     });
   }
-  return created;
+  return { ...created, ...mediaInfo };
 }
 
 export async function listServerShares(limit = 50) {
@@ -1275,7 +1340,7 @@ export async function fetchServerShare(shareId) {
   const parsed = parseSharePayload(data?.payload);
   if (!parsed) return { ok: false, status, reason: 'bad_response' };
   return {
-    ok: true, shareId, payload: parsed.token, catalogRef: parsed.catalogRef,
+    ok: true, shareId, payload: parsed.token, catalogRef: parsed.catalogRef, mediaBundle: parsed.mediaBundle || null,
     label: data.label ?? null,
     createdAt: Number(data.createdAt) || 0, expiresAt: Number(data.expiresAt) || 0
   };

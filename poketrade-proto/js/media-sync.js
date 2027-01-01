@@ -323,6 +323,16 @@ async function compressBundleForUpload(bundle) {
   return { ...bundle, imgs: outImgs };
 }
 
+// Compressed bundle for embedding in a server share payload (proto.19):
+// same { v, imgs, w, o } shape the personal-KV media upload used, so the
+// guest-side applyMediaBundleToPayload is shared. Null when the lists
+// use no custom/background images.
+export async function buildCompressedMediaBundle({ wants = [], offers = [], customImages = {}, bgImages = {} } = {}) {
+  const bundle = buildMediaBundle({ wants, offers, customImages, bgImages });
+  if (!bundle) return null;
+  return compressBundleForUpload(bundle);
+}
+
 export function computeMediaBundleSignature(baseUrl, bundle) {
   const raw = `${baseUrl}|${JSON.stringify(bundle)}`;
   let h1 = 0x811c9dc5;

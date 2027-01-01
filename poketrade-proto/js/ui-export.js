@@ -15,7 +15,7 @@ import {
   buildHostShareUrl,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard, ensureBoardInbox } from './media-sync.js';
+import { uploadMediaBundle, buildCompressedMediaBundle, normalizeWorkerBaseUrl, publishCloudBoard, ensureBoardInbox } from './media-sync.js';
 import { isServerLoggedIn, ensureServerShare } from './server-sync.js';
 import { resolveCatalogManifestBaseUrl, buildCatalogQrRef, hydrateStoreRoAssets } from './catalog-sync.js';
 import { IS_PROTO, CLOUD_BOARD_HISTORY_LIMIT } from './store.js';
@@ -1911,10 +1911,13 @@ export class ExportUI {
     const needsCloudQr = qrStats.isOverMax || Boolean(prefs.useCloudBoardQr);
     const loggedIn = isServerLoggedIn();
     // Printed QR: a server share replaces the KV cloud board / board
-    // inbox when logged in and the QR needs the cloud (81+ / link mode)
-    // or the host opted into receiving guest wishes. Otherwise the
-    // printed QR stays the never-expiring offline form.
-    const useServerShare = loggedIn && (needsCloudQr || Boolean(this.opts.includeBoardInbox));
+    // inbox when logged in and the QR needs the cloud (81+ / link mode),
+    // the host opted into receiving guest wishes, or the lists use
+    // custom/background images the guest should see (proto.19: embedded
+    // in the share payload). Otherwise the printed QR stays the
+    // never-expiring offline form.
+    const hasPersonalMedia = [...activeWants, ...activeOffers].some((it) => Boolean(it?.customImageId || it?.bgImageId || it?.customImage || it?.bgImage));
+    const useServerShare = loggedIn && (needsCloudQr || Boolean(this.opts.includeBoardInbox) || hasPersonalMedia);
     if (needsCloudQr && !kvReady && !loggedIn) return null;
 
     const encoded = await encodeHostPayload({
@@ -1942,15 +1945,23 @@ export class ExportUI {
     let boardRef = '';
     let shareId = '';
     if (useServerShare) {
+      const shareMedia = await buildCompressedMediaBundle({
+        wants: activeWants, offers: activeOffers,
+        customImages: state.customImages || {}, bgImages: state.bgImages || {}
+      });
       const share = await ensureServerShare({
         payloadToken: encoded.token,
         catalogRef,
+        mediaBundle: shareMedia,
         ttlSeconds: BOARD_TTL_SEC,
         minRemainingMs: BOARD_MIN_REMAINING_MS,
         label: state.profile.nickname || null
       });
       if (share.ok && share.shareId) {
         shareId = share.shareId;
+        if (Number(share.mediaDropped) > 0) {
+          warnings.push(t('toastShareMediaTrimmed', hLang, { n: share.mediaDropped }));
+        }
         if (Number(share.expiresAt) > 0) expiryCandidates.push(Number(share.expiresAt));
       } else if (needsCloudQr && !kvReady) {
         warnings.push(t(share.reason === 'too_many' ? 'toastServerShareTooMany' : 'toastServerShareFailed', hLang));

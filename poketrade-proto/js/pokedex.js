@@ -4,6 +4,7 @@
 // ==========================================================================
 
 import { getFormLabel } from './i18n.js';
+import { shouldUseSilhouette, getSilhouetteUrl } from './display-images.js';
 
 export const POKEDEX_SCHEMA_VERSION = 2;
 export const SPRITE_CACHE_NAME = 'poketrade-sprites-v1';
@@ -649,6 +650,14 @@ function resolveVisualFormSlug(dex, opts) {
 }
 
 export function getArtworkUrl(dex, shiny = false, opts = null) {
+  // Silhouette-by-default display mode (see display-images.js). The
+  // conventional artwork is used when the user opted in, when no
+  // silhouette source is configured yet, or when opts.conventional is
+  // set by the image-load fallback after a silhouette failed to load.
+  if (!opts?.conventional && shouldUseSilhouette()) {
+    const silhouetteUrl = getSilhouetteUrl(dex);
+    if (silhouetteUrl) return silhouetteUrl;
+  }
   const formSlug = resolveVisualFormSlug(dex, opts);
   if (formSlug) {
     return shiny
@@ -670,6 +679,10 @@ export function getArtworkUrl(dex, shiny = false, opts = null) {
 }
 
 export function getNormalArtworkUrl(dex, opts = null) {
+  if (!opts?.conventional && shouldUseSilhouette()) {
+    const silhouetteUrl = getSilhouetteUrl(dex);
+    if (silhouetteUrl) return silhouetteUrl;
+  }
   const formSlug = resolveVisualFormSlug(dex, opts);
   if (formSlug) {
     return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${formSlug}.png`;
@@ -684,6 +697,10 @@ const DEFAULT_SPRITE_SLUGS = new Set([
 ]);
 
 export function getSpriteUrl(dex, shiny = false, opts = null) {
+  if (!opts?.conventional && shouldUseSilhouette()) {
+    const silhouetteUrl = getSilhouetteUrl(dex);
+    if (silhouetteUrl) return silhouetteUrl;
+  }
   const formSlug = resolveVisualFormSlug(dex, opts);
   if (formSlug && !DEFAULT_SPRITE_SLUGS.has(formSlug)) {
     return shiny
@@ -701,12 +718,29 @@ export function getSpriteUrl(dex, shiny = false, opts = null) {
 export function installPokeImgFallback() {
   window.__pokeImgFallback = function (img, dex) {
     const step = Number(img.dataset.fbStep || '0');
+    // Silhouette mode must never fall back to conventional artwork:
+    // a transient load error (lazy-load cancellation on re-render,
+    // network hiccup) used to silently turn every silhouette back
+    // into a real image, defeating the opt-out. Retry the silhouette
+    // once, then show the dex badge instead.
+    if (shouldUseSilhouette()) {
+      if (step === 0) {
+        img.dataset.fbStep = '1';
+        img.loading = 'eager';
+        const url = getSilhouetteUrl(dex);
+        if (url) { img.src = `${url}?retry=1`; return; }
+      }
+      img.onerror = null;
+      img.style.display = 'none';
+      if (img.nextElementSibling) img.nextElementSibling.hidden = false;
+      return;
+    }
     if (step === 0) {
       img.dataset.fbStep = '1';
-      img.src = getNormalArtworkUrl(dex);
+      img.src = getNormalArtworkUrl(dex, { conventional: true });
     } else if (step === 1) {
       img.dataset.fbStep = '2';
-      img.src = getSpriteUrl(dex, false);
+      img.src = getSpriteUrl(dex, false, { conventional: true });
     } else {
       img.onerror = null;
       img.style.display = 'none';

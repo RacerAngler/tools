@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.11">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.12">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p11';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p12';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -327,6 +327,7 @@
                   <span data-i18n="togglePokemonImagesLabel"></span>
                 </label>
                 <p class="field-help" data-i18n="togglePokemonImagesHint" style="margin:0 0 8px;"></p>
+                <p id="pokemon-images-status" class="field-help" role="status" style="margin:0 0 8px;"></p>
                 <label class="cloud-sync-toggle-row" style="margin-bottom:4px;">
                   <input id="toggle-ro-catalog" type="checkbox">
                   <span data-i18n="toggleRoCatalogLabel"></span>
@@ -2599,6 +2600,7 @@
       syncSettingsApproachTtlUi();
       syncCloudFeatureGates();
       if ($('#toggle-pokemon-images')) $('#toggle-pokemon-images').checked = Boolean(state.prefs.pokemonImagesOptIn);
+      if ($('#pokemon-images-status')) $('#pokemon-images-status').textContent = t(state.prefs.pokemonImagesOptIn ? 'pokemonImagesStatusOn' : 'pokemonImagesStatusOff', lang);
       const roOn = Boolean(state.prefs.roCatalogEnabled);
       if ($('#toggle-ro-catalog')) $('#toggle-ro-catalog').checked = roOn;
       if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !roOn;

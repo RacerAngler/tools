@@ -7,6 +7,7 @@
 
 import { SUPPORTED_LANGS, t } from './i18n.js';
 import { getArtworkUrl, getNormalArtworkUrl, getSpriteUrl, sortPokemonItems } from './pokedex.js';
+import { shouldUseSilhouette } from './display-images.js';
 import { resolveCustomImage, resolveBgImage, resolveBgLabel } from './store.js';
 import {
   DEFAULT_QR_ECC,
@@ -1848,6 +1849,15 @@ export class ExportUI {
         const spriteUrl = getSpriteUrl(target.dex, target.shiny, opts) || getSpriteUrl(target.dex, false);
         if (spriteUrl && spriteUrl !== target.url) {
           img = await fetchImageElement(spriteUrl, timeoutBase);
+        }
+      }
+      if (!img && target.dex && !shouldUseSilhouette()) {
+        // Conventional artwork fallback only when images are opted in.
+        // In silhouette mode a failed silhouette stays blank/badge so
+        // exports never silently contain real artwork.
+        const conventionalUrl = getNormalArtworkUrl(target.dex, { ...opts, conventional: true });
+        if (conventionalUrl && conventionalUrl !== target.url) {
+          img = await fetchImageElement(conventionalUrl, timeoutBase);
         }
       }
       return img;

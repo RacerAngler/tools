@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta id="meta-theme-color" name="theme-color" content="#0B1120">
   <title>PokéTrade RO Catalog Admin</title>
-  <link rel="stylesheet" href="./admin.css?v=1.5.27">
+  <link rel="stylesheet" href="./admin.css?v=1.5.29">
 </head>
 <body>
   <div class="admin-shell">
@@ -15,7 +15,7 @@
         <div class="brand-wrap">
           <span class="brand-dot" aria-hidden="true"></span>
           <h1>RO Catalog Admin</h1>
-          <span class="pill-ver mono">v1.5.27</span>
+          <span class="pill-ver mono">v1.5.29</span>
         </div>
         <div class="header-right">
           <button id="btn-theme-cycle" class="btn btn-icon" type="button" aria-label="Theme">🌓</button>
@@ -239,15 +239,7 @@
             <h2 class="sec-title" style="margin:0;">📖 AI参照図鑑</h2>
             <button id="btn-dex-build" class="btn btn-primary btn-xs" type="button">📖 図鑑を生成して保存</button>
           </div>
-          <p class="help-text" style="margin-top:6px;">画像読み取りAIへ参照画像として渡す図鑑です。衣装ピカチュウ図鑑（3枚）はカタログから生成し、アンノーン／ビビヨン図鑑は画像ファイルを選択してください。5枚すべて保存できた場合のみ manifest を更新します。</p>
-          <label class="field" style="margin-top:8px;">
-            <span class="field-lbl">アンノーン図鑑（画像）</span>
-            <input id="inp-dex-unown" type="file" accept="image/*">
-          </label>
-          <label class="field" style="margin-top:8px;">
-            <span class="field-lbl">ビビヨン図鑑（画像）</span>
-            <input id="inp-dex-vivillon" type="file" accept="image/*">
-          </label>
+          <p class="help-text" style="margin-top:6px;">画像読み取りAIへ参照画像として渡す図鑑です。衣装ピカチュウ（2枚）とアンノーン／ビビヨン（1枚）の計3枚を自動生成します。3枚すべて保存できた場合のみ manifest を更新します。</p>
           <p id="dex-status" class="status-msg" hidden></p>
         </div>
 
@@ -430,6 +422,6 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
-  <script type="module" src="./admin.js?v=1.5.27"></script>
+  <script type="module" src="./admin.js?v=1.5.29"></script>
 </body>
 </html>

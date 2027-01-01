@@ -1,5 +1,5 @@
 // ==========================================================================
-// PokéTrade RO Catalog Admin v1.5.26 — Standalone Smartphone Manager
+// PokéTrade RO Catalog Admin v1.5.29 — Standalone Smartphone Manager
 import {
   enrichCityAliases,
   CITY_ALIAS_COUNT,
@@ -11,7 +11,7 @@ import {
   sanitizeCityAliasEntriesClient,
   classifyCityAliasCandidates,
   normalizeThaiPua
-} from './city-aliases.js?v=1.5.26';
+} from './city-aliases.js?v=1.5.29';
 // Zero external dependencies. Communicates strictly with configured Worker:
 //   - GET  /catalog/admin/ping, /catalog/admin/manifest (X-Admin-Key)
 //   - POST /catalog/admin/upsert, /upsert-batch, /export-bundle, /import-bundle (X-Admin-Key)
@@ -5426,13 +5426,28 @@ if (state.workerUrl && state.adminKey) {
   });
 })();
 
-// -------------------- AI Reference Dex (Unown / Vivillon / costume Pikachu) --------------------
-// Generates costume Pikachu dex sheets (6x6, labels = catalog names, Female
-// duplicates removed) on a browser canvas, takes Unown/Vivillon dex images
-// from file inputs, and saves all sheets via POST /catalog/admin/dex.
-// The Worker writes assets first and updates manifest.dex only after every
-// sheet succeeded, so a failure never leaves the manifest pointing at
-// missing sheets.
+// -------------------- AI Reference Dex (3 sheets) --------------------
+// AI-oriented layout: species name only as heading, English labels only
+// (no Japanese, no "Pattern"), thick black section/tile lines, solid white
+// background, minimal margins. Sheets: costume Pikachu x2 (7x8 tiles,
+// generated from the catalog) + Unown/Vivillon x1 (sectioned, form sprites
+// fetched from PokeAPI — the same sprite source the app uses). Saved via
+// POST /catalog/admin/dex; the Worker writes assets first and updates
+// manifest.dex only after every sheet succeeded.
+const DEX_COLS = 7;
+const DEX_TILE_W = 256;
+const DEX_TITLE_H = 44;
+const DEX_PIKA_TILE_H = 208;
+const DEX_FORM_TILE_H = 192;
+const DEX_SPRITE_BASE = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/';
+const DEX_UNOWN = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => [c, `201-${c.toLowerCase()}.png`])
+  .concat([['!', '201-exclamation.png'], ['?', '201-question.png']]);
+const DEX_VIVILLON = [
+  'Archipelago', 'Continental', 'Elegant', 'Garden', 'High Plains', 'Icy Snow',
+  'Jungle', 'Marine', 'Meadow', 'Modern', 'Monsoon', 'Ocean', 'Polar',
+  'River', 'Sandstorm', 'Savanna', 'Sun', 'Tundra'
+].map((label) => [label, label === 'Meadow' ? '666.png' : `666-${label.toLowerCase().replace(/ /g, '-')}.png`]);
+
 function dexSetStatus(msg, isError = false) {
   const el = $('#dex-status');
   if (!el) return;
@@ -5441,27 +5456,13 @@ function dexSetStatus(msg, isError = false) {
   el.classList.toggle('is-error', Boolean(isError));
 }
 
-function dexFileToDataUrl(file) {
+function dexBlobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
     reader.onerror = () => reject(new Error('画像ファイルを読めませんでした'));
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
-}
-
-// Convert an uploaded dex image to JPEG (white background) to keep sheets light.
-async function dexFileToJpegDataUrl(file) {
-  const src = await dexFileToDataUrl(file);
-  const img = await dexLoadImage(src);
-  const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth || img.width;
-  canvas.height = img.naturalHeight || img.height;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0);
-  return canvas.toDataURL('image/jpeg', 0.88);
 }
 
 function dexLoadImage(dataUrl) {
@@ -5471,6 +5472,83 @@ function dexLoadImage(dataUrl) {
     img.onerror = () => reject(new Error('画像を読み込めませんでした'));
     img.src = dataUrl;
   });
+}
+
+// Crop transparent margins so the sprite fills its tile box.
+function dexTrimmed(img) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || img.width;
+    canvas.height = img.naturalHeight || img.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let minX = canvas.width, minY = canvas.height, maxX = -1, maxY = -1;
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        if (data[(y * canvas.width + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) return img;
+    const out = document.createElement('canvas');
+    out.width = maxX - minX + 1;
+    out.height = maxY - minY + 1;
+    out.getContext('2d').drawImage(canvas, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  } catch {
+    return img;
+  }
+}
+
+function dexDrawHeading(ctx, y, text, width) {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, y, width, DEX_TITLE_H);
+  ctx.fillStyle = '#111111';
+  ctx.font = 'bold 32px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(text, 16, y + 34);
+  ctx.fillRect(0, y + DEX_TITLE_H - 8, width, 8);
+}
+
+function dexDrawTile(ctx, x, y, tileH) {
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(x + 2, y + 2, DEX_TILE_W - 4, tileH - 4);
+}
+
+function dexDrawSprite(ctx, sprite, x, y, boxH) {
+  const scale = Math.min((DEX_TILE_W - 24) / sprite.width, boxH / sprite.height);
+  const w = Math.round(sprite.width * scale), h = Math.round(sprite.height * scale);
+  ctx.drawImage(sprite, x + (DEX_TILE_W - w) / 2, y + (boxH - h) / 2, w, h);
+}
+
+function dexDrawWrapLabel(ctx, x, y, tileH, label) {
+  const words = String(label || '').split(/\s+/).filter(Boolean);
+  let lines = [], fontSize = 19;
+  for (; fontSize >= 14; fontSize--) {
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    lines = [];
+    let cur = '';
+    for (const w of words) {
+      if (cur && ctx.measureText(`${cur} ${w}`).width > DEX_TILE_W - 16) { lines.push(cur); cur = w; }
+      else cur = cur ? `${cur} ${w}` : w;
+    }
+    if (cur) lines.push(cur);
+    if (lines.length <= 2 && lines.every((line) => ctx.measureText(line).width <= DEX_TILE_W - 16)) break;
+  }
+  ctx.fillStyle = '#111111';
+  ctx.font = `bold ${fontSize}px sans-serif`;
+  ctx.textAlign = 'center';
+  const top = y + tileH - 10 - (lines.length - 1) * 22;
+  lines.slice(0, 2).forEach((line, li) => {
+    ctx.fillText(line, x + DEX_TILE_W / 2, top + li * 22);
+  });
+  ctx.textAlign = 'left';
 }
 
 async function dexFetchStdAssets(items) {
@@ -5492,62 +5570,91 @@ async function dexFetchStdAssets(items) {
 }
 
 async function dexBuildPikachuSheets(items, assetByKey) {
-  const COLS = 6, ROWS = 6, TILE = 256, TITLE_H = 56;
+  const perSheet = DEX_COLS * 8;
   const sheets = [];
-  for (let s = 0; s * COLS * ROWS < items.length; s++) {
-    const chunk = items.slice(s * COLS * ROWS, (s + 1) * COLS * ROWS);
+  for (let s = 0; s * perSheet < items.length; s++) {
+    const chunk = items.slice(s * perSheet, (s + 1) * perSheet);
+    const rows = Math.ceil(chunk.length / DEX_COLS);
     const canvas = document.createElement('canvas');
-    canvas.width = COLS * TILE;
-    canvas.height = ROWS * TILE + TITLE_H;
+    canvas.width = DEX_COLS * DEX_TILE_W;
+    canvas.height = DEX_TITLE_H + rows * DEX_PIKA_TILE_H;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#111111';
-    ctx.font = 'bold 28px sans-serif';
-    ctx.fillText(`Pikachu Costume Dex ${s + 1} (reference only, do not count)`, 16, 38);
+    dexDrawHeading(ctx, 0, 'Pikachu', canvas.width);
     for (let n = 0; n < chunk.length; n++) {
       const it = chunk[n];
-      const x = (n % COLS) * TILE, y = TITLE_H + Math.floor(n / COLS) * TILE;
-      ctx.strokeStyle = '#b4bec8';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x + 3, y + 3, TILE - 7, TILE - 7);
+      const x = (n % DEX_COLS) * DEX_TILE_W;
+      const y = DEX_TITLE_H + Math.floor(n / DEX_COLS) * DEX_PIKA_TILE_H;
+      dexDrawTile(ctx, x, y, DEX_PIKA_TILE_H);
       const dataUrl = assetByKey.get(it.stdKey);
       if (dataUrl) {
-        const img = await dexLoadImage(dataUrl);
-        const scale = Math.min((TILE - 24) / img.width, (TILE - 64) / img.height);
-        const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
-        ctx.drawImage(img, x + (TILE - w) / 2, y + 8, w, h);
+        const sprite = dexTrimmed(await dexLoadImage(dataUrl));
+        dexDrawSprite(ctx, sprite, x, y + 4, DEX_PIKA_TILE_H - 56);
       }
-      ctx.fillStyle = '#111111';
-      ctx.font = 'bold 17px sans-serif';
-      ctx.textAlign = 'center';
-      const words = String(it.label || '').split(/\s+/);
-      const lines = [];
-      let cur = '';
-      for (const w of words) {
-        if (cur && ctx.measureText(`${cur} ${w}`).width > TILE - 16) { lines.push(cur); cur = w; }
-        else cur = cur ? `${cur} ${w}` : w;
-      }
-      if (cur) lines.push(cur);
-      lines.slice(0, 2).forEach((line, li) => {
-        ctx.fillText(line, x + TILE / 2, y + TILE - 28 + li * 20);
-      });
-      ctx.textAlign = 'left';
+      dexDrawWrapLabel(ctx, x, y, DEX_PIKA_TILE_H, it.label);
     }
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
     sheets.push({ kind: `pikachu-${s + 1}`, dataUrl: canvas.toDataURL('image/jpeg', 0.88) });
   }
   return sheets;
 }
 
+async function dexFetchFormSprites(defs) {
+  const out = [];
+  for (let i = 0; i < defs.length; i += 12) {
+    const chunk = defs.slice(i, i + 12);
+    const loaded = await Promise.all(chunk.map(async ([label, file]) => {
+      const res = await fetch(DEX_SPRITE_BASE + file);
+      if (!res.ok) throw new Error(`${label} の画像を取得できませんでした（${res.status}）`);
+      const sprite = dexTrimmed(await dexLoadImage(await dexBlobToDataUrl(await res.blob())));
+      return [label, sprite];
+    }));
+    out.push(...loaded);
+  }
+  return out;
+}
+
+async function dexBuildUnownVivillonSheet() {
+  const sections = [
+    ['Unown', await dexFetchFormSprites(DEX_UNOWN), 36],
+    ['Vivillon', await dexFetchFormSprites(DEX_VIVILLON), 21]
+  ];
+  const canvas = document.createElement('canvas');
+  canvas.width = DEX_COLS * DEX_TILE_W;
+  canvas.height = sections.reduce(
+    (sum, [, items]) => sum + DEX_TITLE_H + Math.ceil(items.length / DEX_COLS) * DEX_FORM_TILE_H, 0);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  let y = 0;
+  for (const [heading, items, labelSize] of sections) {
+    dexDrawHeading(ctx, y, heading, canvas.width);
+    y += DEX_TITLE_H;
+    items.forEach(([label, sprite], n) => {
+      const x = (n % DEX_COLS) * DEX_TILE_W;
+      const ty = y + Math.floor(n / DEX_COLS) * DEX_FORM_TILE_H;
+      dexDrawTile(ctx, x, ty, DEX_FORM_TILE_H);
+      dexDrawSprite(ctx, sprite, x, ty + 4, DEX_FORM_TILE_H - 52);
+      ctx.fillStyle = '#111111';
+      ctx.font = `bold ${labelSize}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x + DEX_TILE_W / 2, ty + DEX_FORM_TILE_H - 12);
+      ctx.textAlign = 'left';
+    });
+    y += Math.ceil(items.length / DEX_COLS) * DEX_FORM_TILE_H;
+  }
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+  return { kind: 'unown-vivillon', dataUrl: canvas.toDataURL('image/jpeg', 0.88) };
+}
+
 async function dexBuildAndSave() {
   if (isAnyCatalogMutationInFlight()) {
     showToast('他の保存処理の実行中は図鑑を保存できません');
-    return;
-  }
-  const unownFile = $('#inp-dex-unown')?.files?.[0];
-  const vivFile = $('#inp-dex-vivillon')?.files?.[0];
-  if (!unownFile || !vivFile) {
-    dexSetStatus('アンノーン図鑑とビビヨン図鑑の画像を両方選択してください。', true);
     return;
   }
   const items = (state.manifest.items || [])
@@ -5567,11 +5674,9 @@ async function dexBuildAndSave() {
       throw new Error(`画像を取得できない衣装が ${missing.length}件あります（${missing[0].label} 等）。図鑑は保存していません`);
     }
     dexSetStatus('図鑑を生成中…');
-    const pikachuSheets = await dexBuildPikachuSheets(items, assetByKey);
     const sheets = [
-      { kind: 'unown', dataUrl: await dexFileToJpegDataUrl(unownFile) },
-      { kind: 'vivillon', dataUrl: await dexFileToJpegDataUrl(vivFile) },
-      ...pikachuSheets
+      ...await dexBuildPikachuSheets(items, assetByKey),
+      await dexBuildUnownVivillonSheet()
     ];
     dexSetStatus(`図鑑 ${sheets.length}枚を保存中…`);
     const res = await adminFetch('/catalog/admin/dex', {

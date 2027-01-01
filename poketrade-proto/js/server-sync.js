@@ -185,6 +185,27 @@ export function extractCsvText(text) {
   return rows.length ? rows.join('\n') : '';
 }
 
+// Best-effort extraction of uncertainty notes from a server reading
+// result: lines outside the CSV that say something was unclear. The
+// exact wording comes from the server-side prompt and is not a stable
+// contract, so this only feeds row marking in the preview; when no
+// line matches, the count alone is still shown.
+const UNCERTAIN_LINE_RE = /不明|要確認|確認が必要|自信が|不確定|不明確|不明确|待確認|待确认|需要確認|需要确认|불명확|확인 필요|ไม่ชัดเจน|ต้องตรวจสอบ|uncertain|unclear|unsure|ambiguous|unklar|zu prüfen/i;
+export function extractUncertainNotes(text) {
+  const notes = [];
+  let inFence = false;
+  for (const rawLine of String(text || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (/^```/.test(line)) { inFence = !inFence; continue; }
+    if (inFence || !line || /^(WANT|OFFER),/.test(line)) continue;
+    if (!UNCERTAIN_LINE_RE.test(line)) continue;
+    const cleaned = line.replace(/^[\s>\-*•・]+/, '').replace(/^\d+[.)]\s*/, '').trim();
+    if (cleaned && !notes.includes(cleaned)) notes.push(cleaned.slice(0, 200));
+    if (notes.length >= 50) break;
+  }
+  return notes;
+}
+
 // ---------------------------------------------------------------------------
 // Runtime state
 // ---------------------------------------------------------------------------
@@ -223,6 +244,8 @@ const S = {
   syncStatusKey: null,
   readFiles: [],
   reading: false,
+  readStartedAt: 0,
+  readTimer: null,
   readStatusKey: null,
   readStatusVars: {},
   gisReady: false,
@@ -349,13 +372,20 @@ export function renderServerSyncUi(lang) {
   }
   const readBtn = $('#btn-server-read');
   if (readBtn) {
+    // Before login the Google button is the main action; the read
+    // button (with this month's remaining count) appears after login.
+    readBtn.hidden = !S.loggedIn;
     readBtn.textContent = t('serverReadBtn', L, { remaining: S.remaining ?? '-' });
     readBtn.disabled = !S.loggedIn || S.reading || !S.readFiles.length || S.remaining === 0;
   }
+  const readActions = $('.server-read-actions');
+  if (readActions) readActions.classList.toggle('is-logged-out', !S.loggedIn);
   const readStatus = $('#server-read-status');
   if (readStatus) {
+    // Elapsed-seconds updates every second while reading; keep them
+    // out of the live region so screen readers are not spammed.
+    readStatus.setAttribute('aria-live', S.reading ? 'off' : 'polite');
     if (S.readStatusKey) readStatus.textContent = t(S.readStatusKey, L, S.readStatusVars);
-    else if (!S.loggedIn) readStatus.textContent = t('serverReadNeedLogin', L);
     else if (S.readFiles.length) readStatus.textContent = t('serverReadSelected', L, { n: S.readFiles.length });
     else readStatus.textContent = '';
   }
@@ -365,6 +395,8 @@ export function renderServerSyncUi(lang) {
   // login wall only appears where it is needed (not in Settings).
   const inlineLogin = $('#server-read-login-wrap');
   if (inlineLogin) inlineLogin.hidden = S.loggedIn;
+  const loginTitle = $('#server-read-login-title');
+  if (loginTitle) loginTitle.textContent = t('serverLoginTitle', L);
   const loginHint = $('#server-read-login-hint');
   if (loginHint) loginHint.textContent = t('serverReadLoginHint', L);
   const openExtBtn = $('#btn-server-read-open-ext');
@@ -386,6 +418,12 @@ function renderGoogleButton(lang) {
   let rendered = false;
   // Settings card and the inline slot in the list-image card.
   for (const wrap of document.querySelectorAll('.server-google-btn-slot')) {
+    // The GIS iframe document uses the light colour scheme; if the
+    // embedder is dark, browsers paint an opaque white canvas behind
+    // the iframe (the white corners in dark mode). Pinning the slot
+    // to light keeps the iframe transparent. Also set inline so a
+    // stale cached stylesheet cannot undo it.
+    wrap.style.colorScheme = 'light';
     wrap.innerHTML = '';
     try {
       window.google.accounts.id.renderButton(wrap, {
@@ -954,9 +992,16 @@ async function handleServerRead() {
   const generation = S.generation;
   const userId = S.userId;
   S.reading = true;
+  S.readStartedAt = Date.now();
   S.readStatusKey = 'serverReadReading';
-  S.readStatusVars = {};
+  S.readStatusVars = { sec: 0 };
   renderServerSyncUi();
+  clearInterval(S.readTimer);
+  S.readTimer = setInterval(() => {
+    if (!S.reading) return;
+    S.readStatusVars = { sec: Math.floor((Date.now() - S.readStartedAt) / 1000) };
+    renderServerSyncUi();
+  }, 1000);
   try {
     const images = await filesToReadImages(S.readFiles);
     if (!sessionIsCurrent(generation, userId)) return;
@@ -990,8 +1035,17 @@ async function handleServerRead() {
         };
         setTimeout(scrollToPreview, 800);
       }
-      S.readStatusKey = csv ? 'serverReadDone' : 'serverReadNoCsv';
-      S.readStatusVars = { n: Number.isInteger(data.uncertainCount) ? data.uncertainCount : 0 };
+      const uncertainCount = Number.isInteger(data.uncertainCount) ? data.uncertainCount : 0;
+      S.readStatusKey = !csv ? 'serverReadNoCsv'
+        : uncertainCount > 0 ? 'serverReadDoneUncertain' : 'serverReadDone';
+      S.readStatusVars = { n: uncertainCount };
+      // Hand the uncertainty notes to the preview so it can mark the
+      // rows they refer to (ui-host listens for this event).
+      try {
+        window.dispatchEvent(new CustomEvent('poketrade:server-read-result', {
+          detail: { uncertainCount, uncertainNotes: extractUncertainNotes(data.text) }
+        }));
+      } catch {}
     } else if (status === 429) {
       S.remaining = 0;
       if (Number.isInteger(data?.limit)) S.limit = data.limit;
@@ -1022,6 +1076,8 @@ async function handleServerRead() {
     S.readStatusVars = {};
   } finally {
     S.reading = false;
+    clearInterval(S.readTimer);
+    S.readTimer = null;
     renderServerSyncUi();
   }
 }

@@ -649,6 +649,8 @@ export class HostUI {
       aiPromptCopied: false,
       aiReturnedFromExt: false,
       csvParsed: [],
+      uncertainNotes: [],
+      uncertainCount: 0,
       images: [],
       roSelections: {},
       roThumbMap: {},
@@ -891,8 +893,8 @@ export class HostUI {
             <p class="empty-start-desc">${escapeHtml(t(type === 'want' ? 'emptyStartDescWant' : 'emptyStartDescOffer', lang))}</p>
             <div class="empty-start-actions">
               <button class="btn btn-primary empty-start-btn empty-start-btn-primary" type="button" data-empty-bulk="${type}">${escapeHtml(t('btnEmptyListImage', lang))}</button>
-              <button class="btn btn-primary empty-start-btn" type="button" data-empty-add="${type}">${escapeHtml(t('btnEmptyAdd', lang))}</button>
               <button class="btn btn-secondary empty-start-btn empty-start-btn-rapid" type="button" data-empty-rapid="${type}">${escapeHtml(t('btnEmptyRapid', lang))}</button>
+              <button class="btn btn-secondary empty-start-btn empty-start-btn-add" type="button" data-empty-add="${type}">${escapeHtml(t('btnEmptyAdd', lang))}</button>
             </div>
           </div>`;
       } else {
@@ -2753,6 +2755,8 @@ export class HostUI {
     this.bulk.cropTarget = defaultType;
     this.bulk.rapidTarget = defaultType;
     this.bulk.csvParsed = [];
+    this.bulk.uncertainNotes = [];
+    this.bulk.uncertainCount = 0;
     this.bulk.images = [];
     this.bulk.roSelections = {};
     this.bulk.roThumbMap = {};
@@ -2771,6 +2775,7 @@ export class HostUI {
     this._el('#input-rapid-search').value = '';
     this._el('#bulk-csv-preview').innerHTML = '';
     this._el('#btn-import-csv').hidden = true;
+    this._syncImportBar();
     const guideEl = this._el('#bulk-mini-guide');
     if (guideEl) {
       // The list-image card now carries the steps; the mini guide (old
@@ -2877,6 +2882,14 @@ export class HostUI {
     if (lis1) lis1.textContent = t('listImageShort1', lang);
     if (lis2) lis2.textContent = t('listImageShort2', lang);
     if (lis3) lis3.textContent = t('listImageShort3', lang);
+    const sampleTitle = this._el('#bulk-list-image-sample-title');
+    if (sampleTitle) sampleTitle.textContent = t('listImageSampleTitle', lang);
+    for (let i = 1; i <= 3; i++) {
+      const cap = this._el(`#bulk-list-image-sample-${i}`);
+      if (cap) cap.textContent = t(`listImageSample${i}`, lang);
+    }
+    const sampleNote = this._el('#bulk-list-image-sample-note');
+    if (sampleNote) sampleNote.textContent = t('listImageSampleNote', lang);
     const liNoAi = this._el('#bulk-list-image-noai');
     if (liNoAi) liNoAi.textContent = t('listImageNoAiNote', lang);
     const liNoAiJump = this._el('#btn-list-image-noai-jump');
@@ -2937,8 +2950,9 @@ export class HostUI {
     const bulkHelpBtn = this._el('#btn-help-bulk');
     if (bulkHelpBtn) bulkHelpBtn.textContent = `? ${t('btnHelpMore', lang)}`;
 
-    this._el('#lbl-bulk-override').textContent = t('bulkOverrideLabel', lang);
     const ov = this.bulk.overrideTarget || 'auto';
+    const ovChoiceKey = ov === 'want' ? 'bulkOverrideWant' : ov === 'offer' ? 'bulkOverrideOffer' : 'bulkOverrideAuto';
+    this._el('#lbl-bulk-override').textContent = `${t('bulkOverrideLabel', lang)}：${t(ovChoiceKey, lang)}`;
     const btnOvAuto = this._el('#btn-bulk-override-auto');
     const btnOvWant = this._el('#btn-bulk-override-want');
     const btnOvOffer = this._el('#btn-bulk-override-offer');
@@ -2947,11 +2961,11 @@ export class HostUI {
       btnOvAuto.classList.toggle('is-active', ov === 'auto');
     }
     if (btnOvWant) {
-      btnOvWant.textContent = `★ ${t('tabWant', lang)}`;
+      btnOvWant.textContent = t('bulkOverrideWant', lang);
       btnOvWant.classList.toggle('is-active', ov === 'want');
     }
     if (btnOvOffer) {
-      btnOvOffer.textContent = `⇄ ${t('tabOffer', lang)}`;
+      btnOvOffer.textContent = t('bulkOverrideOffer', lang);
       btnOvOffer.classList.toggle('is-active', ov === 'offer');
     }
     const ovHint = this._el('#bulk-override-hint');
@@ -3831,6 +3845,12 @@ export class HostUI {
     }
   }
 
+  _syncImportBar() {
+    const bar = this._el('#bulk-import-bar');
+    const btn = this._el('#btn-import-csv');
+    if (bar && btn) bar.hidden = btn.hidden;
+  }
+
   _renderCsvPreviewHtml() {
     const lang = this.lang;
     const parsed = this.bulk.csvParsed || [];
@@ -3844,6 +3864,7 @@ export class HostUI {
       }
       const imp = this._el('#btn-import-csv');
       if (imp) imp.hidden = true;
+      this._syncImportBar();
       return;
     }
     const override = this.bulk.overrideTarget || 'auto';
@@ -3908,6 +3929,29 @@ export class HostUI {
       `
       : '';
 
+    // Rows that need a check: server-reading uncertainty notes matched
+    // by Pokémon name / dex number, unreadable rows, and rows with
+    // unchosen costume/background candidates.
+    const uncertainNotes = this.bulk.uncertainNotes || [];
+    const noteText = uncertainNotes.join('\n').toLowerCase();
+    const rowNeedsCheck = (row) => {
+      if (row.excludedMythical) return false;
+      if (!row.ok) return true;
+      if (row.roCostumeStatus === 'ambiguous' || row.roBgStatus === 'ambiguous') return true;
+      if (!noteText) return false;
+      if (noteText.includes(`#${row.data.dex}`)) return true;
+      return Object.values(row.data.name || {})
+        .filter((n) => n && String(n).length >= 2)
+        .some((n) => noteText.includes(String(n).toLowerCase()));
+    };
+    const needsCheckCount = parsed.filter(rowNeedsCheck).length;
+    const uncertainBarHtml = needsCheckCount > 0
+      ? `<button class="btn btn-secondary btn-sm bulk-uncertain-jump" type="button" data-uncertain-jump="1">${escapeHtml(t('bulkUncertainJump', lang, { n: needsCheckCount }))}</button>`
+      : '';
+    const uncertainNotesHtml = uncertainNotes.length
+      ? `<details class="bulk-uncertain-notes"><summary>${escapeHtml(t('bulkUncertainNotesTitle', lang))}</summary><ul>${uncertainNotes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul></details>`
+      : '';
+
     const previewEl = this._el('#bulk-csv-preview');
     const prevCsvListScroll = previewEl?.querySelector('.csv-preview-list')?.scrollTop || 0;
     const bulkSheetEl = this._el('#modal-bulk .modal-sheet');
@@ -3918,9 +3962,9 @@ export class HostUI {
         ${escapeHtml(t('bulkPreviewSummaryV2', lang, { ok: okList.length, dup: meta.dupCount || 0, myth: meta.mythCount || 0, err: meta.errCount || 0 }))}${meta.matchedImgCount > 0 ? ` · 🖼️ ${meta.matchedImgCount}/${okList.length}${meta.mergedImgCount > 0 ? ` (→${meta.matchedImgCount - meta.mergedImgCount})` : ''}` : ''}${meta.matchedBgCount > 0 ? ` · 🏞️ ${meta.matchedBgCount}` : ''}${meta.roMatchedCount > 0 ? ` · ☁️ ${meta.roMatchedCount}` : ''}${meta.roAmbiguousCount > 0 ? ` · ⚠️ ${meta.roAmbiguousCount}` : ''}
       </div>
       ${(this.bulk._noTypeCount || 0) > 0 ? `<p class="field-help" role="alert" style="margin:0 0 8px;">⚠️ ${escapeHtml(t('bulkNoTypeRowsNote', lang))}</p>` : ''}
-      <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateBenefit', lang))}</p>
-      <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('csvCandidateOptional', lang))}</p>
-      <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('aiAccuracyNote', lang))}</p>
+      ${uncertainBarHtml}
+      ${uncertainNotesHtml}
+      <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('previewCheckNote', lang))}</p>
       ${unmatchedBtnHtml}
       ${csvCatalogBarHtml}
       <div class="csv-preview-list">
@@ -3930,7 +3974,7 @@ export class HostUI {
               return `<div class="csv-row is-excluded">🚫 ${escapeHtml(t('csvTagMythicalExcluded', lang))} — <strong>${escapeHtml(row.name)}</strong> <span class="mono">#${row.dex}</span></div>`;
             }
             if (!row.ok) {
-              return `<div class="csv-row is-error">✕ ${escapeHtml(row.reason)} — <code>${escapeHtml(row.raw)}</code></div>`;
+              return `<div class="csv-row is-error is-needs-check"><span class="bulk-uncertain-badge">${escapeHtml(t('bulkUncertainBadge', lang))}</span> ✕ ${escapeHtml(row.reason)} — <code>${escapeHtml(row.raw)}</code></div>`;
             }
             const d = row.data;
             const tags = [
@@ -4042,12 +4086,14 @@ export class HostUI {
               `);
             }
 
+            const needsCheck = rowNeedsCheck(row);
             return `
-              <div class="csv-row is-ok${ambBlocks.length ? ' has-ro-amb' : ''}">
+              <div class="csv-row is-ok${ambBlocks.length ? ' has-ro-amb' : ''}${needsCheck ? ' is-needs-check' : ''}">
                 <div class="csv-row-main">
+                  ${needsCheck ? `<span class="bulk-uncertain-badge">${escapeHtml(t('bulkUncertainBadge', lang))}</span>` : ''}
                   ${bgSrc ? `<img class="csv-row-thumb is-bg-thumb" src="${bgSrc}" alt="" decoding="async">` : ''}
                   ${costumeSrc ? `<img class="csv-row-thumb" src="${costumeSrc}" alt="" decoding="async">` : ''}
-                  <span class="mono-pill">${row.type === 'want' ? 'LF' : 'FT'}</span>
+                  <span class="mono-pill">${escapeHtml(t(row.type === 'want' ? 'tabWant' : 'tabOffer', lang))}</span>
                   ${row.willMerge ? `<span class="mono-pill mono-pill-merge">${escapeHtml(t('csvTagMerged', lang))}</span>` : ''}
                   <strong>${escapeHtml(d.name[lang] || d.name.en)}</strong>
                   <span class="mono">#${d.dex}</span>
@@ -4064,6 +4110,18 @@ export class HostUI {
           .join('')}
       </div>
     `;
+
+    previewEl.querySelector('[data-uncertain-jump]')?.addEventListener('click', () => {
+      const rows = [...previewEl.querySelectorAll('.csv-row.is-needs-check')];
+      if (!rows.length) return;
+      this.bulk._uncertainCursor = ((this.bulk._uncertainCursor ?? -1) + 1) % rows.length;
+      const target = rows[this.bulk._uncertainCursor];
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.classList.remove('is-check-flash');
+      void target.offsetWidth;
+      target.classList.add('is-check-flash');
+      setTimeout(() => target.classList.remove('is-check-flash'), 2600);
+    });
 
     previewEl.querySelectorAll('[data-bulk-resolve]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4146,6 +4204,7 @@ export class HostUI {
 
       const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
+    this._syncImportBar();
     importBtn.textContent = t('btnImportRows', lang, { count: okList.length });
     const nb = this._el('#bulk-ai-next-banner');
     if (nb) nb.hidden = !(this.bulk.aiPromptCopied && okList.length === 0);
@@ -5001,8 +5060,19 @@ export class HostUI {
       }
     });
 
+    window.addEventListener('poketrade:server-read-result', (e) => {
+      // Fired after the server reading fills the textarea; manual
+      // edits clear these again in the input handler below.
+      this.bulk.uncertainCount = Number(e.detail?.uncertainCount) || 0;
+      this.bulk.uncertainNotes = Array.isArray(e.detail?.uncertainNotes) ? e.detail.uncertainNotes : [];
+      this.bulk._uncertainCursor = -1;
+      if ((this.bulk.csvParsed || []).length) this._renderCsvPreviewHtml();
+    });
+
     this._el('#input-bulk-csv')?.addEventListener('input', () => {
       this._bulkCsvDirty = true;
+      this.bulk.uncertainNotes = [];
+      this.bulk.uncertainCount = 0;
       this.bulk.mismatchDismissed = false;
       const val = this._el('#input-bulk-csv').value;
       if (val.trim()) {

@@ -11641,3 +11641,61 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
 .bulk-ext-ai-details{margin-top:12px}
 .bulk-ext-ai-details .bulk-list-image-actions{margin-top:8px}
 .bulk-ext-ai-details .bulk-paste-label{margin-top:12px}
+
+/* v1.9.3-proto.7 persona priorities 1-7 + GIS white corners */
+/* White corners: html[data-theme="dark"] sets color-scheme:dark, but the
+   GIS iframe document is light-scheme; when the schemes differ the
+   browser paints an opaque white canvas behind the iframe, which shows
+   at the pill corners. Pinning the slot to color-scheme:light makes
+   the iframe transparent again so the card background shows through.
+   The earlier radius/overflow/mask clipping stays as a fallback. */
+.server-google-btn-slot{color-scheme:light;background:transparent}
+.server-google-btn-slot.is-prominent{display:block;margin:0 auto 10px}
+#server-read-login-wrap{margin:0 0 4px;padding:10px;border:1.5px solid rgba(16,185,129,.45);border-radius:12px;background:rgba(16,185,129,.08)}
+.server-read-login-title{font-size:.95rem;font-weight:800;margin-bottom:4px}
+.server-read-actions .btn{min-height:48px;font-size:.95rem;font-weight:800}
+.server-read-actions.is-logged-out #btn-server-read-pick{flex:1 1 100%}
+#btn-server-read{flex:1.4 1 180px}
+#server-read-status{font-weight:700}
+
+/* usable-image samples (CSS diagram, no real screenshots) */
+.list-image-samples{margin-top:10px}
+.list-image-samples-title{font-size:.8rem;font-weight:800;margin-bottom:6px}
+.list-image-samples-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.list-image-sample{margin:0;text-align:center}
+.list-image-sample figcaption{font-size:.68rem;font-weight:700;line-height:1.35;margin-top:4px}
+.list-image-sample-phone{position:relative;height:92px;border:2px solid var(--border-color);border-radius:10px;background:var(--bg-surface);padding:14px 6px 6px;display:flex;flex-direction:column;gap:5px;overflow:hidden}
+.list-image-sample-phone::before{content:"";position:absolute;top:4px;left:50%;transform:translateX(-50%);width:26px;height:4px;border-radius:2px;background:var(--border-color)}
+.sample-tag-dot{position:absolute;top:12px;left:6px;width:9px;height:9px;border-radius:50%;background:var(--signal-red,#e11d48)}
+.sample-row{display:flex;align-items:center;gap:5px}
+.sample-row i{width:16px;height:16px;border-radius:50%;background:rgba(16,185,129,.45);flex:none}
+.sample-row b{flex:1;height:7px;border-radius:4px;background:var(--bg-subtle,#e2e8f0)}
+.sample-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.sample-grid i{aspect-ratio:1;border-radius:50%;background:rgba(16,185,129,.45)}
+.sample-qr{width:30px;height:30px;margin:0 auto;border:3px solid var(--ink-primary,#14171f);background:repeating-conic-gradient(var(--ink-primary,#14171f) 0 25%,transparent 0 50%) 0 0/10px 10px;flex:none}
+.list-image-sample-note{margin:6px 0 0}
+
+/* empty state: no-image tap entry at the same size as list-image */
+.empty-start-actions .empty-start-btn-rapid{grid-column:auto;min-height:56px;font-size:.95rem;font-weight:800;opacity:1;white-space:normal;line-height:1.35}
+.empty-start-actions .empty-start-btn-add{grid-column:1/-1;min-height:42px;font-size:.88rem}
+@media (max-width:420px){.empty-start-actions .empty-start-btn-add{grid-column:auto}}
+
+/* sorting fold just before the preview */
+.bulk-override-details{margin:10px 0}
+.bulk-override-tabs{margin-top:8px}
+.bulk-override-tabs .seg-tab{white-space:normal;line-height:1.3;padding-top:6px;padding-bottom:6px}
+
+/* sticky register bar at the bottom of the bulk sheet */
+.bulk-import-bar{position:sticky;bottom:0;z-index:5;margin-top:10px;padding:10px 0 calc(4px + env(safe-area-inset-bottom));background:var(--bg-surface)}
+.bulk-import-bar .btn{min-height:52px;font-size:1rem;font-weight:800}
+.bulk-import-bar[hidden]{display:none}
+
+/* rows that need a check */
+.bulk-uncertain-jump{display:block;width:100%;margin:0 0 8px;min-height:44px;font-weight:800;border-color:var(--warn-amber);color:var(--warn-amber)}
+.bulk-uncertain-notes{margin:0 0 8px;font-size:.74rem;line-height:1.5}
+.bulk-uncertain-notes summary{cursor:pointer;font-weight:700}
+.bulk-uncertain-notes ul{margin:4px 0 0;padding-left:18px}
+.bulk-uncertain-badge{display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(180,83,9,.16);color:var(--warn-amber);font-size:.68rem;font-weight:800;white-space:nowrap}
+.csv-row.is-needs-check{outline:1.5px solid var(--warn-amber);outline-offset:-1.5px}
+.csv-row.is-check-flash{animation:csv-check-flash 2.6s ease-out}
+@keyframes csv-check-flash{0%,55%{box-shadow:0 0 0 4px rgba(245,158,11,.55)}100%{box-shadow:0 0 0 0 rgba(245,158,11,0)}}

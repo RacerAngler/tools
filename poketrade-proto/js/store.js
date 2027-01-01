@@ -17,7 +17,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.10';
+export const APP_PROTO_TAG = 'proto.11';
 export const APP_BUILD_DATE = '2027-01-01';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -131,7 +131,12 @@ function sanitizeCustomImagesMap(raw) {
 
 export function resolveCustomImage(item) {
   if (!item) return '';
-  if (typeof item.customImage === 'string' && item.customImage.startsWith('data:image/')) {
+  // Inline customImage is an image received from the other side (guest
+  // bundle / board payload), not one this user added: it follows the
+  // silhouette-by-default display mode on every screen (guest, board,
+  // catalog, lists). Images this user added live in customImages and
+  // are referenced by customImageId (below) and always show.
+  if (!shouldUseSilhouette() && typeof item.customImage === 'string' && item.customImage.startsWith('data:image/')) {
     return item.customImage;
   }
   if (item.customImageId && typeof activeCustomImages[item.customImageId] === 'string') {
@@ -160,7 +165,10 @@ export function resolveCustomImage(item) {
 
 export function resolveBgImage(item) {
   if (!item) return '';
-  if (typeof item.bgImage === 'string' && item.bgImage.startsWith('data:image/')) {
+  // Same as resolveCustomImage: inline bgImage is received from the
+  // other side and follows the silhouette display mode; own images
+  // are referenced by bgImageId and always show.
+  if (!shouldUseSilhouette() && typeof item.bgImage === 'string' && item.bgImage.startsWith('data:image/')) {
     return item.bgImage;
   }
   if (item.bgImageId && typeof activeBgImages[item.bgImageId] === 'string') {

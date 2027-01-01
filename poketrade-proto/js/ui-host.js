@@ -2055,7 +2055,7 @@ export class HostUI {
         : '';
       htmlParts.push(
         `<button class="ro-costume-tile${isSel ? ' is-selected' : ''}${entry.usedNormalFallback ? ' is-fallback-tile' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(entry.label || '')}">` +
-          `<span class="ro-tile-thumb-wrap">${src ? `<img src="${src}" alt="" decoding="async">` : '<span class="ro-thumb-placeholder">🎀</span>'}</span>` +
+          `<span class="ro-tile-thumb-wrap">${src ? `<img src="${src}" alt="" decoding="async">` : shouldUseSilhouette() && ed.selectedDex ? `<img src="${getArtworkUrl(ed.selectedDex, false)}" alt="" decoding="async" onerror="window.__pokeImgFallback(this, ${Number(ed.selectedDex) || 0});">` : '<span class="ro-thumb-placeholder">🎀</span>'}</span>` +
           `${badgeHtml}` +
           `<span class="ro-tile-caption">${escapeHtml(entry.label || '')}</span>` +
         `</button>`
@@ -3665,6 +3665,39 @@ export class HostUI {
     }
   }
 
+  // Fetch costume/background candidate thumbnails for the current CSV
+  // preview rows (matched + ambiguous candidates) into bulk.roThumbMap.
+  // No-op when the catalog is not loaded (no base URL) or images are
+  // still in silhouette mode.
+  async _fetchPreviewCandidateThumbs() {
+    if (shouldUseSilhouette()) return;
+    const roBaseUrl = this._csvCatalogBaseUrl();
+    if (!roBaseUrl) return;
+    const queue = new Map();
+    const queueItem = (catItem, shiny) => {
+      if (!catItem) return;
+      const keys = resolveItemAssetKeys(catItem, shiny);
+      if (keys.thumbKey && !this.bulk.roThumbMap[keys.thumbKey] && !queue.has(keys.thumbKey)) {
+        queue.set(keys.thumbKey, keys.v);
+      }
+    };
+    for (const row of this.bulk.csvParsed || []) {
+      if (!row.ok) continue;
+      const shiny = Boolean(row.data?.shiny);
+      queueItem(row.roCostumeItem, shiny);
+      (row.roCostumeCandidates || []).forEach((c) => queueItem(c, shiny));
+      queueItem(row.roBgItem, false);
+      (row.roBgCandidates || []).forEach((c) => queueItem(c, false));
+    }
+    if (!queue.size) return;
+    try {
+      const resMap = await fetchCatalogAssetsBatch(roBaseUrl, Array.from(queue.entries()));
+      for (const [k, r] of resMap.entries()) {
+        if (r && r.ok && r.dataUrl) this.bulk.roThumbMap[k] = r.dataUrl;
+      }
+    } catch {}
+  }
+
   _buildBulkRoBrowseResultsHtml(row, kind, queryText = '') {
     const lang = this.lang;
     const d = row.data;
@@ -3909,14 +3942,20 @@ export class HostUI {
       `
       : '';
 
-    const showCsvCatalogBar =
+    // One guidance bar at a time, in the order the user must act:
+    // step 1 = Pokémon-images opt-in (silhouette mode hides candidate
+    // images), step 2 = load the costume/background catalog (candidate
+    // thumbnails cannot be fetched until it is loaded). Showing both
+    // bars at once read as the same note twice.
+    const catalogNotLoaded =
       this.store.getState().prefs?.roCatalogEnabled !== true;
+    const showCsvCatalogBar = catalogNotLoaded && !shouldUseSilhouette();
     const csvCatalogBarHtml = showCsvCatalogBar
       ? `
         <div id="csv-catalog-load-bar" class="guest-ro-load-bar">
           <div class="guest-ro-load-info">
             <span class="guest-ro-load-label">${escapeHtml(t('catalogLoadLabel', lang))}</span>
-            <span class="guest-ro-load-note">${escapeHtml(t('catalogLoadNote', lang))}</span>
+            <span class="guest-ro-load-note">${escapeHtml(t('previewCatalogStepNote', lang))}</span>
           </div>
           <button id="btn-csv-load-catalog" class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" ${this.bulk.csvCatalogLoading ? 'disabled' : ''}>${escapeHtml(t(this.bulk.csvCatalogLoading ? 'catalogLoadLoading' : 'catalogLoadBtn', lang))}</button>
         </div>
@@ -3959,7 +3998,7 @@ export class HostUI {
       ? `
         <div class="guest-ro-load-bar">
           <div class="guest-ro-load-info">
-            <span class="guest-ro-load-note">${escapeHtml(t('previewImagesOptInNote', lang))}</span>
+            <span class="guest-ro-load-note">${escapeHtml(t(catalogNotLoaded ? 'previewImagesStepNote' : 'previewImagesOptInNote', lang))}</span>
           </div>
           <button class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" data-images-opt-in="1">${escapeHtml(t('btnPreviewImagesOptIn', lang))}</button>
         </div>
@@ -3980,8 +4019,7 @@ export class HostUI {
       ${uncertainNotesHtml}
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('previewCheckNote', lang))}</p>
       ${unmatchedBtnHtml}
-      ${imagesOptInBarHtml}
-      ${csvCatalogBarHtml}
+      ${imagesOptInBarHtml || csvCatalogBarHtml}
       <div class="csv-preview-list">
         ${parsed
           .map((row) => {
@@ -4138,12 +4176,18 @@ export class HostUI {
       setTimeout(() => target.classList.remove('is-check-flash'), 2600);
     });
 
-    previewEl.querySelector('[data-images-opt-in]')?.addEventListener('click', () => {
+    previewEl.querySelector('[data-images-opt-in]')?.addEventListener('click', async () => {
       this.store.setPokemonImagesOptIn(true);
       const toggle = document.querySelector('#toggle-pokemon-images');
       if (toggle) toggle.checked = true;
       this.renderLists();
-      this._parseAndPreviewCsv();
+      // Candidate thumbnails are fetched only when the catalog is
+      // loaded; without it, re-rendering shows the step-2 catalog
+      // load bar. With it, fetch any missing thumbs first so the
+      // candidates actually appear (re-parsing alone did not fetch
+      // thumbs that were skipped while silhouette mode was on).
+      await this._fetchPreviewCandidateThumbs();
+      this._renderCsvPreviewHtml();
     });
 
     previewEl.querySelectorAll('[data-bulk-resolve]').forEach((btn) => {

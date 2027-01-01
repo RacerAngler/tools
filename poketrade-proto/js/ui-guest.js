@@ -23,6 +23,7 @@ import {
 import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox, decodeBoardRef, fetchCloudBoard } from './media-sync.js';
 import { fetchAndApplyCatalogRefToPayload, applyCatalogBgLabelsOnlyToPayload } from './catalog-sync.js';
 import { setGuestRoDisplayOverride } from './store.js';
+import { shouldUseSilhouette } from './display-images.js';
 import {
   BASE_FORMS,
   escapeHtml,
@@ -590,6 +591,10 @@ export class GuestUI {
     const bar = this._el('#guest-ro-load-bar');
     if (!bar) return;
     const catalogOn = this.store.getState().prefs?.roCatalogEnabled === true;
+    // Silhouette mode: loading the catalog would not show any images,
+    // so neither show the load bar nor auto-load; it appears after the
+    // user opts in to Pokémon images in Settings.
+    if (shouldUseSilhouette()) { bar.hidden = true; return; }
     const show = Boolean(this._hasDeferredGuestImages() && !this.guestImagesLoaded && !catalogOn);
     bar.hidden = !show;
     if (!show) {
@@ -1401,7 +1406,7 @@ export class GuestUI {
       const names = this.pokedex.getNames(d.dex);
       preview.hidden = false;
       preview.innerHTML = `
-        <img class="poke-sprite-sm" src="${getSpriteUrl(d.dex, d.shiny, { form: d.form, gmax: d.gmax })}" alt="" onerror="this.style.display='none'" decoding="async">
+        <img class="poke-sprite-sm" src="${getSpriteUrl(d.dex, d.shiny, { form: d.form, gmax: d.gmax })}" alt="" onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});" decoding="async">
         <div>
           <div class="mono poke-dex">#${String(d.dex).padStart(4, '0')}</div>
           <div class="poke-name">${escapeHtml(names[lang] || names.en)}</div>
@@ -1491,7 +1496,7 @@ export class GuestUI {
         return `
         <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
                 data-gpick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
-          <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy" onerror="this.style.display='none'" decoding="async">
+          <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(entry.dex) || 0});" decoding="async">
           <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
           ${untradable
             ? `<span class="tag tag-out">🚫 ${escapeHtml(t('badgeUntradable', lang))}</span>`

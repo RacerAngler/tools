@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.2">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.3">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p2';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p3';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -520,6 +520,10 @@
                 <h2 class="section-title" data-i18n="settingsTestModeTitle"></h2>
               </div>
               <p class="field-help" data-i18n="settingsTestModeTip"></p>
+              <label class="cloud-sync-toggle-row" style="margin-bottom:8px;">
+                <input id="toggle-legacy-cloud" type="checkbox">
+                <span data-i18n="toggleLegacyCloudLabel"></span>
+              </label>
               <div id="test-mode-group" class="segmented-tabs" role="group" aria-label="Test Mode">
                 <button class="seg-tab" data-test-mode="off" type="button" data-i18n="testModeOff" aria-pressed="false"></button>
                 <button class="seg-tab" data-test-mode="on" type="button" data-i18n="testModeOn" aria-pressed="false"></button>
@@ -2573,6 +2577,16 @@
       }
       applyGlobalTheme(getStoredThemeMode());
       const showTest = Boolean(state.prefs.showTestButtons);
+      // Legacy personal-Worker section: hidden by default (test-mode
+      // toggle in the test card shows it). Already-configured users keep
+      // it visible so their setup stays reachable; data/settings are
+      // never cleared by hiding.
+      const legacyConfigured = Boolean(state.prefs.cloudSyncEnabled
+        || String(state.prefs.mediaWorkerUrl || '').trim());
+      const showLegacyCloud = Boolean(state.prefs.showLegacyCloud) || legacyConfigured;
+      if ($('#details-settings-media')) $('#details-settings-media').hidden = !showLegacyCloud;
+      if ($('#cloud-backup-box')) $('#cloud-backup-box').hidden = !showLegacyCloud;
+      if ($('#toggle-legacy-cloud')) $('#toggle-legacy-cloud').checked = Boolean(state.prefs.showLegacyCloud);
       const hasCustomCatUrl = Boolean(String(state.prefs.catalogWorkerUrl || '').trim());
       if ($('#wrap-catalog-worker-url')) $('#wrap-catalog-worker-url').hidden = !(showTest || hasCustomCatUrl);
       if ($('#offline-sw-badge')) $('#offline-sw-badge').hidden = !showTest;
@@ -2626,6 +2640,11 @@
       const mode = btn.dataset.themeMode;
       store.setThemeMode(mode);
       applyGlobalTheme(mode);
+    });
+
+    $('#toggle-legacy-cloud')?.addEventListener('change', (e) => {
+      store.setShowLegacyCloud(e.target.checked);
+      renderAll();
     });
 
     $('#test-mode-group')?.addEventListener('click', (e) => {

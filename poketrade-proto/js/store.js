@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.2';
+export const APP_PROTO_TAG = 'proto.3';
 export const APP_BUILD_DATE = '2027-01-01';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -351,6 +351,7 @@ function createEmptyState() {
       catalogViewMode: 'tile',
       themeMode: 'system',
       showTestButtons: IS_PROTO,
+      showLegacyCloud: false,
       cloudSyncEnabled: false,
       useCloudBoardQr: false,
       approachQrTtlSeconds: DEFAULT_APPROACH_QR_TTL_SEC,
@@ -754,6 +755,13 @@ export class Store {
 
   setShowTestButtons(enabled) {
     this.state.prefs.showTestButtons = Boolean(enabled);
+    this._save();
+  }
+
+  // Legacy personal-Worker (external connection) section visibility.
+  // Default hidden; settings/data are kept regardless of visibility.
+  setShowLegacyCloud(enabled) {
+    this.state.prefs.showLegacyCloud = Boolean(enabled);
     this._save();
   }
 

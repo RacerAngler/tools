@@ -14,6 +14,20 @@ export const GOOGLE_CLIENT_ID = '23539175785-bdu7i0oufg2d235iv32tr511nlnr16e7.ap
 
 const MARKER_KEY = IS_PROTO ? 'poketrade_proto_server_sync_v1' : 'poketrade_server_sync_v1';
 const LOGGED_OUT_KEY = IS_PROTO ? 'poketrade_proto_server_logged_out_v1' : 'poketrade_server_logged_out_v1';
+const TOKEN_KEY = IS_PROTO ? 'poketrade_proto_server_token_v1' : 'poketrade_server_token_v1';
+
+// Bearer token fallback: iOS PWA may not retain the cross-site session
+// cookie, so the session id is also kept in localStorage and sent as
+// Authorization. The cookie remains in use where it works.
+function loadSessionToken() {
+  try { return window.localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
+}
+function saveSessionToken(token) {
+  try {
+    if (token) window.localStorage.setItem(TOKEN_KEY, token);
+    else window.localStorage.removeItem(TOKEN_KEY);
+  } catch {}
+}
 const MAX_BOARD_BYTES = 512 * 1024;
 const MAX_READ_IMAGES = 3;
 const MAX_READ_BASE64_BYTES = 10 * 1024 * 1024;
@@ -271,10 +285,14 @@ function setMarker(rev, payloadForHash = null, serverPayloadForHash = null) {
 }
 
 async function api(path, { method = 'GET', body = null } = {}) {
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  const token = loadSessionToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${SERVER_BASE_URL}${path}`, {
     method,
     credentials: 'include',
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: Object.keys(headers).length ? headers : undefined,
     body: body ? JSON.stringify(body) : undefined
   });
   let data = null;
@@ -746,6 +764,7 @@ function clearSessionState() {
 }
 
 function handleSessionExpired() {
+  saveSessionToken('');
   clearSessionState();
   S.loginStatusKey = 'serverLoginFailed';
   S.syncStatusKey = null;
@@ -787,7 +806,8 @@ async function handleGoogleCredential(response) {
   S.syncStatusKey = null;
   renderServerSyncUi();
   try {
-    const { status } = await api('/auth/google', { method: 'POST', body: { credential } });
+    const { status, data } = await api('/auth/google', { method: 'POST', body: { credential } });
+    if (status === 200 && data?.sessionToken) saveSessionToken(data.sessionToken);
     if (generation !== S.generation) return;
     if (status !== 200) throw new Error(`auth ${status}`);
     try { window.localStorage.removeItem(LOGGED_OUT_KEY); } catch {}
@@ -826,6 +846,8 @@ async function handleLogout() {
     await api('/auth/logout', { method: 'POST', body: {} });
   } catch {
     // Local logout already done; the flag above covers a dead network.
+  } finally {
+    saveSessionToken('');
   }
 }
 

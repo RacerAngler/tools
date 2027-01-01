@@ -2824,10 +2824,10 @@ export class HostUI {
 
   // Single preview action: one explicit press opts in to BOTH Pokémon
   // image display and the costume/background catalog, then candidate
-  // images are fetched and shown. The Settings tab keeps the two as
-  // separate toggles, so either can be turned back off independently
-  // and an existing catalog setting is never reset by merely opening
-  // the preview (this runs only on the button press).
+  // images are fetched and shown. Settings keeps two toggles but
+  // they are linked (catalog ON forces images ON; images OFF turns
+  // the catalog OFF), and an existing catalog setting is never reset
+  // by merely opening the preview (this runs only on the press).
   async _showPreviewImages() {
     if (this.bulk.csvCatalogLoading) return;
     const lang = this.lang;
@@ -4019,9 +4019,9 @@ export class HostUI {
 
     // One button, no guidance text: the silhouettes in the rows below
     // plus this single action. Pressing it turns on both Pokémon
-    // image display and the costume/background catalog (Settings
-    // keeps them as separate toggles). Shown while either is off, and
-    // while loading after the press.
+    // image display and the costume/background catalog (the two
+    // Settings toggles are linked the same way). Shown while either
+    // is off, and while loading after the press.
     const hasCandidateImages = parsed.some((row) => row.ok && (
       row.roCostumeItem || row.roBgItem
       || (row.roCostumeCandidates && row.roCostumeCandidates.length)
@@ -4397,9 +4397,12 @@ export class HostUI {
   _bindEvents() {
     this._bindPickerScrollGuards();
     this._el('#btn-enable-ro-catalog-inline')?.addEventListener('click', () => {
+      // Catalog ON also forces Pokémon image display ON (store).
       this.store.setRoCatalogEnabled(true);
       const tgl = this._el('#toggle-ro-catalog');
       if (tgl) tgl.checked = true;
+      const imgTgl = this._el('#toggle-pokemon-images');
+      if (imgTgl) imgTgl.checked = true;
       const box = this._el('#ro-catalog-settings-box');
       if (box) box.hidden = false;
       this.showToast(t('toastRoCatalogEnabled', this.lang));

@@ -17,7 +17,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.17';
+export const APP_PROTO_TAG = 'proto.18';
 export const APP_BUILD_DATE = '2027-01-01';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -369,6 +369,12 @@ function disableLegacyPersonalKvPrefs(prefs) {
 
 function sanitizePokemonImagePrefs(prefs) {
   prefs.pokemonImagesOptIn = Boolean(prefs.pokemonImagesOptIn);
+  // Invariant (proto.18): the costume/background catalog cannot be on
+  // while Pokémon images are off — catalog images would be suppressed
+  // by silhouette mode and the catalog would look broken. Existing
+  // saved combinations migrate to images-on (the user already opted
+  // in to seeing catalog images).
+  if (prefs.roCatalogEnabled) prefs.pokemonImagesOptIn = true;
   prefs.silhouetteBaseUrl = sanitizeSilhouetteBaseUrl(prefs.silhouetteBaseUrl);
   return prefs;
 }
@@ -863,6 +869,10 @@ export class Store {
 
   setRoCatalogEnabled(enabled) {
     this.state.prefs.roCatalogEnabled = Boolean(enabled);
+    // Catalog ON forces Pokémon image display ON (see invariant in
+    // sanitizePokemonImagePrefs). Enforced here so every UI path
+    // (Settings, preview, guest load bar, editor picker) is covered.
+    if (enabled) this.state.prefs.pokemonImagesOptIn = true;
     this._save();
   }
 
@@ -870,6 +880,9 @@ export class Store {
   // Default off: silhouettes. One opt-in covers preview and lists.
   setPokemonImagesOptIn(enabled) {
     this.state.prefs.pokemonImagesOptIn = Boolean(enabled);
+    // Reverse direction of the invariant: images OFF also turns the
+    // catalog OFF, so Settings can never show catalog-ON/images-OFF.
+    if (!enabled) this.state.prefs.roCatalogEnabled = false;
     this._save();
   }
 

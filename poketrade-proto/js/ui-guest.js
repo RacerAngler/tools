@@ -631,10 +631,25 @@ export class GuestUI {
     const bar = this._el('#guest-ro-load-bar');
     if (!bar) return;
     const catalogOn = this.store.getState().prefs?.roCatalogEnabled === true;
-    // Silhouette mode: loading the catalog would not show any images,
-    // so neither show the load bar nor auto-load; it appears after the
-    // user opts in to Pokémon images in Settings.
-    if (shouldUseSilhouette()) { bar.hidden = true; return; }
+    // Silhouette mode (proto.18): show the bar as the one-tap switch
+    // to Pokémon + costume/background images. Hiding it left pure
+    // guests (opened from a QR, no access to host Settings) with no
+    // way to ever see images. Shown whenever a guest list is loaded,
+    // even without a catalog/media ref (sprites alone still switch).
+    if (shouldUseSilhouette()) {
+      if (!this.hostPayload) { bar.hidden = true; return; }
+      bar.hidden = false;
+      const lblEl = this._el('#guest-ro-load-label');
+      const noteEl = this._el('#guest-ro-load-note');
+      const btnEl = this._el('#btn-guest-load-images');
+      if (lblEl) lblEl.textContent = '';
+      if (noteEl) noteEl.textContent = '';
+      if (btnEl) {
+        btnEl.disabled = Boolean(this.guestImagesLoading);
+        btnEl.textContent = t(this.guestImagesLoading ? 'catalogLoadLoading' : 'btnPreviewShowImages', lang);
+      }
+      return;
+    }
     const show = Boolean(this._hasDeferredGuestImages() && !this.guestImagesLoaded && !catalogOn);
     bar.hidden = !show;
     if (!show) {
@@ -657,6 +672,28 @@ export class GuestUI {
       btnEl.disabled = Boolean(this.guestImagesLoading);
       btnEl.textContent = t(this.guestImagesLoading ? 'catalogLoadLoading' : 'catalogLoadBtn', lang);
     }
+  }
+
+  // One explicit press on the guest screen: Pokémon images on, then
+  // costume/background via the deferred catalog/media load (success
+  // turns the catalog setting on too). With nothing deferred, turn
+  // the catalog on directly so costume/background can show as well.
+  // If the deferred load fails, images stay on and the bar becomes
+  // the catalog retry button.
+  async _showGuestImages() {
+    this.store.setPokemonImagesOptIn(true);
+    const imgToggle = this._el('#toggle-pokemon-images');
+    if (imgToggle) imgToggle.checked = true;
+    if (this._hasDeferredGuestImages() && !this.guestImagesLoaded) {
+      await this._loadGuestImagesOnDemand();
+      return;
+    }
+    this.store.setRoCatalogEnabled(true);
+    const toggle = this._el('#toggle-ro-catalog');
+    if (toggle) toggle.checked = true;
+    const settingsBox = this._el('#ro-catalog-settings-box');
+    if (settingsBox) settingsBox.hidden = false;
+    this.render();
   }
 
   async _loadGuestImagesOnDemand({ auto = false } = {}) {
@@ -724,10 +761,13 @@ export class GuestUI {
       if (anySuccess) {
         this.guestImagesLoaded = true;
         if (!auto) {
-          // Explicit load = opt-in: turn the persistent catalog setting on.
+          // Explicit load = opt-in: turn the persistent catalog setting
+          // on (which also forces Pokémon image display on).
           this.store.setRoCatalogEnabled(true);
           const toggle = this._el('#toggle-ro-catalog');
           if (toggle) toggle.checked = true;
+          const imgToggle = this._el('#toggle-pokemon-images');
+          if (imgToggle) imgToggle.checked = true;
           const settingsBox = this._el('#ro-catalog-settings-box');
           if (settingsBox) settingsBox.hidden = false;
         }
@@ -1553,6 +1593,10 @@ export class GuestUI {
     }
     const lang = this.lang;
     const sentState = this._getInboxSentState();
+    // proto.18: ctaNote was never declared in this scope, so every
+    // inbox submit threw ReferenceError before any network call and
+    // failed silently (no toast, no fallback QR).
+    const ctaNote = this._el('#guest-cta-note');
     if (ctaNote) {
       ctaNote.hidden = false;
       ctaNote.textContent = t(sentState.isInbox ? 'guestCtaNoteSend' : 'guestCtaNoteQr', lang);
@@ -1594,6 +1638,10 @@ export class GuestUI {
       }
       this.showToast(t('toastInboxSendFallback', lang));
       await this._openReturnQrModal();
+    } catch {
+      // Never fail silently: fall back to the return QR.
+      this.showToast(t('toastInboxSendFallback', lang));
+      try { await this._openReturnQrModal(); } catch {}
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -1654,7 +1702,11 @@ export class GuestUI {
     });
 
     this._el('#btn-guest-load-images')?.addEventListener('click', () => {
-      this._loadGuestImagesOnDemand();
+      if (shouldUseSilhouette()) {
+        this._showGuestImages();
+      } else {
+        this._loadGuestImagesOnDemand();
+      }
     });
 
     this._el('#btn-guest-first-intro-close')?.addEventListener('click', () => {

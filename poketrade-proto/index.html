@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.17">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.18">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p17';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p18';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -3480,6 +3480,11 @@
           // Refresh OS permission & auto-heal if subscription rotated while app was closed (60s server throttle)
           refreshWebPushSubscriptionState({ syncWithServer: true, forceServerSync: false });
           flushPendingInboxCheckIfSafe();
+          // Server push UI is not wired yet, so returning to the
+          // foreground is a main chance to notice guest submissions.
+          if (isServerLoggedIn() && !isPartnerFacingScreenOpen()) {
+            requestsUI.checkHostInbox({ silentIfEmpty: true });
+          }
         }
       }
     });
@@ -3540,7 +3545,11 @@
     $('#toggle-ro-catalog')?.addEventListener('change', async (e) => {
       const enabled = Boolean(e.target.checked);
       const lang = store.getState().prefs.hostLang;
+      // Catalog ON also turns Pokémon image display ON (store-level
+      // invariant); reflect it in the toggle + status line at once.
       store.setRoCatalogEnabled(enabled);
+      if ($('#toggle-pokemon-images')) $('#toggle-pokemon-images').checked = Boolean(store.getState().prefs.pokemonImagesOptIn);
+      if ($('#pokemon-images-status')) $('#pokemon-images-status').textContent = t(store.getState().prefs.pokemonImagesOptIn ? 'pokemonImagesStatusOn' : 'pokemonImagesStatusOff', lang);
       if ($('#ro-catalog-settings-box')) $('#ro-catalog-settings-box').hidden = !enabled;
       if (enabled) {
         showToast(t('toastRoCatalogEnabled', lang));
@@ -3896,6 +3905,19 @@
             });
             if (!window.confirm(driftMsg)) return;
           }
+          // proto.18: this import call was missing — restore threw on
+          // the undefined impSt below and showed the JSON-format error
+          // without changing anything. Saved backups were always in
+          // the right format, so they restore as-is now.
+          // preserveLocalImages: server backups exclude custom/bg
+          // images (cloudLite), keep this device's. preserveConnection:
+          // keep this device's connection settings.
+          store.importBackupJson(dl.jsonText, {
+            preserveLocalImages: true,
+            preserveConnection: true,
+            listsOnly
+          });
+          const impSt = store.getState();
           maybeLoadThaiNames(
             impSt.prefs.hostLang,
             impSt.prefs.partnerLang,
@@ -4764,6 +4786,16 @@
           }
         }
       });
+      // Inbox polling (proto.18): until server-push subscription UI
+      // exists, an open logged-in host would otherwise never notice
+      // guest submissions. 60s, foreground + host screens only;
+      // checkHostInbox itself throttles and de-dupes in-flight calls.
+      setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        if (isGuestMode || isPartnerFacingScreenOpen()) return;
+        if (!isServerLoggedIn()) return;
+        requestsUI.checkHostInbox({ silentIfEmpty: true });
+      }, 60000);
     }
     // Phase 1: Defer SW precache (cache:'reload') on guest/deal boot until host list & assets settle + idle
     if (isGuestMode) {

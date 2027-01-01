@@ -2889,6 +2889,12 @@ export class HostUI {
     if (liAddOne) liAddOne.textContent = t('btnNoAiAddOne', lang);
     const liCopy = this._el('#btn-list-image-copy-prompt');
     if (liCopy) liCopy.textContent = t('btnListImageCopyPrompt', lang);
+    const extTitle = this._el('#lbl-bulk-ext-ai');
+    if (extTitle) extTitle.textContent = t('extAiTitle', lang);
+    for (let i = 1; i <= 3; i++) {
+      const el = this._el(`#bulk-ext-ai-step-${i}`);
+      if (el) el.textContent = t(`extAiStep${i}`, lang);
+    }
     const liCard = this._el('#bulk-list-image-card');
     if (liCard) liCard.hidden = this.bulk.activeTab !== 'csv';
     this._el('#tab-bulk-crop').textContent = t('bulkTabCrop', lang);

@@ -11633,3 +11633,11 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
 #server-google-btn>div{max-width:100%}
 .server-read-actions{display:flex;flex-wrap:wrap;gap:10px}
 .server-read-actions .btn{flex:1 1 150px;min-width:0;white-space:normal;text-align:center;line-height:1.35;padding-top:6px;padding-bottom:6px}
+
+/* v1.9.3-proto.6 server reading first / inline login */
+.server-google-btn-slot{display:inline-block;width:300px;max-width:100%;min-height:44px;border-radius:999px;overflow:hidden;line-height:0;transform:translateZ(0);isolation:isolate;-webkit-mask-image:-webkit-radial-gradient(white,black)}
+.server-google-btn-slot>div,.server-google-btn-slot iframe{border-radius:999px!important;max-width:100%}
+#server-read-login-wrap{margin-top:8px}
+.bulk-ext-ai-details{margin-top:12px}
+.bulk-ext-ai-details .bulk-list-image-actions{margin-top:8px}
+.bulk-ext-ai-details .bulk-paste-label{margin-top:12px}

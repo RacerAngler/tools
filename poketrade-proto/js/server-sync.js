@@ -339,13 +339,13 @@ export function renderServerSyncUi(lang) {
     reviewBtn.hidden = !(S.loggedIn && S.pendingChoice);
     reviewBtn.textContent = t('serverChoiceReviewBtn', L);
   }
-  if (S.gisReady && !S.loggedIn && (S.gisLang !== L || S.gisTheme !== currentGisTheme())) renderGoogleButton(L);
+  if (S.gisReady && (S.gisLang !== L || S.gisTheme !== currentGisTheme())) renderGoogleButton(L);
 
   // List-image reading box
   const pickBtn = $('#btn-server-read-pick');
   if (pickBtn) {
     pickBtn.textContent = t('serverReadPickBtn', L);
-    pickBtn.disabled = !S.loggedIn || S.reading;
+    pickBtn.disabled = S.reading;
   }
   const readBtn = $('#btn-server-read');
   if (readBtn) {
@@ -361,6 +361,17 @@ export function renderServerSyncUi(lang) {
   }
   const hintEl = $('#server-read-hint');
   if (hintEl) hintEl.textContent = t('serverReadHint', L);
+  // Inline login at the reading step: choosing images comes first, the
+  // login wall only appears where it is needed (not in Settings).
+  const inlineLogin = $('#server-read-login-wrap');
+  if (inlineLogin) inlineLogin.hidden = S.loggedIn;
+  const loginHint = $('#server-read-login-hint');
+  if (loginHint) loginHint.textContent = t('serverReadLoginHint', L);
+  const openExtBtn = $('#btn-server-read-open-ext');
+  if (openExtBtn) {
+    openExtBtn.textContent = t('serverReadOpenExtAi', L);
+    openExtBtn.hidden = !(S.loggedIn && S.remaining === 0);
+  }
 }
 
 // GIS button theme follows the app theme (html[data-theme], set by the
@@ -370,23 +381,29 @@ function currentGisTheme() {
 }
 
 function renderGoogleButton(lang) {
-  const wrap = $('#server-google-btn');
-  if (!wrap || !window.google?.accounts?.id) return;
+  if (!window.google?.accounts?.id) return;
   const theme = currentGisTheme();
-  wrap.innerHTML = '';
-  try {
-    window.google.accounts.id.renderButton(wrap, {
-      type: 'standard',
-      theme,
-      size: 'large',
-      text: 'signin_with',
-      shape: 'pill',
-      locale: lang,
-      width: 300
-    });
+  let rendered = false;
+  // Settings card and the inline slot in the list-image card.
+  for (const wrap of document.querySelectorAll('.server-google-btn-slot')) {
+    wrap.innerHTML = '';
+    try {
+      window.google.accounts.id.renderButton(wrap, {
+        type: 'standard',
+        theme,
+        size: 'large',
+        text: 'signin_with',
+        shape: 'pill',
+        locale: lang,
+        width: 300
+      });
+      rendered = true;
+    } catch {}
+  }
+  if (rendered) {
     S.gisLang = lang;
     S.gisTheme = theme;
-  } catch {
+  } else {
     S.loginStatusKey = 'serverLoginFailed';
   }
 }
@@ -1089,6 +1106,12 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
     renderServerSyncUi();
   });
   $('#btn-server-read')?.addEventListener('click', handleServerRead);
+  $('#btn-server-read-open-ext')?.addEventListener('click', () => {
+    const details = $('#bulk-ext-ai-details');
+    if (!details) return;
+    details.open = true;
+    details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 
   window.addEventListener('online', () => {
     if (S.needsMeCheck || S.needsReconcile) scheduleSyncRetry(true);
@@ -1111,7 +1134,7 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   // system change), so it never stays in the wrong color scheme.
   if (typeof MutationObserver === 'function' && document.documentElement) {
     new MutationObserver(() => {
-      if (S.gisReady && !S.loggedIn && S.gisTheme !== currentGisTheme()) {
+      if (S.gisReady && S.gisTheme !== currentGisTheme()) {
         renderGoogleButton(S.getLang());
       }
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

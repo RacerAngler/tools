@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.5">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.6">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p5';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p6';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -309,7 +309,7 @@
               </div>
               <p class="field-help" data-i18n="serverLoginHint"></p>
               <div id="server-google-btn-wrap">
-                <div id="server-google-btn" style="min-height:44px;"></div>
+                <div class="server-google-btn-slot" id="server-google-btn"></div>
                 <p class="field-help" data-i18n="serverLoginOriginHint" style="margin:4px 0 0;"></p>
               </div>
               <p id="server-login-status" class="field-help" role="status" style="margin:8px 0 0;"></p>
@@ -1443,33 +1443,27 @@
             <span class="list-image-flow-arrow">→</span>
             <div class="list-image-flow-step"><span class="list-image-flow-icon">🤖</span><span id="bulk-list-image-short-2"></span></div>
             <span class="list-image-flow-arrow">→</span>
-            <div class="list-image-flow-step"><span class="list-image-flow-icon">📋</span><span id="bulk-list-image-short-3"></span></div>
+            <div class="list-image-flow-step"><span class="list-image-flow-icon">✅</span><span id="bulk-list-image-short-3"></span></div>
           </div>
           <ol class="bulk-mini-steps list-image-detail">
             <li id="bulk-list-image-step-1"></li>
             <li id="bulk-list-image-step-2"></li>
             <li id="bulk-list-image-step-3"></li>
           </ol>
-          <button id="btn-list-image-noai-jump" class="list-image-noai-link" type="button"></button>
-          <div class="bulk-list-image-actions">
-            <button id="btn-list-image-copy-prompt" class="btn btn-primary btn-sm" type="button"></button>
-          </div>
           <div id="server-read-box" style="margin-top:10px;">
             <p class="field-help" id="server-read-hint" style="margin:0 0 6px;"></p>
             <input id="input-server-read-images" type="file" accept="image/*" multiple hidden>
             <div class="btn-row server-read-actions" style="margin-bottom:0;">
-              <button id="btn-server-read-pick" class="btn btn-secondary btn-sm" type="button" disabled></button>
+              <button id="btn-server-read-pick" class="btn btn-secondary btn-sm" type="button"></button>
               <button id="btn-server-read" class="btn btn-accent btn-sm" type="button" disabled></button>
             </div>
+            <div id="server-read-login-wrap" hidden>
+              <p class="field-help" id="server-read-login-hint" style="margin:8px 0 6px;"></p>
+              <div class="server-google-btn-slot" id="server-google-btn-inline"></div>
+            </div>
             <p id="server-read-status" class="field-help" role="status" style="margin:6px 0 0;"></p>
+            <button id="btn-server-read-open-ext" class="btn btn-secondary btn-sm" type="button" style="margin-top:6px;" hidden></button>
           </div>
-          <div id="bulk-ai-next-banner" class="bulk-ai-next-banner" role="status" hidden></div>
-          <div class="field-label bulk-paste-label" id="lbl-bulk-paste-ai"></div>
-          <div class="bulk-csv-toolbar">
-            <button id="btn-paste-bulk-csv" class="btn btn-primary btn-sm" type="button"></button>
-            <button id="btn-clear-bulk-csv" class="btn btn-secondary btn-sm" type="button"></button>
-          </div>
-          <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
           <div class="field-group">
             <span class="field-label" id="lbl-bulk-override"></span>
             <div class="segmented-tabs segmented-tabs-3" style="margin-bottom:4px;">
@@ -1479,6 +1473,25 @@
             </div>
             <p id="bulk-override-hint" class="field-help" style="margin:2px 0 0;"></p>
           </div>
+          <details class="bulk-adv-details bulk-ext-ai-details" id="bulk-ext-ai-details">
+            <summary id="lbl-bulk-ext-ai"></summary>
+            <ol class="bulk-mini-steps list-image-detail">
+              <li id="bulk-ext-ai-step-1"></li>
+              <li id="bulk-ext-ai-step-2"></li>
+              <li id="bulk-ext-ai-step-3"></li>
+            </ol>
+            <div class="bulk-list-image-actions">
+              <button id="btn-list-image-copy-prompt" class="btn btn-primary btn-sm" type="button"></button>
+            </div>
+            <div id="bulk-ai-next-banner" class="bulk-ai-next-banner" role="status" hidden></div>
+            <div class="field-label bulk-paste-label" id="lbl-bulk-paste-ai"></div>
+            <div class="bulk-csv-toolbar">
+              <button id="btn-paste-bulk-csv" class="btn btn-primary btn-sm" type="button"></button>
+              <button id="btn-clear-bulk-csv" class="btn btn-secondary btn-sm" type="button"></button>
+            </div>
+            <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
+          </details>
+          <button id="btn-list-image-noai-jump" class="list-image-noai-link" type="button"></button>
           <div id="bulk-list-image-noai-box" class="list-image-noai">
             <span id="bulk-list-image-noai"></span>
             <div class="list-image-noai-btns">

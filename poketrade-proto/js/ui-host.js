@@ -3748,7 +3748,7 @@ export class HostUI {
 
     const cards = visible.map((cand) => {
       const ck = resolveItemAssetKeys(cand, kind === 'costume' ? d.shiny : false);
-      const ts = ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
+      const ts = !shouldUseSilhouette() && ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
       const shTag = kind === 'costume' && d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
       const rawAl = Array.isArray(cand.aliases) ? cand.aliases : [];
       const jaHints = rawAl.filter((s) => /[^\x00-\x7F]/.test(s) && !/^(メス|オス|♀|♂|ハート尻尾)$/.test(s)).slice(0, 2);
@@ -3946,6 +3946,26 @@ export class HostUI {
       ? `<details class="bulk-uncertain-notes"><summary>${escapeHtml(t('bulkUncertainNotesTitle', lang))}</summary><ul>${uncertainNotes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul></details>`
       : '';
 
+    // Silhouette-by-default: costume/background candidate images stay
+    // hidden until the one-time Pokémon-images opt-in. Offer it here,
+    // where candidates are picked; turning it on also covers the lists
+    // after registering (no reverting to silhouettes).
+    const hasCandidateImages = parsed.some((row) => row.ok && (
+      row.roCostumeItem || row.roBgItem
+      || (row.roCostumeCandidates && row.roCostumeCandidates.length)
+      || (row.roBgCandidates && row.roBgCandidates.length)
+    ));
+    const imagesOptInBarHtml = (shouldUseSilhouette() && hasCandidateImages)
+      ? `
+        <div class="guest-ro-load-bar">
+          <div class="guest-ro-load-info">
+            <span class="guest-ro-load-note">${escapeHtml(t('previewImagesOptInNote', lang))}</span>
+          </div>
+          <button class="btn btn-secondary btn-xs guest-ro-load-btn" type="button" data-images-opt-in="1">${escapeHtml(t('btnPreviewImagesOptIn', lang))}</button>
+        </div>
+      `
+      : '';
+
     const previewEl = this._el('#bulk-csv-preview');
     const prevCsvListScroll = previewEl?.querySelector('.csv-preview-list')?.scrollTop || 0;
     const bulkSheetEl = this._el('#modal-bulk .modal-sheet');
@@ -3960,6 +3980,7 @@ export class HostUI {
       ${uncertainNotesHtml}
       <p class="field-help" style="margin:0 0 8px;">${escapeHtml(t('previewCheckNote', lang))}</p>
       ${unmatchedBtnHtml}
+      ${imagesOptInBarHtml}
       ${csvCatalogBarHtml}
       <div class="csv-preview-list">
         ${parsed
@@ -3980,8 +4001,8 @@ export class HostUI {
 
             const roCThumbKey = row.roCostumeItem ? resolveItemAssetKeys(row.roCostumeItem, d.shiny).thumbKey : '';
             const roBThumbKey = row.roBgItem ? resolveItemAssetKeys(row.roBgItem, false).thumbKey : '';
-            const costumeSrc = d._bulkImageDataUrl || (roCThumbKey ? this.bulk.roThumbMap[roCThumbKey] || '' : '');
-            const bgSrc = d._bulkBgImageDataUrl || (roBThumbKey ? this.bulk.roThumbMap[roBThumbKey] || '' : '');
+            const costumeSrc = d._bulkImageDataUrl || (!shouldUseSilhouette() && roCThumbKey ? this.bulk.roThumbMap[roCThumbKey] || '' : '');
+            const bgSrc = d._bulkBgImageDataUrl || (!shouldUseSilhouette() && roBThumbKey ? this.bulk.roThumbMap[roBThumbKey] || '' : '');
 
             const roBadges = [];
             if (row.roCostumeItem) {
@@ -4025,7 +4046,7 @@ export class HostUI {
             if ((row.roCostumeStatus === 'ambiguous' && row.roCostumeCandidates?.length) || browseCostumeOpen) {
               const cards = (row.roCostumeCandidates || []).map((cand) => {
                 const ck = resolveItemAssetKeys(cand, d.shiny);
-                const ts = ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
+                const ts = !shouldUseSilhouette() && ck.thumbKey ? this.bulk.roThumbMap[ck.thumbKey] || '' : '';
                 const shTag = d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
                 const sub = formatCandSub(cand);
                 return `<button class="ro-cand-card" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img" src="${ts}" alt="" decoding="async">` : '<span class="ro-cand-img is-empty">🎭</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
@@ -4055,7 +4076,7 @@ export class HostUI {
             if ((row.roBgStatus === 'ambiguous' && row.roBgCandidates?.length) || browseBgOpen) {
               const cards = (row.roBgCandidates || []).map((cand) => {
                 const tk = resolveItemAssetKeys(cand, false).thumbKey;
-                const ts = tk ? this.bulk.roThumbMap[tk] || '' : '';
+                const ts = !shouldUseSilhouette() && tk ? this.bulk.roThumbMap[tk] || '' : '';
                 const sub = formatCandSub(cand);
                 return `<button class="ro-cand-card is-bg-card" type="button" data-ro-pick="${row.rowKey}:bg:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img is-bg" src="${ts}" alt="" decoding="async">` : '<span class="ro-cand-img is-empty">🖼️</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
@@ -4115,6 +4136,14 @@ export class HostUI {
       void target.offsetWidth;
       target.classList.add('is-check-flash');
       setTimeout(() => target.classList.remove('is-check-flash'), 2600);
+    });
+
+    previewEl.querySelector('[data-images-opt-in]')?.addEventListener('click', () => {
+      this.store.setPokemonImagesOptIn(true);
+      const toggle = document.querySelector('#toggle-pokemon-images');
+      if (toggle) toggle.checked = true;
+      this.renderLists();
+      this._parseAndPreviewCsv();
     });
 
     previewEl.querySelectorAll('[data-bulk-resolve]').forEach((btn) => {

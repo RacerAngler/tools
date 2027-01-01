@@ -17,7 +17,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.9';
+export const APP_PROTO_TAG = 'proto.10';
 export const APP_BUILD_DATE = '2027-01-01';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -141,9 +141,8 @@ export function resolveCustomImage(item) {
     return '';
   }
   // Silhouette-by-default: catalog costume images show only after the
-  // user opts in to Pokémon images (or while no silhouette source is
-  // configured yet, when display falls back to conventional). Images
-  // the user added themselves (above) always show.
+  // user opts in to Pokémon images. Images the user added themselves
+  // (above) always show.
   if (shouldUseSilhouette()) {
     return '';
   }
@@ -393,9 +392,8 @@ function createEmptyState() {
       sharedKvId: '',
       sharedKvLegacyOwner: false,
       // Silhouette-by-default Pokémon image display (opt-in to show
-      // sprites + costume/background). silhouetteBaseUrl stays empty
-      // until the dedicated silhouette Worker exists; while empty,
-      // display falls back to conventional images.
+      // sprites + costume/background). silhouetteBaseUrl empty means
+      // the built-in silhouette Worker.
       pokemonImagesOptIn: false,
       silhouetteBaseUrl: ''
     },
@@ -851,14 +849,14 @@ export class Store {
   }
 
   // Opt-in to showing Pokémon sprites + costume/background images.
-  // Default off: silhouettes (once a silhouette source is configured).
+  // Default off: silhouettes. One opt-in covers preview and lists.
   setPokemonImagesOptIn(enabled) {
     this.state.prefs.pokemonImagesOptIn = Boolean(enabled);
     this._save();
   }
 
-  // Silhouette source base URL (future dedicated Worker). No settings
-  // UI yet; returns false for a non-https / invalid URL.
+  // Silhouette source base URL override (empty = built-in Worker).
+  // No settings UI; returns false for a non-https / invalid URL.
   setSilhouetteBaseUrl(url) {
     const raw = String(url || '').trim();
     if (raw && !sanitizeSilhouetteBaseUrl(raw)) return false;

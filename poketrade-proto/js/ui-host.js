@@ -2783,7 +2783,13 @@ export class HostUI {
       // tab-first flow) stays behind the ? toggle to avoid duplication.
       guideEl.hidden = true;
     }
-    this._renderBulkModal();
+    // Show the modal even if a render step fails, so the button never
+    // looks dead with the error only in the console.
+    try {
+      this._renderBulkModal();
+    } catch (err) {
+      console.error('[PokéTrade] bulk modal render error:', err);
+    }
     this._el('#modal-bulk').hidden = false;
     this.syncModalLock();
   }

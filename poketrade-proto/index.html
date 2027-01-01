@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.16">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.17">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p16';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p17';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -2487,9 +2487,36 @@
       badge.hidden = !hasValue;
     }
 
+    // Catalog status line in Settings. (Restored in proto.17: this
+    // function and the showTest const below were cut together with the
+    // legacy external-communication section in proto.16, so every
+    // renderHostUI() threw a ReferenceError before renderLists() and
+    // before initServerSync() — empty-state guide, Google button and
+    // bulk registration all died from the one exception.)
+    function renderRoCatalogStatus(lang = store.getState().prefs.hostLang) {
+      const el = $('#ro-catalog-status');
+      if (!el) return;
+      const manifest = getCachedManifest();
+      if (!manifest || !Array.isArray(manifest.items) || !manifest.items.length) {
+        el.textContent = t('roCatalogStatusEmpty', lang);
+        return;
+      }
+      const stats = getRoCacheStats();
+      let text = t('roCatalogStatusLoaded', lang, {
+        items: manifest.items.length,
+        ver: manifest.version || '-',
+        cache: stats.count,
+        mb: (stats.totalBytes / 1048576).toFixed(1)
+      });
+      const cityCount = getCityAliasesStats()?.count || 0;
+      if (cityCount) text += t('roCityDictSuffix', lang, { count: cityCount });
+      el.textContent = text;
+    }
+
     function renderHostUI() {
       const state = store.getState();
       const lang = state.prefs.hostLang;
+      const showTest = Boolean(state.prefs?.showTestButtons);
       document.documentElement.lang = lang;
 
       const hostSel = $('#select-host-lang');
@@ -3434,6 +3461,16 @@
         webPushState.busy = false;
         renderWebPushStatus();
       }
+    }
+
+    // Restored in proto.17: definition was cut with the legacy section
+    // in proto.16; the boot call sat between renderAll() and
+    // initServerSync(), so Google login stayed dead even after the
+    // renderHostUI fixes.
+    function clearPwaAppBadge() {
+      try {
+        navigator.clearAppBadge?.().catch(() => {});
+      } catch {}
     }
 
     document.addEventListener('visibilitychange', () => {
@@ -4683,7 +4720,13 @@
         }
       });
     } else {
-      renderAll();
+      // A render failure must not stop boot: initServerSync (Google
+      // login) and SW registration below have to run regardless.
+      try {
+        renderAll();
+      } catch (err) {
+        console.error('[PokéTrade] boot render error:', err);
+      }
       clearPwaAppBadge();
       if (params.get('tab') === 'requests') {
         switchHostTab('requests');

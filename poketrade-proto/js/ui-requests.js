@@ -16,7 +16,7 @@ import {
   decodeGuestReturn,
   renderQrToCanvas
 } from './qr.js';
-import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, encodeInboxRef, publishCloudBoard } from './media-sync.js';
+import { uploadMediaBundle, normalizeWorkerBaseUrl, createHostInbox, encodeInboxRef, publishCloudBoard, getSharedKvOwnerId, inboxOwnerMatches } from './media-sync.js';
 import { resolveCatalogManifestBaseUrl, buildCatalogQrRef } from './catalog-sync.js';
 import { isServerLoggedIn, ensureServerShare, listServerInbox, markServerInboxRead } from './server-sync.js';
 

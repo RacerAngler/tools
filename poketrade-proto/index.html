@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.7">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.8">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p7';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p8';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -1449,26 +1449,15 @@
             <div class="list-image-samples-title" id="bulk-list-image-sample-title"></div>
             <div class="list-image-samples-row">
               <figure class="list-image-sample">
-                <div class="list-image-sample-phone" aria-hidden="true">
-                  <span class="sample-tag-dot"></span>
-                  <span class="sample-row"><i></i><b></b></span>
-                  <span class="sample-row"><i></i><b></b></span>
-                  <span class="sample-row"><i></i><b></b></span>
-                </div>
+                <img class="list-image-sample-img" data-sample="offer" alt="" loading="lazy" decoding="async">
                 <figcaption id="bulk-list-image-sample-1"></figcaption>
               </figure>
               <figure class="list-image-sample">
-                <div class="list-image-sample-phone" aria-hidden="true">
-                  <span class="sample-grid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-                </div>
+                <img class="list-image-sample-img" data-sample="want" alt="" loading="lazy" decoding="async">
                 <figcaption id="bulk-list-image-sample-2"></figcaption>
               </figure>
               <figure class="list-image-sample">
-                <div class="list-image-sample-phone is-board" aria-hidden="true">
-                  <span class="sample-qr"></span>
-                  <span class="sample-row"><i></i><b></b></span>
-                  <span class="sample-row"><i></i><b></b></span>
-                </div>
+                <img class="list-image-sample-img" data-sample="board" alt="" loading="lazy" decoding="async">
                 <figcaption id="bulk-list-image-sample-3"></figcaption>
               </figure>
             </div>
@@ -1491,11 +1480,13 @@
               <button id="btn-server-read-pick" class="btn btn-secondary" type="button"></button>
               <button id="btn-server-read" class="btn btn-accent" type="button" disabled hidden></button>
             </div>
-            <p id="server-read-status" class="field-help" role="status" style="margin:6px 0 0;"></p>
+            <p id="server-read-status" class="field-help server-read-status" role="status" style="margin:6px 0 0;"><span id="server-read-spinner" class="server-read-spinner" aria-hidden="true" hidden></span><span id="server-read-status-text"></span></p>
             <button id="btn-server-read-open-ext" class="btn btn-secondary btn-sm" type="button" style="margin-top:6px;" hidden></button>
           </div>
-          <details class="bulk-adv-details bulk-ext-ai-details" id="bulk-ext-ai-details">
-            <summary id="lbl-bulk-ext-ai"></summary>
+          <details class="bulk-adv-details bulk-other-methods" id="bulk-other-methods">
+            <summary id="lbl-bulk-other-methods"></summary>
+            <div class="bulk-other-sub" id="bulk-ext-ai-section">
+            <h3 class="bulk-other-subtitle" id="lbl-bulk-ext-ai"></h3>
             <ol class="bulk-mini-steps list-image-detail">
               <li id="bulk-ext-ai-step-1"></li>
               <li id="bulk-ext-ai-step-2"></li>
@@ -1511,16 +1502,17 @@
               <button id="btn-clear-bulk-csv" class="btn btn-secondary btn-sm" type="button"></button>
             </div>
             <textarea id="input-bulk-csv" class="csv-textarea"></textarea>
-          </details>
-          <button id="btn-list-image-noai-jump" class="list-image-noai-link" type="button"></button>
-          <div id="bulk-list-image-noai-box" class="list-image-noai">
-            <span id="bulk-list-image-noai"></span>
+            </div>
+            <div class="bulk-other-sub" id="bulk-list-image-noai-box">
+            <h3 class="bulk-other-subtitle" id="lbl-bulk-no-image"></h3>
+            <span id="bulk-list-image-noai" class="field-help"></span>
             <div class="list-image-noai-btns">
               <button id="btn-list-image-rapid" class="btn btn-secondary btn-xs" type="button"></button>
               <button id="btn-list-image-crop" class="btn btn-secondary btn-xs" type="button"></button>
               <button id="btn-list-image-add-one" class="btn btn-secondary btn-xs" type="button"></button>
             </div>
-          </div>
+            </div>
+          </details>
         </div>
 
         <div id="bulk-panel-crop">
@@ -1633,8 +1625,11 @@
             <p id="bulk-override-hint" class="field-help" style="margin:4px 0 0;"></p>
           </details>
 
+          <div class="bulk-import-row" id="bulk-import-row-top" hidden>
+            <button id="btn-import-csv-top" class="btn btn-primary btn-block" type="button" hidden></button>
+          </div>
           <div id="bulk-csv-preview"></div>
-          <div class="bulk-import-bar" id="bulk-import-bar" hidden>
+          <div class="bulk-import-row" id="bulk-import-row" hidden>
             <button id="btn-import-csv" class="btn btn-primary btn-block" type="button" hidden></button>
           </div>
         </div>
@@ -1958,8 +1953,10 @@
     } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
     import { initServerSync, renderServerSyncUi } from './js/server-sync.js';
+    import { SAMPLE_IMAGES } from './js/sample-images.js';
     import { escapeHtml, renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
+    document.querySelectorAll('img[data-sample]').forEach((img) => { img.src = SAMPLE_IMAGES[img.dataset.sample] || ''; });
     installPokeImgFallback();
     await loadFormsArtworkMap();
 

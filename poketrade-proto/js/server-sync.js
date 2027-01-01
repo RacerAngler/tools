@@ -385,9 +385,12 @@ export function renderServerSyncUi(lang) {
     // Elapsed-seconds updates every second while reading; keep them
     // out of the live region so screen readers are not spammed.
     readStatus.setAttribute('aria-live', S.reading ? 'off' : 'polite');
-    if (S.readStatusKey) readStatus.textContent = t(S.readStatusKey, L, S.readStatusVars);
-    else if (S.readFiles.length) readStatus.textContent = t('serverReadSelected', L, { n: S.readFiles.length });
-    else readStatus.textContent = '';
+    const statusText = $('#server-read-status-text') || readStatus;
+    const spinner = $('#server-read-spinner');
+    if (spinner) spinner.hidden = !S.reading;
+    if (S.readStatusKey) statusText.textContent = t(S.readStatusKey, L, S.readStatusVars);
+    else if (S.readFiles.length) statusText.textContent = t('serverReadSelected', L, { n: S.readFiles.length });
+    else statusText.textContent = '';
   }
   const hintEl = $('#server-read-hint');
   if (hintEl) hintEl.textContent = t('serverReadHint', L);
@@ -406,10 +409,11 @@ export function renderServerSyncUi(lang) {
   }
 }
 
-// GIS button theme follows the app theme (html[data-theme], set by the
-// theme controller in index.html): dark -> filled_black, light -> outline.
+// The GIS button is intentionally always the light "outline" variant,
+// presented on a white card (see design.css) in both app themes. Trying
+// to theme-match it left white corners in dark mode on real devices.
 function currentGisTheme() {
-  return document.documentElement?.dataset?.theme === 'dark' ? 'filled_black' : 'outline';
+  return 'outline';
 }
 
 function renderGoogleButton(lang) {
@@ -1024,12 +1028,15 @@ async function handleServerRead() {
         textarea.dispatchEvent(new Event('input', { bubbles: true }));
         // Same as pasting the AI answer: jump to the preview list once it
         // has rendered (parsing is debounced and async, so poll briefly).
+        // Primary scroll happens in ui-host after the preview renders
+        // (pending flag on the result event below); this is a fallback
+        // that waits for actual preview rows, up to ~15s for slow parses.
         let tries = 0;
         const scrollToPreview = () => {
           const preview = $('#bulk-csv-preview');
-          if (preview && preview.textContent.trim()) {
-            preview.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          } else if (++tries < 20) {
+          if (preview && preview.querySelector('.csv-row')) {
+            ($('#bulk-import-row-top') || preview).scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } else if (++tries < 60) {
             setTimeout(scrollToPreview, 250);
           }
         };
@@ -1163,10 +1170,10 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   });
   $('#btn-server-read')?.addEventListener('click', handleServerRead);
   $('#btn-server-read-open-ext')?.addEventListener('click', () => {
-    const details = $('#bulk-ext-ai-details');
+    const details = $('#bulk-other-methods');
     if (!details) return;
     details.open = true;
-    details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ($('#bulk-ext-ai-section') || details).scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   window.addEventListener('online', () => {

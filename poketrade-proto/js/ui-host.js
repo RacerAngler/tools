@@ -2892,8 +2892,10 @@ export class HostUI {
     if (sampleNote) sampleNote.textContent = t('listImageSampleNote', lang);
     const liNoAi = this._el('#bulk-list-image-noai');
     if (liNoAi) liNoAi.textContent = t('listImageNoAiNote', lang);
-    const liNoAiJump = this._el('#btn-list-image-noai-jump');
-    if (liNoAiJump) liNoAiJump.textContent = t('listImageNoAiLink', lang);
+    const otherTitle = this._el('#lbl-bulk-other-methods');
+    if (otherTitle) otherTitle.textContent = t('otherMethodsTitle', lang);
+    const noImageTitle = this._el('#lbl-bulk-no-image');
+    if (noImageTitle) noImageTitle.textContent = t('noImageTitle', lang);
     const liRapid = this._el('#btn-list-image-rapid');
     if (liRapid) liRapid.textContent = t('btnNoAiRapid', lang);
     const liCrop = this._el('#btn-list-image-crop');
@@ -3846,9 +3848,16 @@ export class HostUI {
   }
 
   _syncImportBar() {
-    const bar = this._el('#bulk-import-bar');
     const btn = this._el('#btn-import-csv');
-    if (bar && btn) bar.hidden = btn.hidden;
+    const topBtn = this._el('#btn-import-csv-top');
+    if (topBtn && btn) {
+      topBtn.hidden = btn.hidden;
+      topBtn.textContent = btn.textContent;
+      topBtn.disabled = btn.disabled;
+    }
+    for (const row of [this._el('#bulk-import-row'), this._el('#bulk-import-row-top')]) {
+      if (row && btn) row.hidden = btn.hidden;
+    }
   }
 
   _renderCsvPreviewHtml() {
@@ -4204,8 +4213,17 @@ export class HostUI {
 
       const importBtn = this._el('#btn-import-csv');
     importBtn.hidden = okList.length === 0;
-    this._syncImportBar();
     importBtn.textContent = t('btnImportRows', lang, { count: okList.length });
+    this._syncImportBar();
+    if (this.bulk._scrollToPreviewPending && parsed.length) {
+      this.bulk._scrollToPreviewPending = false;
+      // Scroll only now that the preview is rendered; scrolling earlier
+      // is undone by the scroll-position restore above / async parsing.
+      const target = this._el('#bulk-import-row-top') || previewEl;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }));
+    }
     const nb = this._el('#bulk-ai-next-banner');
     if (nb) nb.hidden = !(this.bulk.aiPromptCopied && okList.length === 0);
   }
@@ -4744,17 +4762,6 @@ export class HostUI {
     this._el('#btn-next-step-approach')?.addEventListener('click', () => {
       this._el('#btn-approach')?.click();
     });
-    this._el('#btn-list-image-noai-jump')?.addEventListener('click', () => {
-      const box = this._el('#bulk-list-image-noai-box');
-      if (!box) return;
-      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      box.classList.remove('is-flash');
-      // Restart the flash animation on repeated taps.
-      void box.offsetWidth;
-      box.classList.add('is-flash');
-      clearTimeout(this._noAiFlashTimer);
-      this._noAiFlashTimer = setTimeout(() => box.classList.remove('is-flash'), 2600);
-    });
     this._el('#btn-list-image-rapid')?.addEventListener('click', () => this._openBulkTab('rapid'));
     this._el('#btn-list-image-crop')?.addEventListener('click', () => this._openBulkTab('crop'));
     this._el('#btn-list-image-add-one')?.addEventListener('click', () => {
@@ -5066,6 +5073,7 @@ export class HostUI {
       this.bulk.uncertainCount = Number(e.detail?.uncertainCount) || 0;
       this.bulk.uncertainNotes = Array.isArray(e.detail?.uncertainNotes) ? e.detail.uncertainNotes : [];
       this.bulk._uncertainCursor = -1;
+      this.bulk._scrollToPreviewPending = true;
       if ((this.bulk.csvParsed || []).length) this._renderCsvPreviewHtml();
     });
 
@@ -5073,6 +5081,7 @@ export class HostUI {
       this._bulkCsvDirty = true;
       this.bulk.uncertainNotes = [];
       this.bulk.uncertainCount = 0;
+      this.bulk._scrollToPreviewPending = false;
       this.bulk.mismatchDismissed = false;
       const val = this._el('#input-bulk-csv').value;
       if (val.trim()) {
@@ -5166,6 +5175,9 @@ export class HostUI {
       }, 260);
     });
 
+    this._el('#btn-import-csv-top')?.addEventListener('click', () => {
+      this._el('#btn-import-csv')?.click();
+    });
     this._el('#btn-import-csv').addEventListener('click', async () => {
         const importBtnEl = this._el('#btn-import-csv');
         if (this._importingCsv) return;

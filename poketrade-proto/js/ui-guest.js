@@ -1490,7 +1490,7 @@ export class GuestUI {
       const names = this.pokedex.getNames(d.dex);
       preview.hidden = false;
       preview.innerHTML = `
-        <img class="poke-sprite-sm" src="${getSpriteUrl(d.dex, d.shiny, { form: d.form, gmax: d.gmax })}" alt="" onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});" decoding="async">
+        <img class="poke-sprite-sm" src="${escapeHtml(getSpriteUrl(d.dex, d.shiny, { form: d.form, gmax: d.gmax }))}" alt="" onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});" decoding="async">
         <div>
           <div class="mono poke-dex">#${String(d.dex).padStart(4, '0')}</div>
           <div class="poke-name">${escapeHtml(names[lang] || names.en)}</div>
@@ -1519,7 +1519,7 @@ export class GuestUI {
           const iconHtml = picker.multi
             ? ''
             : it.hasArt
-              ? `<img class="picker-chip-thumb" src="${getArtworkUrl(d.dex, d.shiny, { form: it.code })}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});" decoding="async">`
+              ? `<img class="picker-chip-thumb" src="${escapeHtml(getArtworkUrl(d.dex, d.shiny, { form: it.code }))}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});" decoding="async">`
               : `<span class="swatch-dot" style="background:${it.swatch}"></span>`;
           return `
           <button class="picker-chip ${active ? 'is-active' : ''}${it.hasArt ? ' has-thumb' : ''}" data-gsp-code="${escapeHtml(it.code)}" type="button">
@@ -1580,7 +1580,7 @@ export class GuestUI {
         return `
         <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
                 data-gpick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
-          <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(entry.dex) || 0});" decoding="async">
+          <img class="poke-sprite-xs" src="${escapeHtml(getSpriteUrl(entry.dex, false))}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(entry.dex) || 0});" decoding="async">
           <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
           ${untradable
             ? `<span class="tag tag-out">🚫 ${escapeHtml(t('badgeUntradable', lang))}</span>`

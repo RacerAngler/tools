@@ -33,7 +33,7 @@
       "id": "sec3",
       "num": "03",
       "title": "活动前准备（纸质看板・离线・练习）",
-      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>创建纸质看板（PDF / PNG）</strong><br>从列表画面或设置开启。PDF 为 <strong>1–20 页</strong>，PNG 为 1 页，支持 A4 / B5 / Letter。登录服务器时可选 QR 期限（6 小时–30 天，默认 7 天）并接收对方意向。公开分享前请关闭接收或选短期限。</li>\n      <li data-help-item=\"install\"><strong>用标准浏览器打开并“添加到主屏幕”</strong><br>App 内置浏览器（LINE、Campfire 等）或无痕模式可能清除数据。请用 <strong>Safari</strong>（iPhone）或 <strong>Chrome</strong>（Android）打开并添加到主屏幕。iPhone 的推送通知仅能在添加到主屏幕后接收。</li>\n        <li data-help-item=\"backup\"><strong>保存备份</strong><br>列表会在登录中自动同步，但备份是手动保存当时的副本，不会自动保存。可在设置用“☁️ 云端备份（服务器・5 个槽位）”手动保存，并以“仅替换列表”恢复以保留个人资料与历史。设备端的副本请用设置→“导出 JSON”（※包含训练家名称与好友代码，请勿分享）。</li>\n      </ol>\n                "
+      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>创建纸质看板（PDF / PNG）</strong><br>从列表画面或设置开启。PDF 为 <strong>1–20 页</strong>，PNG 为 1 页，支持 A4 / B5 / Letter。登录服务器时可选 QR 期限（6 小时–30 天，默认 7 天）并接收对方意向。公开分享前请关闭接收或选短期限。</li>\n      <li data-help-item=\"install\"><strong>用标准浏览器打开并“添加到主屏幕”</strong><br>App 内置浏览器（LINE、Campfire 等）或无痕模式可能清除数据。请用 <strong>Safari</strong>（iPhone）或 <strong>Chrome</strong>（Android）打开并添加到主屏幕。iPhone 的推送通知仅能在添加到主屏幕后接收。</li>\n        <li data-help-item=\"backup\"><strong>保存备份</strong><br>列表会在登录中自动同步，但备份是手动保存当时的副本，不会自动保存。可在设置用“☁️ 云端备份（服务器・5 个槽位）”手动保存，并以“仅替换列表”恢复以保留个人资料与历史。设备端的副本请用设置→“导出 JSON”（※包含训练家名称与好友代码，请勿分享）。 登录中进行 JSON 导入・全部删除・载入示例・备份恢复时，更改也会保存到服务器并同步到其他设备。云端备份上限约为 1.9MB。</li>\n      </ol>\n                "
     },
     {
       "id": "sec4",

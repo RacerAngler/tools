@@ -8,7 +8,7 @@
 // ==========================================================================
 
 import { t } from './i18n.js';
-import { IS_PROTO, STATE_SCHEMA_VERSION } from './store.js';
+import { IS_PROTO, STATE_SCHEMA_VERSION, isValidImageDataUrl, isValidImageId, sanitizeItemImages } from './store.js';
 
 export const SERVER_BASE_URL = 'https://sessions.poketrade-server-proto.workers.dev';
 export const GOOGLE_CLIENT_ID = '23539175785-bdu7i0oufg2d235iv32tr511nlnr16e7.apps.googleusercontent.com';
@@ -44,7 +44,7 @@ function stripInlineImages(val) {
   if (val && typeof val === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(val)) {
-      if (typeof v === 'string' && v.startsWith('data:image/')) continue;
+      if (typeof v === 'string' && v.startsWith('data:')) continue;
       out[k] = stripInlineImages(v);
     }
     return out;
@@ -193,7 +193,7 @@ export function collectLocalImages(state) {
   const add = (kind, map) => {
     if (!map || typeof map !== 'object') return;
     for (const [id, dataUrl] of Object.entries(map)) {
-      if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+      if (isValidImageId(id) && isValidImageDataUrl(dataUrl)) {
         out.push({ kind, id, dataUrl });
       }
     }
@@ -205,7 +205,7 @@ export function collectLocalImages(state) {
 
 export function imageSyncKey(kind, id) { return `${kind}/${id}`; }
 
-export function planImageSync({ local = [], server = [], prevKeys = [] } = {}) {
+export function planImageSync({ local = [], server = [], prevKeys = [], deviceWins = false } = {}) {
   const prev = new Set(prevKeys);
   const localMap = new Map(local.map((i) => [imageSyncKey(i.kind, i.id), i]));
   const serverMap = new Map(server.map((i) => [imageSyncKey(i.kind, i.id), i]));
@@ -216,7 +216,11 @@ export function planImageSync({ local = [], server = [], prevKeys = [] } = {}) {
   for (const [key, img] of localMap) {
     const srv = serverMap.get(key);
     if (!srv) {
-      if (prev.has(key)) deleteLocal.push(img);
+      // deviceWins (user chose "use this device" at first login /
+      // conflict): local images are the truth, so a local-only image
+      // uploads even if a previous sync had confirmed it (it was
+      // deleted on the server side, which the user just overrode).
+      if (!deviceWins && prev.has(key)) deleteLocal.push(img);
       else upload.push(img);
     } else if (img.sha256 && srv.sha256) {
       if (img.sha256 !== srv.sha256) upload.push(img);
@@ -227,10 +231,23 @@ export function planImageSync({ local = [], server = [], prevKeys = [] } = {}) {
   }
   for (const [key, img] of serverMap) {
     if (localMap.has(key)) continue;
-    if (prev.has(key)) deleteServer.push(img);
+    // deviceWins: server-only images are deleted, never downloaded
+    // (union download would mix the overridden account data back in).
+    if (deviceWins || prev.has(key)) deleteServer.push(img);
     else download.push(img);
   }
   return { upload, download, deleteServer, deleteLocal };
+}
+
+// Marker keys after an image sync: confirmed-on-server AND present
+// locally, plus keepKeys whose server deletion failed (they must stay
+// in prevKeys so the next sync retries the delete instead of treating
+// the surviving server copy as new and downloading it back).
+export function computeImageSyncMarker({ confirmed = [], localNow = [], keepKeys = [] } = {}) {
+  const local = new Set(localNow);
+  const out = new Set([...confirmed].filter((k) => local.has(k)));
+  for (const k of keepKeys) out.add(k);
+  return [...out];
 }
 
 // Extract the CSV rows from a server reading result. The result text also
@@ -318,6 +335,8 @@ const S = {
   imageSyncDirty: false,
   imageStatusKey: null, // settings-card line for image sync
   imageFailureNotified: false,
+  imageDeviceWinsUserId: null, // next image sync: this device is truth (M6)
+  imageRetryTimer: null,
   pushBusy: false,
   pushConfigured: null, // null = not checked yet, false = VAPID unset on server
   pushSubscribed: false, // this device is registered for the signed-in account
@@ -573,8 +592,8 @@ function applyServerPayload(payload, rev, generation = S.generation, userId = S.
   let saved = false;
   S.applying = true;
   try {
-    state.wants = payload.wants;
-    state.offers = payload.offers;
+    state.wants = sanitizeItemImages(payload.wants);
+    state.offers = sanitizeItemImages(payload.offers);
     state.profile = {
       nickname: String(payload.profile?.nickname || ''),
       trainerName: String(payload.profile?.trainerName || ''),
@@ -653,7 +672,8 @@ function openChoiceModal() {
       lprofile: boardProfileSummary(localPayload) || t('serverChoiceNoProfile', lang)
     }),
     // Both directions destroy the other side; say so before the buttons.
-    t('serverChoiceDestructive', lang)
+    t('serverChoiceDestructive', lang),
+    t('serverChoiceImagesNote', lang)
   ];
   if (S.choiceConfirmArmed) lines.push(t('serverChoiceEmptyOverwriteWarn', lang));
   $('#server-choice-body').textContent = lines.join('\n\n');
@@ -713,6 +733,7 @@ async function putBoard(rev) {
       if (S.syncStatusKey === 'serverSyncLocalSaveFailed') {
         S.showToast(t('serverSyncLocalSaveFailed', S.getLang()));
       }
+      scheduleImageSync(0);
     } else if (status === 409) {
       clearTimeout(S.saveTimer);
       S.pendingChoice = {
@@ -891,6 +912,9 @@ async function reconcileBoard() {
   });
   if (action === 'upload') {
     S.rev = serverRev;
+    // First login with no server board: this device is the source of
+    // truth for images too (no union download of orphan server images).
+    if (!serverPayload && !marker) S.imageDeviceWinsUserId = userId;
     await putBoard(serverRev);
   } else if (action === 'apply') {
     if (applyServerPayload(serverPayload, serverRev, generation, userId)) {
@@ -938,6 +962,9 @@ function clearSessionState() {
   S.needsReconcile = false;
   S.failureNotified = false;
   clearTimeout(S.imageSyncTimer);
+  clearTimeout(S.imageRetryTimer);
+  S.imageDeviceWinsUserId = null;
+  S.sharePanel = null;
   S.imageSyncing = false;
   S.imageSyncDirty = false;
   S.imageStatusKey = null;
@@ -956,7 +983,10 @@ function clearSessionState() {
   S.syncModalLock();
 }
 
-function handleSessionExpired() {
+function handleSessionExpired(generation, userId) {
+  // A 401 from a request issued under a previous account must not drop
+  // the current session (account-switch race, review M3).
+  if (generation !== undefined && !sessionIsCurrent(generation, userId)) return;
   saveSessionToken('');
   clearSessionState();
   S.loginStatusKey = 'serverLoginFailed';
@@ -981,6 +1011,7 @@ async function refreshMe(generation = S.generation) {
   if (status === 401) {
     S.loggedIn = false;
     S.userId = null;
+    saveSessionToken('');
     S.onLoginStateChanged(S.loggedIn);
     return false;
   }
@@ -1004,8 +1035,8 @@ async function handleGoogleCredential(response) {
   renderServerSyncUi();
   try {
     const { status, data } = await api('/auth/google', { method: 'POST', body: { credential } });
-    if (status === 200 && data?.sessionToken) saveSessionToken(data.sessionToken);
     if (generation !== S.generation) return;
+    if (status === 200 && data?.sessionToken) saveSessionToken(data.sessionToken);
     if (status !== 200) throw new Error(`auth ${status}`);
     try { window.localStorage.removeItem(LOGGED_OUT_KEY); } catch {}
     const ok = await refreshMe(generation);
@@ -1038,6 +1069,7 @@ async function handleLogout() {
   S.marker = null;
   try { window.localStorage.removeItem(MARKER_KEY); } catch {}
   try { window.google?.accounts?.id?.disableAutoSelect(); } catch {}
+  const logoutToken = loadSessionToken();
   clearSessionState();
   S.remaining = null;
   S.limit = null;
@@ -1052,7 +1084,9 @@ async function handleLogout() {
   } catch {
     // Local logout already done; the flag above covers a dead network.
   } finally {
-    saveSessionToken('');
+    // Only clear the token we logged out with: if a new account has
+    // already logged in, its token must survive this late completion.
+    if (loadSessionToken() === logoutToken) saveSessionToken('');
   }
 }
 
@@ -1354,18 +1388,38 @@ async function handleServerPushToggle(event) {
 // toast, and the next edit / login retries.
 // ---------------------------------------------------------------------------
 
-function loadImageSyncMarker(userId) {
+// Image-sync markers are kept per account (proto.26, review M6): a
+// single slot lost account A's prevKeys after A->B->A, so images
+// deleted elsewhere union-downloaded back. Legacy single-slot shape
+// { userId, keys } migrates into byUser on first read/write.
+function loadImageSyncMarkers() {
   try {
     const raw = JSON.parse(window.localStorage.getItem(IMAGE_SYNC_KEY) || 'null');
-    if (raw && raw.userId === userId && Array.isArray(raw.keys)) return raw.keys;
+    if (raw && raw.byUser && typeof raw.byUser === 'object') return raw.byUser;
+    if (raw && typeof raw.userId === 'string' && Array.isArray(raw.keys)) {
+      return { [raw.userId]: raw.keys };
+    }
   } catch {}
-  return [];
+  return {};
+}
+
+function loadImageSyncMarker(userId) {
+  const keys = loadImageSyncMarkers()[userId];
+  return Array.isArray(keys) ? keys.filter((k) => typeof k === 'string') : [];
 }
 
 function saveImageSyncMarker(userId, keys) {
   try {
-    window.localStorage.setItem(IMAGE_SYNC_KEY, JSON.stringify({ userId, keys }));
-  } catch {}
+    const byUser = loadImageSyncMarkers();
+    delete byUser[userId]; // re-insert to refresh recency order
+    byUser[userId] = keys;
+    const ids = Object.keys(byUser);
+    while (ids.length > 8) delete byUser[ids.shift()];
+    window.localStorage.setItem(IMAGE_SYNC_KEY, JSON.stringify({ byUser }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function dataUrlBytes(dataUrl) {
@@ -1399,17 +1453,20 @@ async function syncImages() {
   if (S.imageSyncing) { S.imageSyncDirty = true; return; }
   const generation = S.generation;
   const userId = S.userId;
+  const deviceWins = S.imageDeviceWinsUserId === userId;
   S.imageSyncing = true;
   S.imageSyncDirty = false;
   let changedLocal = false;
+  let partialFailure = false;
   try {
     const listRes = await api('/api/images');
     if (!sessionIsCurrent(generation, userId)) return;
-    if (listRes.status === 401) { handleSessionExpired(); return; }
+    if (listRes.status === 401) { handleSessionExpired(generation, userId); return; }
     if (!listRes.ok || !Array.isArray(listRes.data?.images)) {
       throw new Error(`images list ${listRes.status}`);
     }
-    const serverImages = listRes.data.images;
+    const serverImages = listRes.data.images.filter((i) => i
+      && (i.kind === 'custom' || i.kind === 'bg') && isValidImageId(i.id));
     const localImages = [];
     for (const img of collectLocalImages(S.store.getState())) {
       const bytes = dataUrlBytes(img.dataUrl);
@@ -1420,18 +1477,29 @@ async function syncImages() {
       });
       if (!sessionIsCurrent(generation, userId)) return;
     }
+    const initialLocalKeys = new Set(
+      localImages.map((i) => imageSyncKey(i.kind, i.id))
+    );
     const prevKeys = loadImageSyncMarker(userId);
-    const plan = planImageSync({ local: localImages, server: serverImages, prevKeys });
+    const plan = planImageSync({ local: localImages, server: serverImages, prevKeys, deviceWins });
     const confirmed = new Set(
       serverImages.map((i) => imageSyncKey(i.kind, i.id))
     );
+    const keepInMarker = new Set(); // failed server deletions: retry next sync
     let quotaHit = false;
 
     for (const img of plan.deleteServer) {
+      const key = imageSyncKey(img.kind, img.id);
       const res = await api(`/api/images/${img.kind}/${encodeURIComponent(img.id)}`,
         { method: 'DELETE' });
       if (!sessionIsCurrent(generation, userId)) return;
-      if (res.ok) confirmed.delete(imageSyncKey(img.kind, img.id));
+      if (res.ok || res.status === 404) confirmed.delete(key);
+      else {
+        // Do not swallow: keep the key in the marker so the next sync
+        // retries the delete instead of downloading the image back.
+        keepInMarker.add(key);
+        partialFailure = true;
+      }
     }
     for (const img of plan.upload) {
       const res = await api(`/api/images/${img.kind}/${encodeURIComponent(img.id)}`,
@@ -1442,17 +1510,21 @@ async function syncImages() {
       else throw new Error(`image upload ${res.status}`);
     }
     const state = S.store.getState();
+    const downloadedKeys = new Set();
     for (const img of plan.download) {
       const res = await api(`/api/images/${img.kind}/${encodeURIComponent(img.id)}`);
       if (!sessionIsCurrent(generation, userId)) return;
-      if (!res.ok || typeof res.data?.dataUrl !== 'string'
-        || !res.data.dataUrl.startsWith('data:image/')) {
-        throw new Error(`image download ${res.status}`);
+      if (!res.ok || !isValidImageDataUrl(res.data?.dataUrl)) {
+        // One bad/failed download must not block the rest, and must
+        // not be confirmed: it retries next sync.
+        partialFailure = true;
+        continue;
       }
       const mapName = img.kind === 'bg' ? 'bgImages' : 'customImages';
       if (!state[mapName] || typeof state[mapName] !== 'object') state[mapName] = {};
       state[mapName][img.id] = res.data.dataUrl;
       confirmed.add(imageSyncKey(img.kind, img.id));
+      downloadedKeys.add(imageSyncKey(img.kind, img.id));
       changedLocal = true;
     }
     for (const img of plan.deleteLocal) {
@@ -1463,26 +1535,73 @@ async function syncImages() {
       }
       confirmed.delete(imageSyncKey(img.kind, img.id));
     }
+    let localSaved = true;
     if (changedLocal) {
       // Persist without re-entering sync scheduling (applying guard in
       // scheduleSave/scheduleImageSync via the store._save wrapper).
       S.applying = true;
-      try { S.store._save(); } finally { S.applying = false; }
+      try { localSaved = S.store._save() === true; } finally { S.applying = false; }
       S.onBoardApplied();
     }
-    // Marker = what is confirmed on the server AND present locally now,
-    // so a quota-blocked upload retries next time instead of being
-    // treated as deleted elsewhere.
-    const localNow = new Set(
-      collectLocalImages(S.store.getState()).map((i) => imageSyncKey(i.kind, i.id))
-    );
-    saveImageSyncMarker(userId, [...confirmed].filter((k) => localNow.has(k)));
+    // Deleted while syncing: an image that was local (or just
+    // downloaded) and confirmed on the server, but is gone locally
+    // now, must be deleted on the server too — otherwise the next
+    // sync downloads it back (resurrection).
+    const localNowKeys = collectLocalImages(S.store.getState())
+      .map((i) => imageSyncKey(i.kind, i.id));
+    const localNow = new Set(localNowKeys);
+    for (const key of [...confirmed]) {
+      if (localNow.has(key)) continue;
+      if (!initialLocalKeys.has(key) && !downloadedKeys.has(key)) continue;
+      const slash = key.indexOf('/');
+      const kind = key.slice(0, slash);
+      const id = key.slice(slash + 1);
+      const res = await api(`/api/images/${kind}/${encodeURIComponent(id)}`,
+        { method: 'DELETE' });
+      if (!sessionIsCurrent(generation, userId)) return;
+      if (res.ok || res.status === 404) confirmed.delete(key);
+      else { keepInMarker.add(key); partialFailure = true; }
+    }
+    if (!localSaved || S.localSaveFailed) {
+      // The local image set did not reach localStorage. Advancing the
+      // marker would make a reload look like "deleted on this device"
+      // and propagate deletions to R2. Keep the old marker; the next
+      // sync re-downloads / re-deletes locally instead.
+      S.imageStatusKey = 'serverImagesSyncFailed';
+      if (!S.imageFailureNotified) {
+        S.imageFailureNotified = true;
+        S.showToast(t('serverSyncLocalSaveFailed', S.getLang()));
+      }
+      return;
+    }
+    // Marker = confirmed on server AND present locally, plus failed
+    // deletions to retry. Quota-blocked uploads stay out, so they
+    // retry instead of being treated as deleted elsewhere.
+    const markerSaved = saveImageSyncMarker(userId, computeImageSyncMarker({
+      confirmed: [...confirmed], localNow: localNowKeys, keepKeys: [...keepInMarker]
+    }));
+    if (!markerSaved) partialFailure = true;
+    if (deviceWins && !partialFailure && !quotaHit) {
+      S.imageDeviceWinsUserId = null;
+    }
     if (quotaHit) {
       S.imageStatusKey = 'serverImagesTooLarge';
       if (!S.imageFailureNotified) {
         S.imageFailureNotified = true;
         S.showToast(t('serverImagesTooLarge', S.getLang()));
       }
+    } else if (partialFailure) {
+      S.imageStatusKey = 'serverImagesSyncFailed';
+      if (!S.imageFailureNotified) {
+        S.imageFailureNotified = true;
+        S.showToast(t('serverImagesSyncFailed', S.getLang()));
+      }
+      // Delayed retry so a transient delete/download failure heals
+      // without waiting for the next edit; not immediate (no loop).
+      clearTimeout(S.imageRetryTimer);
+      S.imageRetryTimer = setTimeout(() => {
+        if (sessionIsCurrent(generation, userId)) scheduleImageSync(0);
+      }, 30000);
     } else {
       S.imageStatusKey = 'serverImagesSynced';
       S.imageFailureNotified = false;
@@ -1699,11 +1818,9 @@ async function handleServerRead() {
   try {
     const images = await filesToReadImages(S.readFiles);
     if (!sessionIsCurrent(generation, userId)) return;
-    // Effort switch is a test-mode control; outside test mode the server
-    // default (medium) always applies.
-    const prefs = S.store?.getState()?.prefs || {};
-    const effort = prefs.showTestButtons && prefs.serverReadEffort === 'high' ? 'high' : 'medium';
-    const { status, data } = await api('/api/read', { method: 'POST', body: { images, effort } });
+    // Reading effort is fixed server-side (proto.26); the client no
+    // longer sends an effort switch.
+    const { status, data } = await api('/api/read', { method: 'POST', body: { images } });
     if (!sessionIsCurrent(generation, userId)) return;
     if (status === 200 && data?.ok) {
       if (Number.isInteger(data.limit) && Number.isInteger(data.used)) {
@@ -1799,6 +1916,10 @@ export const SHARE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const SHARE_CACHE_KEY = IS_PROTO ? 'poketrade_proto_server_share_v1' : 'poketrade_server_share_v1';
 
 export function isServerLoggedIn() { return Boolean(S.loggedIn); }
+export function hasPendingServerChoice() {
+  return Boolean(S.loggedIn && S.pendingChoice
+    && sessionIsCurrent(S.pendingChoice.generation, S.pendingChoice.userId));
+}
 export function getServerUserId() { return S.loggedIn ? S.userId : null; }
 export function isValidShareId(id) { return SHARE_ID_RE.test(String(id || '')); }
 
@@ -1816,7 +1937,7 @@ export function sanitizeShareMediaBundle(raw) {
   if (!raw.imgs || typeof raw.imgs !== 'object' || Array.isArray(raw.imgs)) return null;
   const imgs = {};
   for (const [k, v] of Object.entries(raw.imgs)) {
-    if (k && typeof v === 'string' && v.startsWith('data:image/')) imgs[k] = v;
+    if (isValidImageId(k) && isValidImageDataUrl(v)) imgs[k] = v;
   }
   if (!Object.keys(imgs).length) return null;
   const rows = (list) => (Array.isArray(list) ? list : [])
@@ -1899,12 +2020,16 @@ function shareReason(status) {
 }
 
 async function authedApi(path, opts) {
+  const generation = S.generation;
+  const userId = S.userId;
   try {
     const { status, ok, data } = await api(path, opts);
-    if (status === 401 && S.loggedIn) handleSessionExpired();
-    return { status, ok, data };
+    const stale = !sessionIsCurrent(generation, userId);
+    // 401 for the previous account must not drop the new session.
+    if (status === 401 && !stale) handleSessionExpired(generation, userId);
+    return { status, ok, data, stale };
   } catch {
-    return { status: 0, ok: false, data: null };
+    return { status: 0, ok: false, data: null, stale: !sessionIsCurrent(generation, userId) };
   }
 }
 
@@ -1930,10 +2055,11 @@ async function guestApi(path, { method = 'GET', body = null } = {}) {
 export async function createServerShare({ payload, ttlSeconds, label = null } = {}) {
   if (!S.loggedIn) return { ok: false, reason: 'login_required' };
   const ttl = Math.max(60, Math.min(90 * 24 * 60 * 60, Math.round(Number(ttlSeconds) || 86400)));
-  const { status, ok, data } = await authedApi('/api/shares', {
+  const { status, ok, data, stale } = await authedApi('/api/shares', {
     method: 'POST',
     body: { payload, ttlSeconds: ttl, ...(label ? { label: String(label).slice(0, 100) } : {}) }
   });
+  if (stale) return { ok: false, status, reason: 'session_changed' };
   if (!ok || !isValidShareId(data?.shareId)) {
     return { ok: false, status, reason: status ? shareReason(status) : 'network' };
   }
@@ -1962,6 +2088,8 @@ function saveShareCache(entry) {
 // owned by the previous login.
 export async function ensureServerShare({ payloadToken, catalogRef = '', mediaBundle = null, ttlSeconds, minRemainingMs = 0, label = null } = {}) {
   if (!S.loggedIn) return { ok: false, reason: 'login_required' };
+  const generation = S.generation;
+  const userId = S.userId;
   const token = String(payloadToken || '').trim();
   if (!token) return { ok: false, reason: 'no_payload' };
   const ttl = Math.max(60, Math.min(90 * 24 * 60 * 60, Math.round(Number(ttlSeconds) || 86400)));
@@ -1972,7 +2100,7 @@ export async function ensureServerShare({ payloadToken, catalogRef = '', mediaBu
   const now = Date.now();
   const minRem = Math.max(60000, Number(minRemainingMs) || Math.round(ttl * 0.7 * 1000));
   const cached = loadShareCache();
-  if (cached && cached.userId === S.userId && cached.hash === hash
+  if (cached && cached.userId === userId && cached.hash === hash
       && isValidShareId(cached.shareId) && Number(cached.expiresAt) - now >= minRem) {
     return {
       ok: true, reused: true, shareId: cached.shareId, ...mediaInfo,
@@ -1981,9 +2109,14 @@ export async function ensureServerShare({ payloadToken, catalogRef = '', mediaBu
     };
   }
   const created = await createServerShare({ payload, ttlSeconds: ttl, label });
+  if (!sessionIsCurrent(generation, userId)) {
+    // Issued under the previous account; never hand it to (or cache it
+    // for) the new session — its inbox would go to the old account.
+    return { ok: false, reason: 'session_changed', ...mediaInfo };
+  }
   if (created.ok) {
     saveShareCache({
-      userId: S.userId, hash, shareId: created.shareId,
+      userId, hash, shareId: created.shareId,
       createdAt: created.createdAt, expiresAt: created.expiresAt, ttlSeconds: ttl
     });
   }
@@ -1991,7 +2124,8 @@ export async function ensureServerShare({ payloadToken, catalogRef = '', mediaBu
 }
 
 export async function listServerShares(limit = 50) {
-  const { status, ok, data } = await authedApi(`/api/shares?limit=${limit}`);
+  const { status, ok, data, stale } = await authedApi(`/api/shares?limit=${limit}`);
+  if (stale) return { ok: false, status, reason: 'session_changed', shares: [] };
   if (!ok || !Array.isArray(data?.shares)) {
     return { ok: false, status, reason: status ? shareReason(status) : 'network', shares: [] };
   }
@@ -2000,7 +2134,8 @@ export async function listServerShares(limit = 50) {
 
 export async function revokeServerShare(shareId) {
   if (!isValidShareId(shareId)) return { ok: false, reason: 'not_found' };
-  const { status, ok } = await authedApi(`/api/shares/${encodeURIComponent(shareId)}`, { method: 'DELETE' });
+  const { status, ok, stale } = await authedApi(`/api/shares/${encodeURIComponent(shareId)}`, { method: 'DELETE' });
+  if (stale) return { ok: false, status, reason: 'session_changed' };
   if (ok) {
     const cached = loadShareCache();
     if (cached?.shareId === shareId) saveShareCache({ ...cached, expiresAt: 0 });
@@ -2033,7 +2168,8 @@ export async function submitServerShareInbox(shareId, returnPayload) {
 
 export async function listServerInbox({ limit = 200, unreadOnly = false } = {}) {
   const q = `limit=${Math.max(1, Math.min(200, limit))}${unreadOnly ? '&unreadOnly=1' : ''}`;
-  const { status, ok, data } = await authedApi(`/api/inbox?${q}`);
+  const { status, ok, data, stale } = await authedApi(`/api/inbox?${q}`);
+  if (stale) return { ok: false, status, reason: 'session_changed', items: [], unreadCount: 0 };
   if (!ok || !Array.isArray(data?.items)) {
     return { ok: false, status, reason: status ? shareReason(status) : 'network', items: [], unreadCount: 0 };
   }
@@ -2041,12 +2177,14 @@ export async function listServerInbox({ limit = 200, unreadOnly = false } = {}) 
 }
 
 export async function markServerInboxRead(id) {
-  const { status, ok } = await authedApi(`/api/inbox/${encodeURIComponent(id)}/read`, { method: 'POST', body: {} });
+  const { status, ok, stale } = await authedApi(`/api/inbox/${encodeURIComponent(id)}/read`, { method: 'POST', body: {} });
+  if (stale) return { ok: false, status, reason: 'session_changed' };
   return { ok, status, reason: ok ? '' : (status ? shareReason(status) : 'network') };
 }
 
 export async function deleteServerInbox(id) {
-  const { status, ok } = await authedApi(`/api/inbox/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const { status, ok, stale } = await authedApi(`/api/inbox/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (stale) return { ok: false, status, reason: 'session_changed' };
   return { ok, status, reason: ok ? '' : (status ? shareReason(status) : 'network') };
 }
 
@@ -2058,29 +2196,55 @@ export async function deleteServerInbox(id) {
 function backupReason(status) {
   if (status === 401) return 'login_required';
   if (status === 404) return 'not_found';
+  if (status === 409) return 'conflict';
   if (status === 413) return 'too_large';
   return 'http';
 }
 
+// Server backup cap (lowered server-side to ~1.9MB in proto.26).
+// Pre-check locally so the reason is shown without a round trip.
+export const MAX_BACKUP_BYTES = 1900000;
+
 export async function listServerBackups() {
   if (!S.loggedIn) return { ok: false, reason: 'login_required', slots: [] };
-  const { status, ok, data } = await authedApi('/api/backup');
+  const { status, ok, data, stale } = await authedApi('/api/backup');
+  if (stale) return { ok: false, status, reason: 'session_changed', slots: [] };
   if (!ok || !Array.isArray(data?.slots)) {
     return { ok: false, status, reason: status ? backupReason(status) : 'network', slots: [] };
   }
-  return { ok: true, slots: data.slots };
+  // Normalize rev (optimistic lock) into metadata wherever the server
+  // puts it (slot.rev or slot.metadata.rev).
+  const slots = data.slots.map((slot) => {
+    if (!slot || typeof slot !== 'object') return slot;
+    const rev = Number.isInteger(slot.rev) ? slot.rev
+      : (Number.isInteger(slot.metadata?.rev) ? slot.metadata.rev : null);
+    return rev === null ? slot : { ...slot, metadata: { ...(slot.metadata || {}), rev } };
+  });
+  return { ok: true, slots };
 }
 
-export async function saveServerBackup(slot, { label = '', backupJson = '' } = {}) {
+export async function saveServerBackup(slot, { label = '', backupJson = '', rev = null } = {}) {
   if (!S.loggedIn) return { ok: false, reason: 'login_required' };
   let payload = null;
   try { payload = JSON.parse(String(backupJson || '')); } catch { return { ok: false, reason: 'bad_payload' }; }
   if (!payload || typeof payload !== 'object') return { ok: false, reason: 'bad_payload' };
-  const { status, ok, data } = await authedApi(`/api/backup/${slot}`, {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
+  if (bytes > MAX_BACKUP_BYTES) {
+    return { ok: false, status: 413, reason: 'too_large', bytes, limit: MAX_BACKUP_BYTES };
+  }
+  const { status, ok, data, stale } = await authedApi(`/api/backup/${slot}`, {
     method: 'PUT',
-    body: { label: String(label || '').slice(0, 100), payload }
+    body: {
+      label: String(label || '').slice(0, 100),
+      payload,
+      // Optimistic lock: send the rev seen at listing time (both
+      // field spellings; the server picks the one it checks). A 409
+      // means another device saved first — caller refreshes + guides.
+      ...(Number.isInteger(rev) ? { rev, expectedRev: rev } : {})
+    }
   });
-  if (!ok) return { ok: false, status, reason: status ? backupReason(status) : 'network' };
+  if (stale) return { ok: false, status, reason: 'session_changed' };
+  if (!ok) return { ok: false, status, reason: status ? backupReason(status) : 'network', bytes, limit: MAX_BACKUP_BYTES };
   const wants = payload.data?.wants;
   const offers = payload.data?.offers;
   return {
@@ -2091,27 +2255,31 @@ export async function saveServerBackup(slot, { label = '', backupJson = '' } = {
       updatedAt: Number(data?.updatedAt) || Date.now(),
       wantCount: Array.isArray(wants) ? wants.length : 0,
       offerCount: Array.isArray(offers) ? offers.length : 0,
-      bytes: new TextEncoder().encode(JSON.stringify(payload)).length
+      bytes,
+      rev: Number.isInteger(data?.rev) ? data.rev : null
     }
   };
 }
 
 export async function downloadServerBackup(slot) {
   if (!S.loggedIn) return { ok: false, reason: 'login_required' };
-  const { status, ok, data } = await authedApi(`/api/backup/${slot}`);
+  const { status, ok, data, stale } = await authedApi(`/api/backup/${slot}`);
+  if (stale) return { ok: false, status, reason: 'session_changed' };
   if (!ok) return { ok: false, status, reason: status ? backupReason(status) : 'network' };
   if (!data?.payload || typeof data.payload !== 'object') return { ok: false, reason: 'not_found' };
   return {
     ok: true,
     jsonText: JSON.stringify(data.payload),
     label: data.label || data.payload.backupLabel || '',
-    updatedAt: Number(data.updatedAt) || 0
+    updatedAt: Number(data.updatedAt) || 0,
+    rev: Number.isInteger(data.rev) ? data.rev : null
   };
 }
 
 export async function deleteServerBackup(slot) {
   if (!S.loggedIn) return { ok: false, reason: 'login_required' };
-  const { status, ok } = await authedApi(`/api/backup/${slot}`, { method: 'DELETE' });
+  const { status, ok, stale } = await authedApi(`/api/backup/${slot}`, { method: 'DELETE' });
+  if (stale) return { ok: false, status, reason: 'session_changed' };
   return { ok, status, reason: ok ? '' : (status ? backupReason(status) : 'network') };
 }
 
@@ -2130,11 +2298,17 @@ function fmtPanelDate(ms) {
 
 export async function refreshServerSharePanel() {
   if (!S.loggedIn) { S.sharePanel = null; renderServerSharePanel(); return; }
-  S.sharePanel = { ...(S.sharePanel || {}), loading: true, error: false };
+  const generation = S.generation;
+  const userId = S.userId;
+  S.sharePanel = {
+    ...(S.sharePanel?.userId === userId ? S.sharePanel : {}),
+    userId, loading: true, error: false
+  };
   renderServerSharePanel();
   const [sharesRes, inboxRes] = await Promise.all([listServerShares(50), listServerInbox({ limit: 50 })]);
-  if (!S.loggedIn) return;
+  if (!sessionIsCurrent(generation, userId)) return;
   S.sharePanel = {
+    userId,
     loading: false,
     error: !(sharesRes.ok && inboxRes.ok),
     shares: sharesRes.shares || [],
@@ -2150,6 +2324,8 @@ async function handleSharePanelClick(e) {
   const action = btn.dataset.shareAction;
   const id = btn.dataset.shareId || '';
   btn.disabled = true;
+  const generation = S.generation;
+  const userId = S.userId;
   try {
     if (action === 'revoke') {
       if (!window.confirm(t('serverShareRevokeConfirm', S.getLang()))) return;
@@ -2160,6 +2336,7 @@ async function handleSharePanelClick(e) {
       if (!window.confirm(t('serverInboxDeleteConfirm', S.getLang()))) return;
       await deleteServerInbox(id);
     } else return;
+    if (!sessionIsCurrent(generation, userId)) return;
     await refreshServerSharePanel();
   } finally {
     btn.disabled = false;
@@ -2184,7 +2361,7 @@ function renderServerSharePanel(lang) {
   const body = $('#server-share-body');
   if (!body) return;
   const st = S.sharePanel;
-  if (!st) { body.innerHTML = ''; return; }
+  if (!st || st.userId !== S.userId) { body.innerHTML = ''; return; }
   if (st.loading && !st.shares) {
     body.innerHTML = `<p class="field-help">${escHtml(t('serverShareLoading', L))}</p>`;
     return;
@@ -2285,6 +2462,10 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
     }
     S.pendingChoice = null;
     S.choiceConfirmArmed = false;
+    // "Use this device" also wins for images/labels: the next image
+    // sync deletes server-only images instead of union-downloading
+    // them, and the board payload (with device labels) overwrites.
+    S.imageDeviceWinsUserId = pending.userId;
     closeChoiceModal();
     await putBoard(pending.serverRev);
   });

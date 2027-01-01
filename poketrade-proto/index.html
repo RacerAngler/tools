@@ -2,6 +2,10 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <!-- CSP (proto.26): inline scripts/handlers are still used, so
+       script-src keeps 'unsafe-inline'; object/base/form-action and
+       img/connect sources are locked down as defense in depth. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' https: wss:; frame-src https://accounts.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta id="meta-theme-color" name="theme-color" content="#F6F4EE">
   <script>
@@ -44,11 +48,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.25">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.26">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p25';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p26';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -496,13 +500,6 @@
                 <h2 class="section-title" data-i18n="settingsTestModeTitle"></h2>
               </div>
               <p class="field-help" data-i18n="settingsTestModeTip"></p>
-              <div id="wrap-server-read-effort" hidden>
-                <span class="field-label" data-i18n="serverReadEffortLabel"></span>
-                <div id="server-read-effort-group" class="segmented-tabs" role="group" aria-label="AI reading effort" style="margin-bottom:8px;">
-                  <button class="seg-tab" data-read-effort="medium" type="button" aria-pressed="true">Medium</button>
-                  <button class="seg-tab" data-read-effort="high" type="button" aria-pressed="false">High</button>
-                </div>
-              </div>
               <div id="test-mode-group" class="segmented-tabs" role="group" aria-label="Test Mode">
                 <button class="seg-tab" data-test-mode="off" type="button" data-i18n="testModeOff" aria-pressed="false"></button>
                 <button class="seg-tab" data-test-mode="on" type="button" data-i18n="testModeOn" aria-pressed="false"></button>
@@ -1925,7 +1922,7 @@
       hydrateStoreRoAssets
     } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
-    import { initServerSync, renderServerSyncUi, refreshServerSharePanel, refreshServerPushState, isServerLoggedIn, listServerBackups, saveServerBackup, downloadServerBackup, deleteServerBackup } from './js/server-sync.js';
+    import { initServerSync, renderServerSyncUi, refreshServerSharePanel, refreshServerPushState, isServerLoggedIn, hasPendingServerChoice, getServerUserId, listServerBackups, saveServerBackup, downloadServerBackup, deleteServerBackup } from './js/server-sync.js';
     import { escapeHtml, renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
     installPokeImgFallback();
@@ -2611,12 +2608,6 @@
         $('#btn-open-friend-from-settings').hidden = !hasFriendCode;
       }
       applyGlobalTheme(getStoredThemeMode());
-      if ($('#wrap-server-read-effort')) $('#wrap-server-read-effort').hidden = !showTest;
-      $$('#server-read-effort-group [data-read-effort]').forEach((btn) => {
-        const active = btn.dataset.readEffort === (state.prefs.serverReadEffort === 'high' ? 'high' : 'medium');
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', String(active));
-      });
       const hasCustomCatUrl = Boolean(String(state.prefs.catalogWorkerUrl || '').trim());
       if ($('#wrap-catalog-worker-url')) $('#wrap-catalog-worker-url').hidden = !(showTest || hasCustomCatUrl);
       if ($('#offline-sw-badge')) $('#offline-sw-badge').hidden = !showTest;
@@ -2674,13 +2665,6 @@
 
     $('#toggle-pokemon-images')?.addEventListener('change', (e) => {
       store.setPokemonImagesOptIn(e.target.checked);
-      renderAll();
-    });
-
-    $('#server-read-effort-group')?.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-read-effort]');
-      if (!btn) return;
-      store.setServerReadEffort(btn.dataset.readEffort);
       renderAll();
     });
 
@@ -3678,14 +3662,33 @@
       showToast(t('toastExported', store.getState().prefs.hostLang));
     });
 
+    // Destructive local ops sync to the server (and other devices)
+    // while logged in; say so in the confirmation (proto.26, M5).
+    function confirmDestructive(msg, lang) {
+      const full = isServerLoggedIn()
+        ? `${msg}\n\n${t('confirmSyncPropagate', lang)}`
+        : msg;
+      return window.confirm(full);
+    }
+    function blockedByPendingChoice(lang) {
+      if (!hasPendingServerChoice()) return false;
+      showToast(t('toastPendingChoiceBlock', lang));
+      return true;
+    }
+
     $('#input-import-json').addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       try {
+        const impLang = store.getState().prefs.hostLang;
+        if (blockedByPendingChoice(impLang)) return;
+        if (!confirmDestructive(t('confirmImportJson', impLang), impLang)) return;
         const preImpPrefs = store.getState().prefs || {};
         const oldImpBase = normalizeWorkerBaseUrl(preImpPrefs.mediaWorkerUrl);
         const oldImpKey = String(preImpPrefs.mediaApiKey || '').trim();
-        store.importBackupJson(await file.text());
+        // While logged in, keep this device's images merged in so the
+        // import cannot trigger server (R2) image deletion.
+        store.importBackupJson(await file.text(), { mergeLocalImages: isServerLoggedIn() });
         const impSt = store.getState();
         const newImpBase = normalizeWorkerBaseUrl(impSt.prefs?.mediaWorkerUrl);
         const newImpKey = String(impSt.prefs?.mediaApiKey || '').trim();
@@ -3713,7 +3716,7 @@
 
     let cloudBackupSlots = null; // null = unchecked, or array of 5 { slot, exists, metadata }
     let cloudBackupBusy = false;
-    let cloudBackupAutoTried = false; // one automatic check after login (proto.25)
+    let cloudBackupAutoTried = false; // one automatic check after login (proto.26)
 
     function formatCloudBackupTime(iso) {
       if (!iso) return '—';
@@ -3831,6 +3834,8 @@
       const key =
         reason === 'login_required' ? 'cloudBackupNeedLogin' :
         reason === 'too_large' ? 'toastCloudBackupTooLarge' :
+        reason === 'conflict' ? 'toastCloudBackupConflict' :
+        reason === 'session_changed' ? 'toastSessionChanged' :
         reason === 'not_found' ? 'toastCloudBackupNotFound' :
         'toastCloudBackupErr';
       showToast(t(key, lang), { duration: reason === 'too_large' ? 5200 : 2600 });
@@ -3872,12 +3877,15 @@
       const prefs = st.prefs || {};
       const lang = prefs.hostLang;
       if (!hasPersonalKvForBackup()) return;
+      const backupUserId = getServerUserId();
+      const sessionChanged = () => !backupUserId || getServerUserId() !== backupUserId;
 
       cloudBackupBusy = true;
       syncCloudBackupButtons();
       try {
         const slots = await refreshCloudBackupSlots(prefs, lang);
         if (!slots) return;
+        if (sessionChanged()) { showToast(t('toastSessionChanged', lang)); return; }
 
         if (saveBtn) {
           const slot = Number(saveBtn.dataset.cbSave);
@@ -3908,10 +3916,12 @@
             confirmMsg = t('confirmCloudBackupSave', lang, { slot, label: displayLabel, w: localW, o: localO });
           }
           if (!window.confirm(confirmMsg)) return;
+          if (sessionChanged()) { showToast(t('toastSessionChanged', lang)); return; }
 
           const res = await saveServerBackup(slot, {
             label: cleanLabel,
-            backupJson: store.exportCloudBackupJson({ label: cleanLabel })
+            backupJson: store.exportCloudBackupJson({ label: cleanLabel }),
+            rev: Number.isInteger(existingMeta?.rev) ? existingMeta.rev : null
           });
           if (res.ok) {
             cloudBackupSlots = slots.map((x) =>
@@ -3921,11 +3931,14 @@
             showToast(t('toastCloudBackupSaved', lang, { slot, label: displayLabel }));
           } else {
             showCloudBackupErrorToast(res.reason, lang);
+            if (res.reason === 'conflict') await refreshCloudBackupSlots(prefs, lang);
           }
           return;
         }
 
         if (restoreBtn) {
+          if (blockedByPendingChoice(lang)) return;
+          const restoreUserId = getServerUserId();
           const slot = Number(restoreBtn.dataset.cbRestore);
           const rec = slots.find((x) => x.slot === slot);
           if (!rec || !rec.exists) {
@@ -3946,14 +3959,19 @@
             lw: (st.wants || []).length,
             lo: (st.offers || []).length
           });
-          if (!window.confirm(confirmMsg)) return;
+          if (!confirmDestructive(confirmMsg, lang)) return;
 
           const dl = await downloadServerBackup(slot);
+          if (!restoreUserId || getServerUserId() !== restoreUserId) {
+            showToast(t('toastSessionChanged', lang));
+            return;
+          }
           if (!dl.ok) {
             showCloudBackupErrorToast(dl.reason, lang);
             return;
           }
-          if (expectedSavedAt && dl.updatedAt && String(dl.updatedAt) !== String(expectedSavedAt)) {
+          if ((Number.isInteger(m.rev) && Number.isInteger(dl.rev) && dl.rev !== m.rev)
+            || (expectedSavedAt && dl.updatedAt && String(dl.updatedAt) !== String(expectedSavedAt))) {
             const driftMsg = t('confirmCloudBackupRestoreChanged', lang, {
               time: formatCloudBackupTime(dl.updatedAt)
             });
@@ -4014,6 +4032,7 @@
             co: Number(m.offerCount) || 0
           });
           if (!window.confirm(delMsg)) return;
+          if (sessionChanged()) { showToast(t('toastSessionChanged', lang)); return; }
 
           const res = await deleteServerBackup(slot);
           if (res.ok) {
@@ -4036,7 +4055,8 @@
 
     $('#btn-reset-sample').addEventListener('click', () => {
       const lang = store.getState().prefs.hostLang;
-      if (!window.confirm(t('confirmLoadSample', lang))) return;
+      if (blockedByPendingChoice(lang)) return;
+      if (!confirmDestructive(t('confirmLoadSample', lang), lang)) return;
       store.resetToSampleData();
       renderAll();
       showToast(t('toastSampleLoaded', lang));
@@ -4058,7 +4078,8 @@
           : target === 'offer'
             ? t('confirmClearOffer', lang, { count: oCnt })
             : t('confirmClearBoth', lang, { w: wCnt, o: oCnt });
-      if (!window.confirm(msg)) return;
+      if (blockedByPendingChoice(lang)) return;
+      if (!confirmDestructive(msg, lang)) return;
       const res = store.clearLists(target);
       renderAll();
       showToast(t('toastClearedList', lang, { count: res.total }));

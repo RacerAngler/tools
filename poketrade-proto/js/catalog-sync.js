@@ -7,7 +7,7 @@
 //   • Compact QR catalog reference (&c=...) so RO assets bypass personal MEDIA_KV
 // ==========================================================================
 
-import { IS_PROTO, setActiveRoAsset, getActiveRoAsset, deleteActiveRoAsset, setActiveRoBgLabels } from './store.js';
+import { IS_PROTO, setActiveRoAsset, getActiveRoAsset, deleteActiveRoAsset, setActiveRoBgLabels, isValidImageDataUrl } from './store.js';
 import { normalizeWorkerBaseUrl, isAppRunningOnLocalhost } from './media-sync.js';
 
 export const CATALOG_CLIENT_KEY = 'v1:ptb_cat_pub_v1_9k4m2x8p1q';
@@ -1466,7 +1466,7 @@ async function readAssetFromCache(assetKey, v = 1) {
     const hit = await cache.match(cacheSyntheticUrl(assetKey, v));
     if (!hit) return '';
     const text = await hit.text();
-    if (text && text.startsWith('data:image/')) {
+    if (isValidImageDataUrl(text)) {
       setActiveRoAsset(assetKey, text);
       touchLruEntry(assetKey, v, text.length);
       return text;
@@ -1476,7 +1476,7 @@ async function readAssetFromCache(assetKey, v = 1) {
 }
 
 async function writeAssetToCache(assetKey, v, dataUrl) {
-  if (!assetKey || !dataUrl || !dataUrl.startsWith('data:image/')) return;
+  if (!assetKey || !isValidImageDataUrl(dataUrl)) return;
   setActiveRoAsset(assetKey, dataUrl);
   if ('caches' in window) {
     try {
@@ -1537,7 +1537,7 @@ export async function fetchCatalogAsset(baseUrlInput, assetKey, v = 1) {
       }
       const data = await resp.json();
       const dataUrl = typeof data?.dataUrl === 'string' ? data.dataUrl : '';
-      if (!dataUrl.startsWith('data:image/')) {
+      if (!isValidImageDataUrl(dataUrl)) {
         return { ok: false, reason: 'bad_response', dataUrl: '' };
       }
       const effectiveVer = Number(data.v) || Number(v) || 1;
@@ -1607,7 +1607,7 @@ async function fetchCatalogThumbPack(baseUrl, packMeta) {
       const entries = Object.entries(assetsObj);
       for (const [ak, val] of entries) {
         const dataUrl = typeof val?.dataUrl === 'string' ? val.dataUrl : '';
-        if (!dataUrl.startsWith('data:image/')) continue;
+        if (!isValidImageDataUrl(dataUrl)) continue;
         const effVer = Number(val?.v) || 1;
         unpacked.set(ak, { v: effVer, dataUrl });
         await writeAssetToCache(ak, effVer, dataUrl);
@@ -1733,7 +1733,7 @@ export async function fetchCatalogAssetsBatch(baseUrlInput, keyVerEntries, { pac
           for (const k of chunk) {
             const item = mapObj[k];
             const dataUrl = typeof item?.dataUrl === 'string' ? item.dataUrl : '';
-            if (dataUrl.startsWith('data:image/')) {
+            if (isValidImageDataUrl(dataUrl)) {
               const effVer = Number(item.v) || uncached.get(k) || 1;
               await writeAssetToCache(k, effVer, dataUrl);
               resultMap.set(k, { ok: true, fromCache: false, dataUrl });
@@ -2242,7 +2242,7 @@ async function fetchAndApplyCatalogRefLegacy(payload, parsed) {
   let notFoundCount = 0;
   for (const b of bindings) {
     const res = fetchedMap.get(b.key);
-    if (res && res.ok && res.dataUrl) {
+    if (res && res.ok && isValidImageDataUrl(res.dataUrl)) {
       b.item[b.field] = res.dataUrl;
       applied++;
     } else if (res && res.reason === 'not_found') {
@@ -2482,7 +2482,7 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
           continue;
         }
         for (const [tok, ent] of Object.entries(r.items || {})) {
-          if (ent && typeof ent.dataUrl === 'string' && ent.dataUrl.startsWith('data:image/')) {
+          if (ent && isValidImageDataUrl(ent.dataUrl)) {
             resolvedByTok.set(tok, ent);
           }
         }
@@ -2521,7 +2521,7 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
   const newBgLabels = {};
   for (const [tok, ent] of batchRes.resolvedByTok.entries()) {
     const effV = Number(ent.v) || 1;
-    if (ent.thumbKey && ent.dataUrl) {
+    if (ent.thumbKey && isValidImageDataUrl(ent.dataUrl)) {
       await writeAssetToCache(ent.thumbKey, effV, ent.dataUrl);
     }
     const id = String(ent.id || tok.replace(/:s$/, ''));
@@ -2567,7 +2567,7 @@ export async function fetchAndApplyCatalogRefToPayload(payload, catalogRef) {
   for (const b of bindings) {
     if (b.resolved) continue;
     const ent = batchRes.resolvedByTok.get(b.tok);
-    if (ent && ent.dataUrl) {
+    if (ent && isValidImageDataUrl(ent.dataUrl)) {
       b.item[b.field] = ent.dataUrl;
       if (b.kind === 'bg' && ent.label) {
         b.item.roBgLabel = String(ent.label).trim().slice(0, 64);

@@ -377,10 +377,10 @@ export class BoardAndToolsUI {
       <button class="board-card ${bgUrl ? 'has-card-bg' : ''} ${isSelected ? 'is-highlighted' : ''} ${disabled ? 'is-disabled' : ''} ${guestLocked ? 'is-guest-locked' : ''}"
               data-board-side="${side}" data-board-key="${escapeHtml(entry.key)}"
               type="button" ${disabled ? 'disabled' : ''} ${guestLocked ? 'aria-disabled="true"' : ''}>
-        ${bgUrl ? `<img class="card-bg-img" src="${bgUrl}" alt="" aria-hidden="true" decoding="async">` : ''}
+        ${bgUrl ? `<img class="card-bg-img" src="${escapeHtml(bgUrl)}" alt="" aria-hidden="true" decoding="async">` : ''}
         <div class="sprite-wrap sprite-wrap-lg ${item.shiny ? 'is-shiny' : ''} ${bgUrl ? 'has-bg-img' : ''}">
-          ${bgUrl ? `<img class="art-bg-img" src="${bgUrl}" alt="" aria-hidden="true" decoding="async">` : ''}
-          <img class="poke-sprite" src="${artUrl}" alt="${escapeHtml(pName)}" loading="lazy"
+          ${bgUrl ? `<img class="art-bg-img" src="${escapeHtml(bgUrl)}" alt="" aria-hidden="true" decoding="async">` : ''}
+          <img class="poke-sprite" src="${escapeHtml(artUrl)}" alt="${escapeHtml(pName)}" loading="lazy"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});" decoding="async">
           <span class="sprite-fallback mono" hidden>#${item.dex}</span>
           ${isUnown ? `<span class="unown-badge unown-badge-sm mono">${escapeHtml(item.form)}</span>` : ''}

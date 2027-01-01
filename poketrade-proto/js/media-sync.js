@@ -4,6 +4,8 @@
 // ==========================================================================
 
 
+import { isValidImageDataUrl, isValidImageId } from './store.js';
+
 // Sharing mode owner (v1.8.8): set from prefs at startup/settings save.
 // Only set while sharing mode is enabled; cleared when OFF so no
 // X-PT-Owner header is sent in the unshared state.
@@ -212,17 +214,17 @@ export function buildMediaBundle({ wants = [], offers = [], customImages = {}, b
 
   const collect = (list, target) => {
     list.forEach((it, idx) => {
-      let cId = it?.customImageId && typeof customImages[it.customImageId] === 'string' ? it.customImageId : '';
-      let bId = it?.bgImageId && typeof bgImages[it.bgImageId] === 'string' ? it.bgImageId : '';
+      let cId = it?.customImageId && isValidImageId(it.customImageId) && isValidImageDataUrl(customImages[it.customImageId]) ? it.customImageId : '';
+      let bId = it?.bgImageId && isValidImageId(it.bgImageId) && isValidImageDataUrl(bgImages[it.bgImageId]) ? it.bgImageId : '';
       if (cId) {
         imgs[cId] = customImages[cId];
-      } else if (!it?.roCostumeId && typeof it?.customImage === 'string' && it.customImage.startsWith('data:image/')) {
+      } else if (!it?.roCostumeId && isValidImageDataUrl(it?.customImage)) {
         cId = `_ic${inlineSeq++}`;
         imgs[cId] = it.customImage;
       }
       if (bId) {
         imgs[bId] = bgImages[bId];
-      } else if (!it?.roBgId && typeof it?.bgImage === 'string' && it.bgImage.startsWith('data:image/')) {
+      } else if (!it?.roBgId && isValidImageDataUrl(it?.bgImage)) {
         bId = `_ib${inlineSeq++}`;
         imgs[bId] = it.bgImage;
       }
@@ -252,7 +254,7 @@ function canvasHasTransparency(ctx, w, h) {
 
 function compressImageForRelay(dataUrl, { maxDim = 240, quality = 0.72, preserveAlpha = false } = {}) {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(dataUrl);
-  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return Promise.resolve(dataUrl);
+  if (!isValidImageDataUrl(dataUrl)) return Promise.resolve('');
   if (dataUrl.length <= 28000) return Promise.resolve(dataUrl);
 
   return new Promise((resolve) => {
@@ -472,11 +474,11 @@ export function applyMediaBundleToPayload(payload, bundle) {
       const [idx, cId, bId] = row;
       const item = items[idx];
       if (!item) continue;
-      if (cId && typeof bundle.imgs[cId] === 'string' && bundle.imgs[cId].startsWith('data:image/')) {
+      if (cId && isValidImageId(cId) && isValidImageDataUrl(bundle.imgs[cId])) {
         item.customImage = bundle.imgs[cId];
         applied++;
       }
-      if (bId && typeof bundle.imgs[bId] === 'string' && bundle.imgs[bId].startsWith('data:image/')) {
+      if (bId && isValidImageId(bId) && isValidImageDataUrl(bundle.imgs[bId])) {
         item.bgImage = bundle.imgs[bId];
         applied++;
       }

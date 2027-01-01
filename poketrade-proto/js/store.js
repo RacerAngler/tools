@@ -17,7 +17,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.25';
+export const APP_PROTO_TAG = 'proto.26';
 export const APP_BUILD_DATE = '2027-01-01';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -40,6 +40,24 @@ export const QR_LIMITS = {
   max: 80,
   ecc: 'M'
 };
+
+// Strict image dataUrl validation (proto.26, review C1). External data
+// (share bundles, old KV media, catalog assets, imported backups, R2
+// downloads) must never reach an <img src="..."> attribute unchecked:
+// a prefix-only check let `data:image/png;base64,x" onerror="...` break
+// out of the attribute. Only raster MIME types with a pure base64
+// payload pass; SVG is excluded because it is scriptable.
+export const IMAGE_DATA_URL_RE = /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,[A-Za-z0-9+/]+={0,2}$/;
+export function isValidImageDataUrl(v) {
+  return typeof v === 'string' && IMAGE_DATA_URL_RE.test(v);
+}
+// Registered-image ids are generated locally (uid('cimg') / bg_... /
+// _ic<n> inline bundle ids); anything outside this charset came from a
+// crafted payload and is dropped instead of rendered into data-*-id.
+export const IMAGE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+export function isValidImageId(v) {
+  return typeof v === 'string' && IMAGE_ID_RE.test(v);
+}
 
 function normalizeTextKey(str) {
   return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -67,7 +85,7 @@ export function setActiveRoBgLabels(labelMap) {
 }
 
 export function setActiveRoAsset(key, dataUrl) {
-  if (typeof key === 'string' && key && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+  if (typeof key === 'string' && key && isValidImageDataUrl(dataUrl)) {
     activeRoAssets[key] = dataUrl;
   }
 }
@@ -110,7 +128,7 @@ function sanitizeImageLabelsMap(raw) {
   if (!raw || typeof raw !== 'object') return {};
   const out = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (typeof k === 'string' && typeof v === 'string') {
+    if (isValidImageId(k) && typeof v === 'string') {
       const cleaned = v.trim().slice(0, 28);
       if (cleaned) out[k] = cleaned;
     }
@@ -118,11 +136,26 @@ function sanitizeImageLabelsMap(raw) {
   return out;
 }
 
+// Drop crafted inline images / image ids from list items (backup
+// import, board payload, stored state). Rendering also escapes, but
+// invalid values should not persist or re-sync to other devices.
+export function sanitizeItemImages(items) {
+  if (!Array.isArray(items)) return items;
+  for (const it of items) {
+    if (!it || typeof it !== 'object') continue;
+    if (it.customImage !== undefined && !isValidImageDataUrl(it.customImage)) delete it.customImage;
+    if (it.bgImage !== undefined && !isValidImageDataUrl(it.bgImage)) delete it.bgImage;
+    if (it.customImageId !== undefined && !isValidImageId(it.customImageId)) delete it.customImageId;
+    if (it.bgImageId !== undefined && !isValidImageId(it.bgImageId)) delete it.bgImageId;
+  }
+  return items;
+}
+
 function sanitizeCustomImagesMap(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const [k, v] of Object.entries(raw)) {
-    if (typeof k === 'string' && k && typeof v === 'string' && v.startsWith('data:image/')) {
+    if (isValidImageId(k) && isValidImageDataUrl(v)) {
       out[k] = v;
     }
   }
@@ -136,10 +169,10 @@ export function resolveCustomImage(item) {
   // silhouette-by-default display mode on every screen (guest, board,
   // catalog, lists). Images this user added live in customImages and
   // are referenced by customImageId (below) and always show.
-  if (!shouldUseSilhouette() && typeof item.customImage === 'string' && item.customImage.startsWith('data:image/')) {
+  if (!shouldUseSilhouette() && isValidImageDataUrl(item.customImage)) {
     return item.customImage;
   }
-  if (item.customImageId && typeof activeCustomImages[item.customImageId] === 'string') {
+  if (item.customImageId && isValidImageDataUrl(activeCustomImages[item.customImageId])) {
     return activeCustomImages[item.customImageId];
   }
   if (!activeRoCatalogEnabled && !guestRoDisplayOverride) {
@@ -151,13 +184,13 @@ export function resolveCustomImage(item) {
   if (shouldUseSilhouette()) {
     return '';
   }
-  if (!item.roCostumePendingStd && item.roCostumeStdKey && typeof activeRoAssets[item.roCostumeStdKey] === 'string') {
+  if (!item.roCostumePendingStd && item.roCostumeStdKey && isValidImageDataUrl(activeRoAssets[item.roCostumeStdKey])) {
     return activeRoAssets[item.roCostumeStdKey];
   }
-  if (item.roCostumeThumbKey && typeof activeRoAssets[item.roCostumeThumbKey] === 'string') {
+  if (item.roCostumeThumbKey && isValidImageDataUrl(activeRoAssets[item.roCostumeThumbKey])) {
     return activeRoAssets[item.roCostumeThumbKey];
   }
-  if (item.roCostumeStdKey && typeof activeRoAssets[item.roCostumeStdKey] === 'string') {
+  if (item.roCostumeStdKey && isValidImageDataUrl(activeRoAssets[item.roCostumeStdKey])) {
     return activeRoAssets[item.roCostumeStdKey];
   }
   return '';
@@ -168,10 +201,10 @@ export function resolveBgImage(item) {
   // Same as resolveCustomImage: inline bgImage is received from the
   // other side and follows the silhouette display mode; own images
   // are referenced by bgImageId and always show.
-  if (!shouldUseSilhouette() && typeof item.bgImage === 'string' && item.bgImage.startsWith('data:image/')) {
+  if (!shouldUseSilhouette() && isValidImageDataUrl(item.bgImage)) {
     return item.bgImage;
   }
-  if (item.bgImageId && typeof activeBgImages[item.bgImageId] === 'string') {
+  if (item.bgImageId && isValidImageDataUrl(activeBgImages[item.bgImageId])) {
     return activeBgImages[item.bgImageId];
   }
   if (!activeRoCatalogEnabled && !guestRoDisplayOverride) {
@@ -180,13 +213,13 @@ export function resolveBgImage(item) {
   if (shouldUseSilhouette()) {
     return '';
   }
-  if (!item.roBgPendingStd && item.roBgStdKey && typeof activeRoAssets[item.roBgStdKey] === 'string') {
+  if (!item.roBgPendingStd && item.roBgStdKey && isValidImageDataUrl(activeRoAssets[item.roBgStdKey])) {
     return activeRoAssets[item.roBgStdKey];
   }
-  if (item.roBgThumbKey && typeof activeRoAssets[item.roBgThumbKey] === 'string') {
+  if (item.roBgThumbKey && isValidImageDataUrl(activeRoAssets[item.roBgThumbKey])) {
     return activeRoAssets[item.roBgThumbKey];
   }
-  if (item.roBgStdKey && typeof activeRoAssets[item.roBgStdKey] === 'string') {
+  if (item.roBgStdKey && isValidImageDataUrl(activeRoAssets[item.roBgStdKey])) {
     return activeRoAssets[item.roBgStdKey];
   }
   return '';
@@ -655,7 +688,7 @@ export class Store {
       customImages: sanitizeCustomImagesMap(parsed.customImages),
       bgImages: sanitizeCustomImagesMap(parsed.bgImages),
       bgImageKinds: parsed.bgImageKinds && typeof parsed.bgImageKinds === 'object'
-        ? Object.fromEntries(Object.entries(parsed.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special'))
+        ? Object.fromEntries(Object.entries(parsed.bgImageKinds).filter(([k, v]) => isValidImageId(k) && (v === 'location' || v === 'special')))
         : {},
       bgImageLabels: sanitizeImageLabelsMap(parsed.bgImageLabels),
       customImageLabels: sanitizeImageLabelsMap(parsed.customImageLabels),
@@ -1114,7 +1147,7 @@ export class Store {
   }
 
   addCustomImage(dataUrl, label = '') {
-    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return '';
+    if (!isValidImageDataUrl(dataUrl)) return '';
     if (!this.state.customImages || typeof this.state.customImages !== 'object') {
       this.state.customImages = {};
     }
@@ -1185,7 +1218,7 @@ export class Store {
   }
 
   addBgImage(dataUrl, kind = '', label = '') {
-    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return '';
+    if (!isValidImageDataUrl(dataUrl)) return '';
     if (!this.state.bgImages || typeof this.state.bgImages !== 'object') {
       this.state.bgImages = {};
     }
@@ -2009,7 +2042,7 @@ export class Store {
       if (val && typeof val === 'object') {
         const out = {};
         for (const [k, v] of Object.entries(val)) {
-          if (typeof v === 'string' && v.startsWith('data:image/')) continue;
+          if (typeof v === 'string' && v.startsWith('data:')) continue;
           out[k] = stripInlineImages(v);
         }
         return out;
@@ -2042,19 +2075,21 @@ export class Store {
     });
   }
 
-  importBackupJson(jsonText, { preserveLocalImages = false, preserveConnection = false, listsOnly = false } = {}) {
+  importBackupJson(jsonText, { preserveLocalImages = false, preserveConnection = false, listsOnly = false, mergeLocalImages = false } = {}) {
     const parsed = JSON.parse(jsonText);
     const payload = parsed?.app === 'PokeTradeBoard' && parsed?.data ? parsed.data : parsed;
     if (!payload || !Array.isArray(payload.wants) || !Array.isArray(payload.offers)) {
       throw new Error('Invalid backup structure');
     }
+    sanitizeItemImages(payload.wants);
+    sanitizeItemImages(payload.offers);
     this._loadCorruptGuard = false;
     if (listsOnly) {
       this.state.wants = Array.isArray(payload.wants) ? payload.wants : [];
       this.state.offers = Array.isArray(payload.offers) ? payload.offers : [];
       if (payload.bgImageKinds && typeof payload.bgImageKinds === 'object') {
         const incKinds = Object.fromEntries(
-          Object.entries(payload.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')
+          Object.entries(payload.bgImageKinds).filter(([k, v]) => isValidImageId(k) && (v === 'location' || v === 'special'))
         );
         this.state.bgImageKinds = { ...incKinds, ...(this.state.bgImageKinds || {}) };
       }
@@ -2078,19 +2113,28 @@ export class Store {
       ...payload,
       customImages: (() => {
         const inc = sanitizeCustomImagesMap(payload.customImages);
+        // mergeLocalImages (file import while logged in): keep this
+        // device's images so the import cannot trigger R2 deletion
+        // propagation for images the file does not contain.
+        if (mergeLocalImages) return { ...sanitizeCustomImagesMap(this.state?.customImages), ...inc };
         return preserveLocalImages && Object.keys(inc).length === 0
           ? sanitizeCustomImagesMap(this.state?.customImages)
           : inc;
       })(),
       bgImages: (() => {
         const inc = sanitizeCustomImagesMap(payload.bgImages);
+        if (mergeLocalImages) return { ...sanitizeCustomImagesMap(this.state?.bgImages), ...inc };
         return preserveLocalImages && Object.keys(inc).length === 0
           ? sanitizeCustomImagesMap(this.state?.bgImages)
           : inc;
       })(),
-      bgImageKinds: payload.bgImageKinds && typeof payload.bgImageKinds === 'object' ? Object.fromEntries(Object.entries(payload.bgImageKinds).filter(([, v]) => v === 'location' || v === 'special')) : {},
-      bgImageLabels: sanitizeImageLabelsMap(payload.bgImageLabels),
-      customImageLabels: sanitizeImageLabelsMap(payload.customImageLabels),
+      bgImageKinds: payload.bgImageKinds && typeof payload.bgImageKinds === 'object' ? Object.fromEntries(Object.entries(payload.bgImageKinds).filter(([k, v]) => isValidImageId(k) && (v === 'location' || v === 'special'))) : {},
+      bgImageLabels: mergeLocalImages
+        ? { ...sanitizeImageLabelsMap(this.state?.bgImageLabels), ...sanitizeImageLabelsMap(payload.bgImageLabels) }
+        : sanitizeImageLabelsMap(payload.bgImageLabels),
+      customImageLabels: mergeLocalImages
+        ? { ...sanitizeImageLabelsMap(this.state?.customImageLabels), ...sanitizeImageLabelsMap(payload.customImageLabels) }
+        : sanitizeImageLabelsMap(payload.customImageLabels),
       prefs: (() => {
         const sysLang = detectSystemLang();
         const merged = {

@@ -32,12 +32,15 @@ export function renderGenderBadgeHtml(item, extraCls = '') {
 }
 
 export function escapeHtml(str) {
-  return String(str || '')
+  return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
+// Attribute values use the same escaping (both quote kinds covered).
+export const escapeAttr = escapeHtml;
 
 export function resolveDisplayForm(item, lang) {
   if (!item || !item.form || item.form === 'normal') return '';
@@ -212,9 +215,9 @@ export function renderSlimCard(
     // 6-layer stack (bottom -> top):
     // z:0 Background -> z:1 Large Pokemon -> z:2 Bottom Gradient -> z:3 Text -> z:4 Badges -> z:5 Top-Right UI
     const tileBodyInner = `
-      ${tileBg ? `<img class="tile-card-bg" src="${tileBg}" alt="" loading="lazy" decoding="async">` : ''}
+      ${tileBg ? `<img class="tile-card-bg" src="${escapeHtml(tileBg)}" alt="" loading="lazy" decoding="async">` : ''}
       <div class="tile-art-stage">
-        <img class="tile-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender })}" alt="" loading="lazy"
+        <img class="tile-artwork" src="${escapeHtml(resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender }))}" alt="" loading="lazy"
              onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});" decoding="async">
         <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       </div>
@@ -280,8 +283,8 @@ export function renderSlimCard(
     : '';
   const bodyInner = `
     <div class="slim-icon-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}">
-      ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy" decoding="async">` : ''}
-      <img class="slim-artwork" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender })}" alt="" loading="lazy"
+      ${resolveBgImage(item) ? `<img class="art-bg-img" src="${escapeHtml(resolveBgImage(item))}" alt="" loading="lazy" decoding="async">` : ''}
+      <img class="slim-artwork" src="${escapeHtml(resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender }))}" alt="" loading="lazy"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});" decoding="async">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       ${isUnown ? `<span class="unown-badge unown-badge-xs mono">${escapeHtml(item.form)}</span>` : ''}
@@ -317,7 +320,7 @@ export function renderSlimCard(
   const slimBg = resolveBgImage(item);
   return `
     <article class="${classes}${slimBg ? ' has-card-bg' : ''}">
-      ${slimBg ? `<img class="card-bg-img" src="${slimBg}" alt="" loading="lazy" decoding="async">` : ''}
+      ${slimBg ? `<img class="card-bg-img" src="${escapeHtml(slimBg)}" alt="" loading="lazy" decoding="async">` : ''}
       ${bodyEl}
       ${rightSlotHtml}
     </article>
@@ -383,8 +386,8 @@ export function renderDetailSheetHtml(
     ownerText: ownerLabel,
     artWrapClass: `catalog-detail-art-wrap ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}`,
     artHtml: `
-      ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" decoding="async">` : ''}
-      <img class="catalog-detail-art" src="${resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender })}" alt="${escapeHtml(pName)}"
+      ${resolveBgImage(item) ? `<img class="art-bg-img" src="${escapeHtml(resolveBgImage(item))}" alt="" decoding="async">` : ''}
+      <img class="catalog-detail-art" src="${escapeHtml(resolveCustomImage(item) || getArtworkUrl(item.dex, item.shiny, { form: item.form, gmax: item.gmax, gender: item.gender }))}" alt="${escapeHtml(pName)}"
            onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});" decoding="async">
       <span class="sprite-fallback mono" hidden>#${item.dex}</span>
       ${isUnown ? `<span class="unown-badge unown-badge-lg mono">${escapeHtml(item.form)}</span>` : ''}
@@ -668,7 +671,7 @@ export function renderConfirmedCard(
   const ccDexPill = renderDexPillHtml(item, 'cc-dex-pill');
   return `
     <article class="confirmed-card ${variantClass} ${item.shiny ? 'is-shiny-card' : ''} ${confirmed ? 'is-agreed' : ''} ${animClass} ${ccBg ? 'has-card-bg' : ''}" data-confirmed-side="${escapeHtml(side)}">
-      ${ccBg ? `<img class="card-bg-img" src="${ccBg}" alt="" loading="lazy" decoding="async">` : ''}
+      ${ccBg ? `<img class="card-bg-img" src="${escapeHtml(ccBg)}" alt="" loading="lazy" decoding="async">` : ''}
       <div class="cc-top">
         <div class="cc-owner-wrap">
           <span class="cc-owner-p">${escapeHtml(ownerPrimary)}</span>
@@ -680,8 +683,8 @@ export function renderConfirmedCard(
       </div>
       <div class="cc-body-row">
         <div class="cc-art-wrap is-zoomable ${item.shiny ? 'is-shiny' : ''} ${resolveBgImage(item) ? 'has-bg-img' : ''}" data-zoom-card-side="${escapeHtml(side)}" role="button" tabindex="0">
-          ${resolveBgImage(item) ? `<img class="art-bg-img" src="${resolveBgImage(item)}" alt="" loading="lazy" decoding="async">` : ''}
-          <img class="cc-art" src="${artUrl}" alt="${escapeHtml(pName)}"
+          ${resolveBgImage(item) ? `<img class="art-bg-img" src="${escapeHtml(resolveBgImage(item))}" alt="" loading="lazy" decoding="async">` : ''}
+          <img class="cc-art" src="${escapeHtml(artUrl)}" alt="${escapeHtml(pName)}"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});" decoding="async" loading="lazy">
           <span class="sprite-fallback mono" hidden>#${item.dex}</span>
           ${isUnown ? `<span class="${unownClass}">${escapeHtml(item.form)}</span>` : ''}
@@ -818,12 +821,12 @@ export function renderExportStyleCardHtml(item, { pokedex, primaryLang = 'en', s
 
   return `
     <div class="export-zoom-card ${isShiny ? 'is-shiny' : ''} ${bgUrl ? 'has-bg' : ''}">
-      ${bgUrl ? `<img class="ezc-bg-img" src="${bgUrl}" alt="" aria-hidden="true" decoding="async"><div class="ezc-bg-fade"></div>` : ''}
+      ${bgUrl ? `<img class="ezc-bg-img" src="${escapeHtml(bgUrl)}" alt="" aria-hidden="true" decoding="async"><div class="ezc-bg-fade"></div>` : ''}
       <div class="ezc-inner">
         <div class="ezc-stage">
           <div class="ezc-attrs">${attrsHtml}</div>
           ${bgLabelText ? `<div class="ezc-top-right"><span class="ezc-bg-label">${escapeHtml(bgLabelText)}</span></div>` : ''}
-          <img class="ezc-art" src="${artUrl}" alt="${escapeHtml(pName)}"
+          <img class="ezc-art" src="${escapeHtml(artUrl)}" alt="${escapeHtml(pName)}"
                onerror="window.__pokeImgFallback(this, ${Number(item.dex) || 0});" decoding="async">
           ${isUnown ? `<span class="ezc-unown mono">${escapeHtml(item.form)}</span>` : ''}
           ${chipText ? `<span class="ezc-chip">${escapeHtml(chipText)}</span>` : ''}

@@ -1654,7 +1654,7 @@ export class HostUI {
           .map(({ id, dataUrl, label }) => {
             const isSel = !ed.pendingCustomImage && ed.customImageId === id;
             const cap = label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : '';
-            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-cimg-id="${id}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" decoding="async">${cap}</button>`;
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-cimg-id="${escapeHtml(id)}" title="${escapeHtml(label || '')}"><img src="${escapeHtml(dataUrl)}" alt="" decoding="async">${cap}</button>`;
           })
           .join('');
         libGrid.querySelectorAll('[data-cimg-id]').forEach((btn) => {
@@ -1731,7 +1731,7 @@ export class HostUI {
               ? '<span class="bg-kind-badge" aria-hidden="true">🎆</span>'
               : '';
             const cap = label ? `<span class="img-lib-caption">${escapeHtml(label)}</span>` : '';
-            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-bgimg-id="${id}" data-bgimg-kind="${kind || ''}" title="${escapeHtml(label || '')}"><img src="${dataUrl}" alt="" style="object-fit:cover;" decoding="async">${kindBadge}${cap}</button>`;
+            return `<button class="custom-img-lib-btn${isSel ? ' is-selected' : ''}${label ? ' has-caption' : ''}" type="button" data-bgimg-id="${escapeHtml(id)}" data-bgimg-kind="${escapeHtml(kind || '')}" title="${escapeHtml(label || '')}"><img src="${escapeHtml(dataUrl)}" alt="" style="object-fit:cover;" decoding="async">${kindBadge}${cap}</button>`;
           })
           .join('');
         bgLibGrid.querySelectorAll('[data-bgimg-id]').forEach((btn) => {
@@ -1771,7 +1771,7 @@ export class HostUI {
       const names = this.pokedex.getNames(ed.selectedDex);
       selBox.hidden = false;
       selBox.innerHTML = `
-        <img class="poke-sprite-sm" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: ed.form, gmax: ed.gmax, gender: ed.gender })}" alt=""
+        <img class="poke-sprite-sm" src="${escapeHtml(getArtworkUrl(ed.selectedDex, ed.shiny, { form: ed.form, gmax: ed.gmax, gender: ed.gender }))}" alt=""
              onerror="window.__pokeImgFallback(this, ${ed.selectedDex});" decoding="async">
         <span class="sprite-fallback mono" hidden>#${ed.selectedDex}</span>
         <div>
@@ -1812,7 +1812,7 @@ export class HostUI {
           const iconHtml = picker.multi
             ? ''
             : it.hasArt
-              ? `<img class="picker-chip-thumb" src="${getArtworkUrl(ed.selectedDex, ed.shiny, { form: it.code })}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(ed.selectedDex) || 0});" decoding="async">`
+              ? `<img class="picker-chip-thumb" src="${escapeHtml(getArtworkUrl(ed.selectedDex, ed.shiny, { form: it.code }))}" alt="" loading="lazy" onerror="window.__pokeImgFallback(this, ${Number(ed.selectedDex) || 0});" decoding="async">`
               : `<span class="swatch-dot" style="background:${it.swatch}"></span>`;
           return `
             <button class="picker-chip ${active ? 'is-active' : ''}${it.hasArt ? ' has-thumb' : ''}" data-special-code="${escapeHtml(it.code)}" type="button">
@@ -1930,7 +1930,7 @@ export class HostUI {
         return `
           <button class="search-hit ${active ? 'is-active' : ''} ${untradable ? 'is-disabled' : ''}"
                   data-pick-dex="${entry.dex}" type="button" aria-disabled="${untradable}">
-            <img class="poke-sprite-xs" src="${getSpriteUrl(entry.dex, false)}" alt="" loading="lazy"
+            <img class="poke-sprite-xs" src="${escapeHtml(getSpriteUrl(entry.dex, false))}" alt="" loading="lazy"
                  onerror="window.__pokeImgFallback(this, ${Number(entry.dex) || 0});" decoding="async">
             <span class="search-hit-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>
             ${untradable
@@ -2064,7 +2064,7 @@ export class HostUI {
         : '';
       htmlParts.push(
         `<button class="ro-costume-tile${isSel ? ' is-selected' : ''}${entry.usedNormalFallback ? ' is-fallback-tile' : ''}" type="button" data-ro-cimg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(entry.label || '')}">` +
-          `<span class="ro-tile-thumb-wrap">${src ? `<img src="${src}" alt="" decoding="async">` : shouldUseSilhouette() && ed.selectedDex ? `<img src="${getArtworkUrl(ed.selectedDex, false)}" alt="" decoding="async" onerror="window.__pokeImgFallback(this, ${Number(ed.selectedDex) || 0});">` : '<span class="ro-thumb-placeholder">🎀</span>'}</span>` +
+          `<span class="ro-tile-thumb-wrap">${src ? `<img src="${escapeHtml(src)}" alt="" decoding="async">` : shouldUseSilhouette() && ed.selectedDex ? `<img src="${escapeHtml(getArtworkUrl(ed.selectedDex, false))}" alt="" decoding="async" onerror="window.__pokeImgFallback(this, ${Number(ed.selectedDex) || 0});">` : '<span class="ro-thumb-placeholder">🎀</span>'}</span>` +
           `${badgeHtml}` +
           `<span class="ro-tile-caption">${escapeHtml(entry.label || '')}</span>` +
         `</button>`
@@ -2242,7 +2242,7 @@ export class HostUI {
         ? '<span class="ro-bg-kind-badge" aria-hidden="true">🎆</span>'
         : '<span class="ro-bg-kind-badge" aria-hidden="true">🗺️</span>';
       return `<button class="ro-bg-tile${isSel ? ' is-selected' : ''}" type="button" data-ro-bgimg-id="${escapeHtml(it.id)}"${lazyAttr} title="${escapeHtml(it.label || '')}">` +
-        `<span class="ro-bg-thumb-wrap">${src ? `<img src="${src}" alt="" decoding="async">` : '<span class="ro-thumb-placeholder">☁️</span>'}${kindBadge}</span>` +
+        `<span class="ro-bg-thumb-wrap">${src ? `<img src="${escapeHtml(src)}" alt="" decoding="async">` : '<span class="ro-thumb-placeholder">☁️</span>'}${kindBadge}</span>` +
         `<span class="ro-bg-caption">${escapeHtml(it.label || '')}</span>` +
         `</button>`;
     }).join('');
@@ -3275,7 +3275,7 @@ export class HostUI {
         const pName = entry ? (entry.names[lang] || entry.names.en) : `#${it.dex}`;
         return `
           <div class="crop-item-row" data-crop-row="${idx}">
-            <img class="crop-item-thumb" src="${it.dataUrl}" alt="" decoding="async">
+            <img class="crop-item-thumb" src="${escapeHtml(it.dataUrl)}" alt="" decoding="async">
             <div class="crop-item-body">
               <div class="crop-item-top">
                 <strong class="crop-item-name">${escapeHtml(pName)}</strong>
@@ -3878,7 +3878,7 @@ export class HostUI {
       const jaHints = rawAl.filter((s) => /[^\x00-\x7F]/.test(s) && !/^(メス|オス|♀|♂|ハート尻尾)$/.test(s)).slice(0, 2);
       const sub = jaHints.join(' / ');
       const isBg = kind === 'bg';
-      return `<button class="ro-cand-card${isBg ? ' is-bg-card' : ''}" type="button" data-ro-pick="${row.rowKey}:${kind}:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img${isBg ? ' is-bg' : ''}" src="${ts}" alt="" decoding="async">` : `<span class="ro-cand-img is-empty">${isBg ? '🖼️' : '🎭'}</span>`}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
+      return `<button class="ro-cand-card${isBg ? ' is-bg-card' : ''}" type="button" data-ro-pick="${row.rowKey}:${kind}:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img${isBg ? ' is-bg' : ''}" src="${escapeHtml(ts)}" alt="" decoding="async">` : `<span class="ro-cand-img is-empty">${isBg ? '🖼️' : '🎭'}</span>`}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
     }).join('');
     return `<div class="ro-cand-grid">${cards}</div>`;
   }
@@ -4166,7 +4166,7 @@ export class HostUI {
                 const shTag = d.shiny ? (ck.isShinyAsset ? '✨ ' : `(${t('roNormalFallbackTag', lang)}) `) : '';
                 const sub = formatCandSub(cand);
                 const candSrc = ts || (shouldUseSilhouette() ? getArtworkUrl(d.dex, false) : '');
-                return `<button class="ro-cand-card" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${candSrc ? `<img class="ro-cand-img" src="${candSrc}" alt="" decoding="async"${ts ? '' : ` onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});"`}>` : '<span class="ro-cand-img is-empty">🎭</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
+                return `<button class="ro-cand-card" type="button" data-ro-pick="${row.rowKey}:costume:${escapeHtml(cand.id)}">${candSrc ? `<img class="ro-cand-img" src="${escapeHtml(candSrc)}" alt="" decoding="async"${ts ? '' : ` onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});"`}>` : '<span class="ro-cand-img is-empty">🎭</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(shTag + cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
               ambBlocks.push(`
                 <div class="ro-amb-row">
@@ -4195,7 +4195,7 @@ export class HostUI {
                 const tk = resolveItemAssetKeys(cand, false).thumbKey;
                 const ts = !shouldUseSilhouette() && tk ? this.bulk.roThumbMap[tk] || '' : '';
                 const sub = formatCandSub(cand);
-                return `<button class="ro-cand-card is-bg-card" type="button" data-ro-pick="${row.rowKey}:bg:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img is-bg" src="${ts}" alt="" decoding="async">` : '<span class="ro-cand-img is-empty">🖼️</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
+                return `<button class="ro-cand-card is-bg-card" type="button" data-ro-pick="${row.rowKey}:bg:${escapeHtml(cand.id)}">${ts ? `<img class="ro-cand-img is-bg" src="${escapeHtml(ts)}" alt="" decoding="async">` : '<span class="ro-cand-img is-empty">🖼️</span>'}<span class="ro-cand-meta"><span class="ro-cand-title">${escapeHtml(cand.label)}</span>${sub ? `<span class="ro-cand-sub">${escapeHtml(sub)}</span>` : ''}</span></button>`;
               }).join('');
               ambBlocks.push(`
                 <div class="ro-amb-row">
@@ -4223,8 +4223,8 @@ export class HostUI {
               <div class="csv-row is-ok${ambBlocks.length ? ' has-ro-amb' : ''}${needsCheck ? ' is-needs-check' : ''}">
                 <div class="csv-row-main">
                   ${needsCheck ? `<span class="bulk-uncertain-badge">${escapeHtml(t('bulkUncertainBadge', lang))}</span>` : ''}
-                  ${bgSrc ? `<img class="csv-row-thumb is-bg-thumb" src="${bgSrc}" alt="" decoding="async">` : ''}
-                  ${mainSrc ? `<img class="csv-row-thumb" src="${mainSrc}" alt="" decoding="async"${mainSrc === baseSrc ? ` onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});"` : ''}><span class="sprite-fallback mono" hidden>#${d.dex}</span>` : ''}
+                  ${bgSrc ? `<img class="csv-row-thumb is-bg-thumb" src="${escapeHtml(bgSrc)}" alt="" decoding="async">` : ''}
+                  ${mainSrc ? `<img class="csv-row-thumb" src="${escapeHtml(mainSrc)}" alt="" decoding="async"${mainSrc === baseSrc ? ` onerror="window.__pokeImgFallback(this, ${Number(d.dex) || 0});"` : ''}><span class="sprite-fallback mono" hidden>#${d.dex}</span>` : ''}
                   <span class="mono-pill">${escapeHtml(t(row.type === 'want' ? 'tabWant' : 'tabOffer', lang))}</span>
                   ${row.willMerge ? `<span class="mono-pill mono-pill-merge">${escapeHtml(t('csvTagMerged', lang))}</span>` : ''}
                   <strong>${escapeHtml(d.name[lang] || d.name.en)}</strong>
@@ -4393,7 +4393,7 @@ export class HostUI {
                data-rapid-dex="${entry.dex}" role="button" tabindex="${untradable ? -1 : 0}" aria-disabled="${untradable}">
             ${!untradable && queuedCount > 0 ? `<button class="rapid-dec-btn" type="button" data-rapid-dec="${entry.dex}" aria-label="-1">−</button>` : ''}
             ${untradable ? `<span class="rapid-badge">🚫</span>` : queuedCount ? `<span class="rapid-badge mono">+${queuedCount}</span>` : ''}
-            <img class="poke-sprite-sm" src="${getArtworkUrl(entry.dex, shinyOn)}" alt="" loading="lazy"
+            <img class="poke-sprite-sm" src="${escapeHtml(getArtworkUrl(entry.dex, shinyOn))}" alt="" loading="lazy"
                  onerror="window.__pokeImgFallback(this, ${entry.dex});" decoding="async">
             <span class="sprite-fallback mono" hidden>#${entry.dex}</span>
             <span class="rapid-tile-name">${escapeHtml(entry.names[lang] || entry.names.en)}</span>

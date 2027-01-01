@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.23">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.24">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p23';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p24';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -318,6 +318,13 @@
               <div class="btn-row" style="margin:8px 0 0;">
                 <button id="btn-server-choice-review" class="btn btn-accent btn-sm" type="button" hidden></button>
                 <button id="btn-server-logout" class="btn btn-secondary btn-sm" type="button" hidden></button>
+              </div>
+              <div style="margin-top:12px;">
+                  <label class="cloud-sync-toggle-row">
+                    <input id="toggle-server-push" type="checkbox">
+                    <span data-i18n="serverPushLabel"></span>
+                  </label>
+                  <p id="server-push-status" class="field-help" role="status" style="margin:2px 0 0;"></p>
               </div>
               <div style="margin-top:12px;">
                   <label class="cloud-sync-toggle-row">
@@ -1915,7 +1922,7 @@
       hydrateStoreRoAssets
     } from './js/catalog-sync.js';
     import { ExportUI } from './js/ui-export.js';
-    import { initServerSync, renderServerSyncUi, refreshServerSharePanel, isServerLoggedIn, listServerBackups, saveServerBackup, downloadServerBackup, deleteServerBackup } from './js/server-sync.js';
+    import { initServerSync, renderServerSyncUi, refreshServerSharePanel, refreshServerPushState, isServerLoggedIn, listServerBackups, saveServerBackup, downloadServerBackup, deleteServerBackup } from './js/server-sync.js';
     import { escapeHtml, renderConfirmedPairHtml, renderExportStyleCardHtml, buildGoSearchString, getGoSearchTerms } from './js/ui-cards.js';
 
     installPokeImgFallback();
@@ -3504,7 +3511,7 @@
         clearPwaAppBadge();
         if (!isGuestMode) {
           // Refresh OS permission & auto-heal if subscription rotated while app was closed (60s server throttle)
-          refreshWebPushSubscriptionState({ syncWithServer: true, forceServerSync: false });
+          refreshServerPushState();
           flushPendingInboxCheckIfSafe();
           // Server push UI is not wired yet, so returning to the
           // foreground is a main chance to notice guest submissions.
@@ -3520,7 +3527,7 @@
         const msg = event?.data;
         if (!msg) return;
         if (msg.type === 'PUSH_SUBSCRIPTION_CHANGED' && !isGuestMode) {
-          refreshWebPushSubscriptionState({ syncWithServer: true, forceServerSync: true });
+          refreshServerPushState({ force: true });
           return;
         }
         if (msg.type === 'INBOX_PUSH_RECEIVED') {

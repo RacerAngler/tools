@@ -318,6 +318,12 @@ const S = {
   imageSyncDirty: false,
   imageStatusKey: null, // settings-card line for image sync
   imageFailureNotified: false,
+  pushBusy: false,
+  pushConfigured: null, // null = not checked yet, false = VAPID unset on server
+  pushSubscribed: false, // this device is registered for the signed-in account
+  pushEndpoint: '',
+  pushStatusKey: null, // overrides the derived push status line
+  pushCheckedUserId: null,
   gisReady: false,
   gisLang: null,
   gisTheme: null
@@ -447,6 +453,7 @@ export function renderServerSyncUi(lang) {
     deleteBtn.disabled = S.deletingAccount;
   }
   renderDeleteAccountModal(L);
+  renderServerPushUi(L);
   if (S.gisReady && (S.gisLang !== L || S.gisTheme !== currentGisTheme())) renderGoogleButton(L);
 
   // List-image reading box
@@ -935,6 +942,12 @@ function clearSessionState() {
   S.imageSyncDirty = false;
   S.imageStatusKey = null;
   S.imageFailureNotified = false;
+  S.pushBusy = false;
+  S.pushConfigured = null;
+  S.pushSubscribed = false;
+  S.pushEndpoint = '';
+  S.pushStatusKey = null;
+  S.pushCheckedUserId = null;
   const modal = $('#modal-server-choice');
   if (modal) modal.hidden = true;
   const deleteModal = $('#modal-server-delete-account');
@@ -962,6 +975,7 @@ async function refreshMe(generation = S.generation) {
     S.limit = Number.isInteger(data.read?.limit) ? data.read.limit : null;
     S.loginStatusKey = null;
     S.onLoginStateChanged(S.loggedIn);
+    refreshServerPushState();
     return true;
   }
   if (status === 401) {
@@ -1042,6 +1056,270 @@ async function handleLogout() {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Web Push subscription (server inbox arrival notices)
+// The toggle lives in the settings server card and only works while
+// logged in. Subscribing registers this device with the server
+// (POST /api/push/subscriptions); the server sends the notice when a
+// guest submission lands in the inbox (notifyInboxPush in worker.js).
+// When VAPID keys are not configured on the server the toggle is
+// disabled with an explanation instead of failing silently.
+// ---------------------------------------------------------------------------
+
+const PUSH_PREF_KEY = IS_PROTO ? 'poketrade_proto_server_push_v1' : 'poketrade_server_push_v1';
+
+function loadPushDesired() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(PUSH_PREF_KEY) || 'null');
+    return Boolean(raw?.desired);
+  } catch { return false; }
+}
+
+function savePushDesired(desired) {
+  try {
+    window.localStorage.setItem(PUSH_PREF_KEY, JSON.stringify({ desired: Boolean(desired), at: Date.now() }));
+  } catch {}
+}
+
+// Pure support check (exported for tests). iOS only exposes Web Push
+// to installed PWAs, so that case gets the Home Screen guidance.
+export function pushSupportState({ isIos = false, standalone = false, hasNotification = false,
+  hasServiceWorker = false, hasPushManager = false, permission = 'default' } = {}) {
+  if (isIos && !standalone) return 'ios_pwa_required';
+  if (!hasNotification || !hasServiceWorker || !hasPushManager) return 'unsupported';
+  if (permission === 'denied') return 'denied';
+  return 'supported';
+}
+
+function currentPushSupport() {
+  const ua = navigator.userAgent || '';
+  const isIos = /iPhone|iPad|iPod/i.test(ua)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = Boolean(
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || window.navigator.standalone === true
+  );
+  return pushSupportState({
+    isIos,
+    standalone,
+    hasNotification: 'Notification' in window,
+    hasServiceWorker: 'serviceWorker' in navigator,
+    hasPushManager: 'PushManager' in window,
+    permission: 'Notification' in window ? Notification.permission : 'default'
+  });
+}
+
+export function urlBase64ToUint8Array(base64String) {
+  const str = String(base64String || '').trim();
+  const padding = '='.repeat((4 - (str.length % 4)) % 4);
+  const b64 = (str + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(b64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+function applicationServerKeyMatches(subscription, publicKeyBytes) {
+  try {
+    const existing = subscription?.options?.applicationServerKey;
+    if (!existing) return false;
+    const bytes = new Uint8Array(existing);
+    if (bytes.length !== publicKeyBytes.length) return false;
+    return bytes.every((b, i) => b === publicKeyBytes[i]);
+  } catch { return false; }
+}
+
+async function pushRegistration() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration('./');
+    if (existing?.pushManager) return existing;
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((resolve) => setTimeout(() => resolve(null), 6000))
+    ]);
+  } catch { return null; }
+}
+
+function renderServerPushUi(lang) {
+  const L = lang || S.getLang();
+  const toggle = $('#toggle-server-push');
+  const statusEl = $('#server-push-status');
+  if (!toggle && !statusEl) return;
+  const support = currentPushSupport();
+  let statusKey = S.pushStatusKey;
+  if (!statusKey) {
+    if (!S.loggedIn) statusKey = 'serverPushNeedLogin';
+    else if (S.pushConfigured === false) statusKey = 'serverPushNotConfigured';
+    else if (support === 'ios_pwa_required') statusKey = 'webPushStatusIosPwa';
+    else if (support === 'unsupported') statusKey = 'webPushStatusUnsupported';
+    else if (support === 'denied') statusKey = 'webPushStatusDenied';
+    else if (S.pushSubscribed) statusKey = 'webPushStatusOn';
+    else statusKey = 'serverPushHint';
+  }
+  if (statusEl) statusEl.textContent = t(statusKey, L);
+  if (toggle) {
+    toggle.checked = Boolean(S.loggedIn && S.pushSubscribed);
+    toggle.disabled = Boolean(
+      S.pushBusy || !S.loggedIn || S.pushConfigured === false
+      || support === 'ios_pwa_required' || support === 'unsupported' || support === 'denied'
+    );
+  }
+}
+
+// Fetch the server VAPID public key. Returns the key string, or null
+// when push is not configured on the server (toggle disabled then).
+async function fetchServerPushPublicKey() {
+  const { status, data } = await api('/api/push/public-key');
+  if (status === 200 && data?.publicKey) {
+    S.pushConfigured = true;
+    return data.publicKey;
+  }
+  if (status === 503 && data?.configured === false) {
+    S.pushConfigured = false;
+    return null;
+  }
+  throw new Error(`push public-key ${status}`);
+}
+
+async function registerPushSubscription(subscription) {
+  const json = typeof subscription.toJSON === 'function'
+    ? subscription.toJSON()
+    : { endpoint: subscription.endpoint, keys: subscription.keys || {} };
+  const { status, data } = await api('/api/push/subscriptions', {
+    method: 'POST',
+    body: { subscription: json, label: navigator.platform || '' }
+  });
+  if (status === 503 && data?.configured === false) {
+    S.pushConfigured = false;
+    return false;
+  }
+  if (status !== 200 && status !== 201) throw new Error(`push subscribe ${status}`);
+  S.pushConfigured = true;
+  S.pushSubscribed = true;
+  S.pushEndpoint = subscription.endpoint || '';
+  return true;
+}
+
+// Ensure this device has a browser subscription for the server VAPID
+// key and that it is registered to the signed-in account. A leftover
+// subscription from the old personal-Worker era carries a different
+// applicationServerKey and must be dropped before re-subscribing.
+async function ensurePushSubscription() {
+  const publicKey = await fetchServerPushPublicKey();
+  if (!publicKey) return false;
+  const keyBytes = urlBase64ToUint8Array(publicKey);
+  const reg = await pushRegistration();
+  if (!reg?.pushManager) throw new Error('no service worker registration');
+  let sub = await reg.pushManager.getSubscription().catch(() => null);
+  if (sub && !applicationServerKeyMatches(sub, keyBytes)) {
+    await sub.unsubscribe().catch(() => {});
+    sub = null;
+  }
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: keyBytes
+    });
+  }
+  return registerPushSubscription(sub);
+}
+
+// Refresh toggle state from the server + this device. When the user
+// previously turned notifications on, re-register silently (heals
+// subscription rotation and account switches on a shared device).
+export async function refreshServerPushState({ force = false } = {}) {
+  if (!S.loggedIn) { renderServerPushUi(); return; }
+  if (S.pushBusy) return;
+  if (!force && S.pushCheckedUserId === S.userId && S.pushConfigured !== null) {
+    renderServerPushUi();
+    return;
+  }
+  const generation = S.generation;
+  const userId = S.userId;
+  try {
+    const { status, data } = await api('/api/push/subscriptions');
+    if (!sessionIsCurrent(generation, userId)) return;
+    if (status === 200) S.pushConfigured = Boolean(data?.configured);
+    S.pushCheckedUserId = userId;
+    if (S.pushConfigured && loadPushDesired()
+      && currentPushSupport() === 'supported'
+      && Notification.permission === 'granted') {
+      await ensurePushSubscription().catch(() => {});
+      if (!sessionIsCurrent(generation, userId)) return;
+    } else if (!loadPushDesired()) {
+      S.pushSubscribed = false;
+      S.pushEndpoint = '';
+    }
+  } catch {
+    // Offline etc.: keep the last known state; next foreground retries.
+    S.pushCheckedUserId = null;
+  }
+  renderServerPushUi();
+}
+
+async function handleServerPushToggle(event) {
+  const toggle = event.currentTarget;
+  const wantOn = Boolean(toggle.checked);
+  if (S.pushBusy) { renderServerPushUi(); return; }
+  if (!S.loggedIn) { renderServerPushUi(); return; }
+  const generation = S.generation;
+  const userId = S.userId;
+  S.pushBusy = true;
+  S.pushStatusKey = null;
+  renderServerPushUi();
+  try {
+    if (wantOn) {
+      const support = currentPushSupport();
+      if (support !== 'supported') {
+        S.pushStatusKey = support === 'ios_pwa_required' ? 'webPushStatusIosPwa'
+          : support === 'denied' ? 'webPushStatusDenied' : 'webPushStatusUnsupported';
+        return;
+      }
+      const permission = await Notification.requestPermission();
+      if (!sessionIsCurrent(generation, userId)) return;
+      if (permission !== 'granted') {
+        S.pushStatusKey = permission === 'denied' ? 'webPushStatusDenied' : 'serverPushHint';
+        return;
+      }
+      const ok = await ensurePushSubscription();
+      if (!sessionIsCurrent(generation, userId)) return;
+      if (!ok) {
+        S.pushStatusKey = 'serverPushNotConfigured';
+        return;
+      }
+      savePushDesired(true);
+      S.pushStatusKey = 'webPushStatusOn';
+      S.showToast(t('toastWebPushEnabled', S.getLang()));
+    } else {
+      savePushDesired(false);
+      const reg = await pushRegistration();
+      const sub = reg?.pushManager
+        ? await reg.pushManager.getSubscription().catch(() => null) : null;
+      const endpoint = sub?.endpoint || S.pushEndpoint;
+      if (endpoint) {
+        await api('/api/push/unsubscribe', { method: 'POST', body: { endpoint } }).catch(() => {});
+      }
+      if (sub) await sub.unsubscribe().catch(() => {});
+      if (!sessionIsCurrent(generation, userId)) return;
+      S.pushSubscribed = false;
+      S.pushEndpoint = '';
+      S.pushStatusKey = 'webPushStatusOff';
+      S.showToast(t('toastWebPushDisabled', S.getLang()));
+    }
+  } catch {
+    if (sessionIsCurrent(generation, userId)) {
+      S.pushStatusKey = 'serverPushFailed';
+      S.pushSubscribed = loadPushDesired() && S.pushSubscribed;
+    }
+  } finally {
+    S.pushBusy = false;
+    renderServerPushUi();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Registered-image sync (R2 via /api/images)
@@ -1939,6 +2217,7 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   };
 
   $('#btn-server-logout')?.addEventListener('click', handleLogout);
+  $('#toggle-server-push')?.addEventListener('change', handleServerPushToggle);
   $('#btn-server-delete-account')?.addEventListener('click', openDeleteAccountModal);
   $('#btn-server-delete-account-cancel')?.addEventListener('click', closeDeleteAccountModal);
   $('#btn-server-delete-account-confirm')?.addEventListener('click', handleDeleteAccount);

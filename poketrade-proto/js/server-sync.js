@@ -226,7 +226,8 @@ const S = {
   readStatusKey: null,
   readStatusVars: {},
   gisReady: false,
-  gisLang: null
+  gisLang: null,
+  gisTheme: null
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -338,7 +339,7 @@ export function renderServerSyncUi(lang) {
     reviewBtn.hidden = !(S.loggedIn && S.pendingChoice);
     reviewBtn.textContent = t('serverChoiceReviewBtn', L);
   }
-  if (S.gisReady && !S.loggedIn && S.gisLang !== L) renderGoogleButton(L);
+  if (S.gisReady && !S.loggedIn && (S.gisLang !== L || S.gisTheme !== currentGisTheme())) renderGoogleButton(L);
 
   // List-image reading box
   const pickBtn = $('#btn-server-read-pick');
@@ -362,14 +363,21 @@ export function renderServerSyncUi(lang) {
   if (hintEl) hintEl.textContent = t('serverReadHint', L);
 }
 
+// GIS button theme follows the app theme (html[data-theme], set by the
+// theme controller in index.html): dark -> filled_black, light -> outline.
+function currentGisTheme() {
+  return document.documentElement?.dataset?.theme === 'dark' ? 'filled_black' : 'outline';
+}
+
 function renderGoogleButton(lang) {
   const wrap = $('#server-google-btn');
   if (!wrap || !window.google?.accounts?.id) return;
+  const theme = currentGisTheme();
   wrap.innerHTML = '';
   try {
     window.google.accounts.id.renderButton(wrap, {
       type: 'standard',
-      theme: 'outline',
+      theme,
       size: 'large',
       text: 'signin_with',
       shape: 'pill',
@@ -377,6 +385,7 @@ function renderGoogleButton(lang) {
       width: 300
     });
     S.gisLang = lang;
+    S.gisTheme = theme;
   } catch {
     S.loginStatusKey = 'serverLoginFailed';
   }
@@ -934,7 +943,11 @@ async function handleServerRead() {
   try {
     const images = await filesToReadImages(S.readFiles);
     if (!sessionIsCurrent(generation, userId)) return;
-    const { status, data } = await api('/api/read', { method: 'POST', body: { images } });
+    // Effort switch is a test-mode control; outside test mode the server
+    // default (medium) always applies.
+    const prefs = S.store?.getState()?.prefs || {};
+    const effort = prefs.showTestButtons && prefs.serverReadEffort === 'high' ? 'high' : 'medium';
+    const { status, data } = await api('/api/read', { method: 'POST', body: { images, effort } });
     if (!sessionIsCurrent(generation, userId)) return;
     if (status === 200 && data?.ok) {
       if (Number.isInteger(data.limit) && Number.isInteger(data.used)) {
@@ -947,9 +960,18 @@ async function handleServerRead() {
         textarea.value = csv || String(data.text || '');
         // Same path as pasting the AI answer: preview renders from input.
         textarea.dispatchEvent(new Event('input', { bubbles: true }));
-        setTimeout(() => {
-          $('#bulk-csv-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 900);
+        // Same as pasting the AI answer: jump to the preview list once it
+        // has rendered (parsing is debounced and async, so poll briefly).
+        let tries = 0;
+        const scrollToPreview = () => {
+          const preview = $('#bulk-csv-preview');
+          if (preview && preview.textContent.trim()) {
+            preview.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } else if (++tries < 20) {
+            setTimeout(scrollToPreview, 250);
+          }
+        };
+        setTimeout(scrollToPreview, 800);
       }
       S.readStatusKey = csv ? 'serverReadDone' : 'serverReadNoCsv';
       S.readStatusVars = { n: Number.isInteger(data.uncertainCount) ? data.uncertainCount : 0 };
@@ -1084,6 +1106,16 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   });
 
   renderServerSyncUi();
+
+  // Re-render the GIS button when the app theme flips (manual toggle or
+  // system change), so it never stays in the wrong color scheme.
+  if (typeof MutationObserver === 'function' && document.documentElement) {
+    new MutationObserver(() => {
+      if (S.gisReady && !S.loggedIn && S.gisTheme !== currentGisTheme()) {
+        renderGoogleButton(S.getLang());
+      }
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
 
   // Google button (loaded lazily; failure leaves the origin hint visible).
   loadGoogleIdentity().then((ok) => {

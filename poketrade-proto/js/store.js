@@ -12,7 +12,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.4';
+export const APP_PROTO_TAG = 'proto.5';
 export const APP_BUILD_DATE = '2027-01-01';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -352,6 +352,7 @@ function createEmptyState() {
       themeMode: 'system',
       showTestButtons: IS_PROTO,
       showLegacyCloud: false,
+      serverReadEffort: 'medium', // test-mode AI reading effort switch
       cloudSyncEnabled: false,
       useCloudBoardQr: false,
       approachQrTtlSeconds: DEFAULT_APPROACH_QR_TTL_SEC,
@@ -762,6 +763,13 @@ export class Store {
   // Default hidden; settings/data are kept regardless of visibility.
   setShowLegacyCloud(enabled) {
     this.state.prefs.showLegacyCloud = Boolean(enabled);
+    this._save();
+  }
+
+  // Test-mode AI reading effort (medium/high). Only honored while test
+  // mode is on; the server default is medium.
+  setServerReadEffort(effort) {
+    this.state.prefs.serverReadEffort = effort === 'high' ? 'high' : 'medium';
     this._save();
   }
 

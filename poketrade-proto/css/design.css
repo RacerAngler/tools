@@ -11627,3 +11627,9 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
 .guest-first-intro span{flex:1}
 .guest-rank-card.is-new-request{outline:2px solid var(--accent,#2dd4bf);outline-offset:1px}
 .tag-new-request{font-weight:700}
+
+/* v1.9.3-proto.5 server login / reading */
+#server-google-btn{max-width:100%;overflow:hidden}
+#server-google-btn>div{max-width:100%}
+.server-read-actions{display:flex;flex-wrap:wrap;gap:10px}
+.server-read-actions .btn{flex:1 1 150px;min-width:0;white-space:normal;text-align:center;line-height:1.35;padding-top:6px;padding-bottom:6px}

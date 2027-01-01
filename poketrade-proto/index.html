@@ -24,12 +24,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PokéTrade">
   <title>PokéTrade Board</title>
-  <meta name="description" content="ポケモンGOの対面交換・QR交換ボード。7言語対応・オフライン動作・紙ボード印刷対応・端末内保存で安心。">
+  <meta name="description" content="ポケモンGOの対面交換・QR交換ボード。7言語対応・オフライン動作・紙ボード印刷対応・ログインで別の端末でも使える。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://racerangler.github.io/tools/poketrade/">
   <meta property="og:site_name" content="PokéTrade Board">
   <meta property="og:title" content="PokéTrade Board">
-  <meta property="og:description" content="ポケモンGOの対面交換・QR交換ボード。7言語対応・オフライン動作・紙ボード印刷対応・端末内保存で安心。">
+  <meta property="og:description" content="ポケモンGOの対面交換・QR交換ボード。7言語対応・オフライン動作・紙ボード印刷対応・ログインで別の端末でも使える。">
   <meta property="og:image" content="https://racerangler.github.io/tools/poketrade/icons/ogp.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -44,11 +44,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.24">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.25">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p24';
+      var RECOVER_KEY = 'poketrade_boot_recover_v193p25';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -123,6 +123,7 @@
         <section id="panel-want" class="tab-panel is-active" data-tab="want">
           <div class="panel-pinned-controls">
             <div id="qr-alert-want" class="qr-alert" hidden></div>
+            <div class="guest-ro-load-bar host-images-bar" hidden><button class="btn btn-secondary btn-xs guest-ro-load-btn preview-images-btn host-show-images-btn" type="button" data-i18n="btnPreviewShowImages"></button></div>
             <div class="action-toolbar action-toolbar-tight">
               <button id="btn-add-want" class="btn btn-primary btn-sm" type="button" data-i18n="btnAddPokemon"></button>
               <button id="btn-bulk-want" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
@@ -160,6 +161,7 @@
         <section id="panel-offer" class="tab-panel" data-tab="offer">
           <div class="panel-pinned-controls">
             <div id="qr-alert-offer" class="qr-alert" hidden></div>
+            <div class="guest-ro-load-bar host-images-bar" hidden><button class="btn btn-secondary btn-xs guest-ro-load-btn preview-images-btn host-show-images-btn" type="button" data-i18n="btnPreviewShowImages"></button></div>
             <div class="action-toolbar action-toolbar-tight">
               <button id="btn-add-offer" class="btn btn-primary btn-sm" type="button" data-i18n="btnAddPokemon"></button>
               <button id="btn-bulk-offer" class="btn btn-secondary btn-sm" type="button" data-i18n="btnBulkAdd"></button>
@@ -201,7 +203,7 @@
                 <button id="btn-scan-guest" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnScanGuest"></button>
                 <button id="btn-check-inbox" class="btn btn-primary req-btn-scan-main" type="button" data-i18n="btnCheckInbox" hidden></button>
                 <button id="btn-toggle-inbox-push" class="btn btn-ghost btn-sm req-btn-push-bell" type="button" aria-pressed="false" hidden>🔕</button>
-                <button id="btn-scan-guest-fallback" class="btn btn-ghost btn-sm req-btn-qr-fallback" type="button" hidden>📷</button>
+                <button id="btn-scan-guest-fallback" class="btn btn-secondary btn-sm req-btn-qr-fallback" type="button" data-i18n="btnScanGuest" hidden></button>
                 <button id="btn-preview-guest" class="btn btn-ghost btn-sm req-btn-test-sub" type="button" data-i18n="btnPreviewGuest"></button>
               </div>
               <div class="req-guest-switch-row">
@@ -325,6 +327,7 @@
                     <span data-i18n="serverPushLabel"></span>
                   </label>
                   <p id="server-push-status" class="field-help" role="status" style="margin:2px 0 0;"></p>
+                  <button id="btn-server-push-test" class="btn btn-secondary btn-sm" type="button" style="margin-top:6px;" hidden></button>
               </div>
               <div style="margin-top:12px;">
                   <label class="cloud-sync-toggle-row">
@@ -3710,6 +3713,7 @@
 
     let cloudBackupSlots = null; // null = unchecked, or array of 5 { slot, exists, metadata }
     let cloudBackupBusy = false;
+    let cloudBackupAutoTried = false; // one automatic check after login (proto.25)
 
     function formatCloudBackupTime(iso) {
       if (!iso) return '—';
@@ -3754,9 +3758,26 @@
       if (!stEl || !listEl) return;
       const ready = hasPersonalKvForBackup();
       if (!ready) {
+        cloudBackupAutoTried = false;
         stEl.hidden = false;
         stEl.textContent = t('cloudBackupNeedLogin', lang);
       } else if (!Array.isArray(cloudBackupSlots)) {
+        // Logged in but not checked yet: fetch once automatically so
+        // saved slots do not read as "empty" right after login.
+        if (!cloudBackupAutoTried && !cloudBackupBusy) {
+          cloudBackupAutoTried = true;
+          queueMicrotask(async () => {
+            if (cloudBackupBusy || !hasPersonalKvForBackup()) return;
+            cloudBackupBusy = true;
+            syncCloudBackupButtons();
+            try {
+              await refreshCloudBackupSlots(store.getState().prefs || {}, lang);
+            } finally {
+              cloudBackupBusy = false;
+              syncCloudBackupButtons();
+            }
+          });
+        }
         stEl.hidden = false;
         stEl.textContent = t('cloudBackupStatusUnchecked', lang);
       } else {
@@ -3767,7 +3788,7 @@
       const saveLbl = escapeHtml(t('btnCloudBackupSave', lang));
       const restoreLbl = escapeHtml(t('btnCloudBackupRestore', lang));
       const delLbl = escapeHtml(t('btnCloudBackupDelete', lang));
-      const emptyLbl = escapeHtml(t('cloudBackupSlotEmpty', lang));
+      const emptyLbl = escapeHtml(t(Array.isArray(cloudBackupSlots) ? 'cloudBackupSlotEmpty' : 'cloudBackupSlotChecking', lang));
 
       const rowsHtml = [1, 2, 3, 4, 5].map((slot) => {
         const rec = Array.isArray(cloudBackupSlots) ? cloudBackupSlots.find((x) => x.slot === slot) : null;

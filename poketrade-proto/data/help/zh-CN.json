@@ -21,7 +21,7 @@
       "id": "sec1",
       "num": "01",
       "title": "基本运作流程",
-      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"shop-guest\"><strong>角色标识：</strong>展示清单的一方为<strong>HOST（您）</strong>，挑选的一方为<strong>GUEST（对方）</strong>。</li>\n        <li data-help-item=\"two-modes\"><strong>按场合选择 3 种动线（推荐顺序）：</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>① 📖 交换目录（平时 1 对 1・主力）</strong>：直接给对方看您的手机屏幕。对方免操作、完全离线即可最快开始。</li>\n            <li><strong>② 🖨️ 纸质看板打印（大型活动・排队）</strong>：从清单界面的“🖨️ 纸质看板打印”制作 纸质看板（PDF/图片，A4/B5/Letter），可同时让多人扫码回传。</li>\n            <li><strong>③ 📱 搭话 QR（没带纸质・外语对象）</strong>：在手机显示二维码让对方用母语慢慢挑选，扫描回传 QR 后会自动按匹配度排序。</li>\n          </ul>\n        </li>\n        <li data-help-item=\"no-login\"><strong>免注册・7 语言自动适配：</strong>无需账号也不上传服务器。首次启动或扫码时会自动套用手机系统语言。</li>\n      </ul>\n                "
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"shop-guest\"><strong>角色标识：</strong>展示清单的一方为<strong>HOST（您）</strong>，挑选的一方为<strong>GUEST（对方）</strong>。</li>\n        <li data-help-item=\"two-modes\"><strong>按场合选择 3 种动线（推荐顺序）：</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>① 📖 交换目录（平时 1 对 1・主力）</strong>：直接给对方看您的手机屏幕。对方免操作、完全离线即可最快开始。</li>\n            <li><strong>② 🖨️ 纸质看板打印（大型活动・排队）</strong>：从清单界面的“🖨️ 纸质看板打印”制作 纸质看板（PDF/图片，A4/B5/Letter），可同时让多人扫码回传。</li>\n            <li><strong>③ 📱 搭话 QR（没带纸质・外语对象）</strong>：在手机显示二维码让对方用母语慢慢挑选，扫描回传 QR 后会自动按匹配度排序。</li>\n          </ul>\n        </li>\n        <li data-help-item=\"no-login\"><strong>不登录也能使用・7 语言自动适配：不登录也能建立列表与 QR 交换。登录后可使用 81 只以上的 QR、收件箱及其通知、备份和 AI 读取（每月 50 次），列表、个人资料和已登记的图片也能在其他设备使用（电子邮件地址不会被保存）。首次启动或扫码时会自动套用手机系统语言。</li>\n      </ul>\n                "
     },
     {
       "id": "sec2",
@@ -33,13 +33,13 @@
       "id": "sec3",
       "num": "03",
       "title": "活动前准备（纸质看板・离线・练习）",
-      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>创建纸质看板（PDF / PNG）</strong><br>从列表画面或设置开启。PDF 为 <strong>1–20 页</strong>，PNG 为 1 页，支持 A4 / B5 / Letter。登录服务器时可选 QR 期限（6 小时–30 天，默认 7 天）并接收对方意向。公开分享前请关闭接收或选短期限。</li>\n      </ol>\n                "
+      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>创建纸质看板（PDF / PNG）</strong><br>从列表画面或设置开启。PDF 为 <strong>1–20 页</strong>，PNG 为 1 页，支持 A4 / B5 / Letter。登录服务器时可选 QR 期限（6 小时–30 天，默认 7 天）并接收对方意向。公开分享前请关闭接收或选短期限。</li>\n      <li data-help-item=\"install\"><strong>用标准浏览器打开并“添加到主屏幕”</strong><br>App 内置浏览器（LINE、Campfire 等）或无痕模式可能清除数据。请用 <strong>Safari</strong>（iPhone）或 <strong>Chrome</strong>（Android）打开并添加到主屏幕。iPhone 的推送通知仅能在添加到主屏幕后接收。</li>\n        <li data-help-item=\"backup\"><strong>保存备份</strong><br>列表会在登录中自动同步，但备份是手动保存当时的副本，不会自动保存。可在设置用“☁️ 云端备份（服务器・5 个槽位）”手动保存，并以“仅替换列表”恢复以保留个人资料与历史。设备端的副本请用设置→“导出 JSON”（※包含训练家名称与好友代码，请勿分享）。</li>\n      </ol>\n                "
     },
     {
       "id": "sec4",
       "num": "04",
       "title": "现场使用方式（展示〜协商・成交）",
-      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"catalog\"><strong>① 📖 交换目录（单机・主力）：</strong>点击顶部“📖 交换目录”以对方语言展示清单。主语言在设置中默认跟随系统，对方语言可在设置、协商、交换目录、搭话 QR 四个界面切换。点击卡片勾选后，按底部“🤝 打开交换看板”即可开始协商。</li>\n        <li data-help-item=\"qr-approach\"><strong>② 🖨️ 纸质看板＆📱 QR 招呼：</strong>对方扫描后会以其语言打开列表。服务器 QR 可直接送到收件箱，用“🔄 确认收件箱”一次导入。离线时扫描回传 QR。</li>\n      </ul>\n                "
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"catalog\"><strong>① 📖 交换目录（单机・主力）：</strong>点击顶部“📖 交换目录”以对方语言展示清单。主语言在设置中默认跟随系统，对方语言可在设置、协商、交换目录、搭话 QR 四个界面切换。点击卡片勾选后，按底部“🤝 打开交换看板”即可开始协商。</li>\n        <li data-help-item=\"qr-approach\"><strong>② 🖨️ 纸质看板＆📱 QR 招呼：</strong>对方扫描后会以其语言打开列表。服务器 QR 可直接送到收件箱，用“🔄 确认收件箱”一次导入。离线时扫描回传 QR。</li>\n      <li data-help-item=\"board-lock\"><strong>③ 交换看板与误触锁定：</strong>点上方“↻ 180°”可翻转给对方看。GUEST 显示时，成交确认与主机侧编辑会自动锁定。</li>\n      </ul>\n                "
     },
     {
       "id": "sec5",

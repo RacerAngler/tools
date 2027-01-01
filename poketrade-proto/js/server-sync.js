@@ -1168,6 +1168,31 @@ function renderServerPushUi(lang) {
       || support === 'ios_pwa_required' || support === 'unsupported' || support === 'denied'
     );
   }
+  const testBtn = $('#btn-server-push-test');
+  if (testBtn) {
+    testBtn.textContent = t('btnServerPushTest', L);
+    testBtn.hidden = !(S.loggedIn && S.pushSubscribed && S.pushConfigured !== false);
+    testBtn.disabled = Boolean(S.pushBusy);
+  }
+}
+
+async function handleServerPushTest() {
+  if (S.pushBusy || !S.loggedIn || !S.pushSubscribed) return;
+  const generation = S.generation;
+  const userId = S.userId;
+  S.pushBusy = true;
+  renderServerPushUi();
+  try {
+    const { status } = await api('/api/push/test', { method: 'POST', body: {} });
+    if (!sessionIsCurrent(generation, userId)) return;
+    S.pushStatusKey = (status === 200 || status === 201)
+      ? 'serverPushTestSent' : 'serverPushTestFailed';
+  } catch {
+    if (sessionIsCurrent(generation, userId)) S.pushStatusKey = 'serverPushTestFailed';
+  } finally {
+    S.pushBusy = false;
+    renderServerPushUi();
+  }
 }
 
 // Fetch the server VAPID public key. Returns the key string, or null
@@ -2218,6 +2243,7 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
 
   $('#btn-server-logout')?.addEventListener('click', handleLogout);
   $('#toggle-server-push')?.addEventListener('change', handleServerPushToggle);
+  $('#btn-server-push-test')?.addEventListener('click', handleServerPushTest);
   $('#btn-server-delete-account')?.addEventListener('click', openDeleteAccountModal);
   $('#btn-server-delete-account-cancel')?.addEventListener('click', closeDeleteAccountModal);
   $('#btn-server-delete-account-confirm')?.addEventListener('click', handleDeleteAccount);

@@ -941,6 +941,7 @@ export class RequestsUI {
     if (pushBellBtn) pushBellBtn.hidden = true; // legacy push abolished; server push UI is a later phase
     if (fallbackScanBtn) {
       fallbackScanBtn.hidden = !kvOn;
+      fallbackScanBtn.textContent = t('btnScanGuest', this.hostLang);
       fallbackScanBtn.title = t('btnScanGuest', this.hostLang);
       fallbackScanBtn.setAttribute('aria-label', t('btnScanGuest', this.hostLang));
     }

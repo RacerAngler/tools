@@ -713,6 +713,15 @@ export class HostUI {
 
     this._renderFilterBar('want', lang);
     this._renderFilterBar('offer', lang);
+    // Silhouette switch on the list screens themselves (proto.25):
+    // visible while images are off, one press turns both settings on.
+    const showHostImagesBar = shouldUseSilhouette()
+      || this.store.getState().prefs?.roCatalogEnabled !== true;
+    document.querySelectorAll('.host-images-bar').forEach((bar) => {
+      bar.hidden = !showHostImagesBar;
+      const btn = bar.querySelector('.host-show-images-btn');
+      if (btn) btn.textContent = t('btnPreviewShowImages', lang);
+    });
 
     this._renderCardGrid('#list-host-want', state.wants, 'want', lang);
     this._renderCardGrid('#list-host-offer', state.offers, 'offer', lang);
@@ -2828,6 +2837,39 @@ export class HostUI {
   // they are linked (catalog ON forces images ON; images OFF turns
   // the catalog OFF), and an existing catalog setting is never reset
   // by merely opening the preview (this runs only on the press).
+  // List-screen counterpart of the preview/guest button: one press
+  // opts in to both Pokémon image display and the costume/background
+  // catalog (linked settings), then the catalog manifest is synced.
+  async _showHostImages() {
+    const lang = this.lang;
+    const catalogWasOff = this.store.getState().prefs?.roCatalogEnabled !== true;
+    this.store.setPokemonImagesOptIn(true);
+    this.store.setRoCatalogEnabled(true);
+    const imgToggle = document.querySelector('#toggle-pokemon-images');
+    if (imgToggle) imgToggle.checked = true;
+    const roToggle = document.querySelector('#toggle-ro-catalog');
+    if (roToggle) roToggle.checked = true;
+    const roBox = document.querySelector('#ro-catalog-settings-box');
+    if (roBox) roBox.hidden = false;
+    this.renderLists();
+    this.onCatalogUpdated?.();
+    if (!catalogWasOff) { this.onStateChanged?.(); return; }
+    const prefs = this.store.getState().prefs || {};
+    const baseUrl = resolveCatalogManifestBaseUrl(prefs);
+    if (!baseUrl || navigator.onLine === false) {
+      this.showToast(t('catalogLoadFail', lang), { duration: 4200 });
+      this.onStateChanged?.();
+      return;
+    }
+    const res = await syncCatalogManifest(baseUrl, { force: true, manual: true }).catch(() => null);
+    if (!res?.ok || !res.manifest) {
+      this.showToast(t('catalogLoadFail', lang), { duration: 4200 });
+    }
+    this.renderLists();
+    this.onCatalogUpdated?.();
+    this.onStateChanged?.();
+  }
+
   async _showPreviewImages() {
     if (this.bulk.csvCatalogLoading) return;
     const lang = this.lang;
@@ -4022,13 +4064,11 @@ export class HostUI {
     // image display and the costume/background catalog (the two
     // Settings toggles are linked the same way). Shown while either
     // is off, and while loading after the press.
-    const hasCandidateImages = parsed.some((row) => row.ok && (
-      row.roCostumeItem || row.roBgItem
-      || (row.roCostumeCandidates && row.roCostumeCandidates.length)
-      || (row.roBgCandidates && row.roBgCandidates.length)
-    ));
-    const showImagesBar = hasCandidateImages
-      && (shouldUseSilhouette() || catalogNotLoaded || this.bulk.csvCatalogLoading);
+    // Shown regardless of costume/background candidates: rows are
+    // silhouettes while images are off, so the way to turn images on
+    // must be on this screen too (proto.25).
+    const showImagesBar =
+      (shouldUseSilhouette() || catalogNotLoaded || this.bulk.csvCatalogLoading);
     const imagesGuideBarHtml = showImagesBar
       ? `
         <div class="guest-ro-load-bar preview-images-bar">
@@ -4416,6 +4456,9 @@ export class HostUI {
       this.renderLists();
     });
 
+    document.querySelectorAll('.host-show-images-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this._showHostImages());
+    });
     this._el('#btn-add-want').addEventListener('click', () => this.openAddModal('want'));
     this._el('#btn-add-offer').addEventListener('click', () => this.openAddModal('offer'));
     this._el('#btn-bulk-want').addEventListener('click', () => this.openBulkModal('want'));

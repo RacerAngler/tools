@@ -21,7 +21,7 @@
       "id": "sec1",
       "num": "01",
       "title": "기본 구조 및 흐름",
-      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"shop-guest\"><strong>화면 역할 표기:</strong> 목록을 보여주는 쪽이 <strong>HOST(나)</strong>, 고르는 쪽이 <strong>GUEST(상대)</strong>입니다.</li>\n        <li data-help-item=\"two-modes\"><strong>상황에 맞는 3가지 동선 (추천순):</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>① 📖 교환 카탈로그 (평소 1:1・주력)</strong>: 내 폰 화면을 그대로 보여주고 고르게 합니다. 상대 조작 불필요・완전 오프라인으로 가장 빠릅니다.</li>\n            <li><strong>② 🖨️ 종이 보드 인쇄 (대형 이벤트・대기줄)</strong>: 목록 화면의 \"🖨️ 종이 보드 인쇄\"에서 종이 보드(PDF/PNG, A4/B5/Letter)를 만들 수 있습니다. 여러 명에게 동시에 보여주고 QR로 응답을 받습니다.</li>\n            <li><strong>③ 📱 말걸기 QR (종이 없을 때・외국어 상대)</strong>: 내 폰에 QR을 띄워 상대가 본인 언어로 천천히 고르게 합니다. 응답 QR을 스캔하면 매칭순으로 자동 정렬됩니다.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"no-login\"><strong>가입 불필요・7개 언어 자동 적용:</strong> 계정이나 서버 저장이 없습니다. 첫 실행 및 QR 스캔 시 각 폰의 시스템 언어가 자동 적용됩니다.</li>\n      </ul>\n                "
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"shop-guest\"><strong>화면 역할 표기:</strong> 목록을 보여주는 쪽이 <strong>HOST(나)</strong>, 고르는 쪽이 <strong>GUEST(상대)</strong>입니다.</li>\n        <li data-help-item=\"two-modes\"><strong>상황에 맞는 3가지 동선 (추천순):</strong>\n          <ul class=\"help-sublist\">\n            <li><strong>① 📖 교환 카탈로그 (평소 1:1・주력)</strong>: 내 폰 화면을 그대로 보여주고 고르게 합니다. 상대 조작 불필요・완전 오프라인으로 가장 빠릅니다.</li>\n            <li><strong>② 🖨️ 종이 보드 인쇄 (대형 이벤트・대기줄)</strong>: 목록 화면의 \"🖨️ 종이 보드 인쇄\"에서 종이 보드(PDF/PNG, A4/B5/Letter)를 만들 수 있습니다. 여러 명에게 동시에 보여주고 QR로 응답을 받습니다.</li>\n            <li><strong>③ 📱 말걸기 QR (종이 없을 때・외국어 상대)</strong>: 내 폰에 QR을 띄워 상대가 본인 언어로 천천히 고르게 합니다. 응답 QR을 스캔하면 매칭순으로 자동 정렬됩니다.</li>\n          </ul>\n        </li>\n        <li data-help-item=\"no-login\"><strong>로그인 없이도 사용 가능・7개 언어 자동 적용: 로그인하지 않아도 목록 작성과 QR 교환이 됩니다. 로그인하면 81마리 이상의 QR, 받은편지함과 그 알림, 백업, AI 읽기(월 50회)를 사용할 수 있고 목록・프로필・등록한 이미지는 다른 기기에서도 사용할 수 있습니다(이메일 주소는 저장되지 않습니다). 첫 실행 및 QR 스캔 시 각 폰의 시스템 언어가 자동 적용됩니다.</li>\n      </ul>\n                "
     },
     {
       "id": "sec2",
@@ -33,13 +33,13 @@
       "id": "sec3",
       "num": "03",
       "title": "이벤트 전 준비 (종이 보드・오프라인・연습)",
-      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>종이 보드(PDF / PNG) 만들기</strong><br>리스트 화면이나 설정에서 엽니다. PDF는 <strong>1–20페이지</strong>, PNG는 1페이지이며 A4 / B5 / Letter를 지원합니다. 서버 로그인 중에는 QR 유효기간(6시간–30일, 기본 7일)을 고르고 상대의 희망을 받을 수 있습니다. 공개 전에는 수신을 끄거나 짧은 기간을 고르세요.</li>\n      </ol>\n                "
+      "html": "\n      <ol class=\"help-ol\">\n        <li data-help-item=\"paper-board\"><strong>종이 보드(PDF / PNG) 만들기</strong><br>리스트 화면이나 설정에서 엽니다. PDF는 <strong>1–20페이지</strong>, PNG는 1페이지이며 A4 / B5 / Letter를 지원합니다. 서버 로그인 중에는 QR 유효기간(6시간–30일, 기본 7일)을 고르고 상대의 희망을 받을 수 있습니다. 공개 전에는 수신을 끄거나 짧은 기간을 고르세요.</li>\n      <li data-help-item=\"install\"><strong>표준 브라우저로 열고 \"홈 화면에 추가\"</strong><br>앱 내 브라우저(LINE, Campfire 등)나 시크릿 모드에서는 데이터가 사라질 수 있습니다. <strong>Safari</strong>(iPhone) 또는 <strong>Chrome</strong>(Android)으로 열고 홈 화면에 추가해 주세요. iPhone 푸시 알림은 홈 화면에 추가한 상태에서만 받을 수 있습니다.</li>\n        <li data-help-item=\"backup\"><strong>백업 저장</strong><br>목록은 로그인 중에 자동으로 동기화되지만, 백업은 수동으로 저장한 시점의 사본으로 자동 저장되지 않습니다. 설정의 \"☁️ 클라우드 백업 (서버 · 5슬롯)\"에서 수동 저장하고 \"목록만 교체\"로 프로필・기록을 유지한 채 복원할 수 있습니다. 기기 쪽 사본은 설정→\"JSON 내보내기\"입니다(※트레이너명・친구 코드를 포함하므로 공유하지 마세요).</li>\n      </ol>\n                "
     },
     {
       "id": "sec4",
       "num": "04",
       "title": "현장 사용법 (보여주기〜협상・성사)",
-      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"catalog\"><strong>① 📖 교환 카탈로그 (폰 1대・주력):</strong> 헤더의 \"📖 교환 카탈로그\"를 열면 상대 언어로 표시됩니다. 내 언어는 설정에서 시스템 언어가 기본이며, 상대 언어는 설정・협상・교환 카탈로그・QR 안내의 4화면에서 바꿀 수 있습니다. 카드를 탭해 확인・선택한 뒤 하단 \"🤝 교환 보드 열기\"를 누르세요.</li>\n        <li data-help-item=\"qr-approach\"><strong>② 🖨️ 종이 보드＆📱 QR 인사:</strong> 상대가 스캔하면 상대 언어로 리스트가 열립니다. 서버 QR은 수신함으로 바로 보내고 「🔄 수신함 확인」으로 한 번에 가져옵니다. 오프라인에서는 반환 QR을 스캔하세요.</li>\n      </ul>\n                "
+      "html": "\n      <ul class=\"help-list\">\n        <li data-help-item=\"catalog\"><strong>① 📖 교환 카탈로그 (폰 1대・주력):</strong> 헤더의 \"📖 교환 카탈로그\"를 열면 상대 언어로 표시됩니다. 내 언어는 설정에서 시스템 언어가 기본이며, 상대 언어는 설정・협상・교환 카탈로그・QR 안내의 4화면에서 바꿀 수 있습니다. 카드를 탭해 확인・선택한 뒤 하단 \"🤝 교환 보드 열기\"를 누르세요.</li>\n        <li data-help-item=\"qr-approach\"><strong>② 🖨️ 종이 보드＆📱 QR 인사:</strong> 상대가 스캔하면 상대 언어로 리스트가 열립니다. 서버 QR은 수신함으로 바로 보내고 「🔄 수신함 확인」으로 한 번에 가져옵니다. 오프라인에서는 반환 QR을 스캔하세요.</li>\n      <li data-help-item=\"board-lock\"><strong>③ 교환 보드와 오터치 방지 잠금:</strong> 상단 \"↻ 180°\"로 상대 방향으로 뒤집을 수 있습니다. GUEST 표시에서는 성사 확정과 호스트 쪽 편집이 자동으로 잠깁니다.</li>\n      </ul>\n                "
     },
     {
       "id": "sec5",

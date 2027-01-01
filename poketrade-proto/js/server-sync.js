@@ -3,7 +3,8 @@
 // Google login (Identity Services) + session cookie on the server Worker.
 // Board (want/offer lists + profile) syncs with optimistic locking (rev).
 // Not logged in: the app behaves exactly as before (local storage only).
-// Registered images (custom/bg dataUrls) are NOT synced yet.
+// Registered images (custom/bg dataUrls) sync to R2 via /api/images
+// (union sync with deletion propagation; see syncImages).
 // ==========================================================================
 
 import { t } from './i18n.js';
@@ -15,6 +16,7 @@ export const GOOGLE_CLIENT_ID = '23539175785-bdu7i0oufg2d235iv32tr511nlnr16e7.ap
 const MARKER_KEY = IS_PROTO ? 'poketrade_proto_server_sync_v1' : 'poketrade_server_sync_v1';
 const LOGGED_OUT_KEY = IS_PROTO ? 'poketrade_proto_server_logged_out_v1' : 'poketrade_server_logged_out_v1';
 const TOKEN_KEY = IS_PROTO ? 'poketrade_proto_server_token_v1' : 'poketrade_server_token_v1';
+const IMAGE_SYNC_KEY = IS_PROTO ? 'poketrade_proto_server_images_v1' : 'poketrade_server_images_v1';
 
 // Bearer token fallback: iOS PWA may not retain the cross-site session
 // cookie, so the session id is also kept in localStorage and sent as
@@ -171,6 +173,66 @@ export function boardUpdatedAtMs(data) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+
+// ---------------------------------------------------------------------------
+// Registered-image sync (pure helpers, exported for tests)
+// Images live in state.customImages / state.bgImages as dataUrls keyed by
+// id; labels/kinds already travel with the board payload. The server
+// stores bytes in R2 under the same kind/id. Sync is a union with
+// deletion propagation: prevKeys are the kind/id pairs this device
+// confirmed on the server at the last successful sync for this account.
+// A pair in prevKeys but now missing on one side was deleted on that
+// side, so the deletion propagates; a pair missing on one side and not
+// in prevKeys is new there and copies across. Same id with different
+// content: this device wins (ids are unique per registration, so this
+// is only a repair path).
+// ---------------------------------------------------------------------------
+
+export function collectLocalImages(state) {
+  const out = [];
+  const add = (kind, map) => {
+    if (!map || typeof map !== 'object') return;
+    for (const [id, dataUrl] of Object.entries(map)) {
+      if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+        out.push({ kind, id, dataUrl });
+      }
+    }
+  };
+  add('custom', state?.customImages);
+  add('bg', state?.bgImages);
+  return out;
+}
+
+export function imageSyncKey(kind, id) { return `${kind}/${id}`; }
+
+export function planImageSync({ local = [], server = [], prevKeys = [] } = {}) {
+  const prev = new Set(prevKeys);
+  const localMap = new Map(local.map((i) => [imageSyncKey(i.kind, i.id), i]));
+  const serverMap = new Map(server.map((i) => [imageSyncKey(i.kind, i.id), i]));
+  const upload = [];
+  const download = [];
+  const deleteServer = [];
+  const deleteLocal = [];
+  for (const [key, img] of localMap) {
+    const srv = serverMap.get(key);
+    if (!srv) {
+      if (prev.has(key)) deleteLocal.push(img);
+      else upload.push(img);
+    } else if (img.sha256 && srv.sha256) {
+      if (img.sha256 !== srv.sha256) upload.push(img);
+    } else if (Number.isInteger(img.size) && Number.isInteger(srv.size)
+      && img.size !== srv.size) {
+      upload.push(img);
+    }
+  }
+  for (const [key, img] of serverMap) {
+    if (localMap.has(key)) continue;
+    if (prev.has(key)) deleteServer.push(img);
+    else download.push(img);
+  }
+  return { upload, download, deleteServer, deleteLocal };
+}
+
 // Extract the CSV rows from a server reading result. The result text also
 // contains a scan log and uncertainty notes; only the CSV goes to the
 // existing paste-preview path.
@@ -251,6 +313,11 @@ const S = {
   onLoginStateChanged: () => {},
   deletingAccount: false, // account deletion in flight; blocks saves/logout
   sharePanel: null, // { shares, inbox, unreadCount, loading, error } settings list
+  imageSyncing: false,
+  imageSyncTimer: null,
+  imageSyncDirty: false,
+  imageStatusKey: null, // settings-card line for image sync
+  imageFailureNotified: false,
   gisReady: false,
   gisLang: null,
   gisTheme: null
@@ -352,6 +419,11 @@ export function renderServerSyncUi(lang) {
   if (syncEl) {
     syncEl.textContent = S.loggedIn && S.syncStatusKey ? t(S.syncStatusKey, L) : '';
     syncEl.hidden = !syncEl.textContent;
+  }
+  const imageEl = $('#server-image-status');
+  if (imageEl) {
+    imageEl.textContent = S.loggedIn && S.imageStatusKey ? t(S.imageStatusKey, L) : '';
+    imageEl.hidden = !imageEl.textContent;
   }
   const googleWrap = $('#server-google-btn-wrap');
   if (googleWrap) googleWrap.hidden = S.loggedIn;
@@ -534,6 +606,7 @@ function applyServerPayload(payload, rev, generation = S.generation, userId = S.
     return false;
   }
   S.pendingChoice = null;
+  scheduleImageSync(0);
   const markerPersisted = setMarker(rev, null, payload);
   S.syncStatusKey = markerPersisted ? 'serverSyncSaved' : 'serverSyncLocalSaveFailed';
   S.onBoardApplied();
@@ -831,6 +904,7 @@ async function reconcileBoard() {
     renderServerSyncUi();
     openChoiceModal();
   } else {
+    scheduleImageSync(0);
     const markerPersisted = setMarker(serverRev, localPayload, serverPayload);
     S.syncStatusKey = markerPersisted && !S.localSaveFailed
       ? 'serverSyncSaved' : 'serverSyncLocalSaveFailed';
@@ -856,6 +930,11 @@ function clearSessionState() {
   S.needsMeCheck = false;
   S.needsReconcile = false;
   S.failureNotified = false;
+  clearTimeout(S.imageSyncTimer);
+  S.imageSyncing = false;
+  S.imageSyncDirty = false;
+  S.imageStatusKey = null;
+  S.imageFailureNotified = false;
   const modal = $('#modal-server-choice');
   if (modal) modal.hidden = true;
   const deleteModal = $('#modal-server-delete-account');
@@ -963,6 +1042,164 @@ async function handleLogout() {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Registered-image sync (R2 via /api/images)
+// Runs after board reconcile and (debounced) after local edits while
+// logged in. Not logged in: images stay on this device only, as before.
+// Failures never block board sync; they surface as a status line + one
+// toast, and the next edit / login retries.
+// ---------------------------------------------------------------------------
+
+function loadImageSyncMarker(userId) {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(IMAGE_SYNC_KEY) || 'null');
+    if (raw && raw.userId === userId && Array.isArray(raw.keys)) return raw.keys;
+  } catch {}
+  return [];
+}
+
+function saveImageSyncMarker(userId, keys) {
+  try {
+    window.localStorage.setItem(IMAGE_SYNC_KEY, JSON.stringify({ userId, keys }));
+  } catch {}
+}
+
+function dataUrlBytes(dataUrl) {
+  const m = String(dataUrl || '').match(/^data:image\/[a-z+]+;base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return null;
+  try {
+    const binary = atob(m[1]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  } catch { return null; }
+}
+
+async function sha256HexOfBytes(bytes) {
+  if (!bytes || !window.crypto?.subtle) return '';
+  try {
+    const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch { return ''; }
+}
+
+function scheduleImageSync(delay = SAVE_DEBOUNCE_MS) {
+  if (!S.loggedIn || S.deletingAccount || S.applying) return;
+  S.imageSyncDirty = true;
+  clearTimeout(S.imageSyncTimer);
+  S.imageSyncTimer = setTimeout(() => { syncImages(); }, delay);
+}
+
+async function syncImages() {
+  if (!S.loggedIn || S.deletingAccount || S.pendingChoice || S.needsReconcile) return;
+  if (S.imageSyncing) { S.imageSyncDirty = true; return; }
+  const generation = S.generation;
+  const userId = S.userId;
+  S.imageSyncing = true;
+  S.imageSyncDirty = false;
+  let changedLocal = false;
+  try {
+    const listRes = await api('/api/images');
+    if (!sessionIsCurrent(generation, userId)) return;
+    if (listRes.status === 401) { handleSessionExpired(); return; }
+    if (!listRes.ok || !Array.isArray(listRes.data?.images)) {
+      throw new Error(`images list ${listRes.status}`);
+    }
+    const serverImages = listRes.data.images;
+    const localImages = [];
+    for (const img of collectLocalImages(S.store.getState())) {
+      const bytes = dataUrlBytes(img.dataUrl);
+      localImages.push({
+        ...img,
+        size: bytes ? bytes.length : null,
+        sha256: await sha256HexOfBytes(bytes)
+      });
+      if (!sessionIsCurrent(generation, userId)) return;
+    }
+    const prevKeys = loadImageSyncMarker(userId);
+    const plan = planImageSync({ local: localImages, server: serverImages, prevKeys });
+    const confirmed = new Set(
+      serverImages.map((i) => imageSyncKey(i.kind, i.id))
+    );
+    let quotaHit = false;
+
+    for (const img of plan.deleteServer) {
+      const res = await api(`/api/images/${img.kind}/${encodeURIComponent(img.id)}`,
+        { method: 'DELETE' });
+      if (!sessionIsCurrent(generation, userId)) return;
+      if (res.ok) confirmed.delete(imageSyncKey(img.kind, img.id));
+    }
+    for (const img of plan.upload) {
+      const res = await api(`/api/images/${img.kind}/${encodeURIComponent(img.id)}`,
+        { method: 'PUT', body: { dataUrl: img.dataUrl } });
+      if (!sessionIsCurrent(generation, userId)) return;
+      if (res.ok) confirmed.add(imageSyncKey(img.kind, img.id));
+      else if (res.status === 413) { quotaHit = true; break; }
+      else throw new Error(`image upload ${res.status}`);
+    }
+    const state = S.store.getState();
+    for (const img of plan.download) {
+      const res = await api(`/api/images/${img.kind}/${encodeURIComponent(img.id)}`);
+      if (!sessionIsCurrent(generation, userId)) return;
+      if (!res.ok || typeof res.data?.dataUrl !== 'string'
+        || !res.data.dataUrl.startsWith('data:image/')) {
+        throw new Error(`image download ${res.status}`);
+      }
+      const mapName = img.kind === 'bg' ? 'bgImages' : 'customImages';
+      if (!state[mapName] || typeof state[mapName] !== 'object') state[mapName] = {};
+      state[mapName][img.id] = res.data.dataUrl;
+      confirmed.add(imageSyncKey(img.kind, img.id));
+      changedLocal = true;
+    }
+    for (const img of plan.deleteLocal) {
+      const mapName = img.kind === 'bg' ? 'bgImages' : 'customImages';
+      if (state[mapName] && img.id in state[mapName]) {
+        delete state[mapName][img.id];
+        changedLocal = true;
+      }
+      confirmed.delete(imageSyncKey(img.kind, img.id));
+    }
+    if (changedLocal) {
+      // Persist without re-entering sync scheduling (applying guard in
+      // scheduleSave/scheduleImageSync via the store._save wrapper).
+      S.applying = true;
+      try { S.store._save(); } finally { S.applying = false; }
+      S.onBoardApplied();
+    }
+    // Marker = what is confirmed on the server AND present locally now,
+    // so a quota-blocked upload retries next time instead of being
+    // treated as deleted elsewhere.
+    const localNow = new Set(
+      collectLocalImages(S.store.getState()).map((i) => imageSyncKey(i.kind, i.id))
+    );
+    saveImageSyncMarker(userId, [...confirmed].filter((k) => localNow.has(k)));
+    if (quotaHit) {
+      S.imageStatusKey = 'serverImagesTooLarge';
+      if (!S.imageFailureNotified) {
+        S.imageFailureNotified = true;
+        S.showToast(t('serverImagesTooLarge', S.getLang()));
+      }
+    } else {
+      S.imageStatusKey = 'serverImagesSynced';
+      S.imageFailureNotified = false;
+    }
+  } catch {
+    if (!sessionIsCurrent(generation, userId)) return;
+    S.imageStatusKey = 'serverImagesSyncFailed';
+    if (!S.imageFailureNotified) {
+      S.imageFailureNotified = true;
+      S.showToast(t('serverImagesSyncFailed', S.getLang()));
+    }
+  } finally {
+    if (sessionIsCurrent(generation, userId)) {
+      S.imageSyncing = false;
+      renderServerSyncUi();
+      if (S.imageSyncDirty) scheduleImageSync(0);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Account deletion (settings card -> confirmation modal -> logged out)
 // ---------------------------------------------------------------------------
@@ -1024,7 +1261,8 @@ async function handleDeleteAccount() {
   // Stop pending/in-flight writes from landing after the deletion
   // (scheduleSave/putBoard also refuse to start while deletingAccount).
   clearTimeout(S.saveTimer);
-  while (S.saving || S.reading) {
+  clearTimeout(S.imageSyncTimer);
+  while (S.saving || S.reading || S.imageSyncing) {
     await new Promise((resolve) => setTimeout(resolve, 50));
     if (!sessionIsCurrent(generation, userId)) return;
   }
@@ -1042,6 +1280,7 @@ async function handleDeleteAccount() {
     try { window.localStorage.setItem(LOGGED_OUT_KEY, '1'); } catch {}
     S.marker = null;
     try { window.localStorage.removeItem(MARKER_KEY); } catch {}
+    try { window.localStorage.removeItem(IMAGE_SYNC_KEY); } catch {}
     try { window.google?.accounts?.id?.disableAutoSelect(); } catch {}
     saveSessionToken('');
     clearSessionState(); // also closes the modal, bumps generation
@@ -1695,6 +1934,7 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
     // advancement and the "saved" label depend on it (see setMarker).
     S.localSaveFailed = result !== true;
     scheduleSave();
+    scheduleImageSync();
     return result;
   };
 

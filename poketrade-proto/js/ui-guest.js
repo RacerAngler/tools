@@ -24,7 +24,7 @@ import { fetchMediaBundle, applyMediaBundleToPayload, submitToHostInbox, decodeB
 import { fetchServerShare, submitServerShareInbox, isValidShareId } from './server-sync.js';
 import { fetchAndApplyCatalogRefToPayload, applyCatalogBgLabelsOnlyToPayload } from './catalog-sync.js';
 import { setGuestRoDisplayOverride } from './store.js';
-import { shouldUseSilhouette } from './display-images.js';
+import { shouldUseSilhouette, setGuestImageDisplayOverride } from './display-images.js';
 import {
   BASE_FORMS,
   escapeHtml,
@@ -290,6 +290,18 @@ export class GuestUI {
     }
   }
 
+  // Every guest-list entry starts as silhouettes (proto.20), whatever
+  // the host image setting on this device says. The "show images"
+  // button on the guest screen is the guest's own opt-in for this
+  // viewing; it does not change the host setting.
+  _enterGuestImageMode() {
+    setGuestImageDisplayOverride(false);
+  }
+
+  clearGuestImageOverride() {
+    setGuestImageDisplayOverride(null);
+  }
+
   openSavedSession({ lang, canReturnToHost = true } = {}) {
     this.savedHosts = this._loadSavedHosts();
     if (!this.savedHosts.length) return false;
@@ -297,6 +309,7 @@ export class GuestUI {
     this._ensureThaiNamesForLang(this.lang);
     this.isPreview = false;
     this.canReturnToHost = Boolean(canReturnToHost);
+    this._enterGuestImageMode();
     this._syncHostNicknameToGuest();
     const current = this.savedHosts.find((h) => h.key === this.activeHostKey) || this._getMostRecentSavedHost();
     this._applyHostSession(current);
@@ -431,6 +444,8 @@ export class GuestUI {
   }
 
   openCatalogMode({ partnerLang = null, primarySide = 'guest', resetPicks = true, existingGuestId = null } = {}) {
+    // Host-initiated catalog: follow the host image setting.
+    this.clearGuestImageOverride();
     const state = this.store.getState();
     const activeOffers = (state.offers || [])
       .filter((o) => !o.paused && Number(o.qty) > 0)
@@ -510,6 +525,7 @@ export class GuestUI {
   }
 
   async loadFromToken(token, { lang, isPreview = false, canReturnToHost = false, showMatchPopup = false, mediaRef = '', catalogRef = '', inboxRef = '', shareId = '', mediaBundle = null } = {}) {
+    this._enterGuestImageMode();
     this.isCatalogMode = false;
     this.catalogReuseGuestId = null;
     this.activeInboxRef = String(inboxRef || '');
@@ -635,7 +651,6 @@ export class GuestUI {
   _renderGuestImageLoadBar(lang) {
     const bar = this._el('#guest-ro-load-bar');
     if (!bar) return;
-    const catalogOn = this.store.getState().prefs?.roCatalogEnabled === true;
     // Silhouette mode (proto.18): show the bar as the one-tap switch
     // to Pokémon + costume/background images. Hiding it left pure
     // guests (opened from a QR, no access to host Settings) with no
@@ -655,19 +670,14 @@ export class GuestUI {
       }
       return;
     }
-    const show = Boolean(this._hasDeferredGuestImages() && !this.guestImagesLoaded && !catalogOn);
+    // Images are on for this viewing but deferred costume/background
+    // images are not loaded yet (e.g. the first load failed): keep
+    // the bar as the retry button. The host catalog setting never
+    // auto-loads here — a guest list starts as silhouettes and only
+    // the guest's own press loads images (proto.20).
+    const show = Boolean(this._hasDeferredGuestImages() && !this.guestImagesLoaded);
     bar.hidden = !show;
-    if (!show) {
-      // Catalog already on: load deferred images without showing the bar.
-      if (catalogOn && this._hasDeferredGuestImages() && !this.guestImagesLoaded && !this.guestImagesLoading) {
-        const attemptKey = `${this.activeToken}|${this.activeCatalogRef}|${this.activeMediaRef}`;
-        if (this._guestAutoLoadAttemptKey !== attemptKey) {
-          this._guestAutoLoadAttemptKey = attemptKey;
-          queueMicrotask(() => this._loadGuestImagesOnDemand({ auto: true }));
-        }
-      }
-      return;
-    }
+    if (!show) return;
     const lblEl = this._el('#guest-ro-load-label');
     const noteEl = this._el('#guest-ro-load-note');
     const btnEl = this._el('#btn-guest-load-images');
@@ -679,25 +689,19 @@ export class GuestUI {
     }
   }
 
-  // One explicit press on the guest screen: Pokémon images on, then
-  // costume/background via the deferred catalog/media load (success
-  // turns the catalog setting on too). With nothing deferred, turn
-  // the catalog on directly so costume/background can show as well.
-  // If the deferred load fails, images stay on and the bar becomes
-  // the catalog retry button.
+  // One explicit press on the guest screen: images on for this
+  // viewing only (proto.20 — the host image/catalog settings on this
+  // device are not changed), then costume/background via the
+  // deferred catalog/media load. If the deferred load fails, images
+  // stay on and the bar becomes the catalog retry button.
   async _showGuestImages() {
-    this.store.setPokemonImagesOptIn(true);
-    const imgToggle = this._el('#toggle-pokemon-images');
-    if (imgToggle) imgToggle.checked = true;
+    setGuestImageDisplayOverride(true);
+    setGuestRoDisplayOverride(true);
     if (this._hasDeferredGuestImages() && !this.guestImagesLoaded) {
+      this.render();
       await this._loadGuestImagesOnDemand();
       return;
     }
-    this.store.setRoCatalogEnabled(true);
-    const toggle = this._el('#toggle-ro-catalog');
-    if (toggle) toggle.checked = true;
-    const settingsBox = this._el('#ro-catalog-settings-box');
-    if (settingsBox) settingsBox.hidden = false;
     this.render();
   }
 
@@ -765,24 +769,16 @@ export class GuestUI {
 
       if (anySuccess) {
         this.guestImagesLoaded = true;
-        if (!auto) {
-          // Explicit load = opt-in: turn the persistent catalog setting
-          // on (which also forces Pokémon image display on).
-          this.store.setRoCatalogEnabled(true);
-          const toggle = this._el('#toggle-ro-catalog');
-          if (toggle) toggle.checked = true;
-          const imgToggle = this._el('#toggle-pokemon-images');
-          if (imgToggle) imgToggle.checked = true;
-          const settingsBox = this._el('#ro-catalog-settings-box');
-          if (settingsBox) settingsBox.hidden = false;
-        }
+        // Guest opt-in covers this viewing only; the host image and
+        // catalog settings stay untouched (proto.20).
+        setGuestImageDisplayOverride(true);
+        setGuestRoDisplayOverride(true);
         if (partialFailed || anyFailed) {
           this.showToast(t('toastCatalogMediaPartialError', this.lang), { duration: 3800 });
         } else if (!auto) {
           this.showToast(t('toastRoCatalogEnabled', this.lang), { duration: 3200 });
         }
       } else {
-        setGuestRoDisplayOverride(false);
         this.showToast(t('catalogLoadFail', this.lang), { duration: 3800 });
       }
     } finally {

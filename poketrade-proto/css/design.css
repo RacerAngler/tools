@@ -11734,11 +11734,23 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
 .guest-footer-actions #btn-generate-return-qr .req-mutual-pill{flex:0 0 auto}
 .guest-footer-actions .guest-qr-alt-btn{flex:0 0 auto;min-height:44px;padding:0 10px}
 
-/* LINE login (proto.2): button stack order is set from JS
-   (last-used method first, else language-based). */
+/* LINE login (proto.2): button stack DOM order is set from JS
+   (last-used method first, else language-based) so visual, tab, and
+   screen-reader order agree; no CSS order. */
 .auth-btn-stack{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .auth-btn-stack.is-inline{align-items:center}
 .auth-option{display:flex;align-items:center;gap:8px;max-width:100%}
 .auth-last-badge{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,.15);color:inherit;white-space:nowrap}
-.btn-line-login{width:300px;max-width:100%;min-height:44px;border:0;border-radius:999px;background:#06c755;color:#fff;font-weight:700;font-size:.95rem;cursor:pointer;padding:10px 16px}
+/* Separate-account warning above both login entry points (settings
+   card and the inline login in the list-image read box). */
+.auth-method-warning{margin:0 0 8px;padding:8px 10px;border:1px solid rgba(245,158,11,.55);border-radius:10px;background:rgba(245,158,11,.12);font-size:.85rem;font-weight:700;line-height:1.45}
+.auth-method-warning:empty{display:none}
+/* LINE button matched to the Google slot's outer box (300px wide,
+   ~56px tall incl. the white card padding, 16px radius, same shadow)
+   so neither method looks like the primary one; green fill kept,
+   weight/size toned down to the Google button's level. */
+.btn-line-login{width:300px;max-width:100%;min-height:56px;border:0;border-radius:16px;background:#06c755;color:#fff;font-weight:600;font-size:.92rem;cursor:pointer;padding:8px 16px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .btn-line-login:disabled{opacity:.55;cursor:default}
+/* The prominent inline Google slot's bottom margin would add uneven
+   spacing inside the stack; the stack gap already separates rows. */
+.auth-btn-stack .server-google-btn-slot.is-prominent{margin:0 auto}

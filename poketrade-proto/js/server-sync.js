@@ -19,6 +19,7 @@ const TOKEN_KEY = IS_PROTO ? 'poketrade_proto_server_token_v1' : 'poketrade_serv
 const IMAGE_SYNC_KEY = IS_PROTO ? 'poketrade_proto_server_images_v1' : 'poketrade_server_images_v1';
 const LAST_AUTH_KEY = IS_PROTO ? 'poketrade_proto_last_auth_v1' : 'poketrade_last_auth_v1';
 const LINE_WAIT_KEY = IS_PROTO ? 'poketrade_proto_line_wait_v1' : 'poketrade_line_wait_v1';
+const LINE_STARTED_KEY = 'poketrade_line_started_v1';
 function loadLastAuth() {
   try { const v = window.localStorage.getItem(LAST_AUTH_KEY); return v === 'line' || v === 'google' ? v : null; }
   catch { return null; }
@@ -602,14 +603,31 @@ function renderAuthButtons(L) {
   const order = authMethodOrder(L, loadLastAuth());
   const last = loadLastAuth();
   for (const stack of document.querySelectorAll('.auth-btn-stack')) {
-    for (const opt of stack.querySelectorAll('.auth-option')) {
-      opt.style.order = String(order.indexOf(opt.dataset.authOption));
+    const opts = [...stack.querySelectorAll('.auth-option')];
+    // Reorder the DOM itself (not CSS order) so visual, tab, and
+    // screen-reader order agree. Only move nodes when the order
+    // actually changes: moving the Google slot reloads its GIS
+    // iframe, so force a GIS re-render in that case (the caller
+    // re-renders GIS right after this when gisLang is cleared).
+    const current = opts.map((opt) => opt.dataset.authOption);
+    if (current.join() !== order.join()) {
+      for (const method of order) {
+        const opt = opts.find((o) => o.dataset.authOption === method);
+        if (opt) stack.appendChild(opt);
+      }
+      if (S.gisReady) S.gisLang = null;
+    }
+    for (const opt of opts) {
+      opt.style.order = '';
       const badge = opt.querySelector('.auth-last-badge');
       if (badge) {
         badge.hidden = last !== opt.dataset.authOption;
         badge.textContent = t('authLastUsed', L);
       }
     }
+  }
+  for (const warn of document.querySelectorAll('.auth-method-warning')) {
+    warn.textContent = t('authMethodWarning', L);
   }
   for (const btn of document.querySelectorAll('.btn-line-login')) {
     btn.textContent = t('lineLoginBtn', L);
@@ -648,11 +666,21 @@ function closeLineWait() {
   lineWaitState = null;
   try { window.localStorage.removeItem(LINE_WAIT_KEY); } catch {}
 }
-function showLineWaitOverlay(onCancel) {
+// Confirmation code from /auth/line/start (wait mode): 8 alphanumeric
+// chars the user compares with the code shown on the post-callback
+// allow screen before approving. Anything else is ignored (older
+// servers send none; the wait screen then shows no code).
+function normalizeConfirmCode(value) {
+  const code = String(value || '').trim();
+  return /^[A-Za-z0-9]{4,16}$/.test(code) ? code : '';
+}
+
+function showLineWaitOverlay(onCancel, confirmCode = '') {
   closeLineWait();
   const L = S.getLang();
   const overlay = document.createElement('div');
   overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
   overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:20px';
   const card = document.createElement('div');
   card.style.cssText = 'max-width:360px;width:100%;background:var(--card,#fff);color:var(--ink,#111);border-radius:16px;padding:24px;text-align:center';
@@ -662,12 +690,25 @@ function showLineWaitOverlay(onCancel) {
   const body = document.createElement('p');
   body.textContent = t('lineWaitBody', L);
   body.style.cssText = 'margin:0 0 20px;line-height:1.6';
+  card.append(title, body);
+  const code = normalizeConfirmCode(confirmCode);
+  if (code) {
+    const hint = document.createElement('p');
+    hint.textContent = t('lineWaitConfirmHint', L);
+    hint.style.cssText = 'margin:0 0 8px;line-height:1.6;font-weight:700';
+    const codeEl = document.createElement('p');
+    codeEl.textContent = code;
+    // Spelled out for screen readers; visual text stays one token.
+    codeEl.setAttribute('aria-label', code.split('').join(' '));
+    codeEl.style.cssText = 'margin:0 0 20px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:2rem;font-weight:800;letter-spacing:.18em;line-height:1.2;user-select:all';
+    card.append(hint, codeEl);
+  }
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.className = 'btn btn-secondary';
   cancel.textContent = t('lineWaitCancel', L);
   cancel.addEventListener('click', onCancel);
-  card.append(title, body, cancel);
+  card.append(cancel);
   overlay.append(card);
   document.body.append(overlay);
   return overlay;
@@ -698,7 +739,8 @@ async function completeLineLogin(sessionToken) {
 }
 
 
-function beginLineWait(requestId, pollToken, deadline) {
+function beginLineWait(requestId, pollToken, deadline, confirmCode = '') {
+  const code = normalizeConfirmCode(confirmCode);
   let polling = false;
   const finish = async (result) => {
     closeLineWait();
@@ -734,12 +776,14 @@ function beginLineWait(requestId, pollToken, deadline) {
       await api('/auth/line/cancel', { method: 'POST', body: { requestId, pollToken } });
     } catch {}
     S.showToast(t('lineAuthCancelled', S.getLang()));
-  });
+  }, code);
   const onVisible = () => { if (!document.hidden) pollOnce(); };
   lineWaitState = { overlay, timer: setInterval(pollOnce, 3000), onVisible };
   try {
+    // confirmCode rides along so a restarted PWA shows the same code
+    // while it resumes polling.
     window.localStorage.setItem(LINE_WAIT_KEY,
-      JSON.stringify({ requestId, pollToken, deadline }));
+      JSON.stringify({ requestId, pollToken, deadline, confirmCode: code }));
   } catch {}
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('focus', onVisible);
@@ -755,7 +799,7 @@ function resumeLineWait() {
     try { window.localStorage.removeItem(LINE_WAIT_KEY); } catch {}
     return false;
   }
-  beginLineWait(saved.requestId, saved.pollToken, saved.deadline);
+  beginLineWait(saved.requestId, saved.pollToken, saved.deadline, saved.confirmCode);
   return true;
 }
 
@@ -771,11 +815,14 @@ async function startLineAuth(mode) {
     if (status === 503) { S.showToast(t('lineNotConfigured', S.getLang())); return; }
     if (status !== 200 || !data?.url) throw new Error(`line start ${status}`);
     if (!wait || !data.requestId || !data.pollToken) {
+      // Mark that THIS browser started the flow; handleLineReturn only
+      // exchanges a code when the mark is present (login CSRF guard).
+      try { window.sessionStorage.setItem(LINE_STARTED_KEY, String(Date.now())); } catch {}
       window.location.assign(data.url);
       return;
     }
     beginLineWait(data.requestId, data.pollToken,
-      Date.now() + (data.expiresIn || 600) * 1000);
+      Date.now() + (data.expiresIn || 600) * 1000, data.confirmCode);
     // Do NOT window.open(): in an iOS standalone PWA that leaves a blank
     // in-app browser sheet (white page with an x) on top of the app after
     // the LINE app takes over. Navigating to the external authorize URL
@@ -796,6 +843,12 @@ async function handleLineReturn() {
   const clean = window.location.pathname + (params.toString() ? `?${params}` : '')
     + window.location.hash;
   try { window.history.replaceState(null, '', clean); } catch {}
+  let startedAt = 0;
+  try {
+    startedAt = Number(window.sessionStorage.getItem(LINE_STARTED_KEY) || 0);
+    window.sessionStorage.removeItem(LINE_STARTED_KEY);
+  } catch {}
+  if (!startedAt || Date.now() - startedAt > 15 * 60 * 1000) return true; // not started here: ignore
   if (result === 'cancelled') { S.showToast(t('lineAuthCancelled', S.getLang())); return true; }
   if (result === 'linked') { S.showToast(t('lineAuthLinked', S.getLang())); saveLastAuth('line'); return true; }
   if (result === 'conflict') { S.showToast(t('lineAuthConflict', S.getLang())); return true; }

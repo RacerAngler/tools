@@ -11719,7 +11719,7 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
 .server-share-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--border,#e2e8f0);font-size:.9em}
 .server-share-row-btns{display:flex;gap:4px;flex-shrink:0}
 
-/* v1.9.3-proto.29: guest footer actions always stay on one row.
+/* v1.9.4-proto.1: guest footer actions always stay on one row.
    The QR-alt button is the third item; the old 2-column grid wrapped it
    onto a second row and doubled the footer height. Flex nowrap with a
    shrinkable main CTA keeps phrases / send / QR side by side at any

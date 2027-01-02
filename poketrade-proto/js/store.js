@@ -16,9 +16,9 @@ const SUPPORTED_LANG_SET = new Set(SUPPORTED_LANGS.map((l) => l.code));
 export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto');
 
 // Centralized App & Schema Version Metadata
-export const APP_VERSION = '1.9.3';
-export const APP_PROTO_TAG = 'proto.29';
-export const APP_BUILD_DATE = '2027-01-01';
+export const APP_VERSION = '1.9.4';
+export const APP_PROTO_TAG = 'proto.1';
+export const APP_BUILD_DATE = '2027-01-02';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
   ? `v${APP_VERSION}${APP_PROTO_TAG ? `-${APP_PROTO_TAG}` : ''}`
@@ -600,11 +600,58 @@ export class Store {
   constructor() {
     this._loadCorruptGuard = false;
     this.state = this._load();
+    this._syncActiveGlobals();
+    // Raw payload this tab last saw/wrote. _save() compares against
+    // it to detect another tab's newer save (cross-tab data loss,
+    // proto v1.9.4): a stale tab must merge, never silently overwrite.
+    try { this._lastKnownRaw = window.localStorage.getItem(STORAGE_KEY); }
+    catch { this._lastKnownRaw = null; }
+    try {
+      window.addEventListener('storage', (e) => {
+        if (e.key !== STORAGE_KEY || !e.newValue) return;
+        if (e.newValue === this._lastKnownRaw) return;
+        if (this._loadCorruptGuard) return;
+        try {
+          const parsed = JSON.parse(e.newValue);
+          this.state = this._normalizeLoadedState(parsed).merged;
+        } catch { return; } // corrupt payload: keep this tab's state
+        this._lastKnownRaw = e.newValue;
+        this._syncActiveGlobals();
+        try {
+          window.dispatchEvent(new CustomEvent('poketrade:cross-tab-reloaded'));
+        } catch {}
+      });
+    } catch {}
+  }
+
+  _syncActiveGlobals() {
     activeRoCatalogEnabled = Boolean(this.state.prefs?.roCatalogEnabled);
     activeCustomImages = this.state.customImages || {};
     activeBgImages = this.state.bgImages || {};
     activeBgImageLabels = this.state.bgImageLabels || {};
     syncPokemonImageDisplay(this.state.prefs);
+  }
+
+  // Union wants/offers by id with a newer stored state this tab had
+  // not seen. Loss prevention wins over deletion revival: items the
+  // other tab added survive even if this tab then deletes something
+  // else. Returns how many items were merged in.
+  _mergeStoredLists(raw) {
+    let stored;
+    try { stored = this._normalizeLoadedState(JSON.parse(raw)).merged; }
+    catch { return 0; }
+    let added = 0;
+    for (const key of ['wants', 'offers']) {
+      const mine = Array.isArray(this.state[key]) ? this.state[key] : [];
+      const ids = new Set(mine.map((it) => it && it.id).filter(Boolean));
+      const extra = (Array.isArray(stored[key]) ? stored[key] : [])
+        .filter((it) => it && it.id && !ids.has(it.id));
+      if (extra.length) {
+        this.state[key] = [...mine, ...extra];
+        added += extra.length;
+      }
+    }
+    return added;
   }
 
   _buildLiteStateSnapshot(st) {
@@ -786,21 +833,36 @@ export class Store {
   // on quota failure the stored board stays old, and treating the save
   // as done lets that stale board overwrite newer data after a reload.
   _save() {
-    activeRoCatalogEnabled = Boolean(this.state.prefs?.roCatalogEnabled);
-    syncPokemonImageDisplay(this.state.prefs);
-    activeCustomImages = this.state.customImages || {};
-    activeBgImages = this.state.bgImages || {};
-    activeBgImageLabels = this.state.bgImageLabels || {};
+    this._syncActiveGlobals();
     if (this._loadCorruptGuard) {
       console.warn('[PokéTrade] Skipped automatic overwrite while corrupt-state guard is active.');
       return false;
     }
-    let saved = true;
+    // Another tab saved something this tab never saw: merge its
+    // wants/offers in before writing, and tell the user it happened.
+    let mergedCount = 0;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+      const currentRaw = window.localStorage.getItem(STORAGE_KEY);
+      if (currentRaw && currentRaw !== this._lastKnownRaw) {
+        mergedCount = this._mergeStoredLists(currentRaw);
+        this._syncActiveGlobals();
+      }
+    } catch {}
+    let saved = true;
+    const serialized = JSON.stringify(this.state);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, serialized);
+      this._lastKnownRaw = serialized;
     } catch (err) {
       console.error('Failed to persist state to localStorage:', err);
       saved = false;
+    }
+    if (mergedCount > 0) {
+      try {
+        window.dispatchEvent(new CustomEvent('poketrade:cross-tab-merged', {
+          detail: { count: mergedCount }
+        }));
+      } catch {}
     }
     try {
       window.localStorage.setItem(BACKUP_LITE_KEY, JSON.stringify(this._buildLiteStateSnapshot(this.state)));

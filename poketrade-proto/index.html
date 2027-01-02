@@ -48,11 +48,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.3-proto.29">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.4-proto.1">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v193p29';
+      var RECOVER_KEY = 'poketrade_boot_recover_v194p1';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -2708,6 +2708,15 @@
         if (!isGuestMode) renderAll();
       }
     };
+    // Cross-tab safety (proto v1.9.4): another tab's save reloads
+    // this tab's state; a merge during save is announced, not silent.
+    window.addEventListener('poketrade:cross-tab-reloaded', () => {
+      if (!isGuestMode) renderAll();
+    });
+    window.addEventListener('poketrade:cross-tab-merged', () => {
+      showToast(t('toastCrossTabMerged', store.getState().prefs.hostLang), { duration: 4200 });
+      if (!isGuestMode) renderAll();
+    });
     window.addEventListener('languagechange', handleSystemLangRefresh);
     window.addEventListener('pageshow', handleSystemLangRefresh);
     document.addEventListener('visibilitychange', () => {

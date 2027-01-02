@@ -351,6 +351,31 @@ const S = {
 
 const $ = (sel) => document.querySelector(sel);
 
+// AI points follow the device's local calendar month (proto v1.9.4).
+// The IANA time zone goes to the server, which validates it and
+// counts personal usage in that month; display dates are local too.
+function deviceTimeZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; }
+  catch { return ''; }
+}
+const DATE_LOCALES = {
+  ja: 'ja-JP', en: 'en-US', 'zh-TW': 'zh-TW', 'zh-CN': 'zh-CN',
+  ko: 'ko-KR', th: 'th-TH', de: 'de-DE'
+};
+function formatLocalMonthDate(lang, which) {
+  const now = new Date();
+  const d = which === 'next'
+    ? new Date(now.getFullYear(), now.getMonth() + 1, 1)
+    : new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  try {
+    return new Intl.DateTimeFormat(DATE_LOCALES[lang] || lang || 'en', {
+      month: 'long', day: 'numeric'
+    }).format(d);
+  } catch {
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+}
+
 function loadMarker() {
   try {
     const raw = window.localStorage.getItem(MARKER_KEY);
@@ -437,7 +462,8 @@ export function renderServerSyncUi(lang) {
     else if (S.loggedIn) {
       statusEl.textContent = t('serverLoginIn', L, {
         remaining: S.remaining ?? '-',
-        limit: S.limit ?? '-'
+        limit: S.limit ?? '-',
+        date: formatLocalMonthDate(L, 'end')
       });
     } else statusEl.textContent = t('serverLoginOut', L);
   }
@@ -490,7 +516,7 @@ export function renderServerSyncUi(lang) {
     // this month's remaining count.
     readBtn.hidden = false;
     readBtn.textContent = S.loggedIn
-      ? t('serverReadBtn', L, { remaining: S.remaining ?? '-' })
+      ? t('serverReadBtn', L, { remaining: S.remaining ?? '-', date: formatLocalMonthDate(L, 'end') })
       : t('serverReadBtnLoggedOut', L);
     readBtn.disabled = !S.loggedIn || S.reading || !S.readFiles.length || S.remaining === 0;
     readBtn.classList.toggle('is-logged-out', !S.loggedIn);
@@ -507,7 +533,10 @@ export function renderServerSyncUi(lang) {
     const spinner = $('#server-read-spinner');
     if (spinner) spinner.hidden = !S.reading;
     if (S.readStatusKey) {
-      statusText.textContent = t(S.readStatusKey, L, S.readStatusVars);
+      const statusVars = S.readStatusKey === 'serverReadLimit'
+        ? { ...S.readStatusVars, date: formatLocalMonthDate(L, 'next'), limit: S.limit ?? 30 }
+        : S.readStatusVars;
+      statusText.textContent = t(S.readStatusKey, L, statusVars);
       // Show what the last attempt actually deducted (points), on
       // success and on a billed failure alike; 0 means no deduction
       // (provider failure), which is worth stating too.
@@ -1010,7 +1039,7 @@ function handleSessionExpired(generation, userId) {
 }
 
 async function refreshMe(generation = S.generation) {
-  const { status, data } = await api('/api/me');
+  const { status, data } = await api(`/api/me?tz=${encodeURIComponent(deviceTimeZone())}`);
   if (generation !== S.generation) return false;
   if (status === 200 && data?.userId) {
     S.loggedIn = true;
@@ -1835,7 +1864,7 @@ async function handleServerRead() {
     if (!sessionIsCurrent(generation, userId)) return;
     // Reading effort is fixed server-side (proto.26); the client no
     // longer sends an effort switch.
-    const { status, data } = await api('/api/read', { method: 'POST', body: { images } });
+    const { status, data } = await api('/api/read', { method: 'POST', body: { images, tz: deviceTimeZone() } });
     if (!sessionIsCurrent(generation, userId)) return;
     if (status === 200 && data?.ok) {
       if (Number.isInteger(data.limit)) S.limit = data.limit;

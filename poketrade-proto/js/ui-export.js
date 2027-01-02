@@ -702,7 +702,7 @@ export class ExportUI {
     this._syncedHostLang = null;
     this._syncedPartnerLang = null;
     this.isExporting = false;
-    this.groupUnownLetters = false;
+    this.groupUnownLetters = true;
     this.heroPokemonPop = true;
     this.compactLabelMode = false;
     this.imageCache = new Map();

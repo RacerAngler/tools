@@ -17,7 +17,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.5';
-export const APP_PROTO_TAG = 'proto.7';
+export const APP_PROTO_TAG = 'proto.8';
 export const APP_BUILD_DATE = '2027-01-03';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -441,6 +441,7 @@ function createEmptyState() {
       serverReadEffort: 'medium', // test-mode AI reading effort switch
       cloudSyncEnabled: false,
       useCloudBoardQr: false,
+      useCloudBoardQrAutoOnDone: false,
       approachQrTtlSeconds: DEFAULT_APPROACH_QR_TTL_SEC,
       mediaWorkerUrl: '',
       mediaApiKey: '',
@@ -1032,7 +1033,23 @@ export class Store {
 
   setUseCloudBoardQr(enabled) {
     this.state.prefs.useCloudBoardQr = Boolean(enabled);
+    // An explicit choice (on or off) must never be overridden by the
+    // server-login auto-enable below.
+    this.state.prefs.useCloudBoardQrAutoOnDone = true;
     this._save();
+  }
+
+  // Server login turns the link-QR setting on once (proto.8). Existing
+  // saved prefs cannot distinguish the old default false from an
+  // explicit off, so the first server login after this change turns it
+  // on; any later explicit off is preserved via the done flag.
+  applyServerLoginDefaults() {
+    if (this.state.prefs.useCloudBoardQrAutoOnDone) return false;
+    this.state.prefs.useCloudBoardQrAutoOnDone = true;
+    const changed = this.state.prefs.useCloudBoardQr !== true;
+    this.state.prefs.useCloudBoardQr = true;
+    this._save();
+    return changed;
   }
 
   setSharedKv({ enabled, name, id, legacyOwner } = {}) {

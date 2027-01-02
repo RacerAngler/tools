@@ -18,6 +18,14 @@ const LOGGED_OUT_KEY = IS_PROTO ? 'poketrade_proto_server_logged_out_v1' : 'poke
 const TOKEN_KEY = IS_PROTO ? 'poketrade_proto_server_token_v1' : 'poketrade_server_token_v1';
 const IMAGE_SYNC_KEY = IS_PROTO ? 'poketrade_proto_server_images_v1' : 'poketrade_server_images_v1';
 const LAST_AUTH_KEY = IS_PROTO ? 'poketrade_proto_last_auth_v1' : 'poketrade_last_auth_v1';
+// Device-memory token: issued by the server on every successful login
+// (Google / LINE / link) and sent back on the next login so the server
+// can offer to link this login method to the account previously used
+// on this device (or switch to the account this credential belongs
+// to). Kept alongside the last-auth marker and, like it, NOT cleared
+// on logout — that is the whole point. Assumes the device is not
+// shared between people.
+const DEVICE_TOKEN_KEY = IS_PROTO ? 'poketrade_proto_device_token_v1' : 'poketrade_device_token_v1';
 const LINE_WAIT_KEY = IS_PROTO ? 'poketrade_proto_line_wait_v1' : 'poketrade_line_wait_v1';
 const LINE_STARTED_KEY = 'poketrade_line_started_v1';
 function loadLastAuth() {
@@ -26,6 +34,24 @@ function loadLastAuth() {
 }
 function saveLastAuth(method) {
   try { window.localStorage.setItem(LAST_AUTH_KEY, method); } catch {}
+}
+export function loadDeviceToken() {
+  try { return window.localStorage.getItem(DEVICE_TOKEN_KEY) || ''; } catch { return ''; }
+}
+export function saveDeviceToken(token) {
+  // Only ever store a fresh token; an absent/empty value in a response
+  // must not erase the remembered device.
+  if (typeof token !== 'string' || !token) return;
+  try { window.localStorage.setItem(DEVICE_TOKEN_KEY, token); } catch {}
+}
+// A login response asking the user to confirm linking this credential
+// to the account previously used on this device (kind 'link') or
+// switching to the other account this credential belongs to
+// (kind 'switch'). Exported for tests.
+export function isDeviceConfirmResponse(data) {
+  return Boolean(data?.ok === true && data?.status === 'confirm'
+    && (data?.kind === 'link' || data?.kind === 'switch')
+    && typeof data?.pendingToken === 'string' && data.pendingToken);
 }
 // Button order: last-used method first; otherwise LINE first for
 // ja/zh-TW/th (where LINE is widespread), Google first elsewhere.
@@ -626,9 +652,6 @@ function renderAuthButtons(L) {
       }
     }
   }
-  for (const warn of document.querySelectorAll('.auth-method-warning')) {
-    warn.textContent = t('authMethodWarning', L);
-  }
   for (const btn of document.querySelectorAll('.btn-line-login')) {
     btn.textContent = t('lineLoginBtn', L);
     btn.disabled = S.checking;
@@ -714,13 +737,79 @@ function showLineWaitOverlay(onCancel, confirmCode = '') {
   return overlay;
 }
 
-async function completeLineLogin(sessionToken) {
+// Modal for the device-memory confirmation. Resolves true when the
+// user accepts (link / switch), false on decline / cancel / Escape.
+// Same overlay pattern as the LINE wait screen.
+export function showDeviceConfirmModal(kind) {
+  const L = S.getLang();
+  const isLink = kind === 'link';
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:20px';
+    const card = document.createElement('div');
+    card.style.cssText = 'max-width:360px;width:100%;background:var(--card,#fff);color:var(--ink,#111);border-radius:16px;padding:24px;text-align:center';
+    const title = document.createElement('h2');
+    title.textContent = t(isLink ? 'deviceLinkTitle' : 'deviceSwitchTitle', L);
+    title.style.cssText = 'font-size:1.05rem;margin:0 0 12px';
+    const body = document.createElement('p');
+    body.textContent = t(isLink ? 'deviceLinkBody' : 'deviceSwitchBody', L);
+    body.style.cssText = 'margin:0 0 20px;line-height:1.6';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:10px;justify-content:center;flex-wrap:wrap';
+    const acceptBtn = document.createElement('button');
+    acceptBtn.type = 'button';
+    acceptBtn.className = 'btn btn-accent';
+    acceptBtn.textContent = t(isLink ? 'deviceLinkAccept' : 'deviceSwitchAccept', L);
+    const declineBtn = document.createElement('button');
+    declineBtn.type = 'button';
+    declineBtn.className = 'btn btn-secondary';
+    declineBtn.textContent = t(isLink ? 'deviceLinkDecline' : 'deviceConfirmCancel', L);
+    let settled = false;
+    const finish = (accept) => {
+      if (settled) return;
+      settled = true;
+      acceptBtn.disabled = true;
+      declineBtn.disabled = true;
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      resolve(accept);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') finish(false); };
+    acceptBtn.addEventListener('click', () => finish(true));
+    declineBtn.addEventListener('click', () => finish(false));
+    document.addEventListener('keydown', onKey);
+    row.append(acceptBtn, declineBtn);
+    card.append(title, body, row);
+    overlay.append(card);
+    document.body.append(overlay);
+    acceptBtn.focus?.();
+  });
+}
+
+// Ask the user, then POST the answer. Returns the success payload
+// (session + deviceToken) to apply as a normal login, or null when
+// the server cancelled (stay logged out). Throws on error so callers
+// show their usual login-failure message.
+async function resolveDeviceConfirm(data) {
+  const accept = await showDeviceConfirmModal(data.kind);
+  const { status, data: res } = await api('/auth/device/confirm', {
+    method: 'POST', body: { pendingToken: data.pendingToken, accept }
+  });
+  if (status === 200 && res?.status === 'cancelled') return null;
+  if (status !== 200 || !res?.sessionToken) throw new Error(`device confirm ${status}`);
+  return res;
+}
+
+async function completeLineLogin(sessionToken, deviceToken) {
   clearSessionState();
   const generation = S.generation;
   S.checking = true;
   renderServerSyncUi();
   try {
     saveSessionToken(sessionToken);
+    saveDeviceToken(deviceToken);
     saveLastAuth('line');
     try { window.localStorage.removeItem(LOGGED_OUT_KEY); } catch {}
     const ok = await refreshMe(generation);
@@ -746,8 +835,15 @@ function beginLineWait(requestId, pollToken, deadline, confirmCode = '') {
     closeLineWait();
     const L = S.getLang();
     if (result.status === 'done' && result.sessionToken) {
-      await completeLineLogin(result.sessionToken);
+      await completeLineLogin(result.sessionToken, result.deviceToken);
+    } else if (isDeviceConfirmResponse(result)) {
+      try {
+        const res = await resolveDeviceConfirm(result);
+        if (res) await completeLineLogin(res.sessionToken, res.deviceToken);
+        else S.showToast(t('deviceConfirmCancelled', L));
+      } catch { S.showToast(t('lineAuthError', L)); }
     } else if (result.status === 'linked') {
+      saveDeviceToken(result.deviceToken);
       saveLastAuth('line');
       S.showToast(t('lineAuthLinked', L));
       await refreshMe(S.generation);
@@ -809,8 +905,10 @@ async function startLineAuth(mode) {
     : 'https://poketradeboard.pages.dev/';
   const wait = isStandalonePwa();
   try {
+    const deviceToken = loadDeviceToken();
     const { status, data } = await api('/auth/line/start', {
-      method: 'POST', body: { returnUrl, mode, wait }
+      method: 'POST',
+      body: { returnUrl, mode, wait, ...(deviceToken ? { deviceToken } : {}) }
     });
     if (status === 503) { S.showToast(t('lineNotConfigured', S.getLang())); return; }
     if (status !== 200 || !data?.url) throw new Error(`line start ${status}`);
@@ -859,8 +957,22 @@ async function handleLineReturn() {
     const { status, data } = await api('/auth/line/exchange', {
       method: 'POST', body: { code }
     });
+    if (status === 200 && isDeviceConfirmResponse(data)) {
+      const res = await resolveDeviceConfirm(data);
+      if (res) await completeLineLogin(res.sessionToken, res.deviceToken);
+      else S.showToast(t('deviceConfirmCancelled', S.getLang()));
+      return true;
+    }
+    if (status === 200 && data?.status === 'linked') {
+      saveDeviceToken(data.deviceToken);
+      saveLastAuth('line');
+      S.showToast(t('lineAuthLinked', S.getLang()));
+      await refreshMe(S.generation);
+      renderServerSyncUi();
+      return true;
+    }
     if (status !== 200 || !data?.sessionToken) throw new Error(`line exchange ${status}`);
-    await completeLineLogin(data.sessionToken);
+    await completeLineLogin(data.sessionToken, data.deviceToken);
   } catch {
     S.checking = false;
     S.loggedIn = false;
@@ -1371,9 +1483,31 @@ async function handleGoogleCredential(response) {
   S.syncStatusKey = null;
   renderServerSyncUi();
   try {
-    const { status, data } = await api('/auth/google', { method: 'POST', body: { credential } });
+    const deviceToken = loadDeviceToken();
+    const { status, data: authData } = await api('/auth/google', {
+      method: 'POST',
+      body: { credential, ...(deviceToken ? { deviceToken } : {}) }
+    });
     if (generation !== S.generation) return;
-    if (status === 200 && data?.sessionToken) { saveSessionToken(data.sessionToken); saveLastAuth('google'); }
+    let data = authData;
+    if (status === 200 && isDeviceConfirmResponse(data)) {
+      data = await resolveDeviceConfirm(data);
+      if (generation !== S.generation) return;
+      if (!data) {
+        // Cancelled: stay logged out, back to the login buttons.
+        S.checking = false;
+        S.loggedIn = false;
+        S.loginStatusKey = null;
+        renderServerSyncUi();
+        S.showToast(t('deviceConfirmCancelled', S.getLang()));
+        return;
+      }
+    }
+    if (status === 200 && data?.sessionToken) {
+      saveSessionToken(data.sessionToken);
+      saveDeviceToken(data.deviceToken);
+      saveLastAuth('google');
+    }
     if (status !== 200) throw new Error(`auth ${status}`);
     try { window.localStorage.removeItem(LOGGED_OUT_KEY); } catch {}
     const ok = await refreshMe(generation);

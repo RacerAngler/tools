@@ -11743,8 +11743,6 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
 .auth-last-badge{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,.15);color:inherit;white-space:nowrap}
 /* Separate-account warning above both login entry points (settings
    card and the inline login in the list-image read box). */
-.auth-method-warning{margin:0 0 8px;padding:8px 10px;border:1px solid rgba(245,158,11,.55);border-radius:10px;background:rgba(245,158,11,.12);font-size:.85rem;font-weight:700;line-height:1.45}
-.auth-method-warning:empty{display:none}
 /* LINE button matched to the Google slot's outer box (300px wide,
    ~56px tall incl. the white card padding, 16px radius, same shadow)
    so neither method looks like the primary one; green fill kept,

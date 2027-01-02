@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <!-- CSP (proto.26): inline scripts/handlers are still used, so
+  <!-- CSP (proto.36): inline scripts/handlers are still used, so
        script-src keeps 'unsafe-inline'; object/base/form-action and
        img/connect sources are locked down as defense in depth. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' https: wss:; frame-src https://accounts.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -48,11 +48,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@500;700;900&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Thai:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="./css/design.css?v=1.9.5-proto.2">
+  <link rel="stylesheet" href="./css/design.css?v=1.9.5-proto.3">
   <script>
     (function () {
       window.__ptBootOk = false;
-      var RECOVER_KEY = 'poketrade_boot_recover_v195p2';
+      var RECOVER_KEY = 'poketrade_boot_recover_v195p3';
       function tryAutoRecover() {
         if (window.__ptBootOk) return;
         try {
@@ -3700,7 +3700,7 @@
     });
 
     // Destructive local ops sync to the server (and other devices)
-    // while logged in; say so in the confirmation (proto.26, M5).
+    // while logged in; say so in the confirmation (proto.36, M5).
     function confirmDestructive(msg, lang) {
       const full = isServerLoggedIn()
         ? `${msg}\n\n${t('confirmSyncPropagate', lang)}`
@@ -3753,7 +3753,7 @@
 
     let cloudBackupSlots = null; // null = unchecked, or array of 5 { slot, exists, metadata }
     let cloudBackupBusy = false;
-    let cloudBackupAutoTried = false; // one automatic check after login (proto.26)
+    let cloudBackupAutoTried = false; // one automatic check after login (proto.36)
 
     function formatCloudBackupTime(iso) {
       if (!iso) return '—';

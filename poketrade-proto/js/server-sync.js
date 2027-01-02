@@ -633,18 +633,134 @@ function renderAuthButtons(L) {
   }
 }
 
+function isStandalonePwa() {
+  try {
+    return window.navigator.standalone === true
+      || window.matchMedia('(display-mode: standalone)').matches;
+  } catch { return false; }
+}
+
+let lineWaitState = null;
+function closeLineWait() {
+  if (lineWaitState?.timer) clearInterval(lineWaitState.timer);
+  if (lineWaitState?.onVisible) document.removeEventListener('visibilitychange', lineWaitState.onVisible);
+  lineWaitState?.overlay?.remove();
+  lineWaitState = null;
+}
+function showLineWaitOverlay(onCancel) {
+  closeLineWait();
+  const L = S.getLang();
+  const overlay = document.createElement('div');
+  overlay.setAttribute('role', 'dialog');
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:20px';
+  const card = document.createElement('div');
+  card.style.cssText = 'max-width:360px;width:100%;background:var(--card,#fff);color:var(--ink,#111);border-radius:16px;padding:24px;text-align:center';
+  const title = document.createElement('h2');
+  title.textContent = t('lineWaitTitle', L);
+  title.style.cssText = 'font-size:1.05rem;margin:0 0 12px';
+  const body = document.createElement('p');
+  body.textContent = t('lineWaitBody', L);
+  body.style.cssText = 'margin:0 0 20px;line-height:1.6';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'btn btn-secondary';
+  cancel.textContent = t('lineWaitCancel', L);
+  cancel.addEventListener('click', onCancel);
+  card.append(title, body, cancel);
+  overlay.append(card);
+  document.body.append(overlay);
+  return overlay;
+}
+
+async function completeLineLogin(sessionToken) {
+  clearSessionState();
+  const generation = S.generation;
+  S.checking = true;
+  renderServerSyncUi();
+  try {
+    saveSessionToken(sessionToken);
+    saveLastAuth('line');
+    try { window.localStorage.removeItem(LOGGED_OUT_KEY); } catch {}
+    const ok = await refreshMe(generation);
+    if (generation !== S.generation) return;
+    if (!ok) throw new Error('me after line auth');
+    S.checking = false;
+    renderServerSyncUi();
+    await reconcileBoard();
+  } catch {
+    if (generation !== S.generation) return;
+    S.checking = false;
+    S.loggedIn = false;
+    S.loginStatusKey = 'serverLoginFailed';
+    renderServerSyncUi();
+  }
+}
+
 async function startLineAuth(mode) {
   const returnUrl = IS_PROTO
     ? 'https://racerangler.github.io/tools/poketrade-proto/'
     : 'https://poketradeboard.pages.dev/';
+  // iPhone PWA: LINE auto-login leaves for the LINE app and the callback
+  // lands in Safari, so a redirect flow would attach the session there.
+  // Wait mode keeps this page open and polls for completion instead;
+  // auto-login stays enabled in the LINE app.
+  const wait = isStandalonePwa();
   try {
     const { status, data } = await api('/auth/line/start', {
-      method: 'POST', body: { returnUrl, mode }
+      method: 'POST', body: { returnUrl, mode, wait }
     });
     if (status === 503) { S.showToast(t('lineNotConfigured', S.getLang())); return; }
     if (status !== 200 || !data?.url) throw new Error(`line start ${status}`);
-    window.location.assign(data.url);
+    if (!wait || !data.requestId || !data.pollToken) {
+      window.location.assign(data.url);
+      return;
+    }
+    const requestId = data.requestId;
+    const pollToken = data.pollToken;
+    const deadline = Date.now() + (data.expiresIn || 600) * 1000;
+    let polling = false;
+    const finish = async (result) => {
+      closeLineWait();
+      const L = S.getLang();
+      if (result.status === 'done' && result.sessionToken) {
+        await completeLineLogin(result.sessionToken);
+      } else if (result.status === 'linked') {
+        saveLastAuth('line');
+        S.showToast(t('lineAuthLinked', L));
+        await refreshMe(S.generation);
+        renderServerSyncUi();
+      } else if (result.status === 'cancelled') S.showToast(t('lineAuthCancelled', L));
+      else if (result.status === 'conflict') S.showToast(t('lineAuthConflict', L));
+      else if (result.status === 'already') S.showToast(t('lineAuthAlready', L));
+      else if (result.status === 'expired') S.showToast(t('lineAuthExpired', L));
+      else S.showToast(t('lineAuthError', L));
+    };
+    const pollOnce = async () => {
+      if (polling || !lineWaitState) return;
+      if (Date.now() > deadline) { await finish({ status: 'expired' }); return; }
+      polling = true;
+      try {
+        const { status: ps, data: pd } = await api('/auth/line/poll', {
+          method: 'POST', body: { requestId, pollToken }
+        });
+        if (ps === 200 && pd?.status && pd.status !== 'pending') await finish(pd);
+      } catch { /* keep polling until deadline */ }
+      polling = false;
+    };
+    const overlay = showLineWaitOverlay(async () => {
+      closeLineWait();
+      try {
+        await api('/auth/line/cancel', { method: 'POST', body: { requestId, pollToken } });
+      } catch {}
+      S.showToast(t('lineAuthCancelled', S.getLang()));
+    });
+    const onVisible = () => { if (!document.hidden) pollOnce(); };
+    lineWaitState = { overlay, timer: setInterval(pollOnce, 3000), onVisible };
+    document.addEventListener('visibilitychange', onVisible);
+    // External open: LINE app auto-login; this PWA page stays alive.
+    window.open(data.url, '_blank');
   } catch {
+    closeLineWait();
     S.showToast(t('lineAuthError', S.getLang()));
   }
 }
@@ -664,27 +780,13 @@ async function handleLineReturn() {
   if (result === 'already') { S.showToast(t('lineAuthAlready', S.getLang())); return true; }
   if (result) { S.showToast(t('lineAuthError', S.getLang())); return true; }
   // One-time code exchange -> session token (never in the URL itself).
-  clearSessionState();
-  const generation = S.generation;
-  S.checking = true;
-  renderServerSyncUi();
   try {
     const { status, data } = await api('/auth/line/exchange', {
       method: 'POST', body: { code }
     });
-    if (generation !== S.generation) return true;
     if (status !== 200 || !data?.sessionToken) throw new Error(`line exchange ${status}`);
-    saveSessionToken(data.sessionToken);
-    saveLastAuth('line');
-    try { window.localStorage.removeItem(LOGGED_OUT_KEY); } catch {}
-    const ok = await refreshMe(generation);
-    if (generation !== S.generation) return true;
-    if (!ok) throw new Error('me after line auth');
-    S.checking = false;
-    renderServerSyncUi();
-    await reconcileBoard();
+    await completeLineLogin(data.sessionToken);
   } catch {
-    if (generation !== S.generation) return true;
     S.checking = false;
     S.loggedIn = false;
     S.loginStatusKey = 'serverLoginFailed';

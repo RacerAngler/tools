@@ -17,7 +17,7 @@ export const IS_PROTO = window.location.pathname.toLowerCase().includes('-proto'
 
 // Centralized App & Schema Version Metadata
 export const APP_VERSION = '1.9.5';
-export const APP_PROTO_TAG = 'proto.2';
+export const APP_PROTO_TAG = 'proto.3';
 export const APP_BUILD_DATE = '2027-01-02';
 export const STATE_SCHEMA_VERSION = 1;
 export const APP_DISPLAY_VERSION = IS_PROTO
@@ -41,7 +41,7 @@ export const QR_LIMITS = {
   ecc: 'M'
 };
 
-// Strict image dataUrl validation (proto.26, review C1). External data
+// Strict image dataUrl validation (proto.36, review C1). External data
 // (share bundles, old KV media, catalog assets, imported backups, R2
 // downloads) must never reach an <img src="..."> attribute unchecked:
 // a prefix-only check let `data:image/png;base64,x" onerror="...` break

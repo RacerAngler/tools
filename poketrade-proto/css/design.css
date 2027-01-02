@@ -11733,3 +11733,12 @@ body:has(#guest-shell.is-sheet-mode:not([hidden])) .guest-footer{
 .guest-footer-actions #btn-generate-return-qr>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .guest-footer-actions #btn-generate-return-qr .req-mutual-pill{flex:0 0 auto}
 .guest-footer-actions .guest-qr-alt-btn{flex:0 0 auto;min-height:44px;padding:0 10px}
+
+/* LINE login (proto.2): button stack order is set from JS
+   (last-used method first, else language-based). */
+.auth-btn-stack{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.auth-btn-stack.is-inline{align-items:center}
+.auth-option{display:flex;align-items:center;gap:8px;max-width:100%}
+.auth-last-badge{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,.15);color:inherit;white-space:nowrap}
+.btn-line-login{width:300px;max-width:100%;min-height:44px;border:0;border-radius:999px;background:#06c755;color:#fff;font-weight:700;font-size:.95rem;cursor:pointer;padding:10px 16px}
+.btn-line-login:disabled{opacity:.55;cursor:default}

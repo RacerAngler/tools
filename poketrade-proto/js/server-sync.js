@@ -17,6 +17,22 @@ const MARKER_KEY = IS_PROTO ? 'poketrade_proto_server_sync_v1' : 'poketrade_serv
 const LOGGED_OUT_KEY = IS_PROTO ? 'poketrade_proto_server_logged_out_v1' : 'poketrade_server_logged_out_v1';
 const TOKEN_KEY = IS_PROTO ? 'poketrade_proto_server_token_v1' : 'poketrade_server_token_v1';
 const IMAGE_SYNC_KEY = IS_PROTO ? 'poketrade_proto_server_images_v1' : 'poketrade_server_images_v1';
+const LAST_AUTH_KEY = IS_PROTO ? 'poketrade_proto_last_auth_v1' : 'poketrade_last_auth_v1';
+function loadLastAuth() {
+  try { const v = window.localStorage.getItem(LAST_AUTH_KEY); return v === 'line' || v === 'google' ? v : null; }
+  catch { return null; }
+}
+function saveLastAuth(method) {
+  try { window.localStorage.setItem(LAST_AUTH_KEY, method); } catch {}
+}
+// Button order: last-used method first; otherwise LINE first for
+// ja/zh-TW/th (where LINE is widespread), Google first elsewhere.
+export function authMethodOrder(lang, last) {
+  if (last === 'line' || last === 'google') {
+    return last === 'line' ? ['line', 'google'] : ['google', 'line'];
+  }
+  return ['ja', 'zh-TW', 'th'].includes(lang) ? ['line', 'google'] : ['google', 'line'];
+}
 
 // Bearer token fallback: iOS PWA may not retain the cross-site session
 // cookie, so the session id is also kept in localStorage and sent as
@@ -344,6 +360,8 @@ const S = {
   pushEndpoint: '',
   pushStatusKey: null, // overrides the derived push status line
   pushCheckedUserId: null,
+  providers: [],
+  lineConfigured: null,
   gisReady: false,
   gisLang: null,
   gisTheme: null
@@ -479,6 +497,7 @@ export function renderServerSyncUi(lang) {
   }
   const googleWrap = $('#server-google-btn-wrap');
   if (googleWrap) googleWrap.hidden = S.loggedIn;
+  renderAuthButtons(L);
   const logoutBtn = $('#btn-server-logout');
   if (logoutBtn) {
     logoutBtn.hidden = !S.loggedIn;
@@ -576,6 +595,102 @@ export function renderServerSyncUi(lang) {
 // to theme-match it left white corners in dark mode on real devices.
 function currentGisTheme() {
   return 'outline';
+}
+
+function renderAuthButtons(L) {
+  const order = authMethodOrder(L, loadLastAuth());
+  const last = loadLastAuth();
+  for (const stack of document.querySelectorAll('.auth-btn-stack')) {
+    for (const opt of stack.querySelectorAll('.auth-option')) {
+      opt.style.order = String(order.indexOf(opt.dataset.authOption));
+      const badge = opt.querySelector('.auth-last-badge');
+      if (badge) {
+        badge.hidden = last !== opt.dataset.authOption;
+        badge.textContent = t('authLastUsed', L);
+      }
+    }
+  }
+  for (const btn of document.querySelectorAll('.btn-line-login')) {
+    btn.textContent = t('lineLoginBtn', L);
+    btn.disabled = S.checking;
+  }
+  for (const note of document.querySelectorAll('.auth-privacy-note')) {
+    note.textContent = t('authPrivacyNote', L);
+  }
+  const linkWrap = $('#server-line-link-wrap');
+  if (linkWrap) {
+    const hasLine = S.providers.includes('line');
+    linkWrap.hidden = !S.loggedIn;
+    const status = $('#server-line-link-status');
+    if (status) status.textContent = hasLine ? t('lineLinkedStatus', L) : '';
+    const linkBtn = $('#btn-line-link');
+    if (linkBtn) { linkBtn.hidden = hasLine; linkBtn.textContent = t('lineLinkBtn', L); }
+    const unlinkBtn = $('#btn-line-unlink');
+    if (unlinkBtn) {
+      unlinkBtn.hidden = !(hasLine && S.providers.length > 1);
+      unlinkBtn.textContent = t('lineUnlinkBtn', L);
+    }
+  }
+}
+
+async function startLineAuth(mode) {
+  const returnUrl = IS_PROTO
+    ? 'https://racerangler.github.io/tools/poketrade-proto/'
+    : 'https://poketradeboard.pages.dev/';
+  try {
+    const { status, data } = await api('/auth/line/start', {
+      method: 'POST', body: { returnUrl, mode }
+    });
+    if (status === 503) { S.showToast(t('lineNotConfigured', S.getLang())); return; }
+    if (status !== 200 || !data?.url) throw new Error(`line start ${status}`);
+    window.location.assign(data.url);
+  } catch {
+    S.showToast(t('lineAuthError', S.getLang()));
+  }
+}
+
+async function handleLineReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('line_code');
+  const result = params.get('line_auth');
+  if (!code && !result) return false;
+  params.delete('line_code'); params.delete('line_auth');
+  const clean = window.location.pathname + (params.toString() ? `?${params}` : '')
+    + window.location.hash;
+  try { window.history.replaceState(null, '', clean); } catch {}
+  if (result === 'cancelled') { S.showToast(t('lineAuthCancelled', S.getLang())); return true; }
+  if (result === 'linked') { S.showToast(t('lineAuthLinked', S.getLang())); saveLastAuth('line'); return true; }
+  if (result === 'conflict') { S.showToast(t('lineAuthConflict', S.getLang())); return true; }
+  if (result === 'already') { S.showToast(t('lineAuthAlready', S.getLang())); return true; }
+  if (result) { S.showToast(t('lineAuthError', S.getLang())); return true; }
+  // One-time code exchange -> session token (never in the URL itself).
+  clearSessionState();
+  const generation = S.generation;
+  S.checking = true;
+  renderServerSyncUi();
+  try {
+    const { status, data } = await api('/auth/line/exchange', {
+      method: 'POST', body: { code }
+    });
+    if (generation !== S.generation) return true;
+    if (status !== 200 || !data?.sessionToken) throw new Error(`line exchange ${status}`);
+    saveSessionToken(data.sessionToken);
+    saveLastAuth('line');
+    try { window.localStorage.removeItem(LOGGED_OUT_KEY); } catch {}
+    const ok = await refreshMe(generation);
+    if (generation !== S.generation) return true;
+    if (!ok) throw new Error('me after line auth');
+    S.checking = false;
+    renderServerSyncUi();
+    await reconcileBoard();
+  } catch {
+    if (generation !== S.generation) return true;
+    S.checking = false;
+    S.loggedIn = false;
+    S.loginStatusKey = 'serverLoginFailed';
+    renderServerSyncUi();
+  }
+  return true;
 }
 
 function renderGoogleButton(lang) {
@@ -1044,6 +1159,8 @@ async function refreshMe(generation = S.generation) {
   if (status === 200 && data?.userId) {
     S.loggedIn = true;
     S.userId = data.userId;
+    S.providers = Array.isArray(data.providers) ? data.providers : [];
+    S.lineConfigured = data.lineConfigured ?? null;
     S.remaining = Number.isInteger(data.read?.remaining) ? data.read.remaining : null;
     S.limit = Number.isInteger(data.read?.limit) ? data.read.limit : null;
     S.loginStatusKey = null;
@@ -1079,7 +1196,7 @@ async function handleGoogleCredential(response) {
   try {
     const { status, data } = await api('/auth/google', { method: 'POST', body: { credential } });
     if (generation !== S.generation) return;
-    if (status === 200 && data?.sessionToken) saveSessionToken(data.sessionToken);
+    if (status === 200 && data?.sessionToken) { saveSessionToken(data.sessionToken); saveLastAuth('google'); }
     if (status !== 200) throw new Error(`auth ${status}`);
     try { window.localStorage.removeItem(LOGGED_OUT_KEY); } catch {}
     const ok = await refreshMe(generation);
@@ -2470,6 +2587,19 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
   };
 
   $('#btn-server-logout')?.addEventListener('click', handleLogout);
+  for (const btn of document.querySelectorAll('.btn-line-login')) {
+    btn.addEventListener('click', () => startLineAuth('login'));
+  }
+  $('#btn-line-link')?.addEventListener('click', () => startLineAuth('link'));
+  $('#btn-line-unlink')?.addEventListener('click', async () => {
+    const { status, data } = await api('/api/identities/line', { method: 'DELETE', body: {} });
+    if (status === 200) {
+      S.providers = Array.isArray(data?.providers) ? data.providers : S.providers.filter((x) => x !== 'line');
+      renderServerSyncUi();
+    } else {
+      S.showToast(t('lineAuthError', S.getLang()));
+    }
+  });
   $('#toggle-server-push')?.addEventListener('change', handleServerPushToggle);
   $('#btn-server-push-test')?.addEventListener('click', handleServerPushTest);
   $('#btn-server-delete-account')?.addEventListener('click', openDeleteAccountModal);
@@ -2594,6 +2724,9 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
     }
   });
 
+  // LINE callback return (one-time code or result) takes priority.
+  const lineHandled = await handleLineReturn();
+  if (lineHandled && S.loggedIn) { renderServerSyncUi(); return; }
   // Restore an existing session, unless the user logged out on this device.
   let loggedOutLocally = false;
   try { loggedOutLocally = Boolean(window.localStorage.getItem(LOGGED_OUT_KEY)); } catch {}

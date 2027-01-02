@@ -10,7 +10,7 @@
 import { t } from './i18n.js';
 import { IS_PROTO, STATE_SCHEMA_VERSION, isValidImageDataUrl, isValidImageId, sanitizeItemImages } from './store.js';
 
-export const SERVER_BASE_URL = 'https://sessions.poketrade-server-proto.workers.dev';
+export const SERVER_BASE_URL = 'https://sessions.poketrade-server.workers.dev';
 export const GOOGLE_CLIENT_ID = '23539175785-bdu7i0oufg2d235iv32tr511nlnr16e7.apps.googleusercontent.com';
 
 const MARKER_KEY = IS_PROTO ? 'poketrade_proto_server_sync_v1' : 'poketrade_server_sync_v1';

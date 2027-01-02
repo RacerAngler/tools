@@ -18,6 +18,7 @@ const LOGGED_OUT_KEY = IS_PROTO ? 'poketrade_proto_server_logged_out_v1' : 'poke
 const TOKEN_KEY = IS_PROTO ? 'poketrade_proto_server_token_v1' : 'poketrade_server_token_v1';
 const IMAGE_SYNC_KEY = IS_PROTO ? 'poketrade_proto_server_images_v1' : 'poketrade_server_images_v1';
 const LAST_AUTH_KEY = IS_PROTO ? 'poketrade_proto_last_auth_v1' : 'poketrade_last_auth_v1';
+const LINE_WAIT_KEY = IS_PROTO ? 'poketrade_proto_line_wait_v1' : 'poketrade_line_wait_v1';
 function loadLastAuth() {
   try { const v = window.localStorage.getItem(LAST_AUTH_KEY); return v === 'line' || v === 'google' ? v : null; }
   catch { return null; }
@@ -643,9 +644,14 @@ function isStandalonePwa() {
 let lineWaitState = null;
 function closeLineWait() {
   if (lineWaitState?.timer) clearInterval(lineWaitState.timer);
-  if (lineWaitState?.onVisible) document.removeEventListener('visibilitychange', lineWaitState.onVisible);
+  if (lineWaitState?.onVisible) {
+    document.removeEventListener('visibilitychange', lineWaitState.onVisible);
+    window.removeEventListener('focus', lineWaitState.onVisible);
+    window.removeEventListener('pageshow', lineWaitState.onVisible);
+  }
   lineWaitState?.overlay?.remove();
   lineWaitState = null;
+  try { window.localStorage.removeItem(LINE_WAIT_KEY); } catch {}
 }
 function showLineWaitOverlay(onCancel) {
   closeLineWait();
@@ -696,14 +702,72 @@ async function completeLineLogin(sessionToken) {
   }
 }
 
+
+function beginLineWait(requestId, pollToken, deadline) {
+  let polling = false;
+  const finish = async (result) => {
+    closeLineWait();
+    const L = S.getLang();
+    if (result.status === 'done' && result.sessionToken) {
+      await completeLineLogin(result.sessionToken);
+    } else if (result.status === 'linked') {
+      saveLastAuth('line');
+      S.showToast(t('lineAuthLinked', L));
+      await refreshMe(S.generation);
+      renderServerSyncUi();
+    } else if (result.status === 'cancelled') S.showToast(t('lineAuthCancelled', L));
+    else if (result.status === 'conflict') S.showToast(t('lineAuthConflict', L));
+    else if (result.status === 'already') S.showToast(t('lineAuthAlready', L));
+    else if (result.status === 'expired') S.showToast(t('lineAuthExpired', L));
+    else S.showToast(t('lineAuthError', L));
+  };
+  const pollOnce = async () => {
+    if (polling || !lineWaitState) return;
+    if (Date.now() > deadline) { await finish({ status: 'expired' }); return; }
+    polling = true;
+    try {
+      const { status: ps, data: pd } = await api('/auth/line/poll', {
+        method: 'POST', body: { requestId, pollToken }
+      });
+      if (ps === 200 && pd?.status && pd.status !== 'pending') await finish(pd);
+    } catch { /* keep polling until deadline */ }
+    polling = false;
+  };
+  const overlay = showLineWaitOverlay(async () => {
+    closeLineWait();
+    try {
+      await api('/auth/line/cancel', { method: 'POST', body: { requestId, pollToken } });
+    } catch {}
+    S.showToast(t('lineAuthCancelled', S.getLang()));
+  });
+  const onVisible = () => { if (!document.hidden) pollOnce(); };
+  lineWaitState = { overlay, timer: setInterval(pollOnce, 3000), onVisible };
+  try {
+    window.localStorage.setItem(LINE_WAIT_KEY,
+      JSON.stringify({ requestId, pollToken, deadline }));
+  } catch {}
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('focus', onVisible);
+  window.addEventListener('pageshow', onVisible);
+  pollOnce();
+}
+
+function resumeLineWait() {
+  let saved = null;
+  try { saved = JSON.parse(window.localStorage.getItem(LINE_WAIT_KEY) || 'null'); } catch {}
+  if (!saved?.requestId || !saved?.pollToken || !saved?.deadline) return false;
+  if (Date.now() > saved.deadline) {
+    try { window.localStorage.removeItem(LINE_WAIT_KEY); } catch {}
+    return false;
+  }
+  beginLineWait(saved.requestId, saved.pollToken, saved.deadline);
+  return true;
+}
+
 async function startLineAuth(mode) {
   const returnUrl = IS_PROTO
     ? 'https://racerangler.github.io/tools/poketrade-proto/'
     : 'https://poketradeboard.pages.dev/';
-  // iPhone PWA: LINE auto-login leaves for the LINE app and the callback
-  // lands in Safari, so a redirect flow would attach the session there.
-  // Wait mode keeps this page open and polls for completion instead;
-  // auto-login stays enabled in the LINE app.
   const wait = isStandalonePwa();
   try {
     const { status, data } = await api('/auth/line/start', {
@@ -715,50 +779,13 @@ async function startLineAuth(mode) {
       window.location.assign(data.url);
       return;
     }
-    const requestId = data.requestId;
-    const pollToken = data.pollToken;
-    const deadline = Date.now() + (data.expiresIn || 600) * 1000;
-    let polling = false;
-    const finish = async (result) => {
-      closeLineWait();
-      const L = S.getLang();
-      if (result.status === 'done' && result.sessionToken) {
-        await completeLineLogin(result.sessionToken);
-      } else if (result.status === 'linked') {
-        saveLastAuth('line');
-        S.showToast(t('lineAuthLinked', L));
-        await refreshMe(S.generation);
-        renderServerSyncUi();
-      } else if (result.status === 'cancelled') S.showToast(t('lineAuthCancelled', L));
-      else if (result.status === 'conflict') S.showToast(t('lineAuthConflict', L));
-      else if (result.status === 'already') S.showToast(t('lineAuthAlready', L));
-      else if (result.status === 'expired') S.showToast(t('lineAuthExpired', L));
-      else S.showToast(t('lineAuthError', L));
-    };
-    const pollOnce = async () => {
-      if (polling || !lineWaitState) return;
-      if (Date.now() > deadline) { await finish({ status: 'expired' }); return; }
-      polling = true;
-      try {
-        const { status: ps, data: pd } = await api('/auth/line/poll', {
-          method: 'POST', body: { requestId, pollToken }
-        });
-        if (ps === 200 && pd?.status && pd.status !== 'pending') await finish(pd);
-      } catch { /* keep polling until deadline */ }
-      polling = false;
-    };
-    const overlay = showLineWaitOverlay(async () => {
-      closeLineWait();
-      try {
-        await api('/auth/line/cancel', { method: 'POST', body: { requestId, pollToken } });
-      } catch {}
-      S.showToast(t('lineAuthCancelled', S.getLang()));
-    });
-    const onVisible = () => { if (!document.hidden) pollOnce(); };
-    lineWaitState = { overlay, timer: setInterval(pollOnce, 3000), onVisible };
-    document.addEventListener('visibilitychange', onVisible);
-    // External open: LINE app auto-login; this PWA page stays alive.
-    window.open(data.url, '_blank');
+    beginLineWait(data.requestId, data.pollToken,
+      Date.now() + (data.expiresIn || 600) * 1000);
+    // Do NOT window.open(): in an iOS standalone PWA that leaves a blank
+    // in-app browser sheet (white page with an x) on top of the app after
+    // the LINE app takes over. Navigating to the external authorize URL
+    // hands off to LINE/Safari and keeps this PWA page underneath.
+    window.location.assign(data.url);
   } catch {
     closeLineWait();
     S.showToast(t('lineAuthError', S.getLang()));
@@ -2828,6 +2855,7 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
 
   // LINE callback return (one-time code or result) takes priority.
   const lineHandled = await handleLineReturn();
+  resumeLineWait();
   if (lineHandled && S.loggedIn) { renderServerSyncUi(); return; }
   // Restore an existing session, unless the user logged out on this device.
   let loggedOutLocally = false;

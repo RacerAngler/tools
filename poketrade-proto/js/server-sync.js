@@ -626,11 +626,6 @@ function renderAuthButtons(L) {
     if (status) status.textContent = hasLine ? t('lineLinkedStatus', L) : '';
     const linkBtn = $('#btn-line-link');
     if (linkBtn) { linkBtn.hidden = hasLine; linkBtn.textContent = t('lineLinkBtn', L); }
-    const unlinkBtn = $('#btn-line-unlink');
-    if (unlinkBtn) {
-      unlinkBtn.hidden = !(hasLine && S.providers.length > 1);
-      unlinkBtn.textContent = t('lineUnlinkBtn', L);
-    }
   }
 }
 
@@ -2720,15 +2715,6 @@ export async function initServerSync({ store, showToast, onBoardApplied, syncMod
     btn.addEventListener('click', () => startLineAuth('login'));
   }
   $('#btn-line-link')?.addEventListener('click', () => startLineAuth('link'));
-  $('#btn-line-unlink')?.addEventListener('click', async () => {
-    const { status, data } = await api('/api/identities/line', { method: 'DELETE', body: {} });
-    if (status === 200) {
-      S.providers = Array.isArray(data?.providers) ? data.providers : S.providers.filter((x) => x !== 'line');
-      renderServerSyncUi();
-    } else {
-      S.showToast(t('lineAuthError', S.getLang()));
-    }
-  });
   $('#toggle-server-push')?.addEventListener('change', handleServerPushToggle);
   $('#btn-server-push-test')?.addEventListener('click', handleServerPushTest);
   $('#btn-server-delete-account')?.addEventListener('click', openDeleteAccountModal);
